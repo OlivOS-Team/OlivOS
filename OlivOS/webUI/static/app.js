@@ -4448,6 +4448,9 @@ async function toggleQrBindCode() {
     await loadQRImage(qr, `${qr.path}/qrcode`);
     if (qrIsOpen(qr)) $('qr-status').textContent = qr.waitMessage;
   } catch (error) {
+    if (qr.controller.signal.aborted || !qrIsOpen(qr)) return;
+    // 手机切去 QQ 期间浏览器挂起可能中断在途轮询；保留会话待切回或下次定时重试。
+    if (!error.status && (document.hidden || qr.sawHidden || qr.repollOnSettle)) return;
     showQrBindError(qr, error.message);
   } finally {
     qr.loadingImage = false;
@@ -4484,6 +4487,9 @@ async function pollQrBind(qr) {
       showQrBindError(qr, '二维码已过期，请刷新二维码。');
     }
   } catch (error) {
+    if (qr.controller.signal.aborted || !qrIsOpen(qr)) return;
+    // 手机切去 QQ 期间浏览器挂起可能中断在途轮询；保留会话待切回或下次定时重试。
+    if (!error.status && (document.hidden || qr.sawHidden || qr.repollOnSettle)) return;
     showQrBindError(qr, error.message);
   } finally {
     qr.polling = false;
