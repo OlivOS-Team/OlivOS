@@ -182,11 +182,12 @@ function hideNotice() {
   $('notice').hidden = true;
   $('notice-message').textContent = '';
 }
-function notify(message) {
+function notify(message, { reveal = false } = {}) {
   hideNotice();
   $('notice-message').textContent = message;
   $('notice').hidden = false;
-  noticeTimer = setTimeout(hideNotice, 5000);
+  if (reveal) $('notice').scrollIntoView?.({ block: 'nearest' });
+  noticeTimer = setTimeout(hideNotice, reveal ? 8000 : 5000);
 }
 function notifyError(error) {
   if (error.authHandled || error.authObsolete) return;
@@ -4100,27 +4101,48 @@ async function copyWebhook() {
   }
   notify('回调地址已复制');
 }
-async function createScannedAccount(credentials) {
+async function createScannedAccount(credentials, options = {}) {
   const items = Array.isArray(credentials) ? credentials : [credentials];
-  let changed = false;
+  const addedIds = [];
+  const updatedIds = [];
+  const skippedIds = [];
   for (const { app_id, app_secret } of items) {
     const account = clone(state.schema.qqguild_qr_account);
     const existing = state.accounts.find((row) => row.sdk_type === account.sdk_type &&
       row.platform_type === account.platform_type && String(row.id) === String(app_id));
     if (existing) {
-      if (!confirm(`账号 ${app_id} 已存在。仅更新 AppSecret 并保存？`)) continue;
+      const confirmed = options.confirmDuplicate
+        ? await options.confirmDuplicate(app_id)
+        : confirm(`账号 ${app_id} 已存在。仅更新 AppSecret 并保存？`);
+      if (!confirmed) {
+        skippedIds.push(app_id);
+        continue;
+      }
       existing.server.access_token = app_secret;
+      updatedIds.push(app_id);
     } else {
       account.id = app_id;
       account.server.access_token = app_secret;
       state.accounts.push(account);
+      addedIds.push(app_id);
     }
-    changed = true;
   }
-  if (!changed) return;
+  options.beforeSave?.();
+  if (!addedIds.length && !updatedIds.length) {
+    if (skippedIds.length) {
+      notify(`账号 ${skippedIds.join('、')} 已存在，未更新原有配置。`, { reveal: true });
+    }
+    return;
+  }
   dirty();
   renderAccounts();
-  await saveAccounts();
+  const saved = await saveAccounts();
+  if (!saved) return;
+  const parts = [];
+  if (addedIds.length) parts.push(`已添加并启用 QQ 官方账号 ${addedIds.join('、')}`);
+  if (updatedIds.length) parts.push(`已更新账号 ${updatedIds.join('、')} 的 AppSecret 并保存`);
+  if (skippedIds.length) parts.push(`已跳过 ${skippedIds.join('、')}`);
+  notify(`${parts.join('，')}，连接配置正在热更新。`, { reveal: true });
 }
 
 function fillScannedAccount(credentials) {
@@ -4132,7 +4154,7 @@ function fillScannedAccount(credentials) {
   form.querySelector('[data-field="id"]').value = state.draft.id = app_id;
   form.querySelector('[data-field="server.access_token"]').value = state.draft.server.access_token = app_secret;
   if (extraIds.length) {
-    notify(`扫码返回了多个机器人，当前编辑器仅填入 ${app_id}，其余账号（${extraIds.join('、')}）请使用「QQ 官方扫码创建」。`);
+    notify(`扫码返回了多个机器人，当前编辑器仅填入 ${app_id}，其余账号（${extraIds.join('、')}）请使用「QQ 官方扫码创建」。`, { reveal: true });
   }
   if (state.draft.server.type === 'post') {
     $('account-error').textContent = '已填入凭据，请核对 Webhook 回调地址后点击「确定」。';
@@ -4154,10 +4176,13 @@ function fillScannedAccount(credentials) {
     return;
   }
   form.requestSubmit();
+  if (!$('account-dialog').open && !extraIds.length) {
+    notify(`已将 QQ 官方账号 ${app_id} 填入草稿，请点击「保存并应用」使配置生效。`, { reveal: true });
+  }
 }
 
 async function saveAccounts() {
-  if (!state.dirty || state.accountDragging) return;
+  if (!state.dirty || state.accountDragging) return false;
   const submit = $('save-accounts');
   submit.disabled = true;
   const submittedGeneration = state.accountEditGeneration;
@@ -4176,7 +4201,8 @@ async function saveAccounts() {
     });
     state.savedAccounts = clone(result.account);
     state.revision = result.revision;
-    if (state.accountEditGeneration === submittedGeneration) {
+    const current = state.accountEditGeneration === submittedGeneration;
+    if (current) {
       state.accounts = result.account;
       state.selectedAccounts.clear();
       state.dirty = false;
@@ -4186,6 +4212,7 @@ async function saveAccounts() {
       notify('已保存先前的修改；保存期间有新的本地编辑，请再次点击「保存并应用」。');
     }
     renderAccounts();
+    return current;
   } finally {
     submit.disabled = false;
   }
@@ -4356,6 +4383,12 @@ function releaseQRCode() {
   state.qr = null;
   clearTimeout(qr.timer);
   qr.controller.abort();
+  qr.pendingCredentials = null;
+  if (qr.resolveConfirm) {
+    const resolve = qr.resolveConfirm;
+    qr.resolveConfirm = null;
+    resolve(false);
+  }
   const removal = qr.path ? deleteQrBind(qr.path, qr.token) : null;
   if (qr.imageURL) URL.revokeObjectURL(qr.imageURL);
   $('qr-image').hidden = $('qr-link').hidden = true;
@@ -4363,6 +4396,8 @@ function releaseQRCode() {
   $('qr-link').removeAttribute('href');
   $('qr-jump').hidden = true;
   $('qr-qq-jump').removeAttribute('href');
+  $('qr-confirm').hidden = true;
+  $('qr-confirm-message').textContent = '';
   $('qr-code').hidden = false;
   $('qr-toggle-code').setAttribute('aria-expanded', 'false');
   $('qr-toggle-code').textContent = '改用二维码';
@@ -4457,13 +4492,61 @@ async function toggleQrBindCode() {
   }
 }
 
+function confirmQrDuplicate(qr, appId) {
+  if (!qrIsOpen(qr)) return Promise.resolve(false);
+  $('qr-jump').hidden = true;
+  $('qr-code').hidden = true;
+  $('qr-status').hidden = true;
+  $('qr-actions').hidden = true;
+  $('qr-confirm-message').textContent = `账号 ${appId} 已存在。仅更新 AppSecret 并保存？`;
+  $('qr-confirm').hidden = false;
+  $('qr-confirm-accept').focus();
+  return new Promise((resolve) => {
+    qr.resolveConfirm = (accepted) => {
+      qr.resolveConfirm = null;
+      $('qr-confirm').hidden = true;
+      $('qr-confirm-message').textContent = '';
+      resolve(accepted);
+    };
+  });
+}
+
+async function finishQrBind(qr, credentials) {
+  if (!qrIsOpen(qr)) return;
+  clearTimeout(qr.timer);
+  qr.timer = null;
+  if (qr.jumpMode && qr.apply === createScannedAccount) {
+    // 移动端在页面内确认重复账号覆盖，避免浏览器静默拦截切回前台时的 window.confirm。
+    qr.path = '';
+    try {
+      await qr.apply(credentials, {
+        confirmDuplicate: (appId) => confirmQrDuplicate(qr, appId),
+        beforeSave: () => {
+          if (state.qr === qr) closeQRCode();
+        },
+      });
+    } catch (error) {
+      notifyError(error);
+    } finally {
+      if (state.qr === qr) closeQRCode();
+    }
+    return;
+  }
+  closeQRCode();
+  try {
+    await qr.apply(credentials);
+  } catch (error) {
+    notifyError(error);
+  }
+}
+
 function scheduleQrBindPoll(qr) {
-  if (!qrIsOpen(qr) || qr.polling || qr.timer) return;
+  if (!qrIsOpen(qr) || qr.polling || qr.timer || qr.pendingCredentials) return;
   qr.timer = setTimeout(() => pollQrBind(qr), qr.interval);
 }
 
 async function pollQrBind(qr) {
-  if (!qrIsOpen(qr) || !qr.path || qr.polling || qr.controller.signal.aborted) return;
+  if (!qrIsOpen(qr) || !qr.path || qr.polling || qr.pendingCredentials || qr.controller.signal.aborted) return;
   clearTimeout(qr.timer);
   qr.timer = null;
   qr.polling = true;
@@ -4475,12 +4558,12 @@ async function pollQrBind(qr) {
         ? result.credentials.filter((item) => item?.app_id && item?.app_secret)
         : [];
       if (!credentials.length) throw new Error('未收到机器人凭据，请刷新二维码重试。');
-      closeQRCode();
-      try {
-        await qr.apply(credentials);
-      } catch (error) {
-        notifyError(error);
+      if (document.hidden) {
+        qr.pendingCredentials = credentials;
+        $('qr-status').textContent = 'QQ 已确认授权，返回此页面后继续…';
+        return;
       }
+      await finishQrBind(qr, credentials);
     } else if (result.status === 0 || result.status === 1) {
       if (!qr.loadingImage) $('qr-status').textContent = qr.waitMessage;
     } else {
@@ -4493,7 +4576,13 @@ async function pollQrBind(qr) {
     showQrBindError(qr, error.message);
   } finally {
     qr.polling = false;
-    if (qr.repollOnSettle && qrIsOpen(qr)) {
+    if (qr.pendingCredentials) {
+      if (!document.hidden && qrIsOpen(qr)) {
+        const pending = qr.pendingCredentials;
+        qr.pendingCredentials = null;
+        await finishQrBind(qr, pending);
+      }
+    } else if (qr.repollOnSettle && qrIsOpen(qr)) {
       qr.repollOnSettle = false;
       pollQrBind(qr);
     } else {
@@ -4512,6 +4601,7 @@ async function startQrBind(apply) {
     qr.interval = result.poll_interval * 1000;
     qr.path = pathFor(result);
     const jumpUrl = prefersQQJumpLogin() && buildQQForwardUrl(result.qr_url);
+    qr.jumpMode = Boolean(jumpUrl);
     qr.waitMessage = jumpUrl ? '请在 QQ 中确认绑定。' : '请使用手机 QQ 扫码并确认绑定。';
     setQRLink(result.qr_url, qrBindOrigin);
     if (jumpUrl) {
@@ -6277,6 +6367,8 @@ bind('account-add-qr', () => {
 });
 bind('account-qr-fill', () => startQrBind(fillScannedAccount));
 bind('qr-toggle-code', toggleQrBindCode);
+bind('qr-confirm-accept', () => state.qr?.resolveConfirm?.(true));
+bind('qr-confirm-skip', () => state.qr?.resolveConfirm?.(false));
 bind('qr-refresh', () => {
   if (state.qr?.apply) return startQrBind(state.qr.apply);
 });
@@ -6517,13 +6609,20 @@ document.addEventListener('visibilitychange', () => {
     stopUptimeLoop();
     return;
   }
-  if (qr?.apply && qr.path) {
-    if (qr.polling && qr.sawHidden) {
-      qr.repollOnSettle = true;
+  if (qr?.apply) {
+    if (qr.pendingCredentials && !qr.polling && qrIsOpen(qr)) {
+      const pending = qr.pendingCredentials;
+      qr.pendingCredentials = null;
       qr.sawHidden = false;
-    } else if (!qr.polling) {
-      qr.sawHidden = false;
-      pollQrBind(qr);
+      finishQrBind(qr, pending);
+    } else if (qr.path) {
+      if (qr.polling && qr.sawHidden) {
+        qr.repollOnSettle = true;
+        qr.sawHidden = false;
+      } else if (!qr.polling) {
+        qr.sawHidden = false;
+        pollQrBind(qr);
+      }
     }
   }
   if (state.tkBridge?.id) refreshTkPreview(state.tkBridge);

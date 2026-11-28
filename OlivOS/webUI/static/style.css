@@ -3318,6 +3318,13 @@ dialog::backdrop {
 #qr-dialog {
   width: min(420px, calc(100vw - 30px));
 }
+#qr-confirm-message {
+  margin: 0;
+  color: var(--text);
+}
+#qr-confirm .dialog-actions {
+  flex-wrap: wrap;
+}
 #qr-jump-actions {
   display: flex;
   flex-wrap: wrap;
