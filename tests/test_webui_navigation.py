@@ -1315,12 +1315,13 @@ def test_account_dialog_touch_select_opens_only_on_tap(browser, qr_device, from_
     browser.click('[data-page="accounts"]')
     browser.wait.until(lambda _: browser.find('#accounts').is_displayed())
     browser.click('#add-account')
+    browser.click('#account-form details > summary')
     select = '#account-server-type'
 
-    def activation_point():
+    def activation_point(recenter=False):
         return driver.execute_script('''
             const control = document.querySelector(arguments[0]);
-            control.scrollIntoView({block: 'center'});
+            if (arguments[2]) control.scrollIntoView({block: 'center'});
             const target = arguments[1] ? control.labels[0] : control;
             let bounds = control.getBoundingClientRect();
             if (target !== control) {
@@ -1330,18 +1331,42 @@ def test_account_dialog_touch_select_opens_only_on_tap(browser, qr_device, from_
             }
             const x = (bounds.left + bounds.right) / 2, y = (bounds.top + bounds.bottom) / 2;
             return document.elementFromPoint(x, y) === target ? [x, y] : null;
-        ''', select, from_label)
+        ''', select, from_label, recenter)
 
     def touch(event_type, point=None):
         points = [] if point is None else [{'x': point[0], 'y': point[1], 'id': 0}]
         driver.execute_cdp_cmd('Input.dispatchTouchEvent', {'type': event_type, 'touchPoints': points})
 
     before = browser.attribute(select, 'value')
-    x, y = browser.wait.until(lambda _: activation_point())
+    x, y = browser.wait.until(lambda _: activation_point(recenter=True))
+    before_scroll, max_scroll = driver.execute_script('''
+        const dialog = document.getElementById('account-dialog');
+        const select = document.querySelector(arguments[0]);
+        window.accountSelectSwipe = {ended: false, opened: false};
+        const start = dialog.scrollTop;
+        dialog.addEventListener('scrollend', () => {
+            if (dialog.scrollTop !== start) window.accountSelectSwipe.ended = true;
+        });
+        const observer = new MutationObserver((records) => {
+            if (select.getAttribute('aria-expanded') === 'true' || records.some(r => r.oldValue === 'true')) {
+                window.accountSelectSwipe.opened = true;
+            }
+        });
+        observer.observe(select, {attributes: true, attributeFilter: ['aria-expanded'], attributeOldValue: true});
+        return [start, dialog.scrollHeight - dialog.clientHeight];
+    ''', select)
+    assert max_scroll >= 100
     touch('touchStart', (x, y))
-    assert browser.attribute(select, 'aria-expanded') == 'false'
-    touch('touchMove', (x, y + 110))
-    touch('touchEnd')
+    try:
+        touch('touchMove', (x, y + (100 if before_scroll > max_scroll / 2 else -100)))
+        # 等待滚动实际开始再抬起，避免输入太快被合并为轻点。
+        browser.wait.until(lambda _: driver.execute_script(
+            'return document.getElementById("account-dialog").scrollTop',
+        ) != before_scroll)
+    finally:
+        touch('touchEnd')
+    browser.wait.until(lambda _: driver.execute_script('return window.accountSelectSwipe.ended'))
+    assert not driver.execute_script('return window.accountSelectSwipe.opened')
     assert browser.attribute(select, 'aria-expanded') == 'false'
     assert browser.attribute(select, 'value') == before
 
@@ -2631,7 +2656,7 @@ def test_account_touch_drag_can_cancel_and_reorder_at_320px(account_transfer):
     try:
         touch('touchStart', y)
         touch('touchMove', target)
-        assert account_pointer_capture(browser, 'touch')
+        browser.wait.until(lambda _: account_pointer_capture(browser, 'touch'))
         touch('touchCancel')
         assert account_order(browser) == list(ACCOUNT_IDS)
         assert not browser.text('#accounts-dirty')
@@ -2641,9 +2666,13 @@ def test_account_touch_drag_can_cancel_and_reorder_at_320px(account_transfer):
               row => row.getAnimations().every(animation => animation.playState === 'finished'));
         '''))
 
+        x, y, target = account_drag_coordinates(browser)
+        assert driver.execute_script('''
+            return document.elementFromPoint(arguments[0], arguments[1])?.matches('.account-drag-handle');
+        ''', x, y)
         touch('touchStart', y)
         touch('touchMove', target)
-        assert account_pointer_capture(browser, 'touch')
+        browser.wait.until(lambda _: account_pointer_capture(browser, 'touch'))
         touch('touchEnd')
         assert account_order(browser) == [51002, 51003, 51001]
         assert browser.text('#accounts-dirty') == '有未应用的修改'

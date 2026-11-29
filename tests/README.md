@@ -36,6 +36,8 @@ PowerShell 使用 `$env:OLIVOS_WEBUI_BROWSER='1'` 后运行同一 pytest 命令�
 - 统一使用 `browser.click` / `hover` / `press` / `release` / `text` / `attribute`；
   `browser.find(...)` 返回按选择器重新定位的包装对象，读取时不会持有过期句柄。
 - 需要传给 `execute_script` 时传选择器，由脚本内重新查询，不要传元素。
+- 触屏用例使用真实 CDP 输入：检查弹窗防误触时，等滚动开始后抬指，收到 `scrollend` 再轻点；
+  取消拖拽后重读当前坐标。验证横向滚动保留前，显式把移动端表格滚到非零位置。
 
 ## 覆盖率
 

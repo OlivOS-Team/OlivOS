@@ -165,12 +165,16 @@ def account_scroll(browser, mobile):
 def test_account_removal_and_save_keep_actual_scroll(open_accounts, mobile, tail):
     ids = list(range(63000, 63027))
     browser = open_accounts([transfer_account(account_id) for account_id in ids],
-                            width=540 if mobile else 1200, height=640)
+                            width=390 if mobile else 1200, height=640)
     target = len(ids) if tail else 15
     selector = f'#account-rows tr:nth-child({target}) .actions button.danger'
     browser.driver.execute_script('''
         const button = document.querySelector(arguments[0]);
         button.scrollIntoView({block: 'center', inline: 'nearest'});
+        if (arguments[2]) {
+            const table = button.closest('.table-wrap');
+            table.scrollLeft = table.scrollWidth - table.clientWidth;
+        }
         if (arguments[1]) {
             const scroller = arguments[2] ? document.scrollingElement : document.querySelector('main');
             scroller.scrollTop = scroller.scrollHeight;
