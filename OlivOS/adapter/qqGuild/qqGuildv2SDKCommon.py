@@ -2286,6 +2286,7 @@ def _do_qq_group_api_request(bot_info, api_obj, req_type, op_key, wait=False):
             'active': False,
             'http_status': None,
             'error_code': qqGroupApiDeniedCode,
+            'code': None,
             'error': 'QQ official API %d denied for this bot' % qqGroupApiDeniedCode,
             'response': None,
             'raw_response': None,
@@ -2303,6 +2304,7 @@ def _do_qq_group_api_request(bot_info, api_obj, req_type, op_key, wait=False):
     if backoff_until > now_mono:
         return {
             'active': False, 'http_status': None, 'error_code': None,
+            'code': None,
             'error': 'QQ group API backoff (%s)' % op_key, 'response': None,
             'raw_response': None,
             'denied': False, 'rate_limited': False, 'backed_off': True
@@ -2312,6 +2314,7 @@ def _do_qq_group_api_request(bot_info, api_obj, req_type, op_key, wait=False):
             'active': False,
             'http_status': None,
             'error_code': None,
+            'code': None,
             'error': 'QQ group API rate limit reached (%s)' % op_key,
             'response': None,
             'raw_response': None,
@@ -2327,6 +2330,10 @@ def _do_qq_group_api_request(bot_info, api_obj, req_type, op_key, wait=False):
         except Exception:
             raw_obj = None
     api_code, api_codes = _extract_qq_api_codes(raw_obj)
+    api_short_code = (
+        _parse_qq_api_code_value(raw_obj.get('code', None))
+        if type(raw_obj) is dict else None
+    )
     error_message = None
     if type(raw_obj) is dict:
         error_message = raw_obj.get('message', raw_obj.get('msg', None))
@@ -2350,6 +2357,7 @@ def _do_qq_group_api_request(bot_info, api_obj, req_type, op_key, wait=False):
         'active': flag_success,
         'http_status': api_obj.res_code,
         'error_code': api_code,
+        'code': api_short_code,
         'error': None if flag_success else error_message,
         'response': raw_obj,
         'raw_response': api_obj.res,
@@ -5480,6 +5488,7 @@ class event_action_common(object):
             'message_id': None if message_id is None else str(message_id),
             'http_status': None,
             'error_code': None,
+            'code': None,
             'error': str(error),
             'response': None
         })
@@ -5516,6 +5525,12 @@ class event_action_common(object):
         res_data = OlivOS.contentAPI.api_result_data_template.universal_result()
         raw_obj = init_api_json(api_obj.res)
         api_code = event_action._get_api_error_code(raw_obj)
+        # code 保留平台原始短码(如 11255)，与 error_code(优先 8 位 err_code)并存，
+        # 两者在部分场景一致(40064010)、部分场景不同(11255 / 40011028)。
+        api_short_code = (
+            _parse_qq_api_code_value(raw_obj.get('code', None))
+            if type(raw_obj) is dict else None
+        )
         if operation == 'delete' and chat_type in ['qq_group', 'qq_private']:
             # QQ 群/C2C 撤回文档明确以 HTTP 200 表示成功，响应体可为空。
             flag_http_success = api_obj.res_code == 200
@@ -5568,6 +5583,7 @@ class event_action_common(object):
             'timestamp': timestamp,
             'http_status': api_obj.res_code,
             'error_code': api_code,
+            'code': api_short_code,
             'error': None if flag_success else error_message,
             'pending_review': flag_async_accepted,
             'response': raw_obj if raw_obj is not None else api_obj.res
@@ -7728,9 +7744,11 @@ class event_action_common(object):
             except Exception:
                 raw_obj = None
         api_code = None
+        api_short_code = None
         error_message = None
         if type(raw_obj) is dict:
             api_code = event_action._get_api_error_code(raw_obj)
+            api_short_code = _parse_qq_api_code_value(raw_obj.get('code', None))
             error_message = raw_obj.get('message', raw_obj.get('msg', None))
         flag_success = (
             api_obj.res_code is not None
@@ -7742,6 +7760,7 @@ class event_action_common(object):
             'operation': str(operation),
             'http_status': api_obj.res_code,
             'error_code': api_code,
+            'code': api_short_code,
             'error': None if flag_success else error_message,
             'response': raw_obj if raw_obj is not None else api_obj.res
         })
@@ -9633,21 +9652,22 @@ def _register_sent_message(bot_hash, chat_type, chat_id, message_id, timestamp=N
 
 
 def _check_sent_message_for_delete(bot_hash, chat_type, chat_id, message_id):
-    """仅校验本进程已知消息；重启前发送的未知消息仍交给平台判断。"""
+    """只做会话归属校验；撤回时限与操作权限交给平台判断。
+
+    官方对撤回时限的判定与群内身份相关（管理员对普通成员消息、机器人对自己发出的消息
+    实际表现并不一致），本地猜不准，预判只会把平台的合法操作挡在外面。
+    因此这里只保留本进程能确定的一条：消息 ID 属于另一个会话，防止插件传错 ID 误撤。
+    进程重启后缓存为空，未知消息一律交给平台判断。
+    """
     bot_hash = str(bot_hash)
     chat_type = str(chat_type)
     chat_id = str(chat_id)
     message_id = str(message_id)
-    target_key = (bot_hash, chat_type, chat_id, message_id)
-    now = time.monotonic()
     with sdkSentMessageInfoLock:
-        target_data = sdkSentMessageInfo.get(target_key)
-        if target_data is not None:
-            if now - target_data['created_monotonic'] > 120:
-                return 'message recall window exceeded'
-            return None
         for cache_key in sdkSentMessageInfo:
             if cache_key[0] == bot_hash and cache_key[3] == message_id:
+                if cache_key[1] == chat_type and cache_key[2] == chat_id:
+                    return None
                 return 'message does not belong to the target chat'
     return None
 

@@ -505,6 +505,59 @@ def test_delete_message_stops_on_cache_or_rate_limit(monkeypatch, delete_error, 
     assert result['data']['error'] == error
 
 
+def test_delete_message_does_not_prejudge_recall_window(monkeypatch):
+    '''超过 2 分钟的消息不得被本地预判拦下，时限交给平台判断。'''
+
+    monkeypatch.setattr(common, 'sdkSentMessageInfo', {
+        ('bot-hash', 'qq_group', 'group-1', 'm1'): {
+            'created_monotonic': 0.0,
+            'timestamp': None
+        }
+    })
+    monkeypatch.setattr(common, '_acquire_delete_rate', lambda bot_hash: True)
+    fake_api = FakeAPI(
+        '{"message":"已超出消息撤回时限","code":40064004,"err_code":40064004}',
+        400
+    )
+    monkeypatch.setattr(common.API, 'deleteQQMessage', lambda bot_info: fake_api)
+    monkeypatch.setattr(common, 'get_SDK_bot_info_from_Event', lambda event: None)
+    result = ACTION.delete_message(make_event(), 'qq_group', 'group-1', 'm1')
+    assert fake_api.calls == ['DELETE']
+    assert result['data']['http_status'] == 400
+
+
+@pytest.mark.parametrize('body,expected_code,expected_error_code', [
+    (
+        '{"message":"操作失败，消息已被本机器人撤回，无法重复操作",'
+        '"code":40064010,"err_code":40064010}',
+        40064010,
+        40064010
+    ),
+    (
+        '{"message":"请求的资源不存在(用户/群已注销)","code":11255,"err_code":40011028}',
+        11255,
+        40011028
+    ),
+])
+def test_delete_message_exposes_short_code_and_err_code(
+    monkeypatch,
+    body,
+    expected_code,
+    expected_error_code
+):
+    '''返回结构同时暴露平台原始短码 code 与 error_code(err_code 优先)。'''
+
+    monkeypatch.setattr(common, '_check_sent_message_for_delete', lambda *args: None)
+    monkeypatch.setattr(common, '_acquire_delete_rate', lambda bot_hash: True)
+    fake_api = FakeAPI(body, 400)
+    monkeypatch.setattr(common.API, 'deleteQQMessage', lambda bot_info: fake_api)
+    monkeypatch.setattr(common, 'get_SDK_bot_info_from_Event', lambda event: None)
+    result = ACTION.delete_message(make_event(), 'qq_group', 'group-1', 'm1')
+    assert result['active'] is False
+    assert result['data']['code'] == expected_code
+    assert result['data']['error_code'] == expected_error_code
+
+
 @pytest.mark.parametrize('extend,expected', [
     ({'flag_from_qq': True}, ('qq_group', 'channel-1')),
     ({'flag_from_qq': True, 'flag_from_direct': True}, ('qq_private', 'user-1')),
