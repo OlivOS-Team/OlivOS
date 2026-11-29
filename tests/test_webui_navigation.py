@@ -1410,9 +1410,7 @@ def test_mobile_qr_prefers_qq_jump_with_exact_utf8_url(browser, account_qr, qr_d
     assert browser.text('#qr-qq-jump') == '在 QQ 中登录'
     assert browser.text('#qr-toggle-code') == '改用二维码'
     assert browser.attribute('#qr-toggle-code', 'aria-expanded') == 'false'
-    jump = browser.find('#qr-qq-jump').raw()
-    assert jump.get_dom_attribute('target') == '_blank'
-    assert {'noopener', 'noreferrer'} <= set((jump.get_dom_attribute('rel') or '').split())
+    assert browser.find('#qr-qq-jump').raw().get_dom_attribute('target') is None
     assert not browser.find('#qr-image').is_displayed() and not browser.find('#qr-link').is_displayed()
     assert browser.find('#qr-image').raw().get_dom_attribute('src') is None
 
@@ -1635,25 +1633,28 @@ def test_mobile_qr_jump_click_keeps_dialog_and_completes_on_return(browser, acco
         choose_account_preset(browser, 'QQ官方/公域/V2')
         browser.click('#account-qr-fill')
     browser.wait.until(lambda _: browser.find('#qr-qq-jump').is_displayed())
-    main_handle = driver.current_window_handle
+    assert len(driver.window_handles) == 1
     driver.execute_script('''
-        window.__qrJumpUnloads = 0;
-        window.addEventListener('beforeunload', () => { window.__qrJumpUnloads += 1; });
-        window.addEventListener('pagehide', () => { window.__qrJumpUnloads += 1; });
+        window.__qrJumpBeforePrevent = null;
+        document.getElementById('qr-qq-jump').addEventListener('click', (ev) => {
+          window.__qrJumpBeforePrevent = ev.defaultPrevented;
+          ev.preventDefault();
+        });
     ''')
-    try:
-        browser.click('#qr-qq-jump')
-        browser.wait.until(lambda _: len(driver.window_handles) >= 1)
-    finally:
-        for handle in list(driver.window_handles):
-            if handle != main_handle:
-                driver.switch_to.window(handle)
-                driver.close()
-        driver.switch_to.window(main_handle)
-
-    state_after = driver.execute_script(
-        'return [window.__qrJumpUnloads, document.getElementById("qr-dialog").open]')
-    assert state_after == [0, True]
+    browser.click('#qr-qq-jump')
+    state_after = driver.execute_script('''
+        const beforeEvent = new Event('beforeunload', { cancelable: true });
+        window.dispatchEvent(beforeEvent);
+        window.dispatchEvent(new Event('pagehide'));
+        return [
+          window.__qrJumpBeforePrevent,
+          beforeEvent.defaultPrevented,
+          document.getElementById('qr-dialog').open,
+          Boolean(state.qr),
+        ];
+    ''')
+    assert len(driver.window_handles) == 1
+    assert state_after == [False, False, True, True]
     assert browser.find('#qr-qq-jump').is_displayed()
     assert not any(method == 'DELETE' and '/qr-bind/' in path for method, path, _ in account_qr.calls)
 

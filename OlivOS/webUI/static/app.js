@@ -6366,6 +6366,9 @@ bind('account-add-qr', () => {
   return startQrBind(createScannedAccount);
 });
 bind('account-qr-fill', () => startQrBind(fillScannedAccount));
+bind('qr-qq-jump', () => {
+  if (state.qr) state.qr.skipBeforeUnloadUntil = Date.now() + 2500;
+});
 bind('qr-toggle-code', toggleQrBindCode);
 bind('qr-confirm-accept', () => state.qr?.resolveConfirm?.(true));
 bind('qr-confirm-skip', () => state.qr?.resolveConfirm?.(false));
@@ -6610,6 +6613,7 @@ document.addEventListener('visibilitychange', () => {
     return;
   }
   if (qr?.apply) {
+    qr.skipBeforeUnloadUntil = 0;
     if (qr.pendingCredentials && !qr.polling && qrIsOpen(qr)) {
       const pending = qr.pendingCredentials;
       qr.pendingCredentials = null;
@@ -6648,6 +6652,8 @@ bind('exit', async () => {
   }
 });
 window.addEventListener('beforeunload', (ev) => {
+  const qr = state.qr;
+  if (qr && Date.now() < (qr.skipBeforeUnloadUntil || 0)) return;
   if (state.dirty) {
     // 用户可以取消离开：此时不要销毁仍在编辑的绑定。
     ev.preventDefault();
@@ -6659,6 +6665,7 @@ window.addEventListener('beforeunload', (ev) => {
 });
 window.addEventListener('pagehide', () => {
   const qr = state.qr;
+  if (qr && Date.now() < (qr.skipBeforeUnloadUntil || 0)) return;
   const worker = navigator.serviceWorker?.controller;
   if (qr?.path && worker?.scriptURL === new URL('/service-worker.js', location.origin).href) {
     worker.postMessage({ type: 'olivos:cancel-qr-bind', path: qr.path, token: qr.token });
