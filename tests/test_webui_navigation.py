@@ -1295,7 +1295,7 @@ def test_account_dialog_custom_select_is_not_covered_by_modal(browser):
     ''')
     select.send_keys(Keys.ESCAPE)
     browser.wait.until(lambda _: not driver.find_elements(By.CSS_SELECTOR, '.select-menu'))
-    select.click()
+    select.send_keys(Keys.ENTER)
     browser.wait.until(lambda _: browser.find('.select-menu').is_displayed())
     labels = driver.execute_script(
         'return [...document.querySelectorAll(".select-menu-option")].map(item => item.textContent)')
@@ -1305,6 +1305,101 @@ def test_account_dialog_custom_select_is_not_covered_by_modal(browser):
         select.querySelector('option[value="dynamic-sdk"]')?.remove();
         closeSelectMenu();
     ''')
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize('from_label', [False, True], ids=['select', 'label'])
+def test_account_dialog_touch_select_opens_only_on_tap(browser, qr_device, from_label):
+    driver = browser.driver
+    browser.open_sidebar()
+    browser.click('[data-page="accounts"]')
+    browser.wait.until(lambda _: browser.find('#accounts').is_displayed())
+    browser.click('#add-account')
+    browser.click('#account-form details > summary')
+    select = '#account-server-type'
+
+    def activation_point(recenter=False):
+        return driver.execute_script('''
+            const control = document.querySelector(arguments[0]);
+            if (arguments[2]) control.scrollIntoView({block: 'center'});
+            const target = arguments[1] ? control.labels[0] : control;
+            let bounds = control.getBoundingClientRect();
+            if (target !== control) {
+              const text = document.createRange();
+              text.selectNodeContents(target.firstChild);
+              bounds = text.getBoundingClientRect();
+            }
+            const x = (bounds.left + bounds.right) / 2, y = (bounds.top + bounds.bottom) / 2;
+            return document.elementFromPoint(x, y) === target ? [x, y] : null;
+        ''', select, from_label, recenter)
+
+    def touch(event_type, point=None):
+        points = [] if point is None else [{'x': point[0], 'y': point[1], 'id': 0}]
+        driver.execute_cdp_cmd('Input.dispatchTouchEvent', {'type': event_type, 'touchPoints': points})
+
+    before = browser.attribute(select, 'value')
+    x, y = browser.wait.until(lambda _: activation_point(recenter=True))
+    before_scroll, max_scroll = driver.execute_script('''
+        const dialog = document.getElementById('account-dialog');
+        const select = document.querySelector(arguments[0]);
+        window.accountSelectSwipe = {ended: false, opened: false};
+        const start = dialog.scrollTop;
+        dialog.addEventListener('scrollend', () => {
+            if (dialog.scrollTop !== start) window.accountSelectSwipe.ended = true;
+        });
+        const observer = new MutationObserver((records) => {
+            if (select.getAttribute('aria-expanded') === 'true' || records.some(r => r.oldValue === 'true')) {
+                window.accountSelectSwipe.opened = true;
+            }
+        });
+        observer.observe(select, {attributes: true, attributeFilter: ['aria-expanded'], attributeOldValue: true});
+        return [start, dialog.scrollHeight - dialog.clientHeight];
+    ''', select)
+    assert max_scroll >= 100
+    touch('touchStart', (x, y))
+    try:
+        touch('touchMove', (x, y + (100 if before_scroll > max_scroll / 2 else -100)))
+        # 等待滚动实际开始再抬起，避免输入太快被合并为轻点。
+        browser.wait.until(lambda _: driver.execute_script(
+            'return document.getElementById("account-dialog").scrollTop',
+        ) != before_scroll)
+    finally:
+        touch('touchEnd')
+    browser.wait.until(lambda _: driver.execute_script('return window.accountSelectSwipe.ended'))
+    assert not driver.execute_script('return window.accountSelectSwipe.opened')
+    assert browser.attribute(select, 'aria-expanded') == 'false'
+    assert browser.attribute(select, 'value') == before
+
+    driver.execute_async_script('''
+        const select = document.querySelector(arguments[0]);
+        const dialog = select.closest('dialog');
+        const done = arguments[1];
+        const top = dialog.scrollTop;
+        const settled = () => requestAnimationFrame(() => requestAnimationFrame(done));
+        const onScrollEnd = () => settled();
+        dialog.addEventListener('scrollend', onScrollEnd, {once: true});
+        select.scrollIntoView({block: 'center'});
+        if (dialog.scrollTop === top) {
+            dialog.removeEventListener('scrollend', onScrollEnd);
+            settled();
+        }
+    ''', select)
+    touch('touchStart', browser.wait.until(lambda _: activation_point()))
+    assert browser.attribute(select, 'aria-expanded') == 'false'
+    touch('touchEnd')
+    browser.wait.until(lambda _: browser.attribute(select, 'aria-expanded') == 'true')
+    option = browser.wait.until(lambda _: driver.execute_script('''
+        const menu = document.querySelector('.select-menu');
+        if (!menu || menu.getAnimations().some((animation) => animation.playState !== 'finished')) return null;
+        const option = [...menu.querySelectorAll('[role="option"]')].find((item) => item.textContent === 'websocket');
+        const r = option.getBoundingClientRect();
+        const x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2;
+        return document.elementFromPoint(x, y)?.closest('[role="option"]') === option ? [x, y] : null;
+    '''))
+    touch('touchStart', option)
+    touch('touchEnd')
+    browser.wait.until(lambda _: browser.attribute(select, 'value') == 'websocket')
+    assert browser.attribute(select, 'aria-expanded') == 'false'
 
 
 @pytest.fixture
@@ -1423,7 +1518,7 @@ def test_mobile_qr_prefers_qq_jump_with_exact_utf8_url(browser, account_qr, qr_d
     assert params['t'].isdigit()
     decoded = base64.b64decode(params['url_prefix'], validate=True).decode('utf-8')
     task_id, = account_qr.remote.keys
-    assert decoded == f'{connect_url}?task_id={task_id}&_wv=2'
+    assert decoded == f'{connect_url}?task_id={task_id}&_wv=2&source=OlivOS'
 
 
 @pytest.mark.browser
@@ -1623,6 +1718,197 @@ def test_mobile_qr_foreground_polls_once_without_waiting_for_timer(
 
 
 @pytest.mark.browser
+@pytest.mark.parametrize('mode', ['quick', 'editor'])
+def test_mobile_qr_jump_click_keeps_dialog_and_completes_on_return(browser, account_qr, qr_device, mode):
+    driver = browser.driver
+    if mode == 'quick':
+        quick_account_qr(browser)
+    else:
+        browser.click('#add-account')
+        choose_account_preset(browser, 'QQ官方/公域/V2')
+        browser.click('#account-qr-fill')
+    browser.wait.until(lambda _: browser.find('#qr-qq-jump').is_displayed())
+    assert len(driver.window_handles) == 1
+    driver.execute_script('''
+        window.__qrJumpBeforePrevent = null;
+        document.getElementById('qr-qq-jump').addEventListener('click', (ev) => {
+          window.__qrJumpBeforePrevent = ev.defaultPrevented;
+          ev.preventDefault();
+        });
+    ''')
+    browser.click('#qr-qq-jump')
+    state_after = driver.execute_script('''
+        const beforeEvent = new Event('beforeunload', { cancelable: true });
+        window.dispatchEvent(beforeEvent);
+        window.dispatchEvent(new Event('pagehide'));
+        return [
+          window.__qrJumpBeforePrevent,
+          beforeEvent.defaultPrevented,
+          document.getElementById('qr-dialog').open,
+          Boolean(state.qr),
+        ];
+    ''')
+    assert len(driver.window_handles) == 1
+    assert state_after == [False, False, True, True]
+    assert browser.find('#qr-qq-jump').is_displayed()
+    assert not any(method == 'DELETE' and '/qr-bind/' in path for method, path, _ in account_qr.calls)
+
+    account_qr.remote.status = 2
+    driver.execute_script('''
+        Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+        document.dispatchEvent(new Event('visibilitychange'));
+        delete document.hidden;
+        document.dispatchEvent(new Event('visibilitychange'));
+    ''')
+    browser.wait.until(lambda _: not browser.find('#qr-dialog').is_displayed())
+    if mode == 'editor':
+        assert browser.find('#account-dialog').is_displayed()
+        assert '已填入凭据' in browser.text('#account-status')
+        assert browser.attribute('#account-form [data-field="id"]', 'value') == account_qr.remote.app_id
+        assert browser.attribute('#account-form [data-field="server.access_token"]', 'value') == (
+            account_qr.remote.app_secret)
+        assert not browser.host.account_path.exists() and not browser.text('#accounts-dirty')
+        assert not any(call[:2] == ('POST', '/api/accounts') for call in account_qr.calls)
+        browser.click('#account-form button[type="submit"]')
+        assert not browser.find('#account-dialog').is_displayed()
+        assert not browser.host.account_path.exists()
+        browser.click('#save-accounts')
+    browser.wait.until(
+        lambda _: account_qr.remote.app_id in browser.text('#account-rows') and not browser.text('#accounts-dirty'))
+    assert browser.find('#notice').is_displayed()
+    assert ('已保存' if mode == 'editor' else account_qr.remote.app_id) in browser.text('#notice-message')
+    assert_no_qq_jump(browser)
+
+
+@pytest.mark.browser
+def test_mobile_qr_background_completion_waits_for_foreground_and_shows_notice(
+    browser, account_qr, qr_device, monkeypatch,
+):
+    driver = browser.driver
+    manager = browser.host.qr_bind_manager
+    create = manager.create_session
+    monkeypatch.setattr(manager, 'create_session', lambda: dict(create(), poll_interval=60))
+    quick_account_qr(browser)
+    browser.wait.until(lambda _: browser.find('#qr-qq-jump').is_displayed())
+
+    account_qr.remote.status = 2
+    pending_state = driver.execute_async_script('''
+        const done = arguments[0];
+        Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+        document.dispatchEvent(new Event('visibilitychange'));
+        pollQrBind(state.qr).then(() => done({
+            open: document.getElementById('qr-dialog').open,
+            pending: Boolean(state.qr?.pendingCredentials?.length),
+            noticeHidden: document.getElementById('notice').hidden,
+        }));
+    ''')
+    assert pending_state == {'open': True, 'pending': True, 'noticeHidden': True}
+    assert not browser.host.account_path.exists()
+
+    driver.execute_script('''
+        delete document.hidden;
+        document.dispatchEvent(new Event('visibilitychange'));
+    ''')
+    browser.wait.until(lambda _: not browser.find('#qr-dialog').is_displayed())
+    browser.wait.until(lambda _: browser.host.account_path.is_file() and not browser.text('#accounts-dirty'))
+    assert browser.find('#notice').is_displayed()
+    assert '已添加' in browser.text('#notice-message') and account_qr.remote.app_id in browser.text('#notice-message')
+    assert_no_qq_jump(browser)
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize('accept', [False, True])
+def test_mobile_qr_duplicate_account_prompts_in_dialog_and_handles_choice(
+    browser, account_qr, qr_device, monkeypatch, accept,
+):
+    driver = browser.driver
+    remote = account_qr.remote
+    path = browser.host.account_path
+    remote.status = 2
+    quick_account_qr(browser)
+    browser.wait.until(lambda _: path.is_file() and not browser.text('#accounts-dirty'))
+    original, = json.loads(path.read_text(encoding='utf-8'))['account']
+
+    remote.status = 1
+    remote.app_secret += '-rotated'
+    manager = browser.host.qr_bind_manager
+    create = manager.create_session
+    monkeypatch.setattr(manager, 'create_session', lambda: dict(create(), poll_interval=60))
+    quick_account_qr(browser)
+    browser.wait.until(lambda _: browser.find('#qr-qq-jump').is_displayed())
+
+    remote.status = 2
+    driver.execute_async_script('''
+        const done = arguments[0];
+        Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+        document.dispatchEvent(new Event('visibilitychange'));
+        pollQrBind(state.qr).then(done);
+    ''')
+    driver.execute_script('''
+        delete document.hidden;
+        document.dispatchEvent(new Event('visibilitychange'));
+    ''')
+    browser.wait.until(lambda _: browser.find('#qr-confirm').is_displayed())
+    assert remote.app_id in browser.text('#qr-confirm-message')
+    assert '已存在' in browser.text('#qr-confirm-message')
+
+    if accept:
+        browser.click('#qr-confirm-accept')
+        browser.wait.until(lambda _: not browser.find('#qr-dialog').is_displayed())
+        browser.wait.until(lambda _: '已更新' in browser.text('#notice-message'))
+        updated, = json.loads(path.read_text(encoding='utf-8'))['account']
+        assert updated['server']['access_token'] == remote.app_secret
+    else:
+        browser.click('#qr-confirm-skip')
+        browser.wait.until(lambda _: not browser.find('#qr-dialog').is_displayed())
+        browser.wait.until(lambda _: '未更新' in browser.text('#notice-message'))
+        assert json.loads(path.read_text(encoding='utf-8'))['account'] == [original]
+    assert not browser.find('#qr-confirm').is_displayed()
+    assert browser.find('#notice').is_displayed() and remote.app_id in browser.text('#notice-message')
+
+
+@pytest.mark.browser
+def test_mobile_qr_background_network_failure_keeps_session_and_recovers(browser, account_qr, qr_device, monkeypatch):
+    driver = browser.driver
+    manager = browser.host.qr_bind_manager
+    create = manager.create_session
+    monkeypatch.setattr(manager, 'create_session', lambda: dict(create(), poll_interval=60))
+    quick_account_qr(browser)
+    browser.wait.until(lambda _: browser.find('#qr-qq-jump').is_displayed())
+
+    failed = driver.execute_async_script('''
+        const done = arguments[0];
+        const origFetch = window.fetch;
+        let dropped = false;
+        window.fetch = (path, options) => {
+          if (!dropped && typeof path === 'string' && /^\\/api\\/accounts\\/qqguild\\/qr-bind\\/[^/]+$/.test(path) &&
+              (options?.method ?? 'GET') === 'GET') {
+            dropped = true;
+            return Promise.reject(new TypeError('Failed to fetch'));
+          }
+          return origFetch(path, options);
+        };
+        Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+        document.dispatchEvent(new Event('visibilitychange'));
+        pollQrBind(state.qr).then(() => {
+          window.fetch = origFetch;
+          done({ dropped, open: document.getElementById('qr-dialog').open, hasQr: Boolean(state.qr) });
+        });
+    ''')
+    assert failed == {'dropped': True, 'open': True, 'hasQr': True}
+    assert browser.find('#qr-qq-jump').is_displayed()
+    assert not any(method == 'DELETE' and '/qr-bind/' in path for method, path, _ in account_qr.calls)
+
+    account_qr.remote.status = 2
+    driver.execute_script('''
+        delete document.hidden;
+        document.dispatchEvent(new Event('visibilitychange'));
+    ''')
+    browser.wait.until(lambda _: account_qr.remote.app_id in browser.text('#account-rows'))
+    assert_no_qq_jump(browser)
+
+
+@pytest.mark.browser
 def test_account_split_menu_and_qr_preset_visibility(browser, account_qr):
     from selenium.webdriver.common.by import By
     from selenium.webdriver.common.keys import Keys
@@ -1722,29 +2008,39 @@ def test_qr_quick_account_saves_then_updates_only_confirmed_secret(browser, acco
 
 @pytest.mark.browser
 @pytest.mark.parametrize(('preset', 'review'), [
-    ('QQ官方/私域/V2', ''), ('QQ官方/公域/V2/Webhook', 'Webhook'), ('QQ官方/沙盒/V2/指定intents', 'intents'),
+    ('QQ官方/私域/V2', '账号配置'), ('QQ官方/公域/V2/Webhook', 'Webhook'), ('QQ官方/沙盒/V2/指定intents', 'intents'),
 ])
 def test_account_qr_editor_stages_until_manual_save(browser, account_qr, preset, review):
     remote = account_qr.remote
     path = browser.host.account_path
     browser.click('#add-account')
     choose_account_preset(browser, preset)
+    browser.type_text('#account-form [data-field="id"]', '1234')
+    browser.click('#account-debug')
     browser.click('#account-qr-fill')
     qr_blob(browser)
     assert browser.attribute('#qr-link', 'href').startswith('https://q.qq.com/qqbot/openclaw/connect.html?')
     assert_no_qq_jump(browser)
     remote.status = 2
     browser.wait.until(lambda _: not browser.find('#qr-dialog').is_displayed())
-    if review:
-        assert browser.find('#account-dialog').is_displayed()
-        assert review in browser.text('#account-error')
-        assert browser.attribute('#account-form [data-field="id"]', 'value') == remote.app_id
-        assert browser.attribute('#account-form [data-field="server.access_token"]', 'value') == remote.app_secret
-        if review == 'Webhook':
-            browser.wait.until(lambda _: browser.attribute('#webhook-url', 'value').endswith('/' + remote.app_id))
-        else:
-            browser.type_text('#account-form [data-field="server.port"]', '33554432')
-        browser.click('#account-form button[type="submit"]')
+    assert browser.find('#account-dialog').is_displayed()
+    assert review in browser.text('#account-status') and '确定' in browser.text('#account-status')
+    assert not browser.text('#account-error')
+    assert browser.driver.execute_script('''
+        const note = document.getElementById('account-status');
+        const [r, g, b] = getComputedStyle(note).color.match(/[0-9]+/g).map(Number);
+        return g > r && g > b;
+    ''')
+    assert browser.attribute('#account-form [data-field="id"]', 'value') == remote.app_id
+    assert browser.attribute('#account-form [data-field="server.access_token"]', 'value') == remote.app_secret
+    assert browser.find('#account-debug').raw().is_selected()
+    assert remote.app_id not in browser.text('#account-rows') and not browser.text('#accounts-dirty')
+    assert not path.exists() and not any(call[:2] == ('POST', '/api/accounts') for call in account_qr.calls)
+    if review == 'Webhook':
+        browser.wait.until(lambda _: browser.attribute('#webhook-url', 'value').endswith('/' + remote.app_id))
+    elif review == 'intents':
+        browser.type_text('#account-form [data-field="server.port"]', '33554432')
+    browser.click('#account-form button[type="submit"]')
     assert not browser.find('#account-dialog').is_displayed()
     assert remote.app_id in browser.text('#account-rows') and browser.text('#accounts-dirty')
     assert not path.exists() and not any(call[:2] == ('POST', '/api/accounts') for call in account_qr.calls)
@@ -1752,6 +2048,7 @@ def test_account_qr_editor_stages_until_manual_save(browser, account_qr, preset,
     browser.wait.until(lambda _: not browser.text('#accounts-dirty'))
     row, = json.loads(path.read_text(encoding='utf-8'))['account']
     assert str(row['id']) == remote.app_id and row['server']['access_token'] == remote.app_secret
+    assert row['debug'] is True
     if review == 'intents':
         assert row['server']['port'] == 33554432
 
@@ -1771,7 +2068,11 @@ def test_account_qr_expiry_refresh_keeps_editor_callback_and_revokes_image(brows
     browser.click('#qr-refresh')
     assert qr_blob(browser) != first
     account_qr.remote.status = 2
-    browser.wait.until(lambda _: not browser.find('#account-dialog').is_displayed())
+    browser.wait.until(lambda _: not browser.find('#qr-dialog').is_displayed())
+    assert browser.find('#account-dialog').is_displayed()
+    assert browser.attribute('#account-form [data-field="id"]', 'value') == account_qr.remote.app_id
+    assert browser.attribute('#account-form [data-field="server.port"]', 'value') == '4096'
+    browser.click('#account-form button[type="submit"]')
     assert account_qr.remote.app_id in browser.text('#account-rows')
     assert not browser.host.account_path.exists()
     assert len(account_qr.remote.keys) == 2
@@ -1884,8 +2185,13 @@ def test_qr_quick_account_applies_multiple_credentials_and_editor_warns(browser,
     browser.click('#add-account')
     choose_account_preset(browser, 'QQ官方/公域/V2')
     browser.click('#account-qr-fill')
-    browser.wait.until(lambda _: not browser.find('#account-dialog').is_displayed())
-    assert '44444444' in browser.text('#notice-message')
+    browser.wait.until(lambda _: not browser.find('#qr-dialog').is_displayed())
+    assert browser.find('#account-dialog').is_displayed()
+    assert '44444444' in browser.text('#account-status')
+    assert browser.attribute('#account-form [data-field="id"]', 'value') == '33333333'
+    assert browser.attribute('#account-form [data-field="server.access_token"]', 'value') == 'secret-gamma'
+    assert '33333333' not in browser.text('#account-rows')
+    browser.click('#account-form button[type="submit"]')
     assert '33333333' in browser.text('#account-rows')
     browser.click('#refresh-accounts')
     account_confirm(browser, '放弃尚未应用')
@@ -2093,7 +2399,8 @@ def test_account_selection_and_export_menu_follow_current_rows(account_transfer)
     browser.wait.until(lambda _: not browser.find('#account-dialog').is_displayed())
     assert selected_accounts(browser) == [51002]
     browser.click(f'{account_row(2)} .actions button:last-child')
-    account_confirm(browser, '删除账号 51002')
+    assert '删除账号 51002' in browser.text('#account-delete-dialog')
+    browser.click('#account-delete-confirm')
     assert selected_accounts(browser) == []
     assert account_order(browser) == [51001, 51003]
     browser.click(f'{account_row(2)} .account-select')
@@ -2370,7 +2677,7 @@ def test_account_touch_drag_can_cancel_and_reorder_at_320px(account_transfer):
     try:
         touch('touchStart', y)
         touch('touchMove', target)
-        assert account_pointer_capture(browser, 'touch')
+        browser.wait.until(lambda _: account_pointer_capture(browser, 'touch'))
         touch('touchCancel')
         assert account_order(browser) == list(ACCOUNT_IDS)
         assert not browser.text('#accounts-dirty')
@@ -2380,9 +2687,13 @@ def test_account_touch_drag_can_cancel_and_reorder_at_320px(account_transfer):
               row => row.getAnimations().every(animation => animation.playState === 'finished'));
         '''))
 
+        x, y, target = account_drag_coordinates(browser)
+        assert driver.execute_script('''
+            return document.elementFromPoint(arguments[0], arguments[1])?.matches('.account-drag-handle');
+        ''', x, y)
         touch('touchStart', y)
         touch('touchMove', target)
-        assert account_pointer_capture(browser, 'touch')
+        browser.wait.until(lambda _: account_pointer_capture(browser, 'touch'))
         touch('touchEnd')
         assert account_order(browser) == [51002, 51003, 51001]
         assert browser.text('#accounts-dirty') == '有未应用的修改'
@@ -2853,10 +3164,8 @@ def test_mobile_custom_select_menu_opens_above_and_fits_viewport(browser):
         });
         document.body.append(select);
         enhanceSelects(document);
-        select.dispatchEvent(new PointerEvent('pointerdown', {
-          bubbles: true, cancelable: true, pointerType: 'mouse',
-        }));
     ''')
+    browser.click('#edge-select')
     browser.wait.until(lambda _: driver.execute_script(
         'return !!document.querySelector(".select-menu.opens-above")'))
     browser.wait.until(lambda _: driver.execute_script(
@@ -3015,6 +3324,363 @@ def test_mobile_sidebar_drawer_opens_closes_and_returns_focus(browser):
     browser.wait.until(lambda _: driver.execute_script(
         "return document.getElementById('shell').dataset.sidebarOpen === 'false'"))
     assert driver.execute_script('return document.activeElement.id') == 'sidebar-toggle'
+
+
+def drawer_touch(browser, phase, x=None, y=None, *, timestamp=None):
+    points = [] if x is None else [{'x': x, 'y': y, 'id': 0}]
+    params = {'type': phase, 'touchPoints': points}
+    if timestamp is not None:
+        params['timestamp'] = timestamp
+    browser.driver.execute_cdp_cmd('Input.dispatchTouchEvent', params)
+
+
+@pytest.mark.browser
+def test_mobile_sidebar_swipe_follows_and_settles_after_short_drag(browser, qr_device):
+    script = browser.driver.execute_script
+    y = script('return document.getElementById("dashboard").getBoundingClientRect().top + 24')
+    width = script('return document.getElementById("sidebar").getBoundingClientRect().width')
+
+    def visible_width():
+        return script('return document.getElementById("sidebar").getBoundingClientRect().right')
+
+    def expect_preview(distance):
+        # 在手指仍按下时测真实位置与遮罩，不以最终开关状态代替跟手验证。
+        browser.wait.until(lambda _: abs(visible_width() - distance) <= 9)
+        opacity = script('return Number(getComputedStyle(document.getElementById("sidebar-backdrop")).opacity)')
+        assert opacity == pytest.approx(distance / width, abs=0.03)
+
+    drawer_touch(browser, 'touchStart', 84, y)
+    drawer_touch(browser, 'touchMove', 274, y)
+    expect_preview(190)
+    drawer_touch(browser, 'touchMove', 112, y)
+    expect_preview(28)
+    drawer_touch(browser, 'touchEnd')
+    browser.wait.until(lambda _: visible_width() <= 0)
+    assert browser.attribute('#sidebar-toggle', 'aria-expanded') == 'false'
+
+    # 从屏幕中间偏左起手；第一小段带一点斜向，下一段转为明确横向。
+    drawer_touch(browser, 'touchStart', 133, y)
+    drawer_touch(browser, 'touchMove', 139, y + 6)
+    drawer_touch(browser, 'touchMove', 178, y + 10)
+    expect_preview(45)
+    drawer_touch(browser, 'touchEnd')
+    browser.wait.until(lambda _: visible_width() >= width - 1)
+    assert browser.attribute('#sidebar-toggle', 'aria-expanded') == 'true'
+
+    # 左半边经常正好落在导航行；拖动只能关抽屉，不能把这次手势当成点击。
+    def nav_point():
+        return script('''
+            const button = document.querySelector('#navigation [data-page="accounts"]');
+            const rect = button.getBoundingClientRect();
+            const x = rect.left + 34;
+            const y = rect.top + rect.height / 2;
+            return document.elementFromPoint(x, y)?.closest('button') === button ? [x, y] : null;
+        ''')
+
+    x, y = browser.wait.until(lambda _: nav_point())
+    assert x < width / 4
+    drawer_touch(browser, 'touchStart', x, y)
+    drawer_touch(browser, 'touchMove', x - 38, y)
+    expect_preview(width - 38)
+    drawer_touch(browser, 'touchMove', x - 18, y)
+    expect_preview(width - 18)
+    drawer_touch(browser, 'touchEnd')
+    browser.wait.until(lambda _: visible_width() >= width - 1)
+    assert browser.attribute('#sidebar-toggle', 'aria-expanded') == 'true'
+
+    drawer_touch(browser, 'touchStart', x, y)
+    drawer_touch(browser, 'touchMove', x - 6, y + 6)
+    drawer_touch(browser, 'touchMove', x - 34, y + 10)
+    expect_preview(width - 34)
+    drawer_touch(browser, 'touchEnd')
+    browser.wait.until(lambda _: visible_width() <= 0)
+    assert browser.attribute('#sidebar-toggle', 'aria-expanded') == 'false'
+    assert script('return document.activeElement.id') == 'sidebar-toggle'
+    assert browser.find('#dashboard').is_displayed()
+    browser.open_sidebar()
+    # 真实鼠标点击仍可使用；触屏轻点由独立用例验证，避免 CDP 连续拖动后的手势抑制窗口。
+    browser.click('#navigation [data-page="accounts"]')
+    browser.wait.until(lambda _: browser.find('#accounts').is_displayed())
+
+
+@pytest.mark.browser
+def test_mobile_sidebar_swipe_navigation_still_accepts_touch_tap(browser, qr_device):
+    browser.open_sidebar()
+    x, y = browser.driver.execute_script('''
+        const rect = document.querySelector('#navigation [data-page="accounts"]').getBoundingClientRect();
+        return [rect.left + 55, rect.top + rect.height / 2];
+    ''')
+    drawer_touch(browser, 'touchStart', x, y)
+    drawer_touch(browser, 'touchEnd')
+    browser.wait.until(lambda _: browser.find('#accounts').is_displayed())
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize('hold', [0.015, 0.25], ids=['quick', 'held'])
+def test_mobile_sidebar_swipe_commits_short_flick_but_not_held_drag(browser, qr_device, hold):
+    script = browser.driver.execute_script
+    y = script('return document.getElementById("dashboard").getBoundingClientRect().top + 24')
+    start = time.time() - 0.5
+    drawer_touch(browser, 'touchStart', 133, y, timestamp=start)
+    drawer_touch(browser, 'touchMove', 163, y, timestamp=start + 0.03)
+    browser.wait.until(lambda _: script('return document.querySelector("#sidebar").getBoundingClientRect().right') > 20)
+    drawer_touch(browser, 'touchEnd', timestamp=start + 0.03 + hold)
+    opened = hold < 0.08
+    browser.wait.until(lambda _: script('''
+        const drawer = document.querySelector('#sidebar');
+        const rect = drawer.getBoundingClientRect();
+        return arguments[0] ? rect.left >= -1 : rect.right <= 0;
+    ''', opened))
+    assert browser.attribute('#sidebar-toggle', 'aria-expanded') == str(opened).lower()
+
+
+@pytest.mark.browser
+def test_mobile_sidebar_swipe_leaves_controls_and_vertical_scroll_alone(browser, qr_device):
+    script = browser.driver.execute_script
+    browser.open_sidebar()
+    browser.click('[data-page="accounts"]')
+    browser.wait.until(lambda _: browser.find('#accounts').is_displayed())
+    browser.wait.until(lambda _: script('return document.getElementById("sidebar").getBoundingClientRect().right <= 0'))
+    x, y = script('''
+        const button = document.getElementById('add-account').getBoundingClientRect();
+        return [button.left + button.width / 2, button.top + button.height / 2];
+    ''')
+    assert script('return document.elementFromPoint(arguments[0], arguments[1]).id', x, y) == 'add-account'
+    drawer_touch(browser, 'touchStart', x, y)
+    drawer_touch(browser, 'touchMove', x + 40, y)
+    drawer_touch(browser, 'touchMove', x + 195, y)
+    assert not script('return document.getElementById("sidebar").getBoundingClientRect().right > 0')
+    drawer_touch(browser, 'touchEnd')
+    browser.driver.execute_async_script('requestAnimationFrame(() => requestAnimationFrame(arguments[0]))')
+    assert script('return document.querySelector("#accounts").hidden') is False
+    assert not browser.find('#account-dialog').is_displayed()
+    assert browser.attribute('#sidebar-toggle', 'aria-expanded') == 'false'
+    browser.click('#add-account')
+    assert browser.find('#account-dialog').is_displayed()
+    browser.click('#account-form button[data-close="account-dialog"]')
+
+    browser.open_sidebar()
+    browser.click('[data-page="dashboard"]')
+    browser.wait.until(lambda _: browser.find('#dashboard').is_displayed())
+    set_viewport(browser, 390, 480, mobile_device=True)
+    browser.wait.until(lambda _: script('return document.getElementById("sidebar").getBoundingClientRect().right <= 0'))
+    x, y = script('''
+        window.scrollTo(0, 0);
+        const card = document.querySelector('#status-cards .card:nth-child(3)');
+        const rect = card.getBoundingClientRect();
+        const x = rect.left + rect.width / 2;
+        const y = Math.min(rect.bottom - 10, innerHeight - 30);
+        return card.contains(document.elementFromPoint(x, y)) ? [x, y] : null;
+    ''')
+    assert script('return document.scrollingElement.scrollHeight - innerHeight') > 40
+    drawer_touch(browser, 'touchStart', x, y)
+    try:
+        drawer_touch(browser, 'touchMove', x + 3, y - 18)
+        drawer_touch(browser, 'touchMove', x + 10, y - 57)
+        drawer_touch(browser, 'touchMove', x + 28, y - 145)
+        browser.wait.until(lambda _: script('return window.scrollY > 30'))
+        assert script('return document.getElementById("sidebar").getBoundingClientRect().right <= 0')
+    finally:
+        drawer_touch(browser, 'touchEnd')
+    assert browser.attribute('#sidebar-toggle', 'aria-expanded') == 'false'
+
+
+@pytest.mark.browser
+def test_mobile_sidebar_swipe_does_not_steal_horizontal_table_scroll(account_transfer):
+    browser = account_transfer
+    driver = browser.driver
+    set_viewport(browser, 390, 700, mobile_device=True)
+    driver.execute_cdp_cmd('Emulation.setTouchEmulationEnabled', {'enabled': True, 'maxTouchPoints': 1})
+    x, y, start = driver.execute_script('''
+        const table = document.querySelector('#accounts .table-wrap');
+        table.scrollIntoView({block: 'center'});
+        table.scrollLeft = table.scrollWidth;
+        const rect = table.querySelector('thead').getBoundingClientRect();
+        return [90, rect.top + rect.height / 2, table.scrollLeft];
+    ''')
+    assert start > 0
+    assert driver.execute_script('''
+        return !!document.elementFromPoint(arguments[0], arguments[1])?.closest('#accounts .table-wrap th');
+    ''', x, y)
+    drawer_touch(browser, 'touchStart', x, y)
+    drawer_touch(browser, 'touchMove', x + 40, y)
+    drawer_touch(browser, 'touchMove', x + 200, y)
+    try:
+        browser.wait.until(lambda _: driver.execute_script(
+            "return document.querySelector('#accounts .table-wrap').scrollLeft") < start - 20)
+        assert driver.execute_script('return document.getElementById("sidebar").getBoundingClientRect().right <= 0')
+    finally:
+        drawer_touch(browser, 'touchEnd')
+        driver.execute_cdp_cmd('Emulation.setTouchEmulationEnabled', {'enabled': False})
+    assert browser.attribute('#sidebar-toggle', 'aria-expanded') == 'false'
+
+
+@pytest.mark.browser
+def test_mobile_plugin_timezone_label_swipes_without_opening_select(browser, qr_device):
+    script = browser.driver.execute_script
+    browser.open_sidebar()
+    browser.click('[data-page="plugins"]')
+    browser.wait.until(lambda _: browser.find('#plugin-schedule-timezone').is_enabled())
+    browser.wait.until(lambda _: script('return document.getElementById("sidebar").getBoundingClientRect().right <= 0'))
+    x, y = script('''
+        const label = document.querySelector('label[for="plugin-schedule-timezone"]');
+        const rect = label.getBoundingClientRect();
+        const x = rect.left + Math.min(64, rect.width / 2), y = rect.top + rect.height / 2;
+        return document.elementFromPoint(x, y) === label ? [x, y] : null;
+    ''')
+    drawer_touch(browser, 'touchStart', x, y)
+    drawer_touch(browser, 'touchMove', x + 80, y)
+    drawer_touch(browser, 'touchEnd')
+    browser.wait.until(lambda _: browser.attribute('#sidebar-toggle', 'aria-expanded') == 'true')
+    assert not script('return !!document.querySelector(".select-menu")')
+    browser.click('#sidebar-close')
+    browser.wait.until(lambda _: script('return document.getElementById("sidebar").getBoundingClientRect().right <= 0'))
+    browser.click('label[for="plugin-schedule-timezone"]')
+    assert browser.attribute('#plugin-schedule-timezone', 'aria-expanded') == 'true'
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize('start,delta,opens', [(0, 85, True), (0, -110, False), (150, 85, False)],
+                         ids=['edge-opens', 'left-scrolls', 'right-scrolls'])
+def test_mobile_plugin_table_routes_swipe_by_scroll_position(browser, qr_device, start, delta, opens):
+    script = browser.driver.execute_script
+    browser.open_sidebar()
+    browser.click('[data-page="plugins"]')
+    browser.wait.until(lambda _: script('return document.querySelector("#plugin-rows tr") && '
+                                        'document.getElementById("sidebar").getBoundingClientRect().right <= 0'))
+    x, y = script('''
+        const table = document.querySelector('#plugins > .table-wrap');
+        table.scrollIntoView({block: 'center'});
+        table.scrollLeft = arguments[0];
+        const row = document.querySelector('#plugin-rows tr').getBoundingClientRect();
+        const y = row.top + row.height / 2;
+        for (const x of [155, 112, 205, 247, 83]) {
+            const hit = document.elementFromPoint(x, y);
+            if (hit?.matches('td') && table.contains(hit) && x + arguments[1] > 0) return [x, y];
+        }
+        return null;
+    ''', start, delta)
+    if start:
+        browser.wait.until(lambda _: script('return document.querySelector("#plugins > .table-wrap")'
+                                            '.classList.contains("scrolled-x")'))
+    drawer_touch(browser, 'touchStart', x, y)
+    try:
+        drawer_touch(browser, 'touchMove', x + delta // 3, y)
+        drawer_touch(browser, 'touchMove', x + delta, y)
+        if opens:
+            browser.wait.until(lambda _: script(
+                'return document.getElementById("sidebar").getBoundingClientRect().right > 60'))
+            assert script('return document.querySelector("#plugins > .table-wrap").scrollLeft') == start
+        else:
+            browser.wait.until(lambda _: script('''
+                const scrollLeft = document.querySelector('#plugins > .table-wrap').scrollLeft;
+                return (arguments[0] - scrollLeft) * Math.sign(arguments[1]) > 20;
+            ''', start, delta))
+    finally:
+        drawer_touch(browser, 'touchEnd')
+    assert browser.attribute('#sidebar-toggle', 'aria-expanded') == str(opens).lower()
+    assert not script('return !!document.querySelector("dialog[open]")')
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize('target', ['host-header', 'iframe'])
+def test_mobile_plugin_page_sidebar_swipe_uses_header_not_frame(browser, qr_device, target):
+    script = browser.driver.execute_script
+    browser.select()
+    browser.type_text('#draft', 'plugin keeps its input')
+    browser.driver.switch_to.default_content()
+    browser.wait.until(lambda _: script('''
+        return document.querySelector('#plugin-frame-container iframe:not([hidden])') &&
+            document.getElementById('sidebar').getBoundingClientRect().right <= 0;
+    '''))
+    x, y = script('''
+        const node = arguments[0] === 'iframe' ? state.frame : document.getElementById('page-title');
+        const bounds = node.getBoundingClientRect();
+        return [bounds.left + Math.min(35, bounds.width / 2), bounds.top + Math.min(90, bounds.height / 2)];
+    ''', target)
+    drawer_touch(browser, 'touchStart', x, y)
+    drawer_touch(browser, 'touchMove', x + 40, y)
+    drawer_touch(browser, 'touchMove', x + 195, y)
+    opened = target == 'host-header'
+    try:
+        if opened:
+            browser.wait.until(lambda _: script(
+                'return document.getElementById("sidebar").getBoundingClientRect().right > 140'))
+        else:
+            assert script('return document.getElementById("sidebar").getBoundingClientRect().right <= 0')
+    finally:
+        drawer_touch(browser, 'touchEnd')
+    browser.wait.until(lambda _: browser.attribute('#sidebar-toggle', 'aria-expanded') == str(opened).lower())
+    if opened:
+        browser.click('#sidebar-close')
+    browser.driver.switch_to.frame(browser.find('#plugin-frame-container iframe').raw())
+    assert browser.attribute('#draft', 'value') == 'plugin keeps its input'
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize('selector', [
+    '#plugin-navigation-toggle',
+    '.plugin-page-group[data-plugin-namespace="multi"] .plugin-group-toggle',
+    '.plugin-link-entry[data-plugin-namespace="single"]',
+    '#plugin-links .plugin-link-external',
+], ids=['section', 'group', 'page', 'external'])
+def test_mobile_plugin_sidebar_rows_swipe_closed_without_activation(browser, qr_device, selector):
+    driver = browser.driver
+    browser.open_sidebar()
+    x, y, expanded = driver.execute_script('''
+        const control = document.querySelector(arguments[0]);
+        control.scrollIntoView({block: 'center'});
+        const rect = control.getBoundingClientRect();
+        const x = rect.left + Math.min(100, rect.width / 2);
+        const y = rect.top + rect.height / 2;
+        return control.contains(document.elementFromPoint(x, y))
+            ? [x, y, control.getAttribute('aria-expanded')] : null;
+    ''', selector)
+    windows = len(driver.window_handles)
+    drawer_touch(browser, 'touchStart', x, y)
+    drawer_touch(browser, 'touchMove', x - 65, y)
+    try:
+        browser.wait.until(lambda _: driver.execute_script('''
+            const rect = document.getElementById('sidebar').getBoundingClientRect();
+            return rect.left < -45 && rect.right > 0;
+        '''))
+    finally:
+        drawer_touch(browser, 'touchEnd')
+    browser.wait.until(lambda _: browser.attribute('#sidebar-toggle', 'aria-expanded') == 'false')
+    assert browser.find('#dashboard').is_displayed()
+    assert browser.attribute(selector, 'aria-expanded') == expanded
+    assert len(driver.window_handles) == windows
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize('mobile', [False, True], ids=['desktop', 'mobile'])
+def test_page_header_keeps_navigation_title_and_connection_visible_when_scrolled(browser, mobile):
+    driver = browser.driver
+    set_viewport(browser, 390 if mobile else 1200, 360, mobile_device=mobile)
+    browser.wait.until(lambda _: browser.text('#connection') == '已连接')
+    pinned = driver.execute_script('''
+        const main = document.querySelector('#shell > main');
+        const header = main.firstElementChild;
+        const scroller = arguments[0] ? document.scrollingElement : main;
+        scroller.scrollTop = scroller.scrollHeight;
+        const rect = header.getBoundingClientRect();
+        const style = getComputedStyle(header);
+        const sidebarDivider = getComputedStyle(document.querySelector('.sidebar-head'));
+        const title = document.getElementById('page-title').getBoundingClientRect();
+        const status = document.getElementById('connection').getBoundingClientRect();
+        return {
+            scrolled: scroller.scrollTop > 40,
+            top: Math.abs(rect.top) < 1,
+            aligned: title.right <= status.left && status.bottom < rect.bottom,
+            fullWidth: Math.abs(rect.width - main.clientWidth) <= 1,
+            divider: style.borderBottomWidth === '1px' && style.borderBottomStyle === 'solid' &&
+                style.borderBottomColor === sidebarDivider.borderBottomColor,
+        };
+    ''', mobile)
+    assert all(pinned.values()), pinned
+    assert browser.text('#page-title') == '仪表盘'
+    browser.click('#sidebar-toggle')
+    assert browser.attribute('#sidebar-toggle', 'aria-expanded') == str(mobile).lower()
 
 
 @pytest.mark.browser

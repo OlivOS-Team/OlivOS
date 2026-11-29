@@ -42,6 +42,7 @@ _STATUS_TEXT = {
 }
 _QQ_API = 'https://q.qq.com/lite/'
 _CONNECT_URL = 'https://q.qq.com/qqbot/openclaw/connect.html'
+_DEFAULT_SOURCE = 'OlivOS'
 
 
 class QrBindError(Exception):
@@ -160,7 +161,7 @@ class QrBindManager:
                     self._discard_locked(first)
             self._cleaner = None
 
-    def create_session(self, source=''):
+    def create_session(self, source=_DEFAULT_SOURCE):
         try:
             source_query = '&source=' + quote(source, safe='') if source else ''
         except (TypeError, UnicodeError):

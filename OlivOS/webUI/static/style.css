@@ -16,6 +16,7 @@
   --cached-bg: #f1f8fc;
   --cached-text: #2b7f9f;
   --danger: #b82c35;
+  --success: #2d6b48;
   --chart-disk: #c96a00;
   --chart-swap: #7355c8;
   --chart-swap-out: #b94884;
@@ -64,6 +65,7 @@
   --cached-bg: #20303a;
   --cached-text: #c3e3f0;
   --danger: #ff9296;
+  --success: #8ac9a4;
   --chart-disk: #ffb45c;
   --chart-swap: #bba1ff;
   --chart-swap-out: #ff9ec7;
@@ -1077,20 +1079,27 @@ nav h2 {
 main {
   min-width: 0;
   min-height: 0;
-  padding: var(--page-padding-block) var(--page-padding-inline);
+  padding: 0 var(--page-padding-inline) var(--page-padding-block);
   overflow-y: auto;
   overscroll-behavior-y: contain;
+  isolation: isolate;
 }
-header {
+#shell > main > header {
+  position: sticky;
+  top: 0;
+  z-index: 9;
   display: flex;
-  justify-content: space-between;
+  flex: 0 0 auto;
   align-items: center;
-  margin-bottom: 20px;
-  gap: 20px;
-  flex-wrap: wrap;
+  gap: 12px;
+  margin: 0 calc(-1 * var(--page-padding-inline)) 9px;
+  padding: calc(var(--page-padding-block) + env(safe-area-inset-top)) var(--page-padding-inline) 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
 }
 .page-heading {
   display: flex;
+  flex: 1;
   align-items: center;
   gap: 12px;
   min-width: 0;
@@ -1098,6 +1107,10 @@ header {
 header h1 {
   margin: 0;
   min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
   overflow-wrap: anywhere;
 }
 .sidebar-toggle {
@@ -1125,6 +1138,7 @@ header h1 {
   stroke-linejoin: round;
 }
 #connection {
+  flex: 0 0 auto;
   font-size: 12px;
   color: var(--muted);
 }
@@ -2541,6 +2555,24 @@ body.performance-nav-open .performance-nav-toggle svg {
 #accounts {
   --account-handle-size: 30px;
 }
+main:has(> #accounts:not([hidden])),
+html:has(#shell:not([hidden]) #accounts:not([hidden])) {
+  overflow-anchor: none;
+}
+.account-filters > input {
+  width: min(100%, 18rem);
+}
+.account-filters .select-shell {
+  min-width: 0;
+}
+#account-category {
+  max-width: min(52vw, 19rem);
+  text-overflow: ellipsis;
+}
+.account-detail {
+  display: block;
+  overflow-wrap: anywhere;
+}
 #accounts table {
   border-collapse: separate;
   border-spacing: 0;
@@ -2576,6 +2608,10 @@ body.performance-nav-open .performance-nav-toggle svg {
   cursor: grab;
   touch-action: none;
   user-select: none;
+}
+.account-drag-handle:disabled {
+  cursor: not-allowed;
+  touch-action: auto;
 }
 body.account-dragging-active {
   cursor: grabbing;
@@ -3176,6 +3212,12 @@ dialog::backdrop {
 #account-info-dialog {
   width: min(560px, calc(100vw - 30px));
 }
+#account-delete-dialog {
+  width: min(420px, calc(100vw - 30px));
+}
+#account-delete-message {
+  overflow-wrap: anywhere;
+}
 #account-import-source {
   margin: 0 0 12px;
 }
@@ -3268,6 +3310,12 @@ dialog::backdrop {
 #login-error {
   color: var(--danger);
 }
+#account-status {
+  color: var(--success);
+}
+#account-status:empty {
+  margin: 0;
+}
 #login-error:not(:empty) {
   padding: 8px 10px;
   border: 1px solid var(--danger-border);
@@ -3317,6 +3365,13 @@ dialog::backdrop {
 }
 #qr-dialog {
   width: min(420px, calc(100vw - 30px));
+}
+#qr-confirm-message {
+  margin: 0;
+  color: var(--text);
+}
+#qr-confirm .dialog-actions {
+  flex-wrap: wrap;
 }
 #qr-jump-actions {
   display: flex;
@@ -3467,6 +3522,25 @@ dialog::backdrop {
     --page-padding-inline: 14px;
     --page-padding-block: 20px;
   }
+  html:has(#shell:not([hidden])) {
+    /* 宿主页禁止横向滚动链触发浏览器返回，不影响纵向滚动或内层横向滚动。 */
+    overscroll-behavior-x: contain;
+  }
+  #shell > main > header,
+  #shell > main:not(:has(> #plugin-page:not([hidden]))),
+  #sidebar,
+  #sidebar .sidebar-scroll,
+  #sidebar-backdrop {
+    /* 提前声明纵向滚动权，不在第一段 pointermove 到达后才争抢横向手势。 */
+    touch-action: pan-y pinch-zoom;
+  }
+  #plugin-list-table {
+    overscroll-behavior-x: contain;
+  }
+  #plugin-list-table:not(.scrolled-x) {
+    /* 左端向左拖手指仍能浏览后几列；向右拖手指交给侧栏。 */
+    touch-action: pan-right pan-y pinch-zoom;
+  }
   button,
   .button-link,
   .theme-toggle,
@@ -3585,6 +3659,17 @@ dialog::backdrop {
       opacity 180ms ease,
       visibility 0s;
   }
+  #shell.sidebar-swiping :is(#sidebar, #sidebar-backdrop) {
+    visibility: visible;
+    pointer-events: none;
+    transition: none;
+  }
+  #shell.sidebar-swiping #sidebar {
+    transform: translateX(calc((var(--sidebar-swipe-progress) - 1) * 100%));
+  }
+  #shell.sidebar-swiping #sidebar-backdrop {
+    opacity: var(--sidebar-swipe-progress);
+  }
   .sidebar-close {
     display: grid;
     place-items: center;
@@ -3610,7 +3695,7 @@ dialog::backdrop {
     width: 26px;
   }
   main {
-    padding: var(--page-padding-block) var(--page-padding-inline) var(--page-padding-inline);
+    padding-bottom: var(--page-padding-inline);
     overflow: visible;
     overscroll-behavior-y: auto;
   }

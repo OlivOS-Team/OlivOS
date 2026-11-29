@@ -28,6 +28,7 @@ import struct
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import aiohttp
 import pytest
@@ -111,6 +112,181 @@ def test_account_secrets_require_auth_and_are_not_cached(host, client, path):
     assert response.headers['Cache-Control'] == 'no-store'
 
 
+def make_nickname_test_account(account_id=58801):
+    bot = OlivOS.API.bot_info_T(
+        id=account_id, platform_sdk='onebot', platform_platform='qq', platform_model='napcat_default',
+        server_type='websocket_host', host='ws://127.0.0.1', port=58001, access_token='nickname-test-secret',
+    )
+    return bot
+
+
+@pytest.mark.parametrize('model,returned_id,expected', [
+    ('napcat_default', '58801', '星河小助手'),
+    ('napcat_default', '58802', ''),
+    ('milky_default', '58801', '星河小助手'),
+    ('milky_default', '58802', ''),
+])
+def test_account_nickname_uses_current_connected_account(host, client, monkeypatch, model, returned_id, expected):
+    bot = make_nickname_test_account()
+    if model == 'milky_default':
+        bot.platform['model'] = model
+        bot.post_info.auto, bot.post_info.type, bot.post_info.host = True, 'auto', '127.0.0.1'
+    offline = make_nickname_test_account(58802)
+    host.accounts = {bot.hash: bot, offline.hash: offline}
+    host.runtime['protocol'] = SimpleNamespace(account_activity=lambda: {bot.hash: time.monotonic()})
+    control = host.Proc_info.control_queue
+    path = '/api/accounts/nicknames'
+    assert host.app.test_client().post(path).status_code == 401
+    assert client.get('/api/accounts').status_code == 200
+    assert client.get('/api/status').json['account_nicknames'] == {}
+    assert control.empty()
+    assert client.post(path).status_code == 202
+    assert client.post(path).status_code == 202
+    request = control.get_nowait()
+    assert request.key['target'] == {'type': 'plugin', 'fliter': 'control_only'}
+    assert request.key['data']['hash'] == bot.hash
+    assert bot.post_info.access_token not in repr(request.key)
+    assert control.empty()
+    # 上次真实连接留下的缓存：若当前协议端明确返回外来 UIN，必须清掉，不能按普通失败保留。
+    with host.lock:
+        host._cache_account_nickname(bot.hash, '此前昵称', time.monotonic())
+    assert client.get('/api/status').json['account_nicknames'] == {bot.hash: '此前昵称'}
+
+    entered = threading.Event()
+    release = threading.Event()
+    sibling_packets = queue.Queue()
+    proc = OlivOS.pluginAPI.shallow(control_queue=sibling_packets, bot_info_dict=host.accounts)
+    seen = []
+
+    def login_info(event):
+        seen.append((event.bot_info.hash, threading.current_thread()))
+        entered.set()
+        assert release.wait(5)
+        return {'active': True, 'data': {'id': returned_id, 'name': '星河小助手'}}
+
+    adapter = OlivOS.milkySDK if model == 'milky_default' else OlivOS.onebotSDK
+    monkeypatch.setattr(adapter.event_action, 'get_login_info', login_info)
+    try:
+        proc.on_control_rx(request)
+        assert entered.wait(5)
+        assert len(seen) == 1 and seen[0][0] == bot.hash and seen[0][1] is not threading.current_thread()
+        proc.on_control_rx(request)
+    finally:
+        release.set()
+    reply = sibling_packets.get(timeout=5)
+    assert reply.key['target']['type'] == 'webUI'
+    assert reply.key['data'].get('outcome') == (None if expected else 'identity_mismatch')
+    host.consume(reply)
+    expected_names = {bot.hash: expected} if expected else {}
+    response = client.get('/api/status')
+    assert response.json['account_nicknames'] == expected_names
+    assert bot.post_info.access_token not in response.get_data(as_text=True)
+    assert response.headers['Cache-Control'] == 'no-store'
+    events = [item for item in host.snapshot('events') if item['type'] == 'account_nicknames']
+    assert [(item['hash'], item['nickname']) for item in events] == [(bot.hash, '此前昵称'), (bot.hash, expected)]
+    assert client.post(path).status_code == 202
+    assert control.empty()
+    assert sibling_packets.empty()
+
+
+def test_account_nickname_rejects_old_plugin_credentials_and_retries(host, client, monkeypatch):
+    old = make_nickname_test_account()
+    current = copy.deepcopy(old)
+    current.post_info.access_token = 'nickname-current-secret'
+    OlivOS.accountAPI.Account.save(str(host.account_path), host, {current.hash: current})
+    host.accounts = {old.hash: old}
+    now = time.monotonic()
+    monkeypatch.setattr(serverAPI.time, 'monotonic', lambda: now)
+    host.runtime['protocol'] = SimpleNamespace(account_activity=lambda: {current.hash: now})
+    with host.lock:
+        host._cache_account_nickname(old.hash, '旧配置昵称', now)
+    send(host, {'action': 'account_update', 'data': {current.hash: current}})
+    assert client.get('/api/status').json['account_nicknames'] == {}
+    assert ('', current.hash) in [(item.get('nickname'), item.get('hash')) for item in host.snapshot('events')]
+
+    sibling_packets = queue.Queue()
+    proc = OlivOS.pluginAPI.shallow(control_queue=sibling_packets, bot_info_dict={old.hash: old})
+    control = host.Proc_info.control_queue
+    seen = []
+
+    def login_info(event):
+        seen.append(event.bot_info.post_info.access_token)
+        return {'active': True, 'data': {'id': current.id, 'name': '当前配置昵称'}}
+
+    monkeypatch.setattr(OlivOS.onebotSDK.event_action, 'get_login_info', login_info)
+    assert client.post('/api/accounts/nicknames').status_code == 202
+    packet = control.get_nowait()
+    data = packet.key['data']
+    assert 'signature' in data and current.post_info.access_token not in repr(data)
+    proc.on_control_rx(packet)
+    reply = sibling_packets.get(timeout=5)
+    assert reply.key['data']['outcome'] == 'stale_config'
+    host.consume(reply)
+    assert seen == [] and control.empty()
+    assert client.get('/api/status').json['account_nicknames'] == {}
+
+    now += serverAPI._NICKNAME_RETRY_DELAY
+    host._maintain_account_nicknames()
+    retry = control.get_nowait()
+    assert retry.key['data']['request_id'] != data['request_id']
+    assert retry.key['data']['signature'] != data['signature']
+    proc = OlivOS.pluginAPI.shallow(control_queue=sibling_packets, bot_info_dict=pageAPI.load_accounts(host))
+    proc.on_control_rx(retry)
+    host.consume(sibling_packets.get(timeout=5))
+    assert seen == [current.post_info.access_token]
+    assert client.get('/api/status').json['account_nicknames'] == {current.hash: '当前配置昵称'}
+
+
+def test_account_nickname_qq_webhook_refresh_reads_official_self_profile(host, client, monkeypatch):
+    bot = OlivOS.API.bot_info_T(
+        id=58801, platform_sdk='qqGuildv2_link', platform_platform='qqGuild', platform_model='public',
+        server_type='post', access_token='nickname-qq-secret',
+    )
+    host.accounts = {bot.hash: bot}
+    host.runtime['protocol'] = SimpleNamespace(account_activity=lambda: {bot.hash: time.monotonic()})
+    sdk = OlivOS.qqGuildv2SDK
+    stale = {'id': 'official-user-id', 'username': 'SDK 旧昵称'}
+    monkeypatch.setitem(sdk.sdkSelfInfo, bot.hash, stale)
+
+    def get_profile(query, method):
+        assert method == 'GET' and query.route.endswith('/users/@me')
+        assert query.bot_info.id == bot.id and query.bot_info.access_token == bot.post_info.access_token
+        query.res_code = 200
+        query.res = json.dumps({'id': 'official-user-id', 'username': '官方当前昵称'})
+
+    monkeypatch.setattr(sdk.API.getMe, 'do_api', get_profile)
+    assert client.post('/api/accounts/nicknames').status_code == 202
+    sibling_packets = queue.Queue()
+    proc = OlivOS.pluginAPI.shallow(control_queue=sibling_packets, bot_info_dict=host.accounts)
+    proc.on_control_rx(host.Proc_info.control_queue.get_nowait())
+    host.consume(sibling_packets.get(timeout=5))
+    assert client.get('/api/status').json['account_nicknames'] == {bot.hash: '官方当前昵称'}
+    assert sdk.sdkSelfInfo[bot.hash] is stale
+
+
+@pytest.mark.parametrize('invalidated', ['logout', 'timeout', 'changed-model'])
+def test_account_nickname_discards_stale_reply(host, client, monkeypatch, invalidated):
+    bot = make_nickname_test_account()
+    host.accounts = {bot.hash: bot}
+    host.runtime['protocol'] = SimpleNamespace(account_activity=lambda: {bot.hash: time.monotonic()})
+    assert client.post('/api/accounts/nicknames').status_code == 202
+    request = host.Proc_info.control_queue.get_nowait().key['data']
+    if invalidated == 'logout':
+        assert client.post('/api/logout').status_code == 200
+        client.environ_base['HTTP_X_AUTH_TOKEN'] = host.new_browser_token()
+    elif invalidated == 'timeout':
+        monkeypatch.setattr(serverAPI.time, 'monotonic', lambda: request['deadline'] + 1)
+    else:
+        changed = copy.deepcopy(bot)
+        changed.platform['model'] = 'default'
+        assert changed.hash == bot.hash
+        send(host, {'action': 'account_update', 'data': {changed.hash: changed}})
+    send(host, {'action': 'account_nickname_reply', 'request_id': request['request_id'],
+                'hash': bot.hash, 'nickname': '过期结果'})
+    assert client.get('/api/status').json['account_nicknames'] == {}
+    assert all(item['type'] != 'account_nicknames' for item in host.snapshot('events'))
+
+
 @pytest.mark.parametrize('method,suffix', [('POST', ''), ('GET', '/id/qrcode'), ('GET', '/id'), ('DELETE', '/id')])
 def test_qqguild_bind_requires_browser_token(host, method, suffix):
     response = host.app.test_client().open(QR_BIND + suffix, method=method)
@@ -127,6 +303,7 @@ def test_qqguild_bind_releases_credentials_once_without_logging_or_saving(host, 
     assert created.status_code == 200
     assert set(created.json) == {'bind_id', 'qr_url', 'expires_in', 'poll_interval'}
     assert created.json['qr_url'].startswith('https://q.qq.com/qqbot/openclaw/connect.html?')
+    assert '&source=OlivOS' in created.json['qr_url']
     path = QR_BIND + '/' + created.json['bind_id']
     png = client.get(path + '/qrcode')
     assert png.mimetype == 'image/png' and png.data.startswith(b'\x89PNG\r\n\x1a\n')

@@ -65,6 +65,9 @@ const state = {
   accounts: [],
   savedAccounts: [],
   accountConnections: {},
+  accountNicknames: {},
+  accountSearch: '',
+  accountCategory: '',
   selectedAccounts: new Set(),
   accountDragging: null,
   revision: '',
@@ -182,11 +185,12 @@ function hideNotice() {
   $('notice').hidden = true;
   $('notice-message').textContent = '';
 }
-function notify(message) {
+function notify(message, { reveal = false } = {}) {
   hideNotice();
   $('notice-message').textContent = message;
   $('notice').hidden = false;
-  noticeTimer = setTimeout(hideNotice, 5000);
+  if (reveal) $('notice').scrollIntoView?.({ block: 'nearest' });
+  noticeTimer = setTimeout(hideNotice, reveal ? 8000 : 5000);
 }
 function notifyError(error) {
   if (error.authHandled || error.authObsolete) return;
@@ -268,6 +272,107 @@ function bind(id, action, event = 'click') {
   });
 }
 let sidebarReturnFocus = null;
+let sidebarSwipe = null;
+let suppressSidebarSwipeClick = false;
+const sidebarSwipeOpenDistance = 44;
+const sidebarSwipeCloseDistance = 36;
+
+const sidebarSwipeControls = 'button, a[href], input, select, textarea, label, summary, iframe, canvas, ' +
+  '[contenteditable], [draggable="true"], [tabindex]:not([tabindex="-1"]), ' +
+  '[role="button"], [role="link"], [role="slider"], [role="tab"], [role="option"], .select-menu';
+
+function clearSidebarSwipe() {
+  if (sidebarSwipe && sidebarSwipe.progress !== null) {
+    const shell = $('shell');
+    shell.classList.remove('sidebar-swiping');
+    shell.style.removeProperty('--sidebar-swipe-progress');
+  }
+  sidebarSwipe = null;
+}
+
+function startSidebarSwipe(event) {
+  suppressSidebarSwipeClick = false;
+  if (event.pointerType !== 'touch') return;
+  clearSidebarSwipe();
+  if (!event.isPrimary) return;
+  const shell = $('shell');
+  if (!sidebarIsMobile() || shell.hidden || state.accountDragging || state.performanceNavOpen ||
+      document.querySelector('dialog[open]') || selectMenuState.select || activeAccountMenu ||
+      window.visualViewport?.scale > 1.02 || window.getSelection()?.isCollapsed === false) return;
+  const target = event.target;
+  const open = state.sidebarOpen;
+  if (!(target instanceof Element)) return;
+  if (open) {
+    if (!target.closest('#sidebar, #sidebar-backdrop')) return;
+  } else if (!target.closest('#shell > main') || (state.page === 'plugin-page' &&
+      !target.closest('#shell > main > header'))) return;
+  // 这些行仍可轻点；只有锁定方向的拖动才由侧栏接管。
+  const control = target.closest(sidebarSwipeControls);
+  if (control && !(open ? control.matches(
+    '#navigation button, #plugin-navigation-toggle, .plugin-group-toggle, .plugin-link-entry, .plugin-link-external',
+  ) : control.matches('label[for="plugin-schedule-timezone"]'))) return;
+  // 打开时给浏览器原生边缘手势留出空间；已打开的抽屉可以就近收起。
+  if (!open && (event.clientX < 16 || event.clientX > document.documentElement.clientWidth - 16)) return;
+  for (let node = target; node && node !== shell; node = node.parentElement) {
+    if (node.scrollWidth <= node.clientWidth + 1 || !/^(auto|scroll)$/.test(getComputedStyle(node).overflowX)) continue;
+    // 插件表格只在左端把无处可滚的右滑让给侧栏，其余方向仍由浏览器滚动。
+    if (node.id !== 'plugin-list-table' || node.scrollLeft > 1) return;
+  }
+  sidebarSwipe = {
+    id: event.pointerId, x: event.clientX, y: event.clientY, open, width: 0,
+    time: event.timeStamp, lastTime: event.timeStamp, distance: 0, peak: 0, forward: false, progress: null,
+  };
+}
+
+function sidebarSwipeHasDirection(distance, dy) {
+  return distance >= 8 && distance >= dy * 1.15;
+}
+
+function moveSidebarSwipe(event) {
+  const swipe = sidebarSwipe;
+  if (swipe?.id !== event.pointerId) return;
+  const dx = event.clientX - swipe.x;
+  const distance = (swipe.open ? -1 : 1) * dx;
+  const shell = $('shell');
+  if (swipe.progress === null) {
+    const dy = Math.abs(event.clientY - swipe.y);
+    if ((dy >= 10 && dy > Math.abs(dx) * 1.2) || distance <= -10) {
+      clearSidebarSwipe();
+      return;
+    }
+    // 斜着起手时先等方向变清楚，不因第一帧恰好对角就放弃整个手势。
+    if (!sidebarSwipeHasDirection(distance, dy)) return;
+    swipe.width = $('sidebar').getBoundingClientRect().width;
+    shell.setPointerCapture(event.pointerId);
+    suppressSidebarSwipeClick = true;
+  }
+  if (distance !== swipe.distance) {
+    swipe.forward = distance > swipe.distance;
+    swipe.distance = distance;
+    swipe.lastTime = event.timeStamp;
+    swipe.peak = Math.max(swipe.peak, distance);
+  }
+  swipe.progress = Math.max(0, Math.min(1, Number(swipe.open) + dx / swipe.width));
+  shell.style.setProperty('--sidebar-swipe-progress', swipe.progress);
+  shell.classList.add('sidebar-swiping');
+}
+
+function endSidebarSwipe(event) {
+  const swipe = sidebarSwipe;
+  if (swipe?.id !== event.pointerId) return;
+  if (swipe.progress === null) {
+    clearSidebarSwipe();
+    return;
+  }
+  const distance = (swipe.open ? -1 : 1) * (event.clientX - swipe.x);
+  const threshold = swipe.open ? Math.min(sidebarSwipeCloseDistance, Math.max(16, swipe.x * 0.55)) :
+    sidebarSwipeOpenDistance;
+  // 快甩可以更短，但停顿、回拖或可辨认的反向收尾不触发助推。
+  const flick = distance >= 22 && swipe.forward && distance >= swipe.peak - 4 &&
+    event.timeStamp - swipe.lastTime <= 80 && distance >= (event.timeStamp - swipe.time) * 0.45;
+  setSidebarOpen(distance >= threshold || flick ? !swipe.open : swipe.open);
+}
+
 function sidebarIsMobile() {
   return mobileSidebarQuery.matches;
 }
@@ -306,6 +411,7 @@ function setSidebarCollapsed(collapsed, persist = true) {
   updateSidebarToggle();
 }
 function setSidebarOpen(open, { restoreFocus = true } = {}) {
+  clearSidebarSwipe();
   open = sidebarIsMobile() && open;
   if (!open) closeSelectMenu();
   if (state.sidebarOpen === open) {
@@ -322,12 +428,15 @@ function setSidebarOpen(open, { restoreFocus = true } = {}) {
   updateSidebarToggle();
   if (open) {
     $('sidebar-close').focus({ preventScroll: true });
-  } else if (restoreFocus && sidebarReturnFocus?.focus) {
-    sidebarReturnFocus.focus({ preventScroll: true });
+  } else if (restoreFocus) {
+    const previous = sidebarReturnFocus;
+    (previous?.isConnected && previous !== document.body ? previous : $('sidebar-toggle'))
+      .focus({ preventScroll: true });
   }
   if (!open) sidebarReturnFocus = null;
 }
 function syncSidebarMode() {
+  clearSidebarSwipe();
   if (!sidebarIsMobile()) setSidebarOpen(false, { restoreFocus: false });
   updateSidebarToggle();
 }
@@ -337,6 +446,36 @@ function syncPerformanceNavMode() {
   }
 }
 function initializeSidebar() {
+  document.addEventListener('pointerdown', startSidebarSwipe, { passive: true });
+  document.addEventListener('pointermove', moveSidebarSwipe, { passive: true });
+  document.addEventListener('pointerup', endSidebarSwipe, { passive: true });
+  document.addEventListener('pointercancel', (event) => {
+    if (sidebarSwipe?.id === event.pointerId) clearSidebarSwipe();
+  }, { passive: true });
+  document.addEventListener('click', (event) => {
+    // 有的移动浏览器仍把触屏合成成鼠标 click，不能只匹配 pointerId。
+    if (!suppressSidebarSwipeClick || !event.isTrusted || event.detail === 0) return;
+    suppressSidebarSwipeClick = false;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }, true);
+  window.addEventListener('resize', clearSidebarSwipe);
+  const pluginTable = $('plugin-list-table');
+  pluginTable.addEventListener('scroll', () => {
+    pluginTable.classList.toggle('scrolled-x', pluginTable.scrollLeft > 1);
+  }, { passive: true });
+  if (!CSS.supports('touch-action', 'pan-right pan-y pinch-zoom')) {
+    // Safari 不支持方向限制。只取消表格左端已符合侧栏手势的右滑，保留原生滚动。
+    pluginTable.addEventListener('touchmove', (event) => {
+      const swipe = sidebarSwipe;
+      if (!swipe || event.touches.length !== 1 || !event.cancelable) return;
+      const touch = event.touches[0];
+      const dy = Math.abs(touch.clientY - swipe.y);
+      if (swipe.progress !== null || sidebarSwipeHasDirection(touch.clientX - swipe.x, dy)) {
+        event.preventDefault();
+      }
+    }, { passive: false });
+  }
   let collapsed = false;
   try {
     collapsed = localStorage.getItem(sidebarStorageKey) === 'true';
@@ -597,6 +736,11 @@ function resetLogin(message = '') {
   state.sessionCheckedAt = 0;
   state.accounts = [];
   state.savedAccounts = [];
+  state.accountConnections = {};
+  state.accountNicknames = {};
+  state.accountCategory = '';
+  $('account-category').value = '';
+  toggleAccountSearch(false);
   state.logs = [];
   state.logMessageMode = 'op';
   state.terminalLogs = [];
@@ -629,6 +773,7 @@ function resetLogin(message = '') {
   $('loading').hidden = true;
   $('shell').hidden = true;
   $('login').hidden = false;
+  accountDeleteRequest = null;
   for (const dialog of document.querySelectorAll('dialog')) dialog.close();
   $('account-form').reset();
   $('account-rows').replaceChildren();
@@ -739,10 +884,12 @@ function setPageTitle(title) {
   $('page-title').textContent = title;
 }
 async function navigate(page) {
+  clearSidebarSwipe();
   closeSelectMenu();
   closeAccountMenu();
   if (page !== state.page) {
     finishAccountDrag(false, false);
+    finishAccountDeletion();
     $('account-import-dialog').close();
     $('account-copy-fallback-dialog').close();
     closeQRCode();
@@ -774,6 +921,7 @@ async function navigate(page) {
   if (page === 'accounts') {
     if (!state.dirty) await loadAccounts();
     await refreshStatus();
+    if (state.page === 'accounts') loadAccountNicknames().catch(notifyError);
   }
   if (page === 'plugins') await Promise.all([loadPlugins(), loadOpkFiles(), loadTkBridgeSettings(), loadScheduleSettings()]);
   if (page === 'logs') await openLogs();
@@ -2656,8 +2804,10 @@ function stopUptimeLoop() {
   state.uptimeFrame = null;
 }
 let statusRequestId = 0;
+let accountNicknameVersion = 0;
 async function refreshStatus() {
   const requestId = ++statusRequestId;
+  const nicknameVersion = accountNicknameVersion;
   const startedAt = performance.now();
   const status = await api(state.page === 'performance'
     ? '/api/status?windows=1'
@@ -2707,13 +2857,19 @@ async function refreshStatus() {
   } else if (state.page === 'dashboard') {
     renderStatistics(status.statistics);
   }
-  state.accountConnections = status.account_connections || {};
+  const connections = status.account_connections || {};
+  const needsNicknames = state.page === 'accounts' && Object.entries(connections).some(([hash, connection]) =>
+    connection === 'online' && state.accountConnections[hash] !== 'online');
+  state.accountConnections = connections;
+  if (nicknameVersion === accountNicknameVersion) state.accountNicknames = status.account_nicknames || {};
   if (state.page === 'accounts' && !state.accountDragging) renderAccounts();
+  if (needsNicknames) loadAccountNicknames().catch(notifyError);
 }
 
 const accountRowIds = new WeakMap();
 const replacedAccounts = new WeakSet();
 let lastAccountRowId = 0;
+let accountDeleteRequest = null;
 
 function accountRowId(account) {
   if (!accountRowIds.has(account)) accountRowIds.set(account, ++lastAccountRowId);
@@ -2727,11 +2883,110 @@ function replaceAccount(index, account) {
   state.accounts[index] = account;
 }
 
-function updateAccountSelection() {
+function accountCategory(account) {
+  return presetFor(account)?.title || `${account.platform_type} / ${account.sdk_type} / ${account.model_type}`;
+}
+
+function accountNickname(account, saved) {
+  // 编辑中的 hash 引用原配置，不能用来显示其他身份或替换记录的昵称。
+  if (!saved || replacedAccounts.has(account) || String(saved.id) !== String(account.id) ||
+      saved.sdk_type !== account.sdk_type || saved.platform_type !== account.platform_type ||
+      saved.model_type !== account.model_type) return '';
+  return state.accountNicknames[account.hash] || '';
+}
+
+function accountListEntries() {
+  const terms = state.accountSearch.toLowerCase().split(/\s+/).filter(Boolean);
+  const saved = new Map(state.savedAccounts.map((account) => [account.hash, account]));
+  const entries = [];
+  state.accounts.forEach((account, index) => {
+    const category = accountCategory(account);
+    if (state.accountCategory && category !== state.accountCategory) return;
+    const nickname = accountNickname(account, saved.get(account.hash));
+    if (terms.length) {
+      const keys = [account.id, nickname, category, account.sdk_type, account.platform_type, account.model_type]
+        .join(' ').toLowerCase();
+      if (!terms.every((term) => keys.includes(term))) return;
+    }
+    entries.push({ account, index, category, nickname });
+  });
+  return entries;
+}
+
+function updateAccountCategories() {
+  const select = $('account-category');
+  const categories = [...new Set(state.accounts.map(accountCategory))].sort((a, b) => a.localeCompare(b, 'zh-CN'));
+  // 保留当前分类，即使删除了这类账号的最后一条，直到用户主动清除筛选。
+  if (state.accountCategory && !categories.includes(state.accountCategory)) categories.push(state.accountCategory);
+  if (categories.length + 1 === select.options.length &&
+      categories.every((value, index) => value === select.options[index + 1].value)) return;
+  if (selectMenuState.select === select) closeSelectMenu(true);
+  select.replaceChildren(new Option('全部分类', ''), ...categories.map((value) => new Option(value, value)));
+  select.value = state.accountCategory;
+}
+
+function toggleAccountSearch(open) {
+  const search = $('account-search');
+  $('account-search-toggle').setAttribute('aria-expanded', String(open));
+  search.hidden = !open;
+  if (open) {
+    search.focus({ preventScroll: true });
+    loadAccountNicknames().catch(notifyError);
+  } else {
+    search.value = state.accountSearch = '';
+  }
+}
+
+function loadAccountNicknames() {
+  return api('/api/accounts/nicknames', { method: 'POST' });
+}
+
+function accountListFiltering() {
+  return Boolean(state.accountSearch || state.accountCategory);
+}
+
+function accountScrollContainer() {
+  const main = $('accounts').parentElement;
+  return getComputedStyle(main).overflowY === 'visible' ? document.scrollingElement : main;
+}
+
+function openAccountDeletion(account) {
+  const dialog = $('account-delete-dialog');
+  if (dialog.open) return;
+  const scroll = accountScrollContainer();
+  const table = $('account-rows').closest('.table-wrap');
+  accountDeleteRequest = { account, scroll, top: scroll.scrollTop, table, left: table.scrollLeft };
+  $('account-delete-message').textContent = `删除账号 ${account.id}？保存并应用后生效。`;
+  dialog.showModal();
+  // 不依赖手机系统确认框恢复页面视口，也不让弹窗聚焦移动下面的列表。
+  scroll.scrollTop = accountDeleteRequest.top;
+  table.scrollLeft = accountDeleteRequest.left;
+}
+
+function finishAccountDeletion(confirmed = false) {
+  if (!accountDeleteRequest) return;
+  const { account, scroll, top, table, left } = accountDeleteRequest;
+  accountDeleteRequest = null;
+  $('account-delete-dialog').close();
+  if (confirmed) {
+    // 确认期间可能有异步重绘；按原账号对象定位，不沿用旧的列表索引。
+    const index = state.accounts.indexOf(account);
+    if (index !== -1) {
+      state.accounts.splice(index, 1);
+      state.selectedAccounts.delete(accountRowId(account));
+      dirty();
+      renderAccounts();
+    }
+  }
+  scroll.scrollTop = top;
+  table.scrollLeft = left;
+}
+
+function updateAccountSelection(entries) {
   const count = state.selectedAccounts.size;
   const all = $('accounts-select-all');
-  all.disabled = state.accounts.length === 0;
-  all.checked = count > 0 && count === state.accounts.length;
+  all.disabled = entries.length === 0;
+  all.checked = count > 0 && count === entries.length;
   all.indeterminate = count > 0 && !all.checked;
   const copy = $('export-accounts-copy');
   copy.textContent = count ? `复制所选 (${count})` : '复制所选';
@@ -2750,6 +3005,7 @@ function dirty() {
 }
 async function loadAccounts() {
   const result = await api('/api/accounts');
+  finishAccountDeletion();
   state.accounts = result.account;
   state.selectedAccounts.clear();
   state.savedAccounts = clone(result.account);
@@ -2762,24 +3018,39 @@ async function loadAccounts() {
 function renderAccounts() {
   finishAccountDrag(false, false);
   const rows = $('account-rows');
+  const scroll = accountScrollContainer();
+  const top = scroll.scrollTop;
+  const table = rows.closest('.table-wrap');
+  const left = table.scrollLeft;
+  updateAccountCategories();
+  const entries = accountListEntries();
+  const filtering = accountListFiltering();
+  $('account-filter-note').hidden = !filtering;
+  if (state.selectedAccounts.size) {
+    const visibleIds = new Set(entries.map(({ account }) => accountRowId(account)));
+    for (const id of state.selectedAccounts) {
+      if (!visibleIds.has(id)) state.selectedAccounts.delete(id);
+    }
+  }
   const active = document.activeElement;
   const focusClass = ['account-drag-handle', 'account-select'].find((name) => active?.classList.contains(name));
   const focusRow = focusClass ? active.closest('tr')?.dataset.accountRowId : null;
   rows.replaceChildren();
-  if (!state.accounts.length) {
+  if (!entries.length) {
     const row = element('tr');
-    row.append(element('td', '暂无账号，请新增账号。', { colspan: 6 }));
+    row.append(element('td', filtering ? '没有符合条件的账号。' : '暂无账号，请新增账号。', { colspan: 6 }));
     rows.append(row);
   }
-  state.accounts.forEach((account, index) => {
+  for (const { account, index, category, nickname } of entries) {
     const row = element('tr');
     const rowId = accountRowId(account);
     row.dataset.accountRowId = rowId;
     const controls = element('div', null, { class: 'account-row-controls' });
     const handle = element('button', '⠿', {
       type: 'button', class: 'account-drag-handle', 'aria-label': `调整账号 ${account.id} 的顺序`,
-      title: '拖动调整顺序，或按方向键上移 / 下移',
+      title: filtering ? '筛选时不能调整顺序' : '拖动调整顺序，或按方向键上移 / 下移',
     });
+    handle.disabled = filtering;
     handle.onpointerdown = (event) => startAccountDrag(event, index);
     handle.onpointermove = moveAccountDrag;
     handle.onpointerup = (event) => endAccountDrag(event, true);
@@ -2802,7 +3073,7 @@ function renderAccounts() {
     select.onchange = () => {
       if (select.checked) state.selectedAccounts.add(rowId);
       else state.selectedAccounts.delete(rowId);
-      updateAccountSelection();
+      updateAccountSelection(entries);
     };
     controls.append(handle, select);
     const controlCell = element('td', null, { class: 'account-controls-cell' });
@@ -2826,28 +3097,23 @@ function renderAccounts() {
     const accountText = account.enable && connection === 'offline'
       ? `${account.id} (离线)`
       : String(account.id);
+    const identity = element('td', accountText);
+    if (nickname) identity.append(' ', element('span', nickname, { class: 'muted account-detail account-nickname' }));
+    const protocol = element('td', `${account.sdk_type} / ${account.model_type}`);
+    if (category !== `${account.platform_type} / ${account.sdk_type} / ${account.model_type}`) {
+      protocol.append(element('span', category, { class: 'muted account-detail' }));
+    }
     row.append(
-      element('td', accountText),
+      identity,
       element('td', account.platform_type),
-      element('td', `${account.sdk_type} / ${account.model_type}`),
+      protocol,
     );
     const actions = element('div', null, { class: 'actions' });
     actions.append(
       button('查看', () => viewAccount(index)),
       button('编辑', () => editAccount(index)),
       button('复制', () => copyAccounts([account])),
-      button(
-        '删除',
-        () => {
-          if (confirm(`删除账号 ${account.id}？保存并应用后生效。`)) {
-            state.accounts.splice(index, 1);
-            state.selectedAccounts.delete(rowId);
-            dirty();
-            renderAccounts();
-          }
-        },
-        'danger',
-      ),
+      button('删除', () => openAccountDeletion(account), 'danger'),
     );
     const last = element('td');
     last.append(actions);
@@ -2857,12 +3123,14 @@ function renderAccounts() {
     };
     rows.append(row);
     if (String(rowId) === focusRow) row.querySelector(`.${focusClass}`).focus({ preventScroll: true });
-  });
-  updateAccountSelection();
+  }
+  updateAccountSelection(entries);
+  scroll.scrollTop = top;
+  table.scrollLeft = left;
 }
 
 function reorderAccounts(from, to) {
-  if (from === to || to < 0 || to >= state.accounts.length) return false;
+  if (accountListFiltering() || from === to || to < 0 || to >= state.accounts.length) return false;
   const [account] = state.accounts.splice(from, 1);
   state.accounts.splice(to, 0, account);
   dirty();
@@ -2899,16 +3167,16 @@ function animateAccountRows(beforeTops, elevatedRowId = null) {
 }
 
 function startAccountDrag(event, from) {
-  if (!event.isPrimary || event.button !== 0 || state.accountDragging || state.accounts.length < 2) return;
+  if (accountListFiltering() || !event.isPrimary || event.button !== 0 || state.accountDragging ||
+      state.accounts.length < 2) return;
   const handle = event.currentTarget;
   const rows = $('account-rows');
-  const main = rows.closest('main');
   handle.setPointerCapture(event.pointerId);
   handle.focus({ preventScroll: true });
   event.preventDefault();
   state.accountDragging = {
     handle, tbody: rows, rows: rows.rows, from, to: from, pointerId: event.pointerId, startY: event.clientY,
-    scroll: main.scrollHeight > main.clientHeight ? main : document.scrollingElement,
+    scroll: accountScrollContainer(),
     active: false, y: event.clientY, frame: null, marker: null,
     baseTops: null, heights: null, height: 0, startAnchor: 0,
   };
@@ -3461,22 +3729,25 @@ function enhanceSelect(select) {
   shell.append(select, chevron);
   select.setAttribute('aria-haspopup', 'listbox');
   select.setAttribute('aria-expanded', 'false');
-  select.addEventListener('pointerdown', (event) => {
-    if (select.disabled) return;
-    event.preventDefault();
-    select.focus({ preventScroll: true });
-    if (selectMenuState.select === select) closeSelectMenu();
+  const toggleMenu = () => {
+    if (selectMenuState.select === select) closeSelectMenu(true);
     else openSelectMenu(select);
+  };
+  select.addEventListener('pointerdown', (event) => {
+    // Block the native picker without treating the start of a touch scroll as activation.
+    event.preventDefault();
+  });
+  select.addEventListener('click', (event) => {
+    event.preventDefault();
+    if (!select.disabled) toggleMenu();
   });
   select.addEventListener('keydown', handleSelectKeydown);
   const label = select.labels && select.labels[0];
   if (label) {
     label.addEventListener('click', (event) => {
-      if (event.target === select || select.disabled) return;
+      if (select.contains(event.target) || select.disabled) return;
       event.preventDefault();
-      select.focus({ preventScroll: true });
-      if (selectMenuState.select === select) closeSelectMenu();
-      else openSelectMenu(select);
+      toggleMenu();
     });
   }
 }
@@ -3630,7 +3901,7 @@ function lastEnabledSelectItem() {
 
 function chooseSelectMenuItem(item) {
   const select = selectMenuState.select;
-  if (!select || !item || item.disabled) return;
+  if (!select || !item || item.disabled || !select.contains(item.option)) return;
   const changed = select.selectedIndex !== item.option.index;
   select.selectedIndex = item.option.index;
   closeSelectMenu(true);
@@ -3678,13 +3949,13 @@ function handleSelectKeydown(event) {
       event.preventDefault();
       openSelectMenu(select);
       moveSelectActive(event.key === 'ArrowDown' ? 1 : -1);
-    } else if (event.key === 'Enter' || event.key === ' ') {
+    } else if (event.key === 'Enter' || event.key === ' ' || event.key === 'F4') {
       event.preventDefault();
       openSelectMenu(select);
     }
     return;
   }
-  if (event.key === 'Escape') {
+  if (event.key === 'Escape' || event.key === 'F4') {
     event.preventDefault();
     closeSelectMenu(true);
   } else if (event.key === 'Tab') {
@@ -3779,6 +4050,7 @@ function handleSelectOutsidePointerDown(event) {
   const menu = selectMenuState.menu;
   if (!select || !menu) return;
   if (event.target === select || select.contains(event.target) || menu.contains(event.target)) return;
+  if (select.labels?.[0]?.contains(event.target)) return;
   closeSelectMenu();
 }
 
@@ -3895,6 +4167,7 @@ function editAccount(index) {
   });
   $('account-title').textContent = index === null ? '新增账号' : '编辑账号';
   $('account-error').textContent = '';
+  $('account-status').textContent = '';
   options(
     $('account-preset'),
     [...state.schema.presets.map((p) => p.title), '自定义'],
@@ -4100,27 +4373,48 @@ async function copyWebhook() {
   }
   notify('回调地址已复制');
 }
-async function createScannedAccount(credentials) {
+async function createScannedAccount(credentials, options = {}) {
   const items = Array.isArray(credentials) ? credentials : [credentials];
-  let changed = false;
+  const addedIds = [];
+  const updatedIds = [];
+  const skippedIds = [];
   for (const { app_id, app_secret } of items) {
     const account = clone(state.schema.qqguild_qr_account);
     const existing = state.accounts.find((row) => row.sdk_type === account.sdk_type &&
       row.platform_type === account.platform_type && String(row.id) === String(app_id));
     if (existing) {
-      if (!confirm(`账号 ${app_id} 已存在。仅更新 AppSecret 并保存？`)) continue;
+      const confirmed = options.confirmDuplicate
+        ? await options.confirmDuplicate(app_id)
+        : confirm(`账号 ${app_id} 已存在。仅更新 AppSecret 并保存？`);
+      if (!confirmed) {
+        skippedIds.push(app_id);
+        continue;
+      }
       existing.server.access_token = app_secret;
+      updatedIds.push(app_id);
     } else {
       account.id = app_id;
       account.server.access_token = app_secret;
       state.accounts.push(account);
+      addedIds.push(app_id);
     }
-    changed = true;
   }
-  if (!changed) return;
+  options.beforeSave?.();
+  if (!addedIds.length && !updatedIds.length) {
+    if (skippedIds.length) {
+      notify(`账号 ${skippedIds.join('、')} 已存在，未更新原有配置。`, { reveal: true });
+    }
+    return;
+  }
   dirty();
   renderAccounts();
-  await saveAccounts();
+  const saved = await saveAccounts();
+  if (!saved) return;
+  const parts = [];
+  if (addedIds.length) parts.push(`已添加并启用 QQ 官方账号 ${addedIds.join('、')}`);
+  if (updatedIds.length) parts.push(`已更新账号 ${updatedIds.join('、')} 的 AppSecret 并保存`);
+  if (skippedIds.length) parts.push(`已跳过 ${skippedIds.join('、')}`);
+  notify(`${parts.join('，')}，连接配置正在热更新。`, { reveal: true });
 }
 
 function fillScannedAccount(credentials) {
@@ -4131,33 +4425,35 @@ function fillScannedAccount(credentials) {
   const form = $('account-form');
   form.querySelector('[data-field="id"]').value = state.draft.id = app_id;
   form.querySelector('[data-field="server.access_token"]').value = state.draft.server.access_token = app_secret;
-  if (extraIds.length) {
-    notify(`扫码返回了多个机器人，当前编辑器仅填入 ${app_id}，其余账号（${extraIds.join('、')}）请使用「QQ 官方扫码创建」。`);
-  }
+  const multipleHint = extraIds.length
+    ? ` 扫码返回了多个机器人，仅填入 ${app_id}；其余账号（${extraIds.join('、')}）请使用「QQ 官方扫码创建」。`
+    : '';
+  const showFilled = (instruction) => {
+    $('account-error').textContent = '';
+    $('account-status').textContent = `已填入凭据，${instruction}后点击「确定」。${multipleHint}`;
+  };
   if (state.draft.server.type === 'post') {
-    $('account-error').textContent = '已填入凭据，请核对 Webhook 回调地址后点击「确定」。';
+    showFilled('请核对 Webhook 回调地址');
     return refreshWebhook();
   }
   if (state.draft.server.type !== 'websocket') {
-    $('account-error').textContent = '已填入凭据，请核对连接类型后点击「确定」。';
+    showFilled('请核对连接类型');
     return;
   }
   const port = form.querySelector('[data-field="server.port"]');
   const intents = state.draft.model_type.endsWith('intents');
   const number = port.value.trim();
   if ((intents && !number) || (number && (!/^\d+$/.test(number) || (!intents && Number(number) > 65535)))) {
-    $('account-error').textContent = intents
-      ? '已填入凭据，请补全有效的 intents 后点击「确定」。'
-      : '已填入凭据，请核对端口后点击「确定」。';
+    showFilled(intents ? '请补全有效的 intents' : '请核对端口');
     if (port.closest('details')) port.closest('details').open = true;
     port.focus();
     return;
   }
-  form.requestSubmit();
+  showFilled('请核对账号配置');
 }
 
 async function saveAccounts() {
-  if (!state.dirty || state.accountDragging) return;
+  if (!state.dirty || state.accountDragging) return false;
   const submit = $('save-accounts');
   submit.disabled = true;
   const submittedGeneration = state.accountEditGeneration;
@@ -4176,7 +4472,8 @@ async function saveAccounts() {
     });
     state.savedAccounts = clone(result.account);
     state.revision = result.revision;
-    if (state.accountEditGeneration === submittedGeneration) {
+    const current = state.accountEditGeneration === submittedGeneration;
+    if (current) {
       state.accounts = result.account;
       state.selectedAccounts.clear();
       state.dirty = false;
@@ -4186,6 +4483,7 @@ async function saveAccounts() {
       notify('已保存先前的修改；保存期间有新的本地编辑，请再次点击「保存并应用」。');
     }
     renderAccounts();
+    return current;
   } finally {
     submit.disabled = false;
   }
@@ -4356,6 +4654,12 @@ function releaseQRCode() {
   state.qr = null;
   clearTimeout(qr.timer);
   qr.controller.abort();
+  qr.pendingCredentials = null;
+  if (qr.resolveConfirm) {
+    const resolve = qr.resolveConfirm;
+    qr.resolveConfirm = null;
+    resolve(false);
+  }
   const removal = qr.path ? deleteQrBind(qr.path, qr.token) : null;
   if (qr.imageURL) URL.revokeObjectURL(qr.imageURL);
   $('qr-image').hidden = $('qr-link').hidden = true;
@@ -4363,6 +4667,8 @@ function releaseQRCode() {
   $('qr-link').removeAttribute('href');
   $('qr-jump').hidden = true;
   $('qr-qq-jump').removeAttribute('href');
+  $('qr-confirm').hidden = true;
+  $('qr-confirm-message').textContent = '';
   $('qr-code').hidden = false;
   $('qr-toggle-code').setAttribute('aria-expanded', 'false');
   $('qr-toggle-code').textContent = '改用二维码';
@@ -4448,19 +4754,70 @@ async function toggleQrBindCode() {
     await loadQRImage(qr, `${qr.path}/qrcode`);
     if (qrIsOpen(qr)) $('qr-status').textContent = qr.waitMessage;
   } catch (error) {
+    if (qr.controller.signal.aborted || !qrIsOpen(qr)) return;
+    // 手机切去 QQ 期间浏览器挂起可能中断在途轮询；保留会话待切回或下次定时重试。
+    if (!error.status && (document.hidden || qr.sawHidden || qr.repollOnSettle)) return;
     showQrBindError(qr, error.message);
   } finally {
     qr.loadingImage = false;
   }
 }
 
+function confirmQrDuplicate(qr, appId) {
+  if (!qrIsOpen(qr)) return Promise.resolve(false);
+  $('qr-jump').hidden = true;
+  $('qr-code').hidden = true;
+  $('qr-status').hidden = true;
+  $('qr-actions').hidden = true;
+  $('qr-confirm-message').textContent = `账号 ${appId} 已存在。仅更新 AppSecret 并保存？`;
+  $('qr-confirm').hidden = false;
+  $('qr-confirm-accept').focus();
+  return new Promise((resolve) => {
+    qr.resolveConfirm = (accepted) => {
+      qr.resolveConfirm = null;
+      $('qr-confirm').hidden = true;
+      $('qr-confirm-message').textContent = '';
+      resolve(accepted);
+    };
+  });
+}
+
+async function finishQrBind(qr, credentials) {
+  if (!qrIsOpen(qr)) return;
+  clearTimeout(qr.timer);
+  qr.timer = null;
+  if (qr.jumpMode && qr.apply === createScannedAccount) {
+    // 移动端在页面内确认重复账号覆盖，避免浏览器静默拦截切回前台时的 window.confirm。
+    qr.path = '';
+    try {
+      await qr.apply(credentials, {
+        confirmDuplicate: (appId) => confirmQrDuplicate(qr, appId),
+        beforeSave: () => {
+          if (state.qr === qr) closeQRCode();
+        },
+      });
+    } catch (error) {
+      notifyError(error);
+    } finally {
+      if (state.qr === qr) closeQRCode();
+    }
+    return;
+  }
+  closeQRCode();
+  try {
+    await qr.apply(credentials);
+  } catch (error) {
+    notifyError(error);
+  }
+}
+
 function scheduleQrBindPoll(qr) {
-  if (!qrIsOpen(qr) || qr.polling || qr.timer) return;
+  if (!qrIsOpen(qr) || qr.polling || qr.timer || qr.pendingCredentials) return;
   qr.timer = setTimeout(() => pollQrBind(qr), qr.interval);
 }
 
 async function pollQrBind(qr) {
-  if (!qrIsOpen(qr) || !qr.path || qr.polling || qr.controller.signal.aborted) return;
+  if (!qrIsOpen(qr) || !qr.path || qr.polling || qr.pendingCredentials || qr.controller.signal.aborted) return;
   clearTimeout(qr.timer);
   qr.timer = null;
   qr.polling = true;
@@ -4472,22 +4829,31 @@ async function pollQrBind(qr) {
         ? result.credentials.filter((item) => item?.app_id && item?.app_secret)
         : [];
       if (!credentials.length) throw new Error('未收到机器人凭据，请刷新二维码重试。');
-      closeQRCode();
-      try {
-        await qr.apply(credentials);
-      } catch (error) {
-        notifyError(error);
+      if (document.hidden) {
+        qr.pendingCredentials = credentials;
+        $('qr-status').textContent = 'QQ 已确认授权，返回此页面后继续…';
+        return;
       }
+      await finishQrBind(qr, credentials);
     } else if (result.status === 0 || result.status === 1) {
       if (!qr.loadingImage) $('qr-status').textContent = qr.waitMessage;
     } else {
       showQrBindError(qr, '二维码已过期，请刷新二维码。');
     }
   } catch (error) {
+    if (qr.controller.signal.aborted || !qrIsOpen(qr)) return;
+    // 手机切去 QQ 期间浏览器挂起可能中断在途轮询；保留会话待切回或下次定时重试。
+    if (!error.status && (document.hidden || qr.sawHidden || qr.repollOnSettle)) return;
     showQrBindError(qr, error.message);
   } finally {
     qr.polling = false;
-    if (qr.repollOnSettle && qrIsOpen(qr)) {
+    if (qr.pendingCredentials) {
+      if (!document.hidden && qrIsOpen(qr)) {
+        const pending = qr.pendingCredentials;
+        qr.pendingCredentials = null;
+        await finishQrBind(qr, pending);
+      }
+    } else if (qr.repollOnSettle && qrIsOpen(qr)) {
       qr.repollOnSettle = false;
       pollQrBind(qr);
     } else {
@@ -4506,6 +4872,7 @@ async function startQrBind(apply) {
     qr.interval = result.poll_interval * 1000;
     qr.path = pathFor(result);
     const jumpUrl = prefersQQJumpLogin() && buildQQForwardUrl(result.qr_url);
+    qr.jumpMode = Boolean(jumpUrl);
     qr.waitMessage = jumpUrl ? '请在 QQ 中确认绑定。' : '请使用手机 QQ 扫码并确认绑定。';
     setQRLink(result.qr_url, qrBindOrigin);
     if (jumpUrl) {
@@ -6141,6 +6508,8 @@ async function handleEvent(item) {
     }
   } else if (item.type === 'accounts') {
     if (!state.dirty) await loadAccounts();
+    if (state.page === 'accounts') await refreshStatus();
+    if (state.page === 'accounts') loadAccountNicknames().catch(notifyError);
     await loadTerminals();
   } else if (item.type === 'init') await loadTerminals();
   else if (item.type === 'qrcode' || item.type === 'qrcode_url') {
@@ -6177,13 +6546,25 @@ async function handleEvent(item) {
   }
 }
 function eventBatch(items) {
+  let nicknamesChanged = false;
   for (const item of items) {
     if (state.seenEvents.has(item.sequence)) continue;
     state.seenEvents.add(item.sequence);
     if (state.seenEvents.size > state.limit * 2) {
       state.seenEvents.delete(state.seenEvents.values().next().value);
     }
+    if (item.type === 'account_nicknames') {
+      if (!/^[0-9a-f]{32}$/.test(item.hash) || typeof item.nickname !== 'string') continue;
+      if (item.nickname) state.accountNicknames[item.hash] = item.nickname;
+      else delete state.accountNicknames[item.hash];
+      nicknamesChanged = true;
+      continue;
+    }
     handleEvent(item).catch(notifyError);
+  }
+  if (nicknamesChanged) {
+    accountNicknameVersion++;
+    if (state.page === 'accounts' && !state.accountDragging) renderAccounts();
   }
 }
 
@@ -6259,6 +6640,12 @@ document
 document
   .querySelectorAll('[data-close]')
   .forEach((node) => node.addEventListener('click', () => $(node.dataset.close).close()));
+bind('account-delete-cancel', () => finishAccountDeletion());
+bind('account-delete-confirm', () => finishAccountDeletion(true));
+bind('account-delete-dialog', (event) => {
+  event.preventDefault();
+  finishAccountDeletion();
+}, 'cancel');
 bind('add-account', () => editAccount(null));
 bind('account-add-general', () => {
   closeAccountMenu(true);
@@ -6270,7 +6657,12 @@ bind('account-add-qr', () => {
   return startQrBind(createScannedAccount);
 });
 bind('account-qr-fill', () => startQrBind(fillScannedAccount));
+bind('qr-qq-jump', () => {
+  if (state.qr) state.qr.skipBeforeUnloadUntil = Date.now() + 2500;
+});
 bind('qr-toggle-code', toggleQrBindCode);
+bind('qr-confirm-accept', () => state.qr?.resolveConfirm?.(true));
+bind('qr-confirm-skip', () => state.qr?.resolveConfirm?.(false));
 bind('qr-refresh', () => {
   if (state.qr?.apply) return startQrBind(state.qr.apply);
 });
@@ -6304,14 +6696,27 @@ for (const split of document.querySelectorAll('.account-split')) {
   });
 }
 window.addEventListener('resize', () => closeAccountMenu());
+bind('account-search-toggle', () => {
+  toggleAccountSearch($('account-search').hidden);
+  renderAccounts();
+});
+bind('account-search', (event) => {
+  state.accountSearch = event.currentTarget.value.trim();
+  renderAccounts();
+}, 'input');
+bind('account-category', (event) => {
+  state.accountCategory = event.currentTarget.value;
+  renderAccounts();
+}, 'change');
 bind('accounts-select-all', (event) => {
   const checked = event.currentTarget.checked;
+  const entries = accountListEntries();
   state.selectedAccounts.clear();
-  for (const row of state.accounts) {
-    if (checked) state.selectedAccounts.add(accountRowId(row));
+  if (checked) {
+    for (const { account } of entries) state.selectedAccounts.add(accountRowId(account));
   }
   for (const input of $('account-rows').querySelectorAll('.account-select')) input.checked = checked;
-  updateAccountSelection();
+  updateAccountSelection(entries);
 }, 'change');
 bind('export-accounts-copy', () => copyAccounts(selectedAccounts()));
 bind('account-export-clipboard', () => {
@@ -6350,8 +6755,10 @@ $('account-import-dialog').addEventListener('close', () => {
 $('account-copy-fallback-dialog').addEventListener('close', () => {
   if (!$('account-copy-fallback-dialog').open) $('account-copy-fallback-text').value = '';
 });
-bind('refresh-accounts', () => {
-  if (!state.dirty || confirm('放弃尚未应用的修改并刷新？')) return loadAccounts();
+bind('refresh-accounts', async () => {
+  if (state.dirty && !confirm('放弃尚未应用的修改并刷新？')) return;
+  await loadAccounts();
+  await loadAccountNicknames();
 });
 bind('save-accounts', saveAccounts);
 bind(
@@ -6414,6 +6821,7 @@ $('account-form').addEventListener('submit', (ev) => {
     renderAccounts();
     $('account-dialog').close();
   } catch (error) {
+    $('account-status').textContent = '';
     $('account-error').textContent = error.message;
   }
 });
@@ -6507,17 +6915,26 @@ bind('tk-bridge-dialog', () => {
 document.addEventListener('visibilitychange', () => {
   const qr = state.qr;
   if (document.hidden) {
+    clearSidebarSwipe();
     if (qr?.apply && qrIsOpen(qr)) qr.sawHidden = true;
     stopUptimeLoop();
     return;
   }
-  if (qr?.apply && qr.path) {
-    if (qr.polling && qr.sawHidden) {
-      qr.repollOnSettle = true;
+  if (qr?.apply) {
+    qr.skipBeforeUnloadUntil = 0;
+    if (qr.pendingCredentials && !qr.polling && qrIsOpen(qr)) {
+      const pending = qr.pendingCredentials;
+      qr.pendingCredentials = null;
       qr.sawHidden = false;
-    } else if (!qr.polling) {
-      qr.sawHidden = false;
-      pollQrBind(qr);
+      finishQrBind(qr, pending);
+    } else if (qr.path) {
+      if (qr.polling && qr.sawHidden) {
+        qr.repollOnSettle = true;
+        qr.sawHidden = false;
+      } else if (!qr.polling) {
+        qr.sawHidden = false;
+        pollQrBind(qr);
+      }
     }
   }
   if (state.tkBridge?.id) refreshTkPreview(state.tkBridge);
@@ -6543,6 +6960,8 @@ bind('exit', async () => {
   }
 });
 window.addEventListener('beforeunload', (ev) => {
+  const qr = state.qr;
+  if (qr && Date.now() < (qr.skipBeforeUnloadUntil || 0)) return;
   if (state.dirty) {
     // 用户可以取消离开：此时不要销毁仍在编辑的绑定。
     ev.preventDefault();
@@ -6554,6 +6973,7 @@ window.addEventListener('beforeunload', (ev) => {
 });
 window.addEventListener('pagehide', () => {
   const qr = state.qr;
+  if (qr && Date.now() < (qr.skipBeforeUnloadUntil || 0)) return;
   const worker = navigator.serviceWorker?.controller;
   if (qr?.path && worker?.scriptURL === new URL('/service-worker.js', location.origin).href) {
     worker.postMessage({ type: 'olivos:cancel-qr-bind', path: qr.path, token: qr.token });

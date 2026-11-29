@@ -70,6 +70,7 @@ def test_create_posts_fresh_base64_aes256_key_and_json_headers(manager, post):
     assert first['bind_id'] != second['bind_id']
     assert first['expires_in'] == 300 and first['poll_interval'] == 2
     assert set(first) == {'bind_id', 'qr_url', 'expires_in', 'poll_interval'}
+    assert parse_qs(urlsplit(first['qr_url']).query)['source'] == ['OlivOS']
     keys = []
     for args, kwargs in post.call_args_list:
         assert args == ('https://q.qq.com/lite/create_bind_task',)

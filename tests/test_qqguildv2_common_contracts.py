@@ -125,6 +125,43 @@ def test_resume_and_webhook_payloads_keep_required_fields(monkeypatch):
     assert common.PAYLOAD.sendWebhookAck().data.op == 12
 
 
+@pytest.mark.parametrize('replacement_token', ['replacement-token', None], ids=['issued', 'rejected'])
+def test_rebinding_same_app_uses_replacement_secret(monkeypatch, replacement_token):
+    monkeypatch.setattr(common, 'sdkTokenInfo', {})
+    requests = []
+    tokens = {'initial-secret': 'initial-token', 'replacement-secret': replacement_token}
+
+    def request(method, url, headers=None, data=None, timeout=None):
+        secret = json.loads(data)['clientSecret']
+        requests.append(secret)
+        token = tokens[secret]
+        return SimpleNamespace(text=json.dumps({'access_token': token, 'expires_in': 7200}), status_code=200)
+
+    monkeypatch.setattr(common.req, 'request', request)
+    initial = common.bot_info_T(id=10001, access_token='initial-secret')
+    rebound = common.bot_info_T(id=10001, access_token='replacement-secret')
+    assert common.getTokenNow(initial) == 'initial-token'
+    assert common.getTokenNow(initial) == 'initial-token'
+    assert common.getTokenNow(rebound) == replacement_token
+    assert requests == ['initial-secret', 'replacement-secret']
+
+
+def test_same_secret_keeps_unexpired_token_when_refresh_fails(monkeypatch):
+    monkeypatch.setattr(common, 'sdkTokenInfo', {})
+    now = 1000
+    monkeypatch.setattr(common, 'datetime', SimpleNamespace(now=lambda tz: SimpleNamespace(timestamp=lambda: now)))
+    responses = iter(['{"access_token":"fixture-token","expires_in":120}', '{}', '{}'])
+    monkeypatch.setattr(common.req, 'request', lambda *a, **kw: SimpleNamespace(
+        text=next(responses), status_code=200))
+    bot = common.bot_info_T(id=10001, access_token='fixture-secret')
+
+    assert common.getTokenNow(bot) == 'fixture-token'
+    now += 90
+    assert common.getTokenNow(bot) == 'fixture-token'
+    now += 31
+    assert common.getTokenNow(bot) is None
+
+
 def test_api_template_missing_query_returns_empty_string():
     '''API 模板无有效查询参数时应返回空字符串，不输出悬空问号。'''
 

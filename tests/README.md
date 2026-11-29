@@ -36,6 +36,8 @@ PowerShell 使用 `$env:OLIVOS_WEBUI_BROWSER='1'` 后运行同一 pytest 命令�
 - 统一使用 `browser.click` / `hover` / `press` / `release` / `text` / `attribute`；
   `browser.find(...)` 返回按选择器重新定位的包装对象，读取时不会持有过期句柄。
 - 需要传给 `execute_script` 时传选择器，由脚本内重新查询，不要传元素。
+- 触屏用例使用真实 CDP 输入：检查弹窗防误触时，等滚动开始后抬指，收到 `scrollend` 再轻点；
+  取消拖拽后重读当前坐标。验证横向滚动保留前，显式把移动端表格滚到非零位置。
 
 ## 覆盖率
 
@@ -127,7 +129,7 @@ V8 block 分支参考 **92.53%**（1401/1514）。报告识别并去除了 106 �
 | API 事件路由 | `test_api_event_routing.py` | `reply`/`send`/查询/管理动作的跨平台支持矩阵、未支持平台不串路由、远程模式短路 |
 | Adapter 出站 API | `test_adapter_api_contracts.py`, `test_adapter_api_extended.py` | OneBot/KOOK/小黑盒/Milky 的 URL、鉴权、请求体、成功与错误响应、异步受理和返回归一化 |
 | 协议传输循环 | `test_adapter_transports.py` | Link/Host/Webhook/Poll 的入站帧、出站控制包、停止、异常帧、队列与重连路径 |
-| QQ 官方扫码绑定 | `test_qqguild_qr_bind.py`、`test_webui.py`、`test_native_accounts.py`、`test_webui_navigation.py` | 离线 QQ 端点、AES-GCM 解密与一次性交付、过期/取消、认证与禁止缓存、快捷落盘与编辑草稿、授权链接来源校验与 UTF-8 编码、移动按钮触控尺寸与对齐、二维码按需加载与提示、回前台轮询去重与在途补查、退出清理和终端扫码隔离 |
+| QQ 官方扫码绑定 | `test_qqguild_qr_bind.py`、`test_webui.py`、`test_native_accounts.py`、`test_webui_navigation.py` | 离线 QQ 端点、AES-GCM 解密与一次性交付、过期/取消、认证与禁止缓存、快捷落盘与编辑草稿、授权链接来源校验与 UTF-8 编码、点击跳转不关闭会话与后台断网保留、切回前台再执行结果提示与页内重复账号确认、移动按钮触控尺寸与对齐、二维码按需加载与提示、回前台轮询去重与在途补查、退出清理和终端扫码隔离 |
 | QQ 官方机器人消息 | `test_qqguildv2_messages.py` | 图片卡片、合并转发、未知卡片类型与无效图片回退 |
 | QQ 官方机器人发送重试 | `test_qqguildv2_send_retry.py` | 按错误码分档重试（长度/服务端异常最多重试三次，超时/5xx/429 不重试）、重试与拆段占用被动回复额度、长度降级为纯文本并按字节拆段、内联标签不被切断 |
 | QQ 官方机器人被动回复规则 | `test_qqguildv2_passive_rules.py` | 群消息 `msg_id` 私聊回复发送者（仅限发送者本人）、群内与单聊共用同一个次数上限、群主/管理员 50 次与普通成员 5 次、11253 兜底、60 分钟有效期 |
@@ -137,7 +139,7 @@ V8 block 分支参考 **92.53%**（1401/1514）。报告识别并去除了 106 �
 | QQ 官方机器人图文卡片 | `test_qqguildv2_card_messages.py` | 群聊/单聊 `msg_type=8` 图文卡片发送、字段校验、indeAPI 入口与被动回复降级 |
 | QQ 官方机器人按钮 | `test_qqguildv2_interactions.py` | 回调按钮投递、群/单聊/频道上下文、原始数据、自动 ACK 与去重、并发/队列上限与过期、异常恢复、被动回复及异常载荷 |
 | QQ 官方机器人分享链接 | `test_qqguildv2_share_links.py` | 请求构造、输入限制与服务端失败响应 |
-| QQ 官方机器人公共 SDK | `test_qqguildv2_common_contracts.py` | payload/API 模板、查询与撤回、消息缓存、分片上传参数、键盘/卡片校验和原始响应包装 |
+| QQ 官方机器人公共 SDK | `test_qqguildv2_common_contracts.py` | 同一 AppID 换密钥后重新取令牌，新凭据请求失败不回退到旧令牌，同一凭据仅回退到未过期令牌；payload/API 模板、查询与撤回、消息缓存、分片上传参数、键盘/卡片校验和原始响应包装 |
 | QQ 官方机器人 Markdown 图片 | `test_qqguildv2_media_images.py`, `test_qqguildv2_markdown_images.py` | 素材接口请求、重复图片去重、自动图文转 Markdown、临时素材清理、不确定发送结果与上传失败回退 |
 | QQ 官方机器人 Markdown 排版 | `test_qqguildv2_markdown_blank_lines.py` | 空行补 U+200B 占位（引用/列表/围栏/分割线/标题不补，表格两侧补）、围栏闭合口径、无外层竖线的表格、幂等、日志预览与三条回退路径不残留占位 |
 | QQ 官方机器人入群申请 | `test_qqguildv2_join_request.py` | 入群申请标志解析与构造、审批接口参数校验、星号导入下私有工具函数的可见性 |
@@ -153,10 +155,11 @@ V8 block 分支参考 **92.53%**（1401/1514）。报告识别并去除了 106 �
 | 原生 GUI 辅助函数 | `test_native_gui_helpers.py` | Tk 树控件、账号列表、发布控制包；Windows 使用隐藏窗口，非 Windows 跳过 |
 | 原生插件管理 | `test_native_plugins.py` | 生效顺序展示、用户/默认优先级标签、修改/置顶/置底/恢复默认与热重载 |
 | WebUI 后端 | `test_webui.py` | HTTP/WS 认证、账号保存与状态（含版本号、版本简称及内嵌统计快照）、日志与终端、插件事件、优先级编辑、监听端口和重启反馈 |
+| WebUI 账号管理 | `test_webui_account_list.py`、`test_webui_navigation.py`、`test_webui.py` | 打开、取消、确认页内删除及保存均保持滚动；按 ID/AppID、实际昵称和协议分类搜索/筛选；在线后补查昵称、配置与登录身份匹配、分类菜单失效处理；触屏滑动不弹下拉框；QQ 绑定只填草稿、显示绿色成功提示并由用户确认保存 |
 | WebUI 登录 | `test_webui_auth.py` | 凭据生命周期、并发登录、重启、错误提示、短暂断网和跨标签退出 |
 | WebUI 密码与本机管理 | `test_webui_passwords.py` | scrypt 存储、密码长度下限与两次输入校验、旧令牌迁移及中断恢复、终端重置、本机 IPC 权限、一次性凭证和在线连接撤销 |
 | WebUI 托盘密码 | `test_native_webui_passwords.py` | 一次展示窗口的选中与复制、取消不修改、无需旧密码的本机重置 |
-| WebUI 导航 | `test_webui_navigation.py` | 分组、重名、页面保活、消息回包、关闭、刷新恢复、响应布局（含仪表盘版本卡、统计卡片窄屏与深浅主题）、运行状态栏目顺序、运行时长整秒补零平滑推进、外部链接、优先级编辑 |
+| WebUI 导航 | `test_webui_navigation.py` | 分组、重名、页面保活、消息回包、关闭、刷新恢复、响应布局（含吸顶页头、仪表盘版本卡、统计卡片窄屏与深浅主题）、侧栏短滑/快甩/反向取消、插件导航行防误点、时区标签与内嵌页宿主顶栏右滑、插件表格左端右滑与双向滚动、iframe 与控件手势隔离、运行状态栏目顺序、运行时长整秒补零平滑推进、外部链接、优先级编辑 |
 | WebUI 环境配置 | `test_webui_environment.py` | 监听覆盖、无效输入、端口 0 与实际监听地址 |
 | 插件消息桥 | `test_webui_plugin_template.py` | 宿主菜单事件、浏览器 payload、会话隔离回包，无相邻仓库依赖 |
 | WebUI 统计 | `test_statistics.py` | 流量计数聚合、控制包上报、分钟速率、全卷磁盘聚合、性能采样与历史边界、psutil 降级、出站去重及插件异常计数 |

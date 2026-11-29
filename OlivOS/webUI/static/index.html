@@ -746,17 +746,25 @@
             <button id="save-accounts" class="primary">保存并应用</button>
             <span id="accounts-dirty"></span>
           </div>
+          <div class="toolbar account-filters">
+            <button id="account-search-toggle" type="button" aria-expanded="false"
+                    aria-controls="account-search">搜索账号</button>
+            <input id="account-search" type="search" aria-label="搜索账号"
+                   placeholder="ID / AppID、昵称或分类" hidden />
+            <label>分类 <select id="account-category"><option value="">全部分类</option></select></label>
+            <span id="account-filter-note" class="muted" hidden>筛选时不能调整顺序</span>
+          </div>
           <div class="panel table-wrap">
             <table>
               <thead>
                 <tr>
                   <th class="account-controls-cell">
-                    <input id="accounts-select-all" type="checkbox" aria-label="全选账号" disabled />
+                    <input id="accounts-select-all" type="checkbox" aria-label="全选当前列表账号" disabled />
                   </th>
                   <th>启用</th>
-                  <th>账号</th>
+                  <th>账号 / 昵称</th>
                   <th>平台</th>
-                  <th>SDK / 型号</th>
+                  <th>协议 / 分类</th>
                   <th>操作</th>
                 </tr>
               </thead>
@@ -888,7 +896,7 @@
           <p class="hint" id="tk-bridge-empty" hidden>当前没有可转换成 WebUI 的 GUI 面板</p>
           <p class="hint">优先级数字越小越优先；仅影响事件分发顺序，不会改变插件加载顺序。</p>
           <p id="plugin-priority-error" class="hint danger" hidden></p>
-          <div class="panel table-wrap">
+          <div id="plugin-list-table" class="panel table-wrap">
             <table>
               <thead id="plugin-head"></thead>
               <tbody id="plugin-rows"></tbody>
@@ -918,6 +926,16 @@
       <p id="account-info-note" hidden>有未应用的修改</p>
       <div class="dialog-actions">
         <button type="button" data-close="account-info-dialog">关闭</button>
+      </div>
+    </dialog>
+    <dialog id="account-delete-dialog" aria-labelledby="account-delete-title" aria-describedby="account-delete-message">
+      <div class="dialog-title">
+        <h2 id="account-delete-title">删除账号</h2>
+      </div>
+      <p id="account-delete-message"></p>
+      <div class="dialog-actions">
+        <button id="account-delete-cancel" type="button" autofocus>取消</button>
+        <button id="account-delete-confirm" type="button" class="danger">确认删除</button>
       </div>
     </dialog>
     <dialog id="account-import-dialog" aria-labelledby="account-import-title">
@@ -976,7 +994,7 @@
         <div id="account-qr-bind-bar" hidden>
           <div>
             <strong>QQ 官方扫码填入</strong>
-            <p class="hint">扫码后将填入凭据。无需核对其他参数时，账号会自动加入草稿。</p>
+            <p class="hint">扫码仅填入当前表单。核对后点击「确定」，再点击「保存并应用」使配置生效。</p>
           </div>
           <button id="account-qr-fill" type="button">扫码获取 AppID / AppSecret</button>
         </div>
@@ -1005,6 +1023,7 @@
           </label>
         </details>
         <p id="account-error" role="alert"></p>
+        <p id="account-status" role="status"></p>
         <div class="dialog-actions">
           <button type="button" data-close="account-dialog">取消</button>
           <button type="submit" class="primary">确定</button>
@@ -1064,6 +1083,13 @@
       <div id="qr-code">
         <img id="qr-image" alt="账号登录二维码" hidden />
         <a id="qr-link" target="_blank" rel="noopener noreferrer" hidden>打开扫码登录页面</a>
+      </div>
+      <div id="qr-confirm" hidden>
+        <p id="qr-confirm-message" role="alert"></p>
+        <div class="dialog-actions">
+          <button id="qr-confirm-skip" type="button">跳过</button>
+          <button id="qr-confirm-accept" type="button" class="primary">仅更新 AppSecret 并保存</button>
+        </div>
       </div>
       <p id="qr-status" role="status" hidden></p>
       <div id="qr-actions" class="dialog-actions" hidden>
