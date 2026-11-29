@@ -16,6 +16,7 @@
   --cached-bg: #f1f8fc;
   --cached-text: #2b7f9f;
   --danger: #b82c35;
+  --success: #2d6b48;
   --chart-disk: #c96a00;
   --chart-swap: #7355c8;
   --chart-swap-out: #b94884;
@@ -64,6 +65,7 @@
   --cached-bg: #20303a;
   --cached-text: #c3e3f0;
   --danger: #ff9296;
+  --success: #8ac9a4;
   --chart-disk: #ffb45c;
   --chart-swap: #bba1ff;
   --chart-swap-out: #ff9ec7;
@@ -3198,6 +3200,12 @@ dialog::backdrop {
 #account-info-dialog {
   width: min(560px, calc(100vw - 30px));
 }
+#account-delete-dialog {
+  width: min(420px, calc(100vw - 30px));
+}
+#account-delete-message {
+  overflow-wrap: anywhere;
+}
 #account-import-source {
   margin: 0 0 12px;
 }
@@ -3289,6 +3297,12 @@ dialog::backdrop {
 #account-error,
 #login-error {
   color: var(--danger);
+}
+#account-status {
+  color: var(--success);
+}
+#account-status:empty {
+  margin: 0;
 }
 #login-error:not(:empty) {
   padding: 8px 10px;

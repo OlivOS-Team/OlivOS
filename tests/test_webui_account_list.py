@@ -9,8 +9,7 @@ import pytest
 import OlivOS
 from OlivOS.webUI import pageAPI
 import test_webui_navigation as navigation
-from test_webui_navigation import (account_confirm, account_file_rows, account_order, selected_accounts,
-                                   set_viewport, transfer_account)
+from test_webui_navigation import (account_file_rows, account_order, selected_accounts, set_viewport, transfer_account)
 
 pytestmark = pytest.mark.browser
 browser_fixture = navigation.browser
@@ -142,7 +141,8 @@ def test_account_category_combines_with_search_selects_and_deletes_the_visible_a
     assert selected_accounts(browser) == [62004]
     assert browser.text('#export-accounts-copy') == '复制所选 (1)'
     browser.click('#account-rows .actions button.danger')
-    account_confirm(browser, '删除账号 62004')
+    assert '62004' in browser.text('#account-delete-dialog')
+    browser.click('#account-delete-confirm')
     assert browser.text('#account-rows') == '没有符合条件的账号。'
     assert not browser.find('#export-accounts-copy').is_enabled()
     browser.click('#account-search-toggle')
@@ -159,6 +159,19 @@ def account_scroll(browser, mobile):
         return {top: scroller.scrollTop, max: scroller.scrollHeight - scroller.clientHeight,
                 left: document.querySelector('#accounts .table-wrap').scrollLeft};
     ''', mobile)
+
+
+def tap_account_control(browser, selector):
+    driver = browser.driver
+    point = browser.wait.until(lambda _: driver.execute_script('''
+        const button = document.querySelector(arguments[0]);
+        const rect = button.getBoundingClientRect();
+        const x = rect.left + rect.width / 2;
+        const y = rect.top + rect.height / 2;
+        return document.elementFromPoint(x, y) === button ? {x, y} : null;
+    ''', selector))
+    driver.execute_cdp_cmd('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [point]})
+    driver.execute_cdp_cmd('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
 
 
 @pytest.mark.parametrize('mobile,tail', [(False, False), (False, True), (True, False), (True, True)])
@@ -185,8 +198,29 @@ def test_account_removal_and_save_keep_actual_scroll(open_accounts, mobile, tail
     assert (before['top'] == before['max']) == tail
     if mobile:
         assert before['left'] > 0
-    browser.click(selector)
-    account_confirm(browser, f'删除账号 {ids[target - 1]}')
+        browser.driver.execute_cdp_cmd('Emulation.setTouchEmulationEnabled', {'enabled': True, 'maxTouchPoints': 1})
+
+    def activate(control):
+        if mobile:
+            tap_account_control(browser, control)
+        else:
+            browser.click(control)
+
+    activate(selector)
+    browser.wait.until(lambda _: browser.find('#account-delete-dialog').is_displayed())
+    assert str(ids[target - 1]) in browser.text('#account-delete-dialog')
+    assert account_scroll(browser, mobile) == before
+    assert account_order(browser) == ids and not browser.text('#accounts-dirty')
+    if mobile and tail:
+        activate('#account-delete-cancel')
+        browser.wait.until(lambda _: not browser.find('#account-delete-dialog').is_displayed())
+        assert account_scroll(browser, mobile) == before
+        assert account_order(browser) == ids and not browser.text('#accounts-dirty')
+        activate(selector)
+        browser.wait.until(lambda _: browser.find('#account-delete-dialog').is_displayed())
+        assert account_scroll(browser, mobile) == before
+    activate('#account-delete-confirm')
+    browser.wait.until(lambda _: not browser.find('#account-delete-dialog').is_displayed())
     remaining = [account_id for i, account_id in enumerate(ids, 1) if i != target]
     assert account_order(browser) == remaining
     after = account_scroll(browser, mobile)

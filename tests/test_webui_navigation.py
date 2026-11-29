@@ -1749,7 +1749,7 @@ def test_mobile_qr_jump_click_keeps_dialog_and_completes_on_return(browser, acco
     browser.wait.until(lambda _: not browser.find('#qr-dialog').is_displayed())
     if mode == 'editor':
         assert browser.find('#account-dialog').is_displayed()
-        assert '已填入凭据' in browser.text('#account-error')
+        assert '已填入凭据' in browser.text('#account-status')
         assert browser.attribute('#account-form [data-field="id"]', 'value') == account_qr.remote.app_id
         assert browser.attribute('#account-form [data-field="server.access_token"]', 'value') == (
             account_qr.remote.app_secret)
@@ -2010,7 +2010,13 @@ def test_account_qr_editor_stages_until_manual_save(browser, account_qr, preset,
     remote.status = 2
     browser.wait.until(lambda _: not browser.find('#qr-dialog').is_displayed())
     assert browser.find('#account-dialog').is_displayed()
-    assert review in browser.text('#account-error') and '确定' in browser.text('#account-error')
+    assert review in browser.text('#account-status') and '确定' in browser.text('#account-status')
+    assert not browser.text('#account-error')
+    assert browser.driver.execute_script('''
+        const note = document.getElementById('account-status');
+        const [r, g, b] = getComputedStyle(note).color.match(/[0-9]+/g).map(Number);
+        return g > r && g > b;
+    ''')
     assert browser.attribute('#account-form [data-field="id"]', 'value') == remote.app_id
     assert browser.attribute('#account-form [data-field="server.access_token"]', 'value') == remote.app_secret
     assert browser.find('#account-debug').raw().is_selected()
@@ -2167,7 +2173,7 @@ def test_qr_quick_account_applies_multiple_credentials_and_editor_warns(browser,
     browser.click('#account-qr-fill')
     browser.wait.until(lambda _: not browser.find('#qr-dialog').is_displayed())
     assert browser.find('#account-dialog').is_displayed()
-    assert '44444444' in browser.text('#account-error')
+    assert '44444444' in browser.text('#account-status')
     assert browser.attribute('#account-form [data-field="id"]', 'value') == '33333333'
     assert browser.attribute('#account-form [data-field="server.access_token"]', 'value') == 'secret-gamma'
     assert '33333333' not in browser.text('#account-rows')

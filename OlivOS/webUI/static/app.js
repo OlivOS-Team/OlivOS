@@ -638,6 +638,7 @@ function resetLogin(message = '') {
   $('loading').hidden = true;
   $('shell').hidden = true;
   $('login').hidden = false;
+  accountDeleteRequest = null;
   for (const dialog of document.querySelectorAll('dialog')) dialog.close();
   $('account-form').reset();
   $('account-rows').replaceChildren();
@@ -752,6 +753,7 @@ async function navigate(page) {
   closeAccountMenu();
   if (page !== state.page) {
     finishAccountDrag(false, false);
+    finishAccountDeletion();
     $('account-import-dialog').close();
     $('account-copy-fallback-dialog').close();
     closeQRCode();
@@ -2731,6 +2733,7 @@ async function refreshStatus() {
 const accountRowIds = new WeakMap();
 const replacedAccounts = new WeakSet();
 let lastAccountRowId = 0;
+let accountDeleteRequest = null;
 
 function accountRowId(account) {
   if (!accountRowIds.has(account)) accountRowIds.set(account, ++lastAccountRowId);
@@ -2811,6 +2814,38 @@ function accountScrollContainer() {
   return getComputedStyle(main).overflowY === 'visible' ? document.scrollingElement : main;
 }
 
+function openAccountDeletion(account) {
+  const dialog = $('account-delete-dialog');
+  if (dialog.open) return;
+  const scroll = accountScrollContainer();
+  const table = $('account-rows').closest('.table-wrap');
+  accountDeleteRequest = { account, scroll, top: scroll.scrollTop, table, left: table.scrollLeft };
+  $('account-delete-message').textContent = `删除账号 ${account.id}？保存并应用后生效。`;
+  dialog.showModal();
+  // 不依赖手机系统确认框恢复页面视口，也不让弹窗聚焦移动下面的列表。
+  scroll.scrollTop = accountDeleteRequest.top;
+  table.scrollLeft = accountDeleteRequest.left;
+}
+
+function finishAccountDeletion(confirmed = false) {
+  if (!accountDeleteRequest) return;
+  const { account, scroll, top, table, left } = accountDeleteRequest;
+  accountDeleteRequest = null;
+  $('account-delete-dialog').close();
+  if (confirmed) {
+    // 确认期间可能有异步重绘；按原账号对象定位，不沿用旧的列表索引。
+    const index = state.accounts.indexOf(account);
+    if (index !== -1) {
+      state.accounts.splice(index, 1);
+      state.selectedAccounts.delete(accountRowId(account));
+      dirty();
+      renderAccounts();
+    }
+  }
+  scroll.scrollTop = top;
+  table.scrollLeft = left;
+}
+
 function updateAccountSelection(entries) {
   const count = state.selectedAccounts.size;
   const all = $('accounts-select-all');
@@ -2834,6 +2869,7 @@ function dirty() {
 }
 async function loadAccounts() {
   const result = await api('/api/accounts');
+  finishAccountDeletion();
   state.accounts = result.account;
   state.selectedAccounts.clear();
   state.savedAccounts = clone(result.account);
@@ -2941,18 +2977,7 @@ function renderAccounts() {
       button('查看', () => viewAccount(index)),
       button('编辑', () => editAccount(index)),
       button('复制', () => copyAccounts([account])),
-      button(
-        '删除',
-        () => {
-          if (confirm(`删除账号 ${account.id}？保存并应用后生效。`)) {
-            state.accounts.splice(index, 1);
-            state.selectedAccounts.delete(rowId);
-            dirty();
-            renderAccounts();
-          }
-        },
-        'danger',
-      ),
+      button('删除', () => openAccountDeletion(account), 'danger'),
     );
     const last = element('td');
     last.append(actions);
@@ -4006,6 +4031,7 @@ function editAccount(index) {
   });
   $('account-title').textContent = index === null ? '新增账号' : '编辑账号';
   $('account-error').textContent = '';
+  $('account-status').textContent = '';
   options(
     $('account-preset'),
     [...state.schema.presets.map((p) => p.title), '自定义'],
@@ -4267,7 +4293,8 @@ function fillScannedAccount(credentials) {
     ? ` 扫码返回了多个机器人，仅填入 ${app_id}；其余账号（${extraIds.join('、')}）请使用「QQ 官方扫码创建」。`
     : '';
   const showFilled = (instruction) => {
-    $('account-error').textContent = `已填入凭据，${instruction}后点击「确定」。${multipleHint}`;
+    $('account-error').textContent = '';
+    $('account-status').textContent = `已填入凭据，${instruction}后点击「确定」。${multipleHint}`;
   };
   if (state.draft.server.type === 'post') {
     showFilled('请核对 Webhook 回调地址');
@@ -6477,6 +6504,12 @@ document
 document
   .querySelectorAll('[data-close]')
   .forEach((node) => node.addEventListener('click', () => $(node.dataset.close).close()));
+bind('account-delete-cancel', () => finishAccountDeletion());
+bind('account-delete-confirm', () => finishAccountDeletion(true));
+bind('account-delete-dialog', (event) => {
+  event.preventDefault();
+  finishAccountDeletion();
+}, 'cancel');
 bind('add-account', () => editAccount(null));
 bind('account-add-general', () => {
   closeAccountMenu(true);
@@ -6652,6 +6685,7 @@ $('account-form').addEventListener('submit', (ev) => {
     renderAccounts();
     $('account-dialog').close();
   } catch (error) {
+    $('account-status').textContent = '';
     $('account-error').textContent = error.message;
   }
 });
