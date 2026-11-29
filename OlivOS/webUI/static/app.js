@@ -273,6 +273,7 @@ function bind(id, action, event = 'click') {
 }
 let sidebarReturnFocus = null;
 let sidebarSwipe = null;
+const sidebarSwipeCommitDistance = 64;
 
 const sidebarSwipeControls = 'button, a[href], input, select, textarea, label, summary, iframe, canvas, ' +
   '[contenteditable], [draggable="true"], [tabindex]:not([tabindex="-1"]), ' +
@@ -298,13 +299,16 @@ function startSidebarSwipe(event) {
       window.visualViewport?.scale > 1.02 || window.getSelection()?.isCollapsed === false) return;
   const target = event.target;
   const open = state.sidebarOpen;
-  if (!(target instanceof Element) || target.closest(sidebarSwipeControls)) return;
+  if (!(target instanceof Element)) return;
   if (open) {
     if (!target.closest('#sidebar, #sidebar-backdrop')) return;
   } else if (state.page === 'plugin-page' || !target.closest('#shell > main')) return;
+  // 侧栏的大部分面积是导航行：只接管锁定方向的左滑，轻点仍交给原来的按钮。
+  if (target.closest(sidebarSwipeControls) &&
+      !(open && target.closest('#navigation button, #plugin-links .plugin-link-entry'))) return;
   const touch = event.touches[0];
-  // 留出系统返回手势的边缘；页面其余空白区域均可起手。
-  if (touch.clientX < 18 || touch.clientX > document.documentElement.clientWidth - 18) return;
+  // 打开时留出系统返回手势的边缘；关抽屉可以从左半边就近起手。
+  if (!open && (touch.clientX < 18 || touch.clientX > document.documentElement.clientWidth - 18)) return;
   for (let node = target; node && node !== shell; node = node.parentElement) {
     if (node.scrollWidth > node.clientWidth + 1 && /^(auto|scroll)$/.test(getComputedStyle(node).overflowX)) return;
   }
@@ -344,7 +348,11 @@ function endSidebarSwipe(event) {
     return;
   }
   if (event.cancelable) event.preventDefault();
-  setSidebarOpen(swipe.progress === 0.5 ? swipe.open : swipe.progress > 0.5);
+  // 用当前位移而不是峰值决定开合，往回滑后仍可取消。
+  const distance = Math.abs(swipe.progress - Number(swipe.open)) * swipe.width;
+  const threshold = swipe.open ? Math.min(sidebarSwipeCommitDistance, Math.max(24, swipe.x * 0.6)) :
+    sidebarSwipeCommitDistance;
+  setSidebarOpen(distance >= threshold ? !swipe.open : swipe.open);
 }
 
 function sidebarIsMobile() {
