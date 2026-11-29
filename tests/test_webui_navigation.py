@@ -3326,13 +3326,16 @@ def test_mobile_sidebar_drawer_opens_closes_and_returns_focus(browser):
     assert driver.execute_script('return document.activeElement.id') == 'sidebar-toggle'
 
 
-def drawer_touch(browser, phase, x=None, y=None):
+def drawer_touch(browser, phase, x=None, y=None, *, timestamp=None):
     points = [] if x is None else [{'x': x, 'y': y, 'id': 0}]
-    browser.driver.execute_cdp_cmd('Input.dispatchTouchEvent', {'type': phase, 'touchPoints': points})
+    params = {'type': phase, 'touchPoints': points}
+    if timestamp is not None:
+        params['timestamp'] = timestamp
+    browser.driver.execute_cdp_cmd('Input.dispatchTouchEvent', params)
 
 
 @pytest.mark.browser
-def test_mobile_sidebar_swipe_tracks_reversal_and_releases_to_nearest_edge(browser, qr_device):
+def test_mobile_sidebar_swipe_follows_and_settles_after_short_drag(browser, qr_device):
     script = browser.driver.execute_script
     y = script('return document.getElementById("dashboard").getBoundingClientRect().top + 24')
     width = script('return document.getElementById("sidebar").getBoundingClientRect().width')
@@ -3355,21 +3358,26 @@ def test_mobile_sidebar_swipe_tracks_reversal_and_releases_to_nearest_edge(brows
     browser.wait.until(lambda _: visible_width() <= 0)
     assert browser.attribute('#sidebar-toggle', 'aria-expanded') == 'false'
 
-    drawer_touch(browser, 'touchStart', 84, y)
-    drawer_touch(browser, 'touchMove', 155, y)
-    expect_preview(71)
+    # 从屏幕中间偏左起手；第一小段带一点斜向，下一段转为明确横向。
+    drawer_touch(browser, 'touchStart', 133, y)
+    drawer_touch(browser, 'touchMove', 139, y + 6)
+    drawer_touch(browser, 'touchMove', 178, y + 10)
+    expect_preview(45)
     drawer_touch(browser, 'touchEnd')
     browser.wait.until(lambda _: visible_width() >= width - 1)
     assert browser.attribute('#sidebar-toggle', 'aria-expanded') == 'true'
 
     # 左半边经常正好落在导航行；拖动只能关抽屉，不能把这次手势当成点击。
-    x, y = script('''
-        const button = document.querySelector('#navigation [data-page="accounts"]');
-        const rect = button.getBoundingClientRect();
-        const x = rect.left + 34;
-        const y = rect.top + rect.height / 2;
-        return document.elementFromPoint(x, y)?.closest('button') === button ? [x, y] : null;
-    ''')
+    def nav_point():
+        return script('''
+            const button = document.querySelector('#navigation [data-page="accounts"]');
+            const rect = button.getBoundingClientRect();
+            const x = rect.left + 34;
+            const y = rect.top + rect.height / 2;
+            return document.elementFromPoint(x, y)?.closest('button') === button ? [x, y] : null;
+        ''')
+
+    x, y = browser.wait.until(lambda _: nav_point())
     assert x < width / 4
     drawer_touch(browser, 'touchStart', x, y)
     drawer_touch(browser, 'touchMove', x - 38, y)
@@ -3381,17 +3389,49 @@ def test_mobile_sidebar_swipe_tracks_reversal_and_releases_to_nearest_edge(brows
     assert browser.attribute('#sidebar-toggle', 'aria-expanded') == 'true'
 
     drawer_touch(browser, 'touchStart', x, y)
-    drawer_touch(browser, 'touchMove', x - 38, y)
-    expect_preview(width - 38)
+    drawer_touch(browser, 'touchMove', x - 6, y + 6)
+    drawer_touch(browser, 'touchMove', x - 34, y + 10)
+    expect_preview(width - 34)
     drawer_touch(browser, 'touchEnd')
     browser.wait.until(lambda _: visible_width() <= 0)
     assert browser.attribute('#sidebar-toggle', 'aria-expanded') == 'false'
     assert script('return document.activeElement.id') == 'sidebar-toggle'
     assert browser.find('#dashboard').is_displayed()
     browser.open_sidebar()
+    # 真实鼠标点击仍可使用；触屏轻点由独立用例验证，避免 CDP 连续拖动后的手势抑制窗口。
+    browser.click('#navigation [data-page="accounts"]')
+    browser.wait.until(lambda _: browser.find('#accounts').is_displayed())
+
+
+@pytest.mark.browser
+def test_mobile_sidebar_swipe_navigation_still_accepts_touch_tap(browser, qr_device):
+    browser.open_sidebar()
+    x, y = browser.driver.execute_script('''
+        const rect = document.querySelector('#navigation [data-page="accounts"]').getBoundingClientRect();
+        return [rect.left + 55, rect.top + rect.height / 2];
+    ''')
     drawer_touch(browser, 'touchStart', x, y)
     drawer_touch(browser, 'touchEnd')
     browser.wait.until(lambda _: browser.find('#accounts').is_displayed())
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize('hold', [0.015, 0.25], ids=['quick', 'held'])
+def test_mobile_sidebar_swipe_commits_short_flick_but_not_held_drag(browser, qr_device, hold):
+    script = browser.driver.execute_script
+    y = script('return document.getElementById("dashboard").getBoundingClientRect().top + 24')
+    start = time.time() - 0.5
+    drawer_touch(browser, 'touchStart', 133, y, timestamp=start)
+    drawer_touch(browser, 'touchMove', 163, y, timestamp=start + 0.03)
+    browser.wait.until(lambda _: script('return document.querySelector("#sidebar").getBoundingClientRect().right') > 20)
+    drawer_touch(browser, 'touchEnd', timestamp=start + 0.03 + hold)
+    opened = hold < 0.08
+    browser.wait.until(lambda _: script('''
+        const drawer = document.querySelector('#sidebar');
+        const rect = drawer.getBoundingClientRect();
+        return arguments[0] ? rect.left >= -1 : rect.right <= 0;
+    ''', opened))
+    assert browser.attribute('#sidebar-toggle', 'aria-expanded') == str(opened).lower()
 
 
 @pytest.mark.browser
