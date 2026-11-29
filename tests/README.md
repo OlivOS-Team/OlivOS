@@ -137,7 +137,7 @@ V8 block 分支参考 **92.53%**（1401/1514）。报告识别并去除了 106 �
 | QQ 官方机器人图文卡片 | `test_qqguildv2_card_messages.py` | 群聊/单聊 `msg_type=8` 图文卡片发送、字段校验、indeAPI 入口与被动回复降级 |
 | QQ 官方机器人按钮 | `test_qqguildv2_interactions.py` | 回调按钮投递、群/单聊/频道上下文、原始数据、自动 ACK 与去重、并发/队列上限与过期、异常恢复、被动回复及异常载荷 |
 | QQ 官方机器人分享链接 | `test_qqguildv2_share_links.py` | 请求构造、输入限制与服务端失败响应 |
-| QQ 官方机器人公共 SDK | `test_qqguildv2_common_contracts.py` | payload/API 模板、查询与撤回、消息缓存、分片上传参数、键盘/卡片校验和原始响应包装 |
+| QQ 官方机器人公共 SDK | `test_qqguildv2_common_contracts.py` | 同一 AppID 换密钥后重新取令牌，新凭据请求失败不回退到旧令牌，同一凭据仅回退到未过期令牌；payload/API 模板、查询与撤回、消息缓存、分片上传参数、键盘/卡片校验和原始响应包装 |
 | QQ 官方机器人 Markdown 图片 | `test_qqguildv2_media_images.py`, `test_qqguildv2_markdown_images.py` | 素材接口请求、重复图片去重、自动图文转 Markdown、临时素材清理、不确定发送结果与上传失败回退 |
 | QQ 官方机器人 Markdown 排版 | `test_qqguildv2_markdown_blank_lines.py` | 空行补 U+200B 占位（引用/列表/围栏/分割线/标题不补，表格两侧补）、围栏闭合口径、无外层竖线的表格、幂等、日志预览与三条回退路径不残留占位 |
 | QQ 官方机器人入群申请 | `test_qqguildv2_join_request.py` | 入群申请标志解析与构造、审批接口参数校验、星号导入下私有工具函数的可见性 |
