@@ -1723,9 +1723,16 @@ def test_mobile_qr_jump_click_keeps_dialog_and_completes_on_return(browser, acco
     ''')
     browser.wait.until(lambda _: not browser.find('#qr-dialog').is_displayed())
     if mode == 'editor':
-        browser.wait.until(lambda _: not browser.find('#account-dialog').is_displayed())
-        assert browser.find('#notice').is_displayed()
-        assert account_qr.remote.app_id in browser.text('#notice-message')
+        assert browser.find('#account-dialog').is_displayed()
+        assert '已填入凭据' in browser.text('#account-error')
+        assert browser.attribute('#account-form [data-field="id"]', 'value') == account_qr.remote.app_id
+        assert browser.attribute('#account-form [data-field="server.access_token"]', 'value') == (
+            account_qr.remote.app_secret)
+        assert not browser.host.account_path.exists() and not browser.text('#accounts-dirty')
+        assert not any(call[:2] == ('POST', '/api/accounts') for call in account_qr.calls)
+        browser.click('#account-form button[type="submit"]')
+        assert not browser.find('#account-dialog').is_displayed()
+        assert not browser.host.account_path.exists()
         browser.click('#save-accounts')
     browser.wait.until(
         lambda _: account_qr.remote.app_id in browser.text('#account-rows') and not browser.text('#accounts-dirty'))
