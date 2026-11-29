@@ -272,6 +272,81 @@ function bind(id, action, event = 'click') {
   });
 }
 let sidebarReturnFocus = null;
+let sidebarSwipe = null;
+
+const sidebarSwipeControls = 'button, a[href], input, select, textarea, label, summary, iframe, canvas, ' +
+  '[contenteditable], [draggable="true"], [tabindex]:not([tabindex="-1"]), ' +
+  '[role="button"], [role="link"], [role="slider"], [role="tab"], [role="option"], .select-menu';
+
+function clearSidebarSwipe() {
+  if (sidebarSwipe && sidebarSwipe.progress !== null) {
+    const shell = $('shell');
+    shell.classList.remove('sidebar-swiping');
+    shell.style.removeProperty('--sidebar-swipe-progress');
+  }
+  sidebarSwipe = null;
+}
+
+function startSidebarSwipe(event) {
+  if (event.touches.length !== 1) {
+    clearSidebarSwipe();
+    return;
+  }
+  const shell = $('shell');
+  if (!sidebarIsMobile() || shell.hidden || state.accountDragging || state.performanceNavOpen ||
+      document.querySelector('dialog[open]') || selectMenuState.select || activeAccountMenu ||
+      window.visualViewport?.scale > 1.02 || window.getSelection()?.isCollapsed === false) return;
+  const target = event.target;
+  const open = state.sidebarOpen;
+  if (!(target instanceof Element) || target.closest(sidebarSwipeControls)) return;
+  if (open) {
+    if (!target.closest('#sidebar, #sidebar-backdrop')) return;
+  } else if (state.page === 'plugin-page' || !target.closest('#shell > main')) return;
+  const touch = event.touches[0];
+  // 留出系统返回手势的边缘；页面其余空白区域均可起手。
+  if (touch.clientX < 18 || touch.clientX > document.documentElement.clientWidth - 18) return;
+  for (let node = target; node && node !== shell; node = node.parentElement) {
+    if (node.scrollWidth > node.clientWidth + 1 && /^(auto|scroll)$/.test(getComputedStyle(node).overflowX)) return;
+  }
+  sidebarSwipe = { id: touch.identifier, x: touch.clientX, y: touch.clientY, open, width: 0, progress: null };
+}
+
+function moveSidebarSwipe(event) {
+  const swipe = sidebarSwipe;
+  if (!swipe) return;
+  if (event.touches.length !== 1 || !event.cancelable || event.touches[0].identifier !== swipe.id) {
+    clearSidebarSwipe();
+    return;
+  }
+  const touch = event.touches[0];
+  const dx = touch.clientX - swipe.x;
+  if (swipe.progress === null) {
+    const dy = Math.abs(touch.clientY - swipe.y);
+    if (Math.max(Math.abs(dx), dy) < 12) return;
+    if (Math.abs(dx) < dy * 1.5 || (swipe.open ? dx >= 0 : dx <= 0)) {
+      clearSidebarSwipe();
+      return;
+    }
+    swipe.width = $('sidebar').getBoundingClientRect().width;
+  }
+  event.preventDefault();
+  swipe.progress = Math.max(0, Math.min(1, Number(swipe.open) + dx / swipe.width));
+  const shell = $('shell');
+  shell.style.setProperty('--sidebar-swipe-progress', swipe.progress);
+  shell.classList.add('sidebar-swiping');
+}
+
+function endSidebarSwipe(event) {
+  const swipe = sidebarSwipe;
+  if (!swipe) return;
+  if (swipe.progress === null) {
+    clearSidebarSwipe();
+    return;
+  }
+  if (event.cancelable) event.preventDefault();
+  setSidebarOpen(swipe.progress === 0.5 ? swipe.open : swipe.progress > 0.5);
+}
+
 function sidebarIsMobile() {
   return mobileSidebarQuery.matches;
 }
@@ -310,6 +385,7 @@ function setSidebarCollapsed(collapsed, persist = true) {
   updateSidebarToggle();
 }
 function setSidebarOpen(open, { restoreFocus = true } = {}) {
+  clearSidebarSwipe();
   open = sidebarIsMobile() && open;
   if (!open) closeSelectMenu();
   if (state.sidebarOpen === open) {
@@ -326,12 +402,15 @@ function setSidebarOpen(open, { restoreFocus = true } = {}) {
   updateSidebarToggle();
   if (open) {
     $('sidebar-close').focus({ preventScroll: true });
-  } else if (restoreFocus && sidebarReturnFocus?.focus) {
-    sidebarReturnFocus.focus({ preventScroll: true });
+  } else if (restoreFocus) {
+    const previous = sidebarReturnFocus;
+    (previous?.isConnected && previous !== document.body ? previous : $('sidebar-toggle'))
+      .focus({ preventScroll: true });
   }
   if (!open) sidebarReturnFocus = null;
 }
 function syncSidebarMode() {
+  clearSidebarSwipe();
   if (!sidebarIsMobile()) setSidebarOpen(false, { restoreFocus: false });
   updateSidebarToggle();
 }
@@ -341,6 +420,11 @@ function syncPerformanceNavMode() {
   }
 }
 function initializeSidebar() {
+  document.addEventListener('touchstart', startSidebarSwipe, { passive: true });
+  $('shell').addEventListener('touchmove', moveSidebarSwipe, { passive: false });
+  document.addEventListener('touchend', endSidebarSwipe, { passive: false });
+  document.addEventListener('touchcancel', clearSidebarSwipe, { passive: true });
+  window.addEventListener('resize', clearSidebarSwipe);
   let collapsed = false;
   try {
     collapsed = localStorage.getItem(sidebarStorageKey) === 'true';
@@ -749,6 +833,7 @@ function setPageTitle(title) {
   $('page-title').textContent = title;
 }
 async function navigate(page) {
+  clearSidebarSwipe();
   closeSelectMenu();
   closeAccountMenu();
   if (page !== state.page) {
@@ -6779,6 +6864,7 @@ bind('tk-bridge-dialog', () => {
 document.addEventListener('visibilitychange', () => {
   const qr = state.qr;
   if (document.hidden) {
+    clearSidebarSwipe();
     if (qr?.apply && qrIsOpen(qr)) qr.sawHidden = true;
     stopUptimeLoop();
     return;

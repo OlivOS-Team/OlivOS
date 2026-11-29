@@ -3510,6 +3510,10 @@ dialog::backdrop {
     --page-padding-inline: 14px;
     --page-padding-block: 20px;
   }
+  html:has(#shell:not([hidden])) {
+    /* 宿主页禁止横向滚动链触发浏览器返回，不影响纵向滚动或内层横向滚动。 */
+    overscroll-behavior-x: contain;
+  }
   button,
   .button-link,
   .theme-toggle,
@@ -3627,6 +3631,17 @@ dialog::backdrop {
     transition:
       opacity 180ms ease,
       visibility 0s;
+  }
+  #shell.sidebar-swiping :is(#sidebar, #sidebar-backdrop) {
+    visibility: visible;
+    pointer-events: none;
+    transition: none;
+  }
+  #shell.sidebar-swiping #sidebar {
+    transform: translateX(calc((var(--sidebar-swipe-progress) - 1) * 102%));
+  }
+  #shell.sidebar-swiping #sidebar-backdrop {
+    opacity: var(--sidebar-swipe-progress);
   }
   .sidebar-close {
     display: grid;

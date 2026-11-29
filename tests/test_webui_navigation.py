@@ -1370,6 +1370,20 @@ def test_account_dialog_touch_select_opens_only_on_tap(browser, qr_device, from_
     assert browser.attribute(select, 'aria-expanded') == 'false'
     assert browser.attribute(select, 'value') == before
 
+    driver.execute_async_script('''
+        const select = document.querySelector(arguments[0]);
+        const dialog = select.closest('dialog');
+        const done = arguments[1];
+        const top = dialog.scrollTop;
+        const settled = () => requestAnimationFrame(() => requestAnimationFrame(done));
+        const onScrollEnd = () => settled();
+        dialog.addEventListener('scrollend', onScrollEnd, {once: true});
+        select.scrollIntoView({block: 'center'});
+        if (dialog.scrollTop === top) {
+            dialog.removeEventListener('scrollend', onScrollEnd);
+            settled();
+        }
+    ''', select)
     touch('touchStart', browser.wait.until(lambda _: activation_point()))
     assert browser.attribute(select, 'aria-expanded') == 'false'
     touch('touchEnd')
@@ -2385,7 +2399,8 @@ def test_account_selection_and_export_menu_follow_current_rows(account_transfer)
     browser.wait.until(lambda _: not browser.find('#account-dialog').is_displayed())
     assert selected_accounts(browser) == [51002]
     browser.click(f'{account_row(2)} .actions button:last-child')
-    account_confirm(browser, '删除账号 51002')
+    assert '删除账号 51002' in browser.text('#account-delete-dialog')
+    browser.click('#account-delete-confirm')
     assert selected_accounts(browser) == []
     assert account_order(browser) == [51001, 51003]
     browser.click(f'{account_row(2)} .account-select')
@@ -3309,6 +3324,166 @@ def test_mobile_sidebar_drawer_opens_closes_and_returns_focus(browser):
     browser.wait.until(lambda _: driver.execute_script(
         "return document.getElementById('shell').dataset.sidebarOpen === 'false'"))
     assert driver.execute_script('return document.activeElement.id') == 'sidebar-toggle'
+
+
+def drawer_touch(browser, phase, x=None, y=None):
+    points = [] if x is None else [{'x': x, 'y': y, 'id': 0}]
+    browser.driver.execute_cdp_cmd('Input.dispatchTouchEvent', {'type': phase, 'touchPoints': points})
+
+
+@pytest.mark.browser
+def test_mobile_sidebar_swipe_tracks_reversal_and_releases_to_nearest_edge(browser, qr_device):
+    script = browser.driver.execute_script
+    y = script('return document.getElementById("dashboard").getBoundingClientRect().top + 24')
+    width = script('return document.getElementById("sidebar").getBoundingClientRect().width')
+
+    def visible_width():
+        return script('return document.getElementById("sidebar").getBoundingClientRect().right')
+
+    def expect_preview(distance):
+        # 在手指仍按下时测真实位置与遮罩，不以最终开关状态代替跟手验证。
+        browser.wait.until(lambda _: abs(visible_width() - distance) <= 9)
+        opacity = script('return Number(getComputedStyle(document.getElementById("sidebar-backdrop")).opacity)')
+        assert opacity == pytest.approx(distance / width, abs=0.03)
+
+    drawer_touch(browser, 'touchStart', 84, y)
+    drawer_touch(browser, 'touchMove', 274, y)
+    expect_preview(190)
+    drawer_touch(browser, 'touchMove', 145, y)
+    expect_preview(61)
+    drawer_touch(browser, 'touchEnd')
+    browser.wait.until(lambda _: visible_width() <= 0)
+    assert browser.attribute('#sidebar-toggle', 'aria-expanded') == 'false'
+
+    drawer_touch(browser, 'touchStart', 84, y)
+    drawer_touch(browser, 'touchMove', 283, y)
+    expect_preview(199)
+    drawer_touch(browser, 'touchEnd')
+    browser.wait.until(lambda _: visible_width() >= width - 1)
+    assert browser.attribute('#sidebar-toggle', 'aria-expanded') == 'true'
+
+    # 从抽屉右侧留白起手，不碰导航按钮。
+    x = width - 4
+    y = script('return document.querySelector(".sidebar-head").getBoundingClientRect().bottom + 4')
+    drawer_touch(browser, 'touchStart', x, y)
+    drawer_touch(browser, 'touchMove', x - 190, y)
+    expect_preview(width - 190)
+    drawer_touch(browser, 'touchMove', x - 58, y)
+    expect_preview(width - 58)
+    drawer_touch(browser, 'touchEnd')
+    browser.wait.until(lambda _: visible_width() >= width - 1)
+    assert browser.attribute('#sidebar-toggle', 'aria-expanded') == 'true'
+
+    drawer_touch(browser, 'touchStart', x, y)
+    drawer_touch(browser, 'touchMove', x - 191, y)
+    expect_preview(width - 191)
+    drawer_touch(browser, 'touchEnd')
+    browser.wait.until(lambda _: visible_width() <= 0)
+    assert browser.attribute('#sidebar-toggle', 'aria-expanded') == 'false'
+    assert script('return document.activeElement.id') == 'sidebar-toggle'
+
+
+@pytest.mark.browser
+def test_mobile_sidebar_swipe_leaves_controls_and_vertical_scroll_alone(browser, qr_device):
+    script = browser.driver.execute_script
+    browser.open_sidebar()
+    browser.click('[data-page="accounts"]')
+    browser.wait.until(lambda _: browser.find('#accounts').is_displayed())
+    browser.wait.until(lambda _: script('return document.getElementById("sidebar").getBoundingClientRect().right <= 0'))
+    x, y = script('''
+        const button = document.getElementById('add-account').getBoundingClientRect();
+        return [button.left + button.width / 2, button.top + button.height / 2];
+    ''')
+    assert script('return document.elementFromPoint(arguments[0], arguments[1]).id', x, y) == 'add-account'
+    drawer_touch(browser, 'touchStart', x, y)
+    drawer_touch(browser, 'touchMove', x + 40, y)
+    drawer_touch(browser, 'touchMove', x + 195, y)
+    assert not script('return document.getElementById("sidebar").getBoundingClientRect().right > 0')
+    drawer_touch(browser, 'touchEnd')
+    browser.driver.execute_async_script('requestAnimationFrame(() => requestAnimationFrame(arguments[0]))')
+    assert script('return document.querySelector("#accounts").hidden') is False
+    assert not browser.find('#account-dialog').is_displayed()
+    assert browser.attribute('#sidebar-toggle', 'aria-expanded') == 'false'
+    browser.click('#add-account')
+    assert browser.find('#account-dialog').is_displayed()
+    browser.click('#account-form button[data-close="account-dialog"]')
+
+    browser.open_sidebar()
+    browser.click('[data-page="dashboard"]')
+    browser.wait.until(lambda _: browser.find('#dashboard').is_displayed())
+    set_viewport(browser, 390, 480, mobile_device=True)
+    browser.wait.until(lambda _: script('return document.getElementById("sidebar").getBoundingClientRect().right <= 0'))
+    x, y = script('''
+        window.scrollTo(0, 0);
+        const [card] = document.querySelectorAll('#status-cards .card:nth-child(n+3)');
+        const rect = card.getBoundingClientRect();
+        return [rect.left + rect.width / 2, Math.min(rect.bottom - 6, innerHeight - 32)];
+    ''')
+    drawer_touch(browser, 'touchStart', x, y)
+    drawer_touch(browser, 'touchMove', x + 10, y - 45)
+    drawer_touch(browser, 'touchMove', x + 55, y - 145)
+    try:
+        browser.wait.until(lambda _: script('return window.scrollY > 30'))
+        assert script('return document.getElementById("sidebar").getBoundingClientRect().right <= 0')
+    finally:
+        drawer_touch(browser, 'touchEnd')
+    assert browser.attribute('#sidebar-toggle', 'aria-expanded') == 'false'
+
+
+@pytest.mark.browser
+def test_mobile_sidebar_swipe_does_not_steal_horizontal_table_scroll(account_transfer):
+    browser = account_transfer
+    driver = browser.driver
+    set_viewport(browser, 390, 700, mobile_device=True)
+    driver.execute_cdp_cmd('Emulation.setTouchEmulationEnabled', {'enabled': True, 'maxTouchPoints': 1})
+    x, y, start = driver.execute_script('''
+        const table = document.querySelector('#accounts .table-wrap');
+        table.scrollIntoView({block: 'center'});
+        table.scrollLeft = table.scrollWidth;
+        const rect = table.querySelector('thead').getBoundingClientRect();
+        return [90, rect.top + rect.height / 2, table.scrollLeft];
+    ''')
+    assert start > 0
+    assert driver.execute_script('''
+        return !!document.elementFromPoint(arguments[0], arguments[1])?.closest('#accounts .table-wrap th');
+    ''', x, y)
+    drawer_touch(browser, 'touchStart', x, y)
+    drawer_touch(browser, 'touchMove', x + 40, y)
+    drawer_touch(browser, 'touchMove', x + 200, y)
+    try:
+        browser.wait.until(lambda _: driver.execute_script(
+            "return document.querySelector('#accounts .table-wrap').scrollLeft") < start - 20)
+        assert driver.execute_script('return document.getElementById("sidebar").getBoundingClientRect().right <= 0')
+    finally:
+        drawer_touch(browser, 'touchEnd')
+        driver.execute_cdp_cmd('Emulation.setTouchEmulationEnabled', {'enabled': False})
+    assert browser.attribute('#sidebar-toggle', 'aria-expanded') == 'false'
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize('target', ['host-header', 'iframe'])
+def test_mobile_sidebar_swipe_ignores_plugin_frame_and_host_header(browser, qr_device, target):
+    script = browser.driver.execute_script
+    browser.select()
+    browser.type_text('#draft', 'plugin keeps its input')
+    browser.driver.switch_to.default_content()
+    browser.wait.until(lambda _: script('''
+        return document.querySelector('#plugin-frame-container iframe:not([hidden])') &&
+            document.getElementById('sidebar').getBoundingClientRect().right <= 0;
+    '''))
+    x, y = script('''
+        const node = arguments[0] === 'iframe' ? state.frame : document.getElementById('page-title');
+        const bounds = node.getBoundingClientRect();
+        return [bounds.left + Math.min(35, bounds.width / 2), bounds.top + Math.min(90, bounds.height / 2)];
+    ''', target)
+    drawer_touch(browser, 'touchStart', x, y)
+    drawer_touch(browser, 'touchMove', x + 40, y)
+    drawer_touch(browser, 'touchMove', x + 195, y)
+    assert script('return document.getElementById("sidebar").getBoundingClientRect().right <= 0')
+    drawer_touch(browser, 'touchEnd')
+    assert browser.attribute('#sidebar-toggle', 'aria-expanded') == 'false'
+    browser.driver.switch_to.frame(browser.find('#plugin-frame-container iframe').raw())
+    assert browser.attribute('#draft', 'value') == 'plugin keeps its input'
 
 
 @pytest.mark.browser
