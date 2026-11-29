@@ -65,6 +65,9 @@ const state = {
   accounts: [],
   savedAccounts: [],
   accountConnections: {},
+  accountNicknames: {},
+  accountSearch: '',
+  accountCategory: '',
   selectedAccounts: new Set(),
   accountDragging: null,
   revision: '',
@@ -597,6 +600,11 @@ function resetLogin(message = '') {
   state.sessionCheckedAt = 0;
   state.accounts = [];
   state.savedAccounts = [];
+  state.accountConnections = {};
+  state.accountNicknames = {};
+  state.accountCategory = '';
+  $('account-category').value = '';
+  toggleAccountSearch(false);
   state.logs = [];
   state.logMessageMode = 'op';
   state.terminalLogs = [];
@@ -774,6 +782,7 @@ async function navigate(page) {
   if (page === 'accounts') {
     if (!state.dirty) await loadAccounts();
     await refreshStatus();
+    if (state.page === 'accounts') loadAccountNicknames().catch(notifyError);
   }
   if (page === 'plugins') await Promise.all([loadPlugins(), loadOpkFiles(), loadTkBridgeSettings(), loadScheduleSettings()]);
   if (page === 'logs') await openLogs();
@@ -2656,8 +2665,10 @@ function stopUptimeLoop() {
   state.uptimeFrame = null;
 }
 let statusRequestId = 0;
+let accountNicknameVersion = 0;
 async function refreshStatus() {
   const requestId = ++statusRequestId;
+  const nicknameVersion = accountNicknameVersion;
   const startedAt = performance.now();
   const status = await api(state.page === 'performance'
     ? '/api/status?windows=1'
@@ -2707,8 +2718,13 @@ async function refreshStatus() {
   } else if (state.page === 'dashboard') {
     renderStatistics(status.statistics);
   }
-  state.accountConnections = status.account_connections || {};
+  const connections = status.account_connections || {};
+  const needsNicknames = state.page === 'accounts' && Object.entries(connections).some(([hash, connection]) =>
+    connection === 'online' && state.accountConnections[hash] !== 'online');
+  state.accountConnections = connections;
+  if (nicknameVersion === accountNicknameVersion) state.accountNicknames = status.account_nicknames || {};
   if (state.page === 'accounts' && !state.accountDragging) renderAccounts();
+  if (needsNicknames) loadAccountNicknames().catch(notifyError);
 }
 
 const accountRowIds = new WeakMap();
@@ -2727,11 +2743,78 @@ function replaceAccount(index, account) {
   state.accounts[index] = account;
 }
 
-function updateAccountSelection() {
+function accountCategory(account) {
+  return presetFor(account)?.title || `${account.platform_type} / ${account.sdk_type} / ${account.model_type}`;
+}
+
+function accountNickname(account, saved) {
+  // 编辑中的 hash 引用原配置，不能用来显示其他身份或替换记录的昵称。
+  if (!saved || replacedAccounts.has(account) || String(saved.id) !== String(account.id) ||
+      saved.sdk_type !== account.sdk_type || saved.platform_type !== account.platform_type ||
+      saved.model_type !== account.model_type) return '';
+  return state.accountNicknames[account.hash] || '';
+}
+
+function accountListEntries() {
+  const terms = state.accountSearch.toLowerCase().split(/\s+/).filter(Boolean);
+  const saved = new Map(state.savedAccounts.map((account) => [account.hash, account]));
+  const entries = [];
+  state.accounts.forEach((account, index) => {
+    const category = accountCategory(account);
+    if (state.accountCategory && category !== state.accountCategory) return;
+    const nickname = accountNickname(account, saved.get(account.hash));
+    if (terms.length) {
+      const keys = [account.id, nickname, category, account.sdk_type, account.platform_type, account.model_type]
+        .join(' ').toLowerCase();
+      if (!terms.every((term) => keys.includes(term))) return;
+    }
+    entries.push({ account, index, category, nickname });
+  });
+  return entries;
+}
+
+function updateAccountCategories() {
+  const select = $('account-category');
+  const categories = [...new Set(state.accounts.map(accountCategory))].sort((a, b) => a.localeCompare(b, 'zh-CN'));
+  // 保留当前分类，即使删除了这类账号的最后一条，直到用户主动清除筛选。
+  if (state.accountCategory && !categories.includes(state.accountCategory)) categories.push(state.accountCategory);
+  if (categories.length + 1 === select.options.length &&
+      categories.every((value, index) => value === select.options[index + 1].value)) return;
+  if (selectMenuState.select === select) closeSelectMenu(true);
+  select.replaceChildren(new Option('全部分类', ''), ...categories.map((value) => new Option(value, value)));
+  select.value = state.accountCategory;
+}
+
+function toggleAccountSearch(open) {
+  const search = $('account-search');
+  $('account-search-toggle').setAttribute('aria-expanded', String(open));
+  search.hidden = !open;
+  if (open) {
+    search.focus({ preventScroll: true });
+    loadAccountNicknames().catch(notifyError);
+  } else {
+    search.value = state.accountSearch = '';
+  }
+}
+
+function loadAccountNicknames() {
+  return api('/api/accounts/nicknames', { method: 'POST' });
+}
+
+function accountListFiltering() {
+  return Boolean(state.accountSearch || state.accountCategory);
+}
+
+function accountScrollContainer() {
+  const main = $('accounts').parentElement;
+  return getComputedStyle(main).overflowY === 'visible' ? document.scrollingElement : main;
+}
+
+function updateAccountSelection(entries) {
   const count = state.selectedAccounts.size;
   const all = $('accounts-select-all');
-  all.disabled = state.accounts.length === 0;
-  all.checked = count > 0 && count === state.accounts.length;
+  all.disabled = entries.length === 0;
+  all.checked = count > 0 && count === entries.length;
   all.indeterminate = count > 0 && !all.checked;
   const copy = $('export-accounts-copy');
   copy.textContent = count ? `复制所选 (${count})` : '复制所选';
@@ -2762,24 +2845,39 @@ async function loadAccounts() {
 function renderAccounts() {
   finishAccountDrag(false, false);
   const rows = $('account-rows');
+  const scroll = accountScrollContainer();
+  const top = scroll.scrollTop;
+  const table = rows.closest('.table-wrap');
+  const left = table.scrollLeft;
+  updateAccountCategories();
+  const entries = accountListEntries();
+  const filtering = accountListFiltering();
+  $('account-filter-note').hidden = !filtering;
+  if (state.selectedAccounts.size) {
+    const visibleIds = new Set(entries.map(({ account }) => accountRowId(account)));
+    for (const id of state.selectedAccounts) {
+      if (!visibleIds.has(id)) state.selectedAccounts.delete(id);
+    }
+  }
   const active = document.activeElement;
   const focusClass = ['account-drag-handle', 'account-select'].find((name) => active?.classList.contains(name));
   const focusRow = focusClass ? active.closest('tr')?.dataset.accountRowId : null;
   rows.replaceChildren();
-  if (!state.accounts.length) {
+  if (!entries.length) {
     const row = element('tr');
-    row.append(element('td', '暂无账号，请新增账号。', { colspan: 6 }));
+    row.append(element('td', filtering ? '没有符合条件的账号。' : '暂无账号，请新增账号。', { colspan: 6 }));
     rows.append(row);
   }
-  state.accounts.forEach((account, index) => {
+  for (const { account, index, category, nickname } of entries) {
     const row = element('tr');
     const rowId = accountRowId(account);
     row.dataset.accountRowId = rowId;
     const controls = element('div', null, { class: 'account-row-controls' });
     const handle = element('button', '⠿', {
       type: 'button', class: 'account-drag-handle', 'aria-label': `调整账号 ${account.id} 的顺序`,
-      title: '拖动调整顺序，或按方向键上移 / 下移',
+      title: filtering ? '筛选时不能调整顺序' : '拖动调整顺序，或按方向键上移 / 下移',
     });
+    handle.disabled = filtering;
     handle.onpointerdown = (event) => startAccountDrag(event, index);
     handle.onpointermove = moveAccountDrag;
     handle.onpointerup = (event) => endAccountDrag(event, true);
@@ -2802,7 +2900,7 @@ function renderAccounts() {
     select.onchange = () => {
       if (select.checked) state.selectedAccounts.add(rowId);
       else state.selectedAccounts.delete(rowId);
-      updateAccountSelection();
+      updateAccountSelection(entries);
     };
     controls.append(handle, select);
     const controlCell = element('td', null, { class: 'account-controls-cell' });
@@ -2826,10 +2924,16 @@ function renderAccounts() {
     const accountText = account.enable && connection === 'offline'
       ? `${account.id} (离线)`
       : String(account.id);
+    const identity = element('td', accountText);
+    if (nickname) identity.append(' ', element('span', nickname, { class: 'muted account-detail account-nickname' }));
+    const protocol = element('td', `${account.sdk_type} / ${account.model_type}`);
+    if (category !== `${account.platform_type} / ${account.sdk_type} / ${account.model_type}`) {
+      protocol.append(element('span', category, { class: 'muted account-detail' }));
+    }
     row.append(
-      element('td', accountText),
+      identity,
       element('td', account.platform_type),
-      element('td', `${account.sdk_type} / ${account.model_type}`),
+      protocol,
     );
     const actions = element('div', null, { class: 'actions' });
     actions.append(
@@ -2857,12 +2961,14 @@ function renderAccounts() {
     };
     rows.append(row);
     if (String(rowId) === focusRow) row.querySelector(`.${focusClass}`).focus({ preventScroll: true });
-  });
-  updateAccountSelection();
+  }
+  updateAccountSelection(entries);
+  scroll.scrollTop = top;
+  table.scrollLeft = left;
 }
 
 function reorderAccounts(from, to) {
-  if (from === to || to < 0 || to >= state.accounts.length) return false;
+  if (accountListFiltering() || from === to || to < 0 || to >= state.accounts.length) return false;
   const [account] = state.accounts.splice(from, 1);
   state.accounts.splice(to, 0, account);
   dirty();
@@ -2899,16 +3005,16 @@ function animateAccountRows(beforeTops, elevatedRowId = null) {
 }
 
 function startAccountDrag(event, from) {
-  if (!event.isPrimary || event.button !== 0 || state.accountDragging || state.accounts.length < 2) return;
+  if (accountListFiltering() || !event.isPrimary || event.button !== 0 || state.accountDragging ||
+      state.accounts.length < 2) return;
   const handle = event.currentTarget;
   const rows = $('account-rows');
-  const main = rows.closest('main');
   handle.setPointerCapture(event.pointerId);
   handle.focus({ preventScroll: true });
   event.preventDefault();
   state.accountDragging = {
     handle, tbody: rows, rows: rows.rows, from, to: from, pointerId: event.pointerId, startY: event.clientY,
-    scroll: main.scrollHeight > main.clientHeight ? main : document.scrollingElement,
+    scroll: accountScrollContainer(),
     active: false, y: event.clientY, frame: null, marker: null,
     baseTops: null, heights: null, height: 0, startAnchor: 0,
   };
@@ -3461,22 +3567,25 @@ function enhanceSelect(select) {
   shell.append(select, chevron);
   select.setAttribute('aria-haspopup', 'listbox');
   select.setAttribute('aria-expanded', 'false');
-  select.addEventListener('pointerdown', (event) => {
-    if (select.disabled) return;
-    event.preventDefault();
-    select.focus({ preventScroll: true });
-    if (selectMenuState.select === select) closeSelectMenu();
+  const toggleMenu = () => {
+    if (selectMenuState.select === select) closeSelectMenu(true);
     else openSelectMenu(select);
+  };
+  select.addEventListener('pointerdown', (event) => {
+    // Block the native picker without treating the start of a touch scroll as activation.
+    event.preventDefault();
+  });
+  select.addEventListener('click', (event) => {
+    event.preventDefault();
+    if (!select.disabled) toggleMenu();
   });
   select.addEventListener('keydown', handleSelectKeydown);
   const label = select.labels && select.labels[0];
   if (label) {
     label.addEventListener('click', (event) => {
-      if (event.target === select || select.disabled) return;
+      if (select.contains(event.target) || select.disabled) return;
       event.preventDefault();
-      select.focus({ preventScroll: true });
-      if (selectMenuState.select === select) closeSelectMenu();
-      else openSelectMenu(select);
+      toggleMenu();
     });
   }
 }
@@ -3630,7 +3739,7 @@ function lastEnabledSelectItem() {
 
 function chooseSelectMenuItem(item) {
   const select = selectMenuState.select;
-  if (!select || !item || item.disabled) return;
+  if (!select || !item || item.disabled || !select.contains(item.option)) return;
   const changed = select.selectedIndex !== item.option.index;
   select.selectedIndex = item.option.index;
   closeSelectMenu(true);
@@ -3678,13 +3787,13 @@ function handleSelectKeydown(event) {
       event.preventDefault();
       openSelectMenu(select);
       moveSelectActive(event.key === 'ArrowDown' ? 1 : -1);
-    } else if (event.key === 'Enter' || event.key === ' ') {
+    } else if (event.key === 'Enter' || event.key === ' ' || event.key === 'F4') {
       event.preventDefault();
       openSelectMenu(select);
     }
     return;
   }
-  if (event.key === 'Escape') {
+  if (event.key === 'Escape' || event.key === 'F4') {
     event.preventDefault();
     closeSelectMenu(true);
   } else if (event.key === 'Tab') {
@@ -3779,6 +3888,7 @@ function handleSelectOutsidePointerDown(event) {
   const menu = selectMenuState.menu;
   if (!select || !menu) return;
   if (event.target === select || select.contains(event.target) || menu.contains(event.target)) return;
+  if (select.labels?.[0]?.contains(event.target)) return;
   closeSelectMenu();
 }
 
@@ -4131,29 +4241,30 @@ function fillScannedAccount(credentials) {
   const form = $('account-form');
   form.querySelector('[data-field="id"]').value = state.draft.id = app_id;
   form.querySelector('[data-field="server.access_token"]').value = state.draft.server.access_token = app_secret;
-  if (extraIds.length) {
-    notify(`扫码返回了多个机器人，当前编辑器仅填入 ${app_id}，其余账号（${extraIds.join('、')}）请使用「QQ 官方扫码创建」。`);
-  }
+  const multipleHint = extraIds.length
+    ? ` 扫码返回了多个机器人，仅填入 ${app_id}；其余账号（${extraIds.join('、')}）请使用「QQ 官方扫码创建」。`
+    : '';
+  const showFilled = (instruction) => {
+    $('account-error').textContent = `已填入凭据，${instruction}后点击「确定」。${multipleHint}`;
+  };
   if (state.draft.server.type === 'post') {
-    $('account-error').textContent = '已填入凭据，请核对 Webhook 回调地址后点击「确定」。';
+    showFilled('请核对 Webhook 回调地址');
     return refreshWebhook();
   }
   if (state.draft.server.type !== 'websocket') {
-    $('account-error').textContent = '已填入凭据，请核对连接类型后点击「确定」。';
+    showFilled('请核对连接类型');
     return;
   }
   const port = form.querySelector('[data-field="server.port"]');
   const intents = state.draft.model_type.endsWith('intents');
   const number = port.value.trim();
   if ((intents && !number) || (number && (!/^\d+$/.test(number) || (!intents && Number(number) > 65535)))) {
-    $('account-error').textContent = intents
-      ? '已填入凭据，请补全有效的 intents 后点击「确定」。'
-      : '已填入凭据，请核对端口后点击「确定」。';
+    showFilled(intents ? '请补全有效的 intents' : '请核对端口');
     if (port.closest('details')) port.closest('details').open = true;
     port.focus();
     return;
   }
-  form.requestSubmit();
+  showFilled('请核对账号配置');
 }
 
 async function saveAccounts() {
@@ -6141,6 +6252,8 @@ async function handleEvent(item) {
     }
   } else if (item.type === 'accounts') {
     if (!state.dirty) await loadAccounts();
+    if (state.page === 'accounts') await refreshStatus();
+    if (state.page === 'accounts') loadAccountNicknames().catch(notifyError);
     await loadTerminals();
   } else if (item.type === 'init') await loadTerminals();
   else if (item.type === 'qrcode' || item.type === 'qrcode_url') {
@@ -6177,13 +6290,25 @@ async function handleEvent(item) {
   }
 }
 function eventBatch(items) {
+  let nicknamesChanged = false;
   for (const item of items) {
     if (state.seenEvents.has(item.sequence)) continue;
     state.seenEvents.add(item.sequence);
     if (state.seenEvents.size > state.limit * 2) {
       state.seenEvents.delete(state.seenEvents.values().next().value);
     }
+    if (item.type === 'account_nicknames') {
+      if (!/^[0-9a-f]{32}$/.test(item.hash) || typeof item.nickname !== 'string') continue;
+      if (item.nickname) state.accountNicknames[item.hash] = item.nickname;
+      else delete state.accountNicknames[item.hash];
+      nicknamesChanged = true;
+      continue;
+    }
     handleEvent(item).catch(notifyError);
+  }
+  if (nicknamesChanged) {
+    accountNicknameVersion++;
+    if (state.page === 'accounts' && !state.accountDragging) renderAccounts();
   }
 }
 
@@ -6304,14 +6429,27 @@ for (const split of document.querySelectorAll('.account-split')) {
   });
 }
 window.addEventListener('resize', () => closeAccountMenu());
+bind('account-search-toggle', () => {
+  toggleAccountSearch($('account-search').hidden);
+  renderAccounts();
+});
+bind('account-search', (event) => {
+  state.accountSearch = event.currentTarget.value.trim();
+  renderAccounts();
+}, 'input');
+bind('account-category', (event) => {
+  state.accountCategory = event.currentTarget.value;
+  renderAccounts();
+}, 'change');
 bind('accounts-select-all', (event) => {
   const checked = event.currentTarget.checked;
+  const entries = accountListEntries();
   state.selectedAccounts.clear();
-  for (const row of state.accounts) {
-    if (checked) state.selectedAccounts.add(accountRowId(row));
+  if (checked) {
+    for (const { account } of entries) state.selectedAccounts.add(accountRowId(account));
   }
   for (const input of $('account-rows').querySelectorAll('.account-select')) input.checked = checked;
-  updateAccountSelection();
+  updateAccountSelection(entries);
 }, 'change');
 bind('export-accounts-copy', () => copyAccounts(selectedAccounts()));
 bind('account-export-clipboard', () => {
@@ -6350,8 +6488,10 @@ $('account-import-dialog').addEventListener('close', () => {
 $('account-copy-fallback-dialog').addEventListener('close', () => {
   if (!$('account-copy-fallback-dialog').open) $('account-copy-fallback-text').value = '';
 });
-bind('refresh-accounts', () => {
-  if (!state.dirty || confirm('放弃尚未应用的修改并刷新？')) return loadAccounts();
+bind('refresh-accounts', async () => {
+  if (state.dirty && !confirm('放弃尚未应用的修改并刷新？')) return;
+  await loadAccounts();
+  await loadAccountNicknames();
 });
 bind('save-accounts', saveAccounts);
 bind(

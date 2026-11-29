@@ -31,6 +31,18 @@ default_account_conf = {
 modelName = 'accountAPI'
 
 
+def _nickname_lookup_config(bot):
+    # 比较两个进程的运行时配置，不使用磁盘值或进程内的 logger 等附属对象。
+    post = bot.post_info
+    return (str(bot.id), bot.platform, bot.enable, bot.password,
+            post.auto, post.type, post.host, post.port, post.access_token)
+
+
+def _nickname_lookup_signature(bot, request_id):
+    payload = json.dumps((request_id, _nickname_lookup_config(bot)), sort_keys=True, separators=(',', ':'))
+    return hashlib.sha256(payload.encode('utf-8')).hexdigest()
+
+
 class Account(object):
     def load(path, logger_proc, safe_mode=False, strict=False):
         def report(field, reason):

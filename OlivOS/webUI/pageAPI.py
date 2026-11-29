@@ -445,7 +445,7 @@ def _record_activity(host, online, known, last_seen_map):
             online.add(bot_hash)
 
 
-def runtime_status(host, include_windows=False):
+def _account_connection_state(host):
     online = set()
     known = set()
     activity_maps = []
@@ -513,6 +513,11 @@ def runtime_status(host, include_windows=False):
             if previous is None or abs(last_seen) > abs(previous):
                 merged_activity[bot_hash] = last_seen
     _record_activity(host, online, known, merged_activity)
+    return online, known
+
+
+def runtime_status(host, include_windows=False):
+    online, known = _account_connection_state(host)
     accounts = host.accounts
     enabled = {key for key, bot in accounts.items() if bot.enable}
     unknown = enabled - known
@@ -531,6 +536,7 @@ def runtime_status(host, include_windows=False):
               'accounts': len(accounts), 'enabled': len(enabled),
               'online': len(online & enabled), 'unknown': len(unknown),
               'unknown_accounts': unknown_accounts, 'account_connections': account_connections,
+              'account_nicknames': host._account_nickname_snapshot(),
               'uptime': int(time.monotonic() - host.started_at), 'update_available': host.update_available,
               'plugin_page_cache': getattr(host, 'plugin_page_cache', 10)}
     status['statistics'] = statistics_snapshot(host, include_windows=include_windows)
@@ -850,6 +856,16 @@ def register_routes(host):
             parse_accounts(body, load_accounts(host))
         result, code = host.submit_accounts(body)
         return jsonify(result), code
+
+    @app.post('/api/accounts/nicknames')
+    def account_nicknames():
+        with host.lock:
+            token = request.headers.get('X-Auth-Token', '')
+            if not host.browser_valid(token) or g.webui_auth_revision != host.credentials['revision']:
+                return jsonify(error='登录已失效，请重新登录'), 401
+            online, _ = _account_connection_state(host)
+            host._request_account_nicknames(host.credential_key(token), online)
+        return jsonify(ok=True), 202
 
     @app.post('/api/accounts/import/preview')
     def account_import_preview():

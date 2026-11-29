@@ -38,6 +38,7 @@ from werkzeug.test import EnvironBuilder
 from werkzeug.wrappers import Response
 
 import OlivOS
+from OlivOS.core.core import accountAPI
 
 from . import assetAPI, authAPI, localAPI, pageAPI, pluginFileAPI, resourceAPI, tkBridgeAPI
 BUFFER_LIMIT = 500
@@ -46,6 +47,11 @@ UPLOAD_BODY_LIMIT = 100 * 1024 * 1024
 # 插件页面 iframe 保活数量上限：实测每个约 11MB，首个会拉起独立渲染进程（约 90MB）
 PLUGIN_PAGE_CACHE = 10
 PLUGIN_PAGE_CACHE_MAX = 20
+_NICKNAME_QUEUE_LIMIT = 128
+_NICKNAME_TIMEOUT = 60
+_NICKNAME_REFRESH = 300
+_NICKNAME_STALE_RETRIES = 3
+_NICKNAME_RETRY_DELAY = 2
 TERMINAL_TYPES = {
     'napcat': 'napcat_lib_exe_model',
     'gocqhttp': 'gocqhttp_lib_exe_model',
@@ -106,6 +112,9 @@ class server(OlivOS.API.Proc_templet):
         self.tk_bridge = tkBridgeAPI.WebBridge(self)
         self.qr_bind_manager = OlivOS.qqGuildv2QrBindAPI.QrBindManager()
         self.accounts = copy.deepcopy(bot_info_dict or {})
+        self._account_nicknames = {}
+        self._nickname_queue = OrderedDict()
+        self._nickname_pending = None
         self.limit = max(8, min(int(self.config['buffer_limit']), 4096))
         # 配置写坏时退回默认值，避免 WebUI 连带整个实例启动失败
         try:
@@ -336,6 +345,115 @@ class server(OlivOS.API.Proc_templet):
             raise RuntimeError('Control 总线尚未就绪')
         self.Proc_info.control_queue.put(OlivOS.API.Control.packet(action, key), block=False)
 
+    def _account_nickname_snapshot(self):
+        with self.lock:
+            return {bot_hash: name for bot_hash, (name, _) in self._account_nicknames.items() if name}
+
+    def _set_runtime_accounts(self, accounts):
+        # 同一 hash 可对应不同型号/凭据；只保留完全未变的账号的昵称和请求。
+        pending = self._nickname_pending
+        tracked = self._account_nicknames.keys() | self._nickname_queue.keys()
+        if pending:
+            tracked.add(pending[1].hash)
+        for bot_hash in tracked:
+            old, new = self.accounts.get(bot_hash), accounts.get(bot_hash)
+            if old is not None and new is not None and (
+                accountAPI._nickname_lookup_config(old) == accountAPI._nickname_lookup_config(new)
+            ):
+                if pending and pending[1] is old:
+                    request_id, _, owner, deadline, attempts = pending
+                    self._nickname_pending = request_id, new, owner, deadline, attempts
+            else:
+                previous, _ = self._account_nicknames.pop(bot_hash, ('', 0))
+                if previous:
+                    self._publish_account_nickname(bot_hash, '')
+                self._nickname_queue.pop(bot_hash, None)
+        self.accounts = accounts
+
+    def _request_account_nicknames(self, owner, online):
+        now = time.monotonic()
+        pending = self._nickname_pending
+        pending_hash = None
+        if (pending and self.accounts.get(pending[1].hash) is pending[1]
+                and self.browser_tokens.get(pending[2], 0) > now):
+            pending_hash = pending[1].hash
+        for bot_hash, bot in self.accounts.items():
+            if len(self._nickname_queue) >= _NICKNAME_QUEUE_LIMIT and bot_hash not in self._nickname_queue:
+                continue
+            if (not bot.enable or bot_hash not in online or bot_hash == pending_hash
+                    or now < self._account_nicknames.get(bot_hash, ('', 0))[1]):
+                continue
+            _, ready_at, attempts = self._nickname_queue.get(bot_hash, (owner, now, 0))
+            self._nickname_queue[bot_hash] = owner, ready_at, attempts
+        self._maintain_account_nicknames()
+
+    def _maintain_account_nicknames(self):
+        with self.lock:
+            now = time.monotonic()
+            if self._nickname_pending:
+                _, bot, owner, deadline, _ = self._nickname_pending
+                if now < deadline:
+                    return
+                self._nickname_pending = None
+                if self.accounts.get(bot.hash) is bot and self.browser_tokens.get(owner, 0) > now:
+                    self._cache_account_nickname(bot.hash, None, now)
+            for bot_hash, (owner, ready_at, attempts) in list(self._nickname_queue.items()):
+                bot = self.accounts.get(bot_hash)
+                if bot is None or not bot.enable or self.browser_tokens.get(owner, 0) <= now:
+                    del self._nickname_queue[bot_hash]
+                    continue
+                if ready_at > now:
+                    continue
+                request_id = secrets.token_hex(16)
+                deadline = now + _NICKNAME_TIMEOUT
+                try:
+                    self.send_control('send', {
+                        'target': {'type': 'plugin', 'fliter': 'control_only'},
+                        'data': {'action': 'account_nickname_request', 'request_id': request_id, 'hash': bot_hash,
+                                 'signature': accountAPI._nickname_lookup_signature(bot, request_id),
+                                 'deadline': deadline},
+                    })
+                except (queue.Full, RuntimeError):
+                    return
+                del self._nickname_queue[bot_hash]
+                self._nickname_pending = request_id, bot, owner, deadline, attempts
+                break
+
+    def _cache_account_nickname(self, bot_hash, name, now):
+        previous = self._account_nicknames.get(bot_hash, ('', 0))[0]
+        current = previous if name is None else name
+        self._account_nicknames[bot_hash] = current, now + _NICKNAME_REFRESH
+        if current != previous:
+            self._publish_account_nickname(bot_hash, current)
+
+    def _publish_account_nickname(self, bot_hash, name):
+        self.publish('events', {'type': 'account_nicknames', 'hash': bot_hash, 'nickname': name})
+
+    def _receive_account_nickname(self, data):
+        with self.lock:
+            if self._nickname_pending is None:
+                return
+            request_id, bot, owner, deadline, attempts = self._nickname_pending
+            if data.get('request_id') != request_id or data.get('hash') != bot.hash:
+                return
+            self._nickname_pending = None
+            now = time.monotonic()
+            if (now < deadline and self.browser_tokens.get(owner, 0) > now
+                    and self.accounts.get(bot.hash) is bot):
+                outcome = data.get('outcome')
+                if outcome == 'stale_config':
+                    # 插件进程可能正在换代；不以旧进程的拒绝污染缓存，每批最多重试三次。
+                    if (attempts < _NICKNAME_STALE_RETRIES and bot.hash not in self._nickname_queue
+                            and len(self._nickname_queue) < _NICKNAME_QUEUE_LIMIT):
+                        self._nickname_queue[bot.hash] = owner, now + _NICKNAME_RETRY_DELAY, attempts + 1
+                elif outcome == 'identity_mismatch':
+                    self._cache_account_nickname(bot.hash, '', now)
+                else:
+                    name = data.get('nickname')
+                    name = name.strip()[:256] if isinstance(name, str) else ''
+                    self._cache_account_nickname(bot.hash, name or None, now)
+            self._maintain_account_nicknames()
+
     def prune_plugin_cache(self):
         with self.lock:
             if not self.retired_plugin_roots:
@@ -363,7 +481,7 @@ class server(OlivOS.API.Proc_templet):
         elif action == 'account_update':
             with self.lock:
                 old_accounts = self.accounts
-                self.accounts = copy.deepcopy(data.get('data', {}))
+                self._set_runtime_accounts(copy.deepcopy(data.get('data', {})))
                 for key in list(self.terminals):
                     bot = self.accounts.get(key[1])
                     previous = old_accounts.get(key[1])
@@ -452,6 +570,8 @@ class server(OlivOS.API.Proc_templet):
             self.publish('events', {'type': 'tk_bridge_status'})
         elif action == 'tk_bridge_reply':
             self.tk_bridge.receive(data)
+        elif action == 'account_nickname_reply':
+            self._receive_account_nickname(data)
         elif action == 'webui_reply' and self.session_valid(data.get('session')):
             self.publish('events', {'type': 'plugin_reply', 'namespace': data.get('namespace'),
                                     'request_id': data.get('request_id'), 'payload': data.get('payload'),
@@ -508,7 +628,7 @@ class server(OlivOS.API.Proc_templet):
                 finally:
                     if os.path.exists(temporary):
                         os.unlink(temporary)
-                self.accounts = accounts
+                self._set_runtime_accounts(accounts)
                 # 直接依次排列，避免把保存和后续协议重建拆到不同 HTTP 线程。
                 self.send_control('call_account_update', {'data': accounts})
                 self.send_control('call_system_stop_type_event', {'action': ['account_update']})
@@ -740,6 +860,7 @@ class server(OlivOS.API.Proc_templet):
                 now = time.monotonic()
                 if now >= next_bridge_maintenance:
                     self.tk_bridge.maintain()
+                    self._maintain_account_nicknames()
                     next_bridge_maintenance = now + 0.25
                 if now >= next_stage_maintenance and self.plugin_fs_lock.acquire(blocking=False):
                     try:

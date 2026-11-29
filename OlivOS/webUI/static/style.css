@@ -2541,6 +2541,24 @@ body.performance-nav-open .performance-nav-toggle svg {
 #accounts {
   --account-handle-size: 30px;
 }
+main:has(> #accounts:not([hidden])),
+html:has(#shell:not([hidden]) #accounts:not([hidden])) {
+  overflow-anchor: none;
+}
+.account-filters > input {
+  width: min(100%, 18rem);
+}
+.account-filters .select-shell {
+  min-width: 0;
+}
+#account-category {
+  max-width: min(52vw, 19rem);
+  text-overflow: ellipsis;
+}
+.account-detail {
+  display: block;
+  overflow-wrap: anywhere;
+}
 #accounts table {
   border-collapse: separate;
   border-spacing: 0;
@@ -2576,6 +2594,10 @@ body.performance-nav-open .performance-nav-toggle svg {
   cursor: grab;
   touch-action: none;
   user-select: none;
+}
+.account-drag-handle:disabled {
+  cursor: not-allowed;
+  touch-action: auto;
 }
 body.account-dragging-active {
   cursor: grabbing;

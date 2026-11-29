@@ -26,7 +26,7 @@ import shutil
 import tempfile
 from contextlib import ExitStack
 from pathlib import Path
-from queue import Empty
+from queue import Empty, Full
 from types import ModuleType
 from uuid import uuid4
 
@@ -34,7 +34,7 @@ if platform.system() == 'Windows':
     import tkinter
 
 import OlivOS
-from OlivOS.core.core import API, opkAPI, tkBridgeAPI
+from OlivOS.core.core import API, accountAPI, opkAPI, tkBridgeAPI
 from OlivOS.core.core.pluginSchedule import PluginSchedule
 
 modelName = 'pluginAPI'
@@ -252,6 +252,7 @@ class shallow(API.Proc_templet):
         self.schedule_generation = uuid4().hex
         self._schedule = None
         self._schedule_lifecycle = None
+        self._account_nickname_running = False
 
     class rx_packet(object):
         def __init__(self, sdk_event):
@@ -488,6 +489,73 @@ class shallow(API.Proc_templet):
         self.sendControlEvent(action, request)
         self.log(2, f'Plugin loader [{self.Proc_name}] ready for {request["operation"]}')
 
+    def _request_account_nickname(self, request):
+        bot_hash, deadline = request.get('hash'), request.get('deadline')
+        if (not isinstance(bot_hash, str) or not isinstance(request.get('request_id'), str)
+                or not isinstance(deadline, (int, float)) or not time.monotonic() < deadline):
+            return
+        if self._account_nickname_running:
+            return
+        self._account_nickname_running = True
+        threading.Thread(
+            target=self._reply_account_nickname, args=(request,), name='webui-account-nickname', daemon=True,
+        ).start()
+
+    def _account_login_profile(self, bot):
+        if OlivOS.qqGuildv2SDK.is_qqGuildv2_webhook_account(bot):
+            # Webhook 无 Gateway READY 刷新 username；复用当前凭据获取官方自己资料，不改 SDK 缓存。
+            sdk = OlivOS.qqGuildv2SDK
+            query = sdk.API.getMe(sdk.get_SDK_bot_info_from_Plugin_bot_info(bot))
+            query.do_api('GET')
+            if isinstance(query.res_code, int) and 200 <= query.res_code < 300:
+                data = sdk.init_api_json(query.res)
+                if data and isinstance(data.get('id'), str) and isinstance(data.get('username'), str):
+                    return {'active': True, 'data': {'name': data['username']}}
+            return None
+        event = API.Event(OlivOS.contentAPI.fake_sdk_event(bot, fakename='webUI'), Proc=self)
+        event.log_func = None
+        if bot.platform['sdk'] == 'onebot' and bot.platform['model'] in OlivOS.milkyAutoServerAPI.gCheckList:
+            # 内置 Milky 预设仍存 sdk=onebot，通用 get_login_info 的 Milky 分支仅识别 sdk=milky。
+            return OlivOS.milkySDK.event_action.get_login_info(event)
+        return event.get_login_info()
+
+    def _reply_account_nickname(self, request):
+        bot_hash = request['hash']
+        bot = self.Proc_data['bot_info_dict'].get(bot_hash)
+        nickname, outcome = '', None
+        try:
+            if (bot is None or not bot.enable
+                    or accountAPI._nickname_lookup_signature(bot, request['request_id']) != request.get('signature')):
+                outcome = 'stale_config'
+            elif time.monotonic() < request['deadline']:
+                result = self._account_login_profile(bot)
+                if result and result.get('active'):
+                    identity = result['data']
+                    returned_id = identity.get('id')
+                    checks_uin = bot.platform['sdk'] in ('milky', 'onebot')
+                    if checks_uin and returned_id not in (None, '', -1, '-1') and str(returned_id) != str(bot.id):
+                        outcome = 'identity_mismatch'
+                    elif not checks_uin or str(returned_id) == str(bot.id):
+                        name = identity.get('name')
+                        if isinstance(name, str) and name.strip():
+                            nickname = name.strip()[:256]
+        except Exception:
+            # 部分 SDK 抛出未归一化的网络/解析异常；缺昵称不影响账号管理。
+            pass
+        self._account_nickname_running = False
+        if time.monotonic() < request['deadline']:
+            reply = {'action': 'account_nickname_reply', 'request_id': request['request_id'],
+                     'hash': bot_hash, 'nickname': nickname}
+            if outcome is not None:
+                reply['outcome'] = outcome
+            try:
+                self.sendControlEvent('send', {
+                    'target': {'type': 'webUI', 'fliter': 'rx_only'},
+                    'data': reply,
+                })
+            except Full:
+                pass
+
     def on_control_rx(self, packet):
         if type(packet) is API.Control.packet:
             if 'send' == packet.action:
@@ -505,6 +573,8 @@ class shallow(API.Proc_templet):
                         bridge = getattr(self, '_tk_bridge', None)
                         if bridge is not None:
                             bridge.submit(packet.key['data'])
+                    elif packet.key['data']['action'] == 'account_nickname_request':
+                        self._request_account_nickname(packet.key['data'])
 
     def _check_restart_schedule(self):
         """按「定时点 → 滚动周期」的顺序检查自动重载，命中一次即返回。

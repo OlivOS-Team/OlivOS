@@ -1295,7 +1295,7 @@ def test_account_dialog_custom_select_is_not_covered_by_modal(browser):
     ''')
     select.send_keys(Keys.ESCAPE)
     browser.wait.until(lambda _: not driver.find_elements(By.CSS_SELECTOR, '.select-menu'))
-    select.click()
+    select.send_keys(Keys.ENTER)
     browser.wait.until(lambda _: browser.find('.select-menu').is_displayed())
     labels = driver.execute_script(
         'return [...document.querySelectorAll(".select-menu-option")].map(item => item.textContent)')
@@ -1305,6 +1305,62 @@ def test_account_dialog_custom_select_is_not_covered_by_modal(browser):
         select.querySelector('option[value="dynamic-sdk"]')?.remove();
         closeSelectMenu();
     ''')
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize('from_label', [False, True], ids=['select', 'label'])
+def test_account_dialog_touch_select_opens_only_on_tap(browser, qr_device, from_label):
+    driver = browser.driver
+    browser.open_sidebar()
+    browser.click('[data-page="accounts"]')
+    browser.wait.until(lambda _: browser.find('#accounts').is_displayed())
+    browser.click('#add-account')
+    select = '#account-server-type'
+
+    def activation_point():
+        return driver.execute_script('''
+            const control = document.querySelector(arguments[0]);
+            control.scrollIntoView({block: 'center'});
+            const target = arguments[1] ? control.labels[0] : control;
+            let bounds = control.getBoundingClientRect();
+            if (target !== control) {
+              const text = document.createRange();
+              text.selectNodeContents(target.firstChild);
+              bounds = text.getBoundingClientRect();
+            }
+            const x = (bounds.left + bounds.right) / 2, y = (bounds.top + bounds.bottom) / 2;
+            return document.elementFromPoint(x, y) === target ? [x, y] : null;
+        ''', select, from_label)
+
+    def touch(event_type, point=None):
+        points = [] if point is None else [{'x': point[0], 'y': point[1], 'id': 0}]
+        driver.execute_cdp_cmd('Input.dispatchTouchEvent', {'type': event_type, 'touchPoints': points})
+
+    before = browser.attribute(select, 'value')
+    x, y = browser.wait.until(lambda _: activation_point())
+    touch('touchStart', (x, y))
+    assert browser.attribute(select, 'aria-expanded') == 'false'
+    touch('touchMove', (x, y + 110))
+    touch('touchEnd')
+    assert browser.attribute(select, 'aria-expanded') == 'false'
+    assert browser.attribute(select, 'value') == before
+
+    touch('touchStart', browser.wait.until(lambda _: activation_point()))
+    assert browser.attribute(select, 'aria-expanded') == 'false'
+    touch('touchEnd')
+    browser.wait.until(lambda _: browser.attribute(select, 'aria-expanded') == 'true')
+    option = browser.wait.until(lambda _: driver.execute_script('''
+        const menu = document.querySelector('.select-menu');
+        if (!menu || menu.getAnimations().some((animation) => animation.playState !== 'finished')) return null;
+        const option = [...menu.querySelectorAll('[role="option"]')].find((item) => item.textContent === 'websocket');
+        const r = option.getBoundingClientRect();
+        const x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2;
+        return document.elementFromPoint(x, y)?.closest('[role="option"]') === option ? [x, y] : null;
+    '''))
+    touch('touchStart', option)
+    touch('touchEnd')
+    browser.wait.until(lambda _: browser.attribute(select, 'value') == 'websocket')
+    assert browser.attribute(select, 'aria-expanded') == 'false'
 
 
 @pytest.fixture
@@ -1722,29 +1778,33 @@ def test_qr_quick_account_saves_then_updates_only_confirmed_secret(browser, acco
 
 @pytest.mark.browser
 @pytest.mark.parametrize(('preset', 'review'), [
-    ('QQ官方/私域/V2', ''), ('QQ官方/公域/V2/Webhook', 'Webhook'), ('QQ官方/沙盒/V2/指定intents', 'intents'),
+    ('QQ官方/私域/V2', '账号配置'), ('QQ官方/公域/V2/Webhook', 'Webhook'), ('QQ官方/沙盒/V2/指定intents', 'intents'),
 ])
 def test_account_qr_editor_stages_until_manual_save(browser, account_qr, preset, review):
     remote = account_qr.remote
     path = browser.host.account_path
     browser.click('#add-account')
     choose_account_preset(browser, preset)
+    browser.type_text('#account-form [data-field="id"]', '1234')
+    browser.click('#account-debug')
     browser.click('#account-qr-fill')
     qr_blob(browser)
     assert browser.attribute('#qr-link', 'href').startswith('https://q.qq.com/qqbot/openclaw/connect.html?')
     assert_no_qq_jump(browser)
     remote.status = 2
     browser.wait.until(lambda _: not browser.find('#qr-dialog').is_displayed())
-    if review:
-        assert browser.find('#account-dialog').is_displayed()
-        assert review in browser.text('#account-error')
-        assert browser.attribute('#account-form [data-field="id"]', 'value') == remote.app_id
-        assert browser.attribute('#account-form [data-field="server.access_token"]', 'value') == remote.app_secret
-        if review == 'Webhook':
-            browser.wait.until(lambda _: browser.attribute('#webhook-url', 'value').endswith('/' + remote.app_id))
-        else:
-            browser.type_text('#account-form [data-field="server.port"]', '33554432')
-        browser.click('#account-form button[type="submit"]')
+    assert browser.find('#account-dialog').is_displayed()
+    assert review in browser.text('#account-error') and '确定' in browser.text('#account-error')
+    assert browser.attribute('#account-form [data-field="id"]', 'value') == remote.app_id
+    assert browser.attribute('#account-form [data-field="server.access_token"]', 'value') == remote.app_secret
+    assert browser.find('#account-debug').raw().is_selected()
+    assert remote.app_id not in browser.text('#account-rows') and not browser.text('#accounts-dirty')
+    assert not path.exists() and not any(call[:2] == ('POST', '/api/accounts') for call in account_qr.calls)
+    if review == 'Webhook':
+        browser.wait.until(lambda _: browser.attribute('#webhook-url', 'value').endswith('/' + remote.app_id))
+    elif review == 'intents':
+        browser.type_text('#account-form [data-field="server.port"]', '33554432')
+    browser.click('#account-form button[type="submit"]')
     assert not browser.find('#account-dialog').is_displayed()
     assert remote.app_id in browser.text('#account-rows') and browser.text('#accounts-dirty')
     assert not path.exists() and not any(call[:2] == ('POST', '/api/accounts') for call in account_qr.calls)
@@ -1752,6 +1812,7 @@ def test_account_qr_editor_stages_until_manual_save(browser, account_qr, preset,
     browser.wait.until(lambda _: not browser.text('#accounts-dirty'))
     row, = json.loads(path.read_text(encoding='utf-8'))['account']
     assert str(row['id']) == remote.app_id and row['server']['access_token'] == remote.app_secret
+    assert row['debug'] is True
     if review == 'intents':
         assert row['server']['port'] == 33554432
 
@@ -1771,7 +1832,11 @@ def test_account_qr_expiry_refresh_keeps_editor_callback_and_revokes_image(brows
     browser.click('#qr-refresh')
     assert qr_blob(browser) != first
     account_qr.remote.status = 2
-    browser.wait.until(lambda _: not browser.find('#account-dialog').is_displayed())
+    browser.wait.until(lambda _: not browser.find('#qr-dialog').is_displayed())
+    assert browser.find('#account-dialog').is_displayed()
+    assert browser.attribute('#account-form [data-field="id"]', 'value') == account_qr.remote.app_id
+    assert browser.attribute('#account-form [data-field="server.port"]', 'value') == '4096'
+    browser.click('#account-form button[type="submit"]')
     assert account_qr.remote.app_id in browser.text('#account-rows')
     assert not browser.host.account_path.exists()
     assert len(account_qr.remote.keys) == 2
@@ -1884,8 +1949,13 @@ def test_qr_quick_account_applies_multiple_credentials_and_editor_warns(browser,
     browser.click('#add-account')
     choose_account_preset(browser, 'QQ官方/公域/V2')
     browser.click('#account-qr-fill')
-    browser.wait.until(lambda _: not browser.find('#account-dialog').is_displayed())
-    assert '44444444' in browser.text('#notice-message')
+    browser.wait.until(lambda _: not browser.find('#qr-dialog').is_displayed())
+    assert browser.find('#account-dialog').is_displayed()
+    assert '44444444' in browser.text('#account-error')
+    assert browser.attribute('#account-form [data-field="id"]', 'value') == '33333333'
+    assert browser.attribute('#account-form [data-field="server.access_token"]', 'value') == 'secret-gamma'
+    assert '33333333' not in browser.text('#account-rows')
+    browser.click('#account-form button[type="submit"]')
     assert '33333333' in browser.text('#account-rows')
     browser.click('#refresh-accounts')
     account_confirm(browser, '放弃尚未应用')
@@ -2853,10 +2923,8 @@ def test_mobile_custom_select_menu_opens_above_and_fits_viewport(browser):
         });
         document.body.append(select);
         enhanceSelects(document);
-        select.dispatchEvent(new PointerEvent('pointerdown', {
-          bubbles: true, cancelable: true, pointerType: 'mouse',
-        }));
     ''')
+    browser.click('#edge-select')
     browser.wait.until(lambda _: driver.execute_script(
         'return !!document.querySelector(".select-menu.opens-above")'))
     browser.wait.until(lambda _: driver.execute_script(
