@@ -3466,14 +3466,18 @@ def test_mobile_sidebar_swipe_leaves_controls_and_vertical_scroll_alone(browser,
     browser.wait.until(lambda _: script('return document.getElementById("sidebar").getBoundingClientRect().right <= 0'))
     x, y = script('''
         window.scrollTo(0, 0);
-        const [card] = document.querySelectorAll('#status-cards .card:nth-child(n+3)');
+        const card = document.querySelector('#status-cards .card:nth-child(3)');
         const rect = card.getBoundingClientRect();
-        return [rect.left + rect.width / 2, Math.min(rect.bottom - 6, innerHeight - 32)];
+        const x = rect.left + rect.width / 2;
+        const y = Math.min(rect.bottom - 10, innerHeight - 30);
+        return card.contains(document.elementFromPoint(x, y)) ? [x, y] : null;
     ''')
+    assert script('return document.scrollingElement.scrollHeight - innerHeight') > 40
     drawer_touch(browser, 'touchStart', x, y)
-    drawer_touch(browser, 'touchMove', x + 10, y - 45)
-    drawer_touch(browser, 'touchMove', x + 55, y - 145)
     try:
+        drawer_touch(browser, 'touchMove', x + 3, y - 18)
+        drawer_touch(browser, 'touchMove', x + 10, y - 57)
+        drawer_touch(browser, 'touchMove', x + 28, y - 145)
         browser.wait.until(lambda _: script('return window.scrollY > 30'))
         assert script('return document.getElementById("sidebar").getBoundingClientRect().right <= 0')
     finally:
@@ -3535,6 +3539,72 @@ def test_mobile_sidebar_swipe_ignores_plugin_frame_and_host_header(browser, qr_d
     assert browser.attribute('#sidebar-toggle', 'aria-expanded') == 'false'
     browser.driver.switch_to.frame(browser.find('#plugin-frame-container iframe').raw())
     assert browser.attribute('#draft', 'value') == 'plugin keeps its input'
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize('selector', [
+    '#plugin-navigation-toggle',
+    '.plugin-page-group[data-plugin-namespace="multi"] .plugin-group-toggle',
+    '.plugin-link-entry[data-plugin-namespace="single"]',
+    '#plugin-links .plugin-link-external',
+], ids=['section', 'group', 'page', 'external'])
+def test_mobile_plugin_sidebar_rows_swipe_closed_without_activation(browser, qr_device, selector):
+    driver = browser.driver
+    browser.open_sidebar()
+    x, y, expanded = driver.execute_script('''
+        const control = document.querySelector(arguments[0]);
+        control.scrollIntoView({block: 'center'});
+        const rect = control.getBoundingClientRect();
+        const x = rect.left + Math.min(100, rect.width / 2);
+        const y = rect.top + rect.height / 2;
+        return control.contains(document.elementFromPoint(x, y))
+            ? [x, y, control.getAttribute('aria-expanded')] : null;
+    ''', selector)
+    windows = len(driver.window_handles)
+    drawer_touch(browser, 'touchStart', x, y)
+    drawer_touch(browser, 'touchMove', x - 65, y)
+    try:
+        browser.wait.until(lambda _: driver.execute_script('''
+            const rect = document.getElementById('sidebar').getBoundingClientRect();
+            return rect.left < -45 && rect.right > 0;
+        '''))
+    finally:
+        drawer_touch(browser, 'touchEnd')
+    browser.wait.until(lambda _: browser.attribute('#sidebar-toggle', 'aria-expanded') == 'false')
+    assert browser.find('#dashboard').is_displayed()
+    assert browser.attribute(selector, 'aria-expanded') == expanded
+    assert len(driver.window_handles) == windows
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize('mobile', [False, True], ids=['desktop', 'mobile'])
+def test_page_header_keeps_navigation_title_and_connection_visible_when_scrolled(browser, mobile):
+    driver = browser.driver
+    set_viewport(browser, 390 if mobile else 1200, 360, mobile_device=mobile)
+    browser.wait.until(lambda _: browser.text('#connection') == '已连接')
+    pinned = driver.execute_script('''
+        const main = document.querySelector('#shell > main');
+        const header = main.firstElementChild;
+        const scroller = arguments[0] ? document.scrollingElement : main;
+        scroller.scrollTop = scroller.scrollHeight;
+        const rect = header.getBoundingClientRect();
+        const style = getComputedStyle(header);
+        const sidebarDivider = getComputedStyle(document.querySelector('.sidebar-head'));
+        const title = document.getElementById('page-title').getBoundingClientRect();
+        const status = document.getElementById('connection').getBoundingClientRect();
+        return {
+            scrolled: scroller.scrollTop > 40,
+            top: Math.abs(rect.top) < 1,
+            aligned: title.right <= status.left && status.bottom < rect.bottom,
+            fullWidth: Math.abs(rect.width - main.clientWidth) <= 1,
+            divider: style.borderBottomWidth === '1px' && style.borderBottomStyle === 'solid' &&
+                style.borderBottomColor === sidebarDivider.borderBottomColor,
+        };
+    ''', mobile)
+    assert all(pinned.values()), pinned
+    assert browser.text('#page-title') == '仪表盘'
+    browser.click('#sidebar-toggle')
+    assert browser.attribute('#sidebar-toggle', 'aria-expanded') == str(mobile).lower()
 
 
 @pytest.mark.browser

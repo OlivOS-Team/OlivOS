@@ -306,8 +306,9 @@ function startSidebarSwipe(event) {
     if (!target.closest('#sidebar, #sidebar-backdrop')) return;
   } else if (state.page === 'plugin-page' || !target.closest('#shell > main')) return;
   // 侧栏的大部分面积是导航行：只接管锁定方向的左滑，轻点仍交给原来的按钮。
-  if (target.closest(sidebarSwipeControls) &&
-      !(open && target.closest('#navigation button, #plugin-links .plugin-link-entry'))) return;
+  if (target.closest(sidebarSwipeControls) && !(open && target.closest(
+    '#navigation button, #plugin-navigation-toggle, .plugin-group-toggle, .plugin-link-entry, .plugin-link-external',
+  ))) return;
   // 打开时给浏览器原生边缘手势留出空间；已打开的抽屉可以就近收起。
   if (!open && (event.clientX < 16 || event.clientX > document.documentElement.clientWidth - 16)) return;
   for (let node = target; node && node !== shell; node = node.parentElement) {

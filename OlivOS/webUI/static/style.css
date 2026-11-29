@@ -1079,20 +1079,27 @@ nav h2 {
 main {
   min-width: 0;
   min-height: 0;
-  padding: var(--page-padding-block) var(--page-padding-inline);
+  padding: 0 var(--page-padding-inline) var(--page-padding-block);
   overflow-y: auto;
   overscroll-behavior-y: contain;
+  isolation: isolate;
 }
-header {
+#shell > main > header {
+  position: sticky;
+  top: 0;
+  z-index: 9;
   display: flex;
-  justify-content: space-between;
+  flex: 0 0 auto;
   align-items: center;
-  margin-bottom: 20px;
-  gap: 20px;
-  flex-wrap: wrap;
+  gap: 12px;
+  margin: 0 calc(-1 * var(--page-padding-inline)) 8px;
+  padding: calc(var(--page-padding-block) + env(safe-area-inset-top)) var(--page-padding-inline) 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
 }
 .page-heading {
   display: flex;
+  flex: 1;
   align-items: center;
   gap: 12px;
   min-width: 0;
@@ -1100,6 +1107,10 @@ header {
 header h1 {
   margin: 0;
   min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
   overflow-wrap: anywhere;
 }
 .sidebar-toggle {
@@ -1127,6 +1138,7 @@ header h1 {
   stroke-linejoin: round;
 }
 #connection {
+  flex: 0 0 auto;
   font-size: 12px;
   color: var(--muted);
 }
@@ -3675,7 +3687,7 @@ dialog::backdrop {
     width: 26px;
   }
   main {
-    padding: var(--page-padding-block) var(--page-padding-inline) var(--page-padding-inline);
+    padding-bottom: var(--page-padding-inline);
     overflow: visible;
     overscroll-behavior-y: auto;
   }
