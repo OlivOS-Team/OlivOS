@@ -1479,7 +1479,7 @@ def test_mobile_qr_prefers_qq_jump_with_exact_utf8_url(browser, account_qr, qr_d
     assert params['t'].isdigit()
     decoded = base64.b64decode(params['url_prefix'], validate=True).decode('utf-8')
     task_id, = account_qr.remote.keys
-    assert decoded == f'{connect_url}?task_id={task_id}&_wv=2'
+    assert decoded == f'{connect_url}?task_id={task_id}&_wv=2&source=OlivOS'
 
 
 @pytest.mark.browser
@@ -1675,6 +1675,190 @@ def test_mobile_qr_foreground_polls_once_without_waiting_for_timer(
     expected = 2 if return_during_poll else 1
     assert browser.driver.execute_script('return window.qrPolls') == [path] * expected
     assert account_qr.calls.count(('GET', path, '200')) == expected
+    assert_no_qq_jump(browser)
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize('mode', ['quick', 'editor'])
+def test_mobile_qr_jump_click_keeps_dialog_and_completes_on_return(browser, account_qr, qr_device, mode):
+    driver = browser.driver
+    if mode == 'quick':
+        quick_account_qr(browser)
+    else:
+        browser.click('#add-account')
+        choose_account_preset(browser, 'QQ官方/公域/V2')
+        browser.click('#account-qr-fill')
+    browser.wait.until(lambda _: browser.find('#qr-qq-jump').is_displayed())
+    assert len(driver.window_handles) == 1
+    driver.execute_script('''
+        window.__qrJumpBeforePrevent = null;
+        document.getElementById('qr-qq-jump').addEventListener('click', (ev) => {
+          window.__qrJumpBeforePrevent = ev.defaultPrevented;
+          ev.preventDefault();
+        });
+    ''')
+    browser.click('#qr-qq-jump')
+    state_after = driver.execute_script('''
+        const beforeEvent = new Event('beforeunload', { cancelable: true });
+        window.dispatchEvent(beforeEvent);
+        window.dispatchEvent(new Event('pagehide'));
+        return [
+          window.__qrJumpBeforePrevent,
+          beforeEvent.defaultPrevented,
+          document.getElementById('qr-dialog').open,
+          Boolean(state.qr),
+        ];
+    ''')
+    assert len(driver.window_handles) == 1
+    assert state_after == [False, False, True, True]
+    assert browser.find('#qr-qq-jump').is_displayed()
+    assert not any(method == 'DELETE' and '/qr-bind/' in path for method, path, _ in account_qr.calls)
+
+    account_qr.remote.status = 2
+    driver.execute_script('''
+        Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+        document.dispatchEvent(new Event('visibilitychange'));
+        delete document.hidden;
+        document.dispatchEvent(new Event('visibilitychange'));
+    ''')
+    browser.wait.until(lambda _: not browser.find('#qr-dialog').is_displayed())
+    if mode == 'editor':
+        browser.wait.until(lambda _: not browser.find('#account-dialog').is_displayed())
+        assert browser.find('#notice').is_displayed()
+        assert account_qr.remote.app_id in browser.text('#notice-message')
+        browser.click('#save-accounts')
+    browser.wait.until(
+        lambda _: account_qr.remote.app_id in browser.text('#account-rows') and not browser.text('#accounts-dirty'))
+    assert browser.find('#notice').is_displayed()
+    assert ('已保存' if mode == 'editor' else account_qr.remote.app_id) in browser.text('#notice-message')
+    assert_no_qq_jump(browser)
+
+
+@pytest.mark.browser
+def test_mobile_qr_background_completion_waits_for_foreground_and_shows_notice(
+    browser, account_qr, qr_device, monkeypatch,
+):
+    driver = browser.driver
+    manager = browser.host.qr_bind_manager
+    create = manager.create_session
+    monkeypatch.setattr(manager, 'create_session', lambda: dict(create(), poll_interval=60))
+    quick_account_qr(browser)
+    browser.wait.until(lambda _: browser.find('#qr-qq-jump').is_displayed())
+
+    account_qr.remote.status = 2
+    pending_state = driver.execute_async_script('''
+        const done = arguments[0];
+        Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+        document.dispatchEvent(new Event('visibilitychange'));
+        pollQrBind(state.qr).then(() => done({
+            open: document.getElementById('qr-dialog').open,
+            pending: Boolean(state.qr?.pendingCredentials?.length),
+            noticeHidden: document.getElementById('notice').hidden,
+        }));
+    ''')
+    assert pending_state == {'open': True, 'pending': True, 'noticeHidden': True}
+    assert not browser.host.account_path.exists()
+
+    driver.execute_script('''
+        delete document.hidden;
+        document.dispatchEvent(new Event('visibilitychange'));
+    ''')
+    browser.wait.until(lambda _: not browser.find('#qr-dialog').is_displayed())
+    browser.wait.until(lambda _: browser.host.account_path.is_file() and not browser.text('#accounts-dirty'))
+    assert browser.find('#notice').is_displayed()
+    assert '已添加' in browser.text('#notice-message') and account_qr.remote.app_id in browser.text('#notice-message')
+    assert_no_qq_jump(browser)
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize('accept', [False, True])
+def test_mobile_qr_duplicate_account_prompts_in_dialog_and_handles_choice(
+    browser, account_qr, qr_device, monkeypatch, accept,
+):
+    driver = browser.driver
+    remote = account_qr.remote
+    path = browser.host.account_path
+    remote.status = 2
+    quick_account_qr(browser)
+    browser.wait.until(lambda _: path.is_file() and not browser.text('#accounts-dirty'))
+    original, = json.loads(path.read_text(encoding='utf-8'))['account']
+
+    remote.status = 1
+    remote.app_secret += '-rotated'
+    manager = browser.host.qr_bind_manager
+    create = manager.create_session
+    monkeypatch.setattr(manager, 'create_session', lambda: dict(create(), poll_interval=60))
+    quick_account_qr(browser)
+    browser.wait.until(lambda _: browser.find('#qr-qq-jump').is_displayed())
+
+    remote.status = 2
+    driver.execute_async_script('''
+        const done = arguments[0];
+        Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+        document.dispatchEvent(new Event('visibilitychange'));
+        pollQrBind(state.qr).then(done);
+    ''')
+    driver.execute_script('''
+        delete document.hidden;
+        document.dispatchEvent(new Event('visibilitychange'));
+    ''')
+    browser.wait.until(lambda _: browser.find('#qr-confirm').is_displayed())
+    assert remote.app_id in browser.text('#qr-confirm-message')
+    assert '已存在' in browser.text('#qr-confirm-message')
+
+    if accept:
+        browser.click('#qr-confirm-accept')
+        browser.wait.until(lambda _: not browser.find('#qr-dialog').is_displayed())
+        browser.wait.until(lambda _: '已更新' in browser.text('#notice-message'))
+        updated, = json.loads(path.read_text(encoding='utf-8'))['account']
+        assert updated['server']['access_token'] == remote.app_secret
+    else:
+        browser.click('#qr-confirm-skip')
+        browser.wait.until(lambda _: not browser.find('#qr-dialog').is_displayed())
+        browser.wait.until(lambda _: '未更新' in browser.text('#notice-message'))
+        assert json.loads(path.read_text(encoding='utf-8'))['account'] == [original]
+    assert not browser.find('#qr-confirm').is_displayed()
+    assert browser.find('#notice').is_displayed() and remote.app_id in browser.text('#notice-message')
+
+
+@pytest.mark.browser
+def test_mobile_qr_background_network_failure_keeps_session_and_recovers(browser, account_qr, qr_device, monkeypatch):
+    driver = browser.driver
+    manager = browser.host.qr_bind_manager
+    create = manager.create_session
+    monkeypatch.setattr(manager, 'create_session', lambda: dict(create(), poll_interval=60))
+    quick_account_qr(browser)
+    browser.wait.until(lambda _: browser.find('#qr-qq-jump').is_displayed())
+
+    failed = driver.execute_async_script('''
+        const done = arguments[0];
+        const origFetch = window.fetch;
+        let dropped = false;
+        window.fetch = (path, options) => {
+          if (!dropped && typeof path === 'string' && /^\\/api\\/accounts\\/qqguild\\/qr-bind\\/[^/]+$/.test(path) &&
+              (options?.method ?? 'GET') === 'GET') {
+            dropped = true;
+            return Promise.reject(new TypeError('Failed to fetch'));
+          }
+          return origFetch(path, options);
+        };
+        Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+        document.dispatchEvent(new Event('visibilitychange'));
+        pollQrBind(state.qr).then(() => {
+          window.fetch = origFetch;
+          done({ dropped, open: document.getElementById('qr-dialog').open, hasQr: Boolean(state.qr) });
+        });
+    ''')
+    assert failed == {'dropped': True, 'open': True, 'hasQr': True}
+    assert browser.find('#qr-qq-jump').is_displayed()
+    assert not any(method == 'DELETE' and '/qr-bind/' in path for method, path, _ in account_qr.calls)
+
+    account_qr.remote.status = 2
+    driver.execute_script('''
+        delete document.hidden;
+        document.dispatchEvent(new Event('visibilitychange'));
+    ''')
+    browser.wait.until(lambda _: account_qr.remote.app_id in browser.text('#account-rows'))
     assert_no_qq_jump(browser)
 
 
