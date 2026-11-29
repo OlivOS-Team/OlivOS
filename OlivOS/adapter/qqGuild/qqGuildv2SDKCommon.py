@@ -869,21 +869,26 @@ def getTokenNow(bot_info: bot_info_T):
         platform_platform='qqGuild',
         platform_model='default'
     )
-    tmpInfo = sdkTokenInfo.get(plugin_event_bot_hash, [None, -1])
+    client_secret = bot_info.access_token
+    # 同一个 AppID 重新扫码会更换密钥；旧凭据的令牌不能参与命中或失败回退。
+    credential_tag = hashlib.sha256(str(client_secret).encode('utf-8')).digest() if client_secret is not None else None
+    cached_tag, cached_token, cached_expiry = sdkTokenInfo.get(plugin_event_bot_hash, (None, None, -1))
+    if cached_tag != credential_tag:
+        cached_token = None
     tmpTime = int(datetime.now(timezone.utc).timestamp())
     if (
-        tmpInfo[0] is not None
-        and tmpInfo[1] > tmpTime + sdkTokenRefreshAhead
+        cached_token is not None
+        and cached_expiry > tmpTime + sdkTokenRefreshAhead
     ):
         # 距过期还早,直接用缓存 token
-        access_token = tmpInfo[0]
+        access_token = cached_token
     else:
         # 文档建议在过期前 60s 内换取新 token,旧 token 在此期间仍然有效
         tmp_new_token = None
         tmp_new_expire_at = -1
         try:
             msg_this = API.getAppAccessToken(bot_info)
-            msg_this.data.clientSecret = bot_info.access_token
+            msg_this.data.clientSecret = client_secret
             msg_this.data.appId = str(bot_info.id)
             msg_this.do_api_plant()
             if msg_this.res is not None:
@@ -897,7 +902,7 @@ def getTokenNow(bot_info: bot_info_T):
         except Exception:
             tmp_new_token = None
         if tmp_new_token is not None:
-            sdkTokenInfo[plugin_event_bot_hash] = [tmp_new_token, tmp_new_expire_at]
+            sdkTokenInfo[plugin_event_bot_hash] = (credential_tag, tmp_new_token, tmp_new_expire_at)
             access_token = tmp_new_token
             try:
                 tmp_Proc = None
@@ -910,19 +915,19 @@ def getTokenNow(bot_info: bot_info_T):
                     log_func(
                         2,
                         OlivOS.L10NAPI.getTrans(
-                            'OlivOS qqGuildv2SDK bot [{0}] refresh TOKEN [{1}]',
-                            [plugin_event_bot_hash, access_token],
+                            'OlivOS qqGuildv2SDK bot [{0}] refresh TOKEN',
+                            [plugin_event_bot_hash],
                             modelName
                         )
                     )
             except Exception:
                 traceback.print_exc()
         elif (
-            tmpInfo[0] is not None
-            and tmpInfo[1] > tmpTime
+            cached_token is not None
+            and cached_expiry > tmpTime
         ):
-            # 刷新失败但旧 token 尚未真正过期,先兜底沿用,避免覆盖成 None
-            access_token = tmpInfo[0]
+            # 同一凭据刷新失败但令牌尚未过期时，保留原有回退行为。
+            access_token = cached_token
     return access_token
 
 
