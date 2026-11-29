@@ -1423,7 +1423,7 @@ def test_mobile_qr_prefers_qq_jump_with_exact_utf8_url(browser, account_qr, qr_d
     assert params['t'].isdigit()
     decoded = base64.b64decode(params['url_prefix'], validate=True).decode('utf-8')
     task_id, = account_qr.remote.keys
-    assert decoded == f'{connect_url}?task_id={task_id}&_wv=2'
+    assert decoded == f'{connect_url}?task_id={task_id}&_wv=2&source=OlivOS'
 
 
 @pytest.mark.browser

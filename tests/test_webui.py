@@ -127,6 +127,7 @@ def test_qqguild_bind_releases_credentials_once_without_logging_or_saving(host, 
     assert created.status_code == 200
     assert set(created.json) == {'bind_id', 'qr_url', 'expires_in', 'poll_interval'}
     assert created.json['qr_url'].startswith('https://q.qq.com/qqbot/openclaw/connect.html?')
+    assert '&source=OlivOS' in created.json['qr_url']
     path = QR_BIND + '/' + created.json['bind_id']
     png = client.get(path + '/qrcode')
     assert png.mimetype == 'image/png' and png.data.startswith(b'\x89PNG\r\n\x1a\n')
