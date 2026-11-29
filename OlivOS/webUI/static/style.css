@@ -1092,7 +1092,7 @@ main {
   flex: 0 0 auto;
   align-items: center;
   gap: 12px;
-  margin: 0 calc(-1 * var(--page-padding-inline)) 8px;
+  margin: 0 calc(-1 * var(--page-padding-inline)) 9px;
   padding: calc(var(--page-padding-block) + env(safe-area-inset-top)) var(--page-padding-inline) 10px;
   border-bottom: 1px solid var(--line);
   background: var(--bg);
@@ -3526,12 +3526,20 @@ dialog::backdrop {
     /* 宿主页禁止横向滚动链触发浏览器返回，不影响纵向滚动或内层横向滚动。 */
     overscroll-behavior-x: contain;
   }
+  #shell > main > header,
   #shell > main:not(:has(> #plugin-page:not([hidden]))),
   #sidebar,
   #sidebar .sidebar-scroll,
   #sidebar-backdrop {
     /* 提前声明纵向滚动权，不在第一段 pointermove 到达后才争抢横向手势。 */
     touch-action: pan-y pinch-zoom;
+  }
+  #plugin-list-table {
+    overscroll-behavior-x: contain;
+  }
+  #plugin-list-table:not(.scrolled-x) {
+    /* 左端向左拖手指仍能浏览后几列；向右拖手指交给侧栏。 */
+    touch-action: pan-right pan-y pinch-zoom;
   }
   button,
   .button-link,

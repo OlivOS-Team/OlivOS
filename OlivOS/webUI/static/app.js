@@ -304,20 +304,28 @@ function startSidebarSwipe(event) {
   if (!(target instanceof Element)) return;
   if (open) {
     if (!target.closest('#sidebar, #sidebar-backdrop')) return;
-  } else if (state.page === 'plugin-page' || !target.closest('#shell > main')) return;
-  // 侧栏的大部分面积是导航行：只接管锁定方向的左滑，轻点仍交给原来的按钮。
-  if (target.closest(sidebarSwipeControls) && !(open && target.closest(
+  } else if (!target.closest('#shell > main') || (state.page === 'plugin-page' &&
+      !target.closest('#shell > main > header'))) return;
+  // 这些行仍可轻点；只有锁定方向的拖动才由侧栏接管。
+  const control = target.closest(sidebarSwipeControls);
+  if (control && !(open ? control.matches(
     '#navigation button, #plugin-navigation-toggle, .plugin-group-toggle, .plugin-link-entry, .plugin-link-external',
-  ))) return;
+  ) : control.matches('label[for="plugin-schedule-timezone"]'))) return;
   // 打开时给浏览器原生边缘手势留出空间；已打开的抽屉可以就近收起。
   if (!open && (event.clientX < 16 || event.clientX > document.documentElement.clientWidth - 16)) return;
   for (let node = target; node && node !== shell; node = node.parentElement) {
-    if (node.scrollWidth > node.clientWidth + 1 && /^(auto|scroll)$/.test(getComputedStyle(node).overflowX)) return;
+    if (node.scrollWidth <= node.clientWidth + 1 || !/^(auto|scroll)$/.test(getComputedStyle(node).overflowX)) continue;
+    // 插件表格只在左端把无处可滚的右滑让给侧栏，其余方向仍由浏览器滚动。
+    if (node.id !== 'plugin-list-table' || node.scrollLeft > 1) return;
   }
   sidebarSwipe = {
     id: event.pointerId, x: event.clientX, y: event.clientY, open, width: 0,
     time: event.timeStamp, lastTime: event.timeStamp, distance: 0, peak: 0, forward: false, progress: null,
   };
+}
+
+function sidebarSwipeHasDirection(distance, dy) {
+  return distance >= 8 && distance >= dy * 1.15;
 }
 
 function moveSidebarSwipe(event) {
@@ -333,7 +341,7 @@ function moveSidebarSwipe(event) {
       return;
     }
     // 斜着起手时先等方向变清楚，不因第一帧恰好对角就放弃整个手势。
-    if (distance < 8 || distance < dy * 1.15) return;
+    if (!sidebarSwipeHasDirection(distance, dy)) return;
     swipe.width = $('sidebar').getBoundingClientRect().width;
     shell.setPointerCapture(event.pointerId);
     suppressSidebarSwipeClick = true;
@@ -452,6 +460,22 @@ function initializeSidebar() {
     event.stopImmediatePropagation();
   }, true);
   window.addEventListener('resize', clearSidebarSwipe);
+  const pluginTable = $('plugin-list-table');
+  pluginTable.addEventListener('scroll', () => {
+    pluginTable.classList.toggle('scrolled-x', pluginTable.scrollLeft > 1);
+  }, { passive: true });
+  if (!CSS.supports('touch-action', 'pan-right pan-y pinch-zoom')) {
+    // Safari 不支持方向限制。只取消表格左端已符合侧栏手势的右滑，保留原生滚动。
+    pluginTable.addEventListener('touchmove', (event) => {
+      const swipe = sidebarSwipe;
+      if (!swipe || event.touches.length !== 1 || !event.cancelable) return;
+      const touch = event.touches[0];
+      const dy = Math.abs(touch.clientY - swipe.y);
+      if (swipe.progress !== null || sidebarSwipeHasDirection(touch.clientX - swipe.x, dy)) {
+        event.preventDefault();
+      }
+    }, { passive: false });
+  }
   let collapsed = false;
   try {
     collapsed = localStorage.getItem(sidebarStorageKey) === 'true';

@@ -3516,8 +3516,75 @@ def test_mobile_sidebar_swipe_does_not_steal_horizontal_table_scroll(account_tra
 
 
 @pytest.mark.browser
+def test_mobile_plugin_timezone_label_swipes_without_opening_select(browser, qr_device):
+    script = browser.driver.execute_script
+    browser.open_sidebar()
+    browser.click('[data-page="plugins"]')
+    browser.wait.until(lambda _: browser.find('#plugin-schedule-timezone').is_enabled())
+    browser.wait.until(lambda _: script('return document.getElementById("sidebar").getBoundingClientRect().right <= 0'))
+    x, y = script('''
+        const label = document.querySelector('label[for="plugin-schedule-timezone"]');
+        const rect = label.getBoundingClientRect();
+        const x = rect.left + Math.min(64, rect.width / 2), y = rect.top + rect.height / 2;
+        return document.elementFromPoint(x, y) === label ? [x, y] : null;
+    ''')
+    drawer_touch(browser, 'touchStart', x, y)
+    drawer_touch(browser, 'touchMove', x + 80, y)
+    drawer_touch(browser, 'touchEnd')
+    browser.wait.until(lambda _: browser.attribute('#sidebar-toggle', 'aria-expanded') == 'true')
+    assert not script('return !!document.querySelector(".select-menu")')
+    browser.click('#sidebar-close')
+    browser.wait.until(lambda _: script('return document.getElementById("sidebar").getBoundingClientRect().right <= 0'))
+    browser.click('label[for="plugin-schedule-timezone"]')
+    assert browser.attribute('#plugin-schedule-timezone', 'aria-expanded') == 'true'
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize('start,delta,opens', [(0, 85, True), (0, -110, False), (150, 85, False)],
+                         ids=['edge-opens', 'left-scrolls', 'right-scrolls'])
+def test_mobile_plugin_table_routes_swipe_by_scroll_position(browser, qr_device, start, delta, opens):
+    script = browser.driver.execute_script
+    browser.open_sidebar()
+    browser.click('[data-page="plugins"]')
+    browser.wait.until(lambda _: script('return document.querySelector("#plugin-rows tr") && '
+                                        'document.getElementById("sidebar").getBoundingClientRect().right <= 0'))
+    x, y = script('''
+        const table = document.querySelector('#plugins > .table-wrap');
+        table.scrollIntoView({block: 'center'});
+        table.scrollLeft = arguments[0];
+        const row = document.querySelector('#plugin-rows tr').getBoundingClientRect();
+        const y = row.top + row.height / 2;
+        for (const x of [155, 112, 205, 247, 83]) {
+            const hit = document.elementFromPoint(x, y);
+            if (hit?.matches('td') && table.contains(hit) && x + arguments[1] > 0) return [x, y];
+        }
+        return null;
+    ''', start, delta)
+    if start:
+        browser.wait.until(lambda _: script('return document.querySelector("#plugins > .table-wrap")'
+                                            '.classList.contains("scrolled-x")'))
+    drawer_touch(browser, 'touchStart', x, y)
+    try:
+        drawer_touch(browser, 'touchMove', x + delta // 3, y)
+        drawer_touch(browser, 'touchMove', x + delta, y)
+        if opens:
+            browser.wait.until(lambda _: script(
+                'return document.getElementById("sidebar").getBoundingClientRect().right > 60'))
+            assert script('return document.querySelector("#plugins > .table-wrap").scrollLeft') == start
+        else:
+            browser.wait.until(lambda _: script('''
+                const scrollLeft = document.querySelector('#plugins > .table-wrap').scrollLeft;
+                return (arguments[0] - scrollLeft) * Math.sign(arguments[1]) > 20;
+            ''', start, delta))
+    finally:
+        drawer_touch(browser, 'touchEnd')
+    assert browser.attribute('#sidebar-toggle', 'aria-expanded') == str(opens).lower()
+    assert not script('return !!document.querySelector("dialog[open]")')
+
+
+@pytest.mark.browser
 @pytest.mark.parametrize('target', ['host-header', 'iframe'])
-def test_mobile_sidebar_swipe_ignores_plugin_frame_and_host_header(browser, qr_device, target):
+def test_mobile_plugin_page_sidebar_swipe_uses_header_not_frame(browser, qr_device, target):
     script = browser.driver.execute_script
     browser.select()
     browser.type_text('#draft', 'plugin keeps its input')
@@ -3534,9 +3601,18 @@ def test_mobile_sidebar_swipe_ignores_plugin_frame_and_host_header(browser, qr_d
     drawer_touch(browser, 'touchStart', x, y)
     drawer_touch(browser, 'touchMove', x + 40, y)
     drawer_touch(browser, 'touchMove', x + 195, y)
-    assert script('return document.getElementById("sidebar").getBoundingClientRect().right <= 0')
-    drawer_touch(browser, 'touchEnd')
-    assert browser.attribute('#sidebar-toggle', 'aria-expanded') == 'false'
+    opened = target == 'host-header'
+    try:
+        if opened:
+            browser.wait.until(lambda _: script(
+                'return document.getElementById("sidebar").getBoundingClientRect().right > 140'))
+        else:
+            assert script('return document.getElementById("sidebar").getBoundingClientRect().right <= 0')
+    finally:
+        drawer_touch(browser, 'touchEnd')
+    browser.wait.until(lambda _: browser.attribute('#sidebar-toggle', 'aria-expanded') == str(opened).lower())
+    if opened:
+        browser.click('#sidebar-close')
     browser.driver.switch_to.frame(browser.find('#plugin-frame-container iframe').raw())
     assert browser.attribute('#draft', 'value') == 'plugin keeps its input'
 
