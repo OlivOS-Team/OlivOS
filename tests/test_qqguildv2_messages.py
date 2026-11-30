@@ -16,6 +16,7 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 
 import copy
 import json
+import time
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -44,6 +45,8 @@ def bot(monkeypatch, tmp_path):
         'sdkRxMessageInfo', 'sdkForwardMessageInfo', 'sdkMsgIdxInfo'
     ]:
         monkeypatch.setattr(common, name, {})
+    monkeypatch.setattr(common, '_qq_passive_pool', common.PassivePool(common.sdkMsgidinfoLock))
+    monkeypatch.setattr(common, '_qq_seq_origins', {})
     monkeypatch.setattr(common, '_get_qq_group_self_open_id', lambda *args: 'bot')
     monkeypatch.setattr(common.req, 'request', Mock(side_effect=AssertionError('Unexpected network call')))
     return bot
@@ -55,7 +58,7 @@ def message_event(bot, event_type, data):
         'author': {'member_openid': 'member', 'user_openid': 'user', 'username': 'tester'},
         'group_openid': 'group',
         'content': '',
-        'timestamp': '2026-09-16T12:00:00+08:00',
+        'timestamp': int(time.time()),
         **data
     }
     payload = SDK.PAYLOAD.rxPacket({'op': 0, 's': 1, 't': event_type, 'd': body})
@@ -72,7 +75,6 @@ def mock_send_responses(monkeypatch, responses):
     monkeypatch.setattr(common.req, 'request', request)
     monkeypatch.setattr(common, 'getTokenNow', lambda _: None)
     monkeypatch.setattr(common, 'sdkMsgidinfo', {})
-    monkeypatch.setattr(common, 'sdkSentMessageInfo', {})
     return request
 
 

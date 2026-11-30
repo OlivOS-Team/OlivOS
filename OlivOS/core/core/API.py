@@ -1229,48 +1229,22 @@ class Event(object):
                     # 主动私聊待实现
                     pass
         elif self.platform['sdk'] == 'qqGuildv2_link':
-            if (
-                hasattr(self.data, 'extend')
-                and self.data.extend.get('flag_from_qq', False)
-            ):
-                if flag_type == 'group':
+            extend_data = getattr(self.data, 'extend', {})
+            if not isinstance(extend_data, dict):
+                extend_data = {}
+            if extend_data.get('flag_from_qq', False):
+                if flag_type == 'group' or (
+                    flag_type == 'private' and (force_active or extend_data.get('flag_from_direct', False))
+                ):
+                    # send() 对 QQ 会话从目标池选凭据，不把触发事件当作回复目标。
                     res_data = OlivOS.qqGuildv2SDK.event_action.send_qq_msg(
                         self,
                         target_id,
                         tmp_message,
-                        force_active=force_active
+                        flag_direct=flag_type == 'private',
+                        ignore_event_passive=force_active
                     )
-                elif flag_type == 'private':
-                    if (
-                        hasattr(self.data, 'extend')
-                        and 'flag_from_direct' in self.data.extend
-                    ):
-                        if force_active or self.data.extend['flag_from_direct']:
-                            res_data = OlivOS.qqGuildv2SDK.event_action.send_qq_msg(
-                                self,
-                                target_id,
-                                tmp_message,
-                                flag_direct=True,
-                                force_active=force_active
-                            )
-                        else:
-                            # 主动私聊待实现
-                            pass
-                    elif force_active:
-                        res_data = OlivOS.qqGuildv2SDK.event_action.send_qq_msg(
-                            self,
-                            target_id,
-                            tmp_message,
-                            flag_direct=True,
-                            force_active=True
-                        )
-                    else:
-                        # 主动私聊待实现
-                        pass
             else:
-                extend_data = getattr(self.data, 'extend', {})
-                if not isinstance(extend_data, dict):
-                    extend_data = {}
                 if flag_type == 'group':
                     reply_msg_id = None if force_active else extend_data.get('reply_msg_id')
                     res_data = OlivOS.qqGuildv2SDK.event_action.send_msg(
@@ -1412,7 +1386,8 @@ class Event(object):
              remote: bool = False):
         """主动发送消息
 
-        用于向指定目标主动发送消息，不复用当前事件的被动回复凭据。
+        用于向指定目标发送消息，不优先使用当前事件的被动回复凭据。
+        QQ 群和单聊可优先使用目标会话的被动凭据池。
 
         Args:
             send_type: 用于指定发送目标的类型

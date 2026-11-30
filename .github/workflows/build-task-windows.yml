@@ -44,6 +44,7 @@ jobs:
         shell: pwsh
     env:
       NUITKA_CACHE_DIR: ${{ github.workspace }}/.nuitka-cache
+      OLIVOS_BUILD_TYPE: ${{ inputs.build-type }}
     steps:
     - uses: actions/checkout@v5
 
@@ -85,6 +86,7 @@ jobs:
         & $PYTHON -m pip install --upgrade pip
         & $PYTHON ./tools/build/embed_webui.py
         & $PYTHON -m pip install .[${{ inputs.python-version == '3.7.5' && 'py37,' || '' }}${{ inputs.python-version == 'pypy3.11' && 'pypy,pypywin' || 'win' }},extend,${{ inputs.build-type }}]
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         cp ./OlivOS/hook.py ./OlivOS/hook_bak.py
         if (${{ inputs.build-type == 'pyinstaller' && '1' || '0' }}) {
           if (${{ inputs.debug && '1' || '0' }}) {
@@ -94,10 +96,12 @@ jobs:
             cp ./OlivOS/hook_pack.py ./OlivOS/hook.py
           }
           & $PYTHON -m PyInstaller ./OlivOS.spec
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         } elseif (${{ inputs.build-type == 'nuitka' && '1' || '0' }}) {
           cp ./OlivOS/hook_pack_debug.py ./OlivOS/hook.py
           $env:OLIVOS_NUITKA_JOBS = $env:NUMBER_OF_PROCESSORS
           & $PYTHON ./tools/build/nuitka_build.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         }
         mkdir OlivOS-PKG
         if (${{ inputs.build-type == 'pack' && '1' || '0' }}) {
@@ -112,6 +116,7 @@ jobs:
             cp ./dist/OlivOS.exe ./OlivOS-PKG/OlivOS.exe
           }
         }
+        & $PYTHON ./tests/test_release_ca.py "$env:OLIVOS_BUILD_TYPE"
     
     - name: Upload Nuitka compilation report
       if: always() && inputs.build-type == 'nuitka'

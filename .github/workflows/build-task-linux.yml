@@ -49,6 +49,7 @@ jobs:
         shell: bash
     env:
       NUITKA_CACHE_DIR: ${{ github.workspace }}/.nuitka-cache
+      OLIVOS_BUILD_TYPE: ${{ inputs.build-type }}
     steps:
     - uses: actions/checkout@v5
     
@@ -111,6 +112,7 @@ jobs:
         else
           cp ./dist/OlivOS* ./OlivOS-PKG/
         fi
+        "${PYTHON}" ./tests/test_release_ca.py "$OLIVOS_BUILD_TYPE"
     
     - name: Upload Nuitka compilation report
       if: always() && inputs.build-type == 'nuitka'

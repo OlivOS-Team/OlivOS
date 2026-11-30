@@ -117,6 +117,7 @@ V8 block 分支参考 **92.53%**（1401/1514）。报告识别并去除了 106 �
 
 | 功能范围 | 测试文件 | 检查内容 |
 | --- | --- | --- |
+| 发行包 HTTPS 根证书 | `test_release_ca.py` | 两套安装入口均拒绝陈旧 certifi。三个平台构建后、上传前离线核对 PEM 与 Requests 默认 CA 包一致，且 OpenSSL 可以加载其中的根证书。可在相同构建目录使用构建解释器运行 `python tests/test_release_ca.py pyinstaller`（或 `nuitka`、`pack`）。 |
 | 账号配置 | `test_accounts.py` | 保存/读取、启停过滤、身份隔离、安全读取、端口分配 |
 | 消息结构 | `test_messages.py` | CQ/OP、OneBot V12、Milky、文本/提及/媒体/轻应用转换、无效输入 |
 | 消息结构扩展 | `test_messages_extended.py` | 全部 PARA 段往返、OBV12/Milky 解析、CQ/OP 转义、未知段与畸形中间值 |
@@ -133,6 +134,7 @@ V8 block 分支参考 **92.53%**（1401/1514）。报告识别并去除了 106 �
 | QQ 官方机器人消息 | `test_qqguildv2_messages.py` | 图片卡片、合并转发、未知卡片类型与无效图片回退 |
 | QQ 官方机器人发送重试 | `test_qqguildv2_send_retry.py` | 按错误码分档重试（长度/服务端异常最多重试三次，超时/5xx/429 不重试）、重试与拆段占用被动回复额度、长度降级为纯文本并按字节拆段、内联标签不被切断 |
 | QQ 官方机器人被动回复规则 | `test_qqguildv2_passive_rules.py` | 群消息 `msg_id` 私聊回复发送者（仅限发送者本人）、群内与单聊共用同一个次数上限、群主/管理员 50 次与普通成员 5 次、11253 兜底、60 分钟有效期 |
+| QQ 官方机器人被动候选池 | `test_qqguildv2_passive_pool_index.py`, `test_qqguildv2_pool_routing.py` | 群/单聊隔离与到期排序、低活跃会话保护、并发争抢最后一次、逐凭据回退、未授权不借池、图文复用同一发送路线及结果未知不重发 |
 | QQ 官方机器人群缓存 | `test_qqguildv2_store.py`, `test_qqguildv2_group_cache.py` | JSON 迁移幂等、跳过非法文件及无有效文件时保留目录、SQLite 淘汰、接口权限禁用及群级退避 |
 | QQ 官方机器人用户资料 | `test_qqguildv2_user_info.py` | 缓存优先、缺昵称才打获取用户基本信息、失败不编数据、头像自拼、群名片按群、40011033 未成年人模式按 miss、缺昵称回落稳定占位名 |
 | QQ 官方机器人自身 openid | `test_qqguildv2_self_openid.py` | 文件命中零请求、种子群切换、权限禁用与事件字段兼容 |

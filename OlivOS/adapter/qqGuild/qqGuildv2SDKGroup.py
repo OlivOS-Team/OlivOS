@@ -87,7 +87,10 @@ class event_action_group(object):
         quote_msg_id=None,
         event_id=None,
         force_active=False,
-        allow_markdown=True
+        allow_markdown=True,
+        *,
+        ignore_event_passive=False,
+        passive_route=None
     ):
         chat_type = 'qq_private' if flag_direct else 'qq_group'
         if chat_id is None or str(chat_id) == '':
@@ -104,6 +107,16 @@ class event_action_group(object):
                 'send',
                 'msg_id and event_id are mutually exclusive'
             )
+        msg_id = reply_msg_id
+        if force_active:
+            msg_id = event_id = passive_route = None
+        elif passive_route is None:
+            if not ignore_event_passive and msg_id is None and event_id is None:
+                msg_id, event_id = event_action._resolve_qq_passive_ids(target_event, chat_type, chat_id)
+            passive_route = event_action._make_qq_passive_route(
+                target_event, chat_type, chat_id, msg_id, event_id, enabled=True, ignore_event=ignore_event_passive
+            )
+        allow_active_fallback = msg_id is not None or event_id is not None
         if allow_markdown and chat_type in ['qq_group', 'qq_private']:
             has_text = any(
                 isinstance(item, (OlivOS.messageAPI.PARA.text, OlivOS.messageAPI.PARA.at))
@@ -119,41 +132,20 @@ class event_action_group(object):
                     chat_type,
                     chat_id,
                     message,
-                    reply_msg_id=None if force_active else reply_msg_id,
+                    reply_msg_id=msg_id,
                     quote_msg_id=quote_msg_id,
-                    event_id=None if force_active else event_id,
-                    force_active=force_active
+                    event_id=event_id,
+                    force_active=force_active,
+                    ignore_event_passive=True,
+                    passive_route=passive_route
                 )
                 if markdown_result is not None:
-                    if markdown_error is None:
-                        return markdown_result
+                    return markdown_result
+                if markdown_error is not None:
                     event_action._log_markdown_image(
                         target_event,
                         '%s；回退到原有图文发送流程' % markdown_error
                     )
-                elif markdown_error is not None:
-                    # 上传失败时 _send_markdown_mixed_message 返回 (None, error)，
-                    # 必须在回退前把原因记下来，否则表现为静默降级、无从排查。
-                    event_action._log_markdown_image(
-                        target_event,
-                        '%s；回退到原有图文发送流程' % markdown_error
-                    )
-        if force_active:
-            # Event.send 是主动发送语义，不能复用当前事件的被动回复凭据。
-            msg_id = None
-            event_id = None
-            allow_active_fallback = False
-        else:
-            msg_id, event_id = event_action._resolve_qq_passive_ids(
-                target_event,
-                chat_type,
-                chat_id,
-                msg_id=reply_msg_id,
-                event_id=event_id
-            )
-            allow_active_fallback = (
-                msg_id is not None or event_id is not None
-            )
         send_results = []
         sent_texts = []
         if quote_msg_id is None:
@@ -171,13 +163,14 @@ class event_action_group(object):
                 bind_content=bind_content,
                 quote_msg_id=quote_msg_id,
                 event_id=event_id,
-                allow_active_fallback=allow_active_fallback
+                allow_active_fallback=allow_active_fallback,
+                passive_route=passive_route
             )
             send_results.append(result)
             # 日志要显示实际发出去的正文；分片发送时按顺序拼回去。
             if text_content:
                 sent_texts.append(text_content)
-            if result.get('data', {}).get('passive_fallback') is not None:
+            if passive_route is None and result.get('data', {}).get('passive_fallback') is not None:
                 msg_id = None
                 event_id = None
                 allow_active_fallback = False
@@ -269,7 +262,8 @@ class event_action_group(object):
         bind_content=True,
         quote_msg_id=None,
         event_id=None,
-        allow_active_fallback=False
+        allow_active_fallback=False,
+        passive_route=None
     ):
         chat_type = 'qq_private' if flag_direct else 'qq_group'
         if flag_direct:
@@ -295,7 +289,8 @@ class event_action_group(object):
             chat_id,
             msg_id,
             event_id,
-            allow_active_fallback=allow_active_fallback
+            allow_active_fallback=allow_active_fallback,
+            passive_route=passive_route
         )
         event_action._attach_qq_log_content(res_data, tmp_log_content)
         fallback_used = res_data.get('data', {}).get('passive_fallback') is not None
