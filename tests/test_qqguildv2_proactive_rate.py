@@ -27,56 +27,48 @@ def transport(monkeypatch):
     return clock, request
 
 
-def event(app_id, certified=None):
+def event(app_id):
     bot = OlivOS.API.bot_info_T(
         id=app_id, platform_sdk='qqGuildv2_link', platform_platform='qqGuild', platform_model='public',
     )
-    if certified is not None:
-        bot.extends['qq_proactive_certified'] = certified
     return SimpleNamespace(bot_info=bot, log_func=None)
 
 
-@pytest.mark.parametrize('certified,limit', [(None, 30), (True, 60), ('true', 30)])
-def test_group_bot_minute_limit_is_shared_across_recipients(transport, certified, limit):
+def test_group_bot_minute_limit_is_shared_across_recipients(transport):
     clock, request = transport
-    target = event(1, certified)
-    for i in range(limit):
+    target = event(1)
+    for i in range(60):
         assert ACTION.send_qq_msg(target, f'g-{i}', TEXT, force_active=True)['active']
     blocked = ACTION.create_markdown_message(target, 'qq_group', 'new-group', {'content': '# 标题'})
     assert not blocked['active']
     assert blocked['data']['rate_limit_scope'] == 'bot_minute'
     assert blocked['data']['retry_after'] == 60
     assert blocked['data']['http_status'] is None
-    assert request.call_count == limit
+    assert request.call_count == 60
     assert ACTION.send_qq_msg(event(2), 'new-group', TEXT, force_active=True)['active']
     assert ACTION.send_qq_msg(target, 'new-group', TEXT, force_active=True, flag_direct=True)['active']
     clock.now = 60
     assert ACTION.send_qq_msg(target, 'new-group', TEXT, force_active=True)['active']
 
 
-@pytest.mark.parametrize('certified,limit', [(False, 5), (True, 10)])
-def test_private_bot_second_and_minute_limits(transport, certified, limit):
+def test_private_bot_only_has_a_second_limit(transport):
     clock, request = transport
-    target = event(1, certified)
+    target = event(1)
 
     def send(i):
         return ACTION.create_markdown_message(
             target, 'qq_private', f'u-{i}', {'content': '# 标题'}, force_active=True,
         )
 
-    for i in range(limit):
+    for i in range(10):
         assert send(i)['active']
     assert send('blocked')['data']['rate_limit_scope'] == 'bot_second'
-    assert request.call_count == limit
+    assert request.call_count == 10
     for second in range(1, 7):
         clock.now = second
-        for i in range(limit):
-            result = send(f'{second}-{i}')
-            if not certified and second == 6:
-                assert result['data']['rate_limit_scope'] == 'bot_minute'
-            else:
-                assert result['active']
-    assert request.call_count == (70 if certified else 30)
+        for i in range(10):
+            assert send(f'{second}-{i}')['active']
+    assert request.call_count == 70
 
 
 def test_recipient_limit_is_atomic_and_passive_requests_use_no_active_quota(transport):
@@ -100,12 +92,12 @@ def test_recipient_day_rolls_from_first_send_not_process_uptime():
     limiter = ProactiveRateLimiter(lambda: clock.now)
     for i in range(1000):
         clock.now = 1200 + i * 4
-        assert limiter.reserve(1, 'qq_group', 'g', False) is None
+        assert limiter.reserve(1, 'qq_group', 'g') is None
     clock.now = 1200 + 86400 - 1
-    assert limiter.reserve(1, 'qq_group', 'g', False) == ('recipient_day', 1)
-    assert limiter.reserve(1, 'qq_group', 'other', False) is None
+    assert limiter.reserve(1, 'qq_group', 'g') == ('recipient_day', 1)
+    assert limiter.reserve(1, 'qq_group', 'other') is None
     clock.now += 1
-    assert limiter.reserve(1, 'qq_group', 'g', False) is None
+    assert limiter.reserve(1, 'qq_group', 'g') is None
 
 
 def test_expired_passive_credential_cannot_bypass_active_limit(transport):

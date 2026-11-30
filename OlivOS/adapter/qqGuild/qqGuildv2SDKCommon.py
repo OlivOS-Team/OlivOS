@@ -442,7 +442,6 @@ class bot_info_T(object):
         self.intents = intents
         self.debug_mode = False
         self.debug_logger = None
-        self.proactive_certified = False
 
 
 def get_SDK_bot_info_from_Plugin_bot_info(plugin_bot_info):
@@ -453,7 +452,6 @@ def get_SDK_bot_info_from_Plugin_bot_info(plugin_bot_info):
         intents=plugin_bot_info.post_info.port
     )
     res.debug_mode = plugin_bot_info.debug_mode
-    res.proactive_certified = getattr(plugin_bot_info, 'extends', {}).get('qq_proactive_certified') is True
     return res
 
 
@@ -713,9 +711,7 @@ def _reserve_qq_proactive_request(bot_info, route, metadata, payload):
         if chat_type is None or payload.get('srv_send_msg') is not True:
             return None
         target_key = 'openid'
-    return _qq_proactive_rate.reserve(
-        bot_info.id, chat_type, str(metadata[target_key]), getattr(bot_info, 'proactive_certified', False)
-    )
+    return _qq_proactive_rate.reserve(bot_info.id, chat_type, str(metadata[target_key]))
 
 
 class api_templet(object):

@@ -28,25 +28,21 @@ class ProactiveRateLimiter:
         self._lock = Lock()
         self._scopes = {}
 
-    def reserve(self, app_id, scene, recipient, certified):
+    def reserve(self, app_id, scene, recipient):
         """每次实际发信原子检查 Bot 和接收方额度；超额立即返回限制维度和剩余秒数。"""
         scope = (str(app_id), scene)
+        window, limit, label = (1, 10, 'bot_second') if scene == 'qq_private' else (60, 60, 'bot_minute')
         with self._lock:
             now = self._clock()
             state = self._scopes.get(scope)
             if state is None:
                 state = self._scopes[scope] = (deque(), OrderedDict())
             bot, recipients = state
-            while bot and now - bot[0] >= 60:
+            while bot and now - bot[0] >= window:
                 bot.popleft()
-            if scene == 'qq_private':
-                reason = self._blocked(bot, now, 1, 10 if certified else 5, 'bot_second')
-                if reason:
-                    return reason
-            if scene == 'qq_group' or not certified:
-                reason = self._blocked(bot, now, 60, 60 if certified else 30, 'bot_minute')
-                if reason:
-                    return reason
+            reason = self._blocked(bot, now, window, limit, label)
+            if reason:
+                return reason
 
             # 最近发信时间有序，与日窗口一起回收过期接收方，不扫描整个成员表。
             while recipients:
