@@ -117,6 +117,7 @@ V8 block 分支参考 **92.53%**（1401/1514）。报告识别并去除了 106 �
 
 | 功能范围 | 测试文件 | 检查内容 |
 | --- | --- | --- |
+| 发行包 HTTPS 根证书 | `test_release_ca.py` | 两套安装入口均拒绝陈旧 certifi。三个平台构建后、上传前离线核对 PEM 与 Requests 默认 CA 包一致，且 OpenSSL 可以加载其中的根证书。可在相同构建目录使用构建解释器运行 `python tests/test_release_ca.py pyinstaller`（或 `nuitka`、`pack`）。 |
 | 账号配置 | `test_accounts.py` | 保存/读取、启停过滤、身份隔离、安全读取、端口分配 |
 | 消息结构 | `test_messages.py` | CQ/OP、OneBot V12、Milky、文本/提及/媒体/轻应用转换、无效输入 |
 | 消息结构扩展 | `test_messages_extended.py` | 全部 PARA 段往返、OBV12/Milky 解析、CQ/OP 转义、未知段与畸形中间值 |

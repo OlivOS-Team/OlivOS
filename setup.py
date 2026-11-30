@@ -33,6 +33,7 @@ setuptools.setup(
         'gevent',
         'psutil',
         'requests',
+        'certifi>=2026.11.20',
         'pybase64',
         'websockets',
         'websocket-client',
