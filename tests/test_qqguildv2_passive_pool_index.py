@@ -59,7 +59,7 @@ def test_candidate_discard_uses_shared_reentrant_lock_without_writing_a_tombston
         assert pool.candidates('bot', 'qq_group', 'chat', 0) == ()
         assert pool.origin('other-bot', 'same-id', 0) == ('qq_group', 'chat', 'sender', 50)
 
-        # The owner of the shared counter decides whether reinsertion is legal.
+        # 是否允许同一 ID 重新入池，由共享计数器的持有方判断。
         add(pool, 'same-id', 100)
         assert pool.candidates('bot', 'qq_group', 'chat', 0) == ('same-id',)
 
@@ -120,7 +120,7 @@ def test_stale_heap_entries_are_bounded_during_discard_and_reinsert_churn():
         add(pool, str(expires_at), expires_at, chat='churn')
 
     for _ in range(150):
-        # Both stale entries sit behind a different live head in each heap.
+        # 两个堆各有一个存活的堆顶，旧项不能靠弹出堆顶顺便清理。
         add(pool, 'reused', 6, chat='churn')
         pool.discard('bot', 'reused')
         for index in (pool._all, pool._deep):

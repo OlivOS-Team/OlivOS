@@ -32,6 +32,9 @@ def chat(request, monkeypatch):
         monkeypatch.setattr(common, name, {})
     monkeypatch.setattr(common, '_qq_passive_pool', common.PassivePool(common.sdkMsgidinfoLock))
     monkeypatch.setattr(common, '_qq_pool_permissions', OrderedDict())
+    monkeypatch.setattr(common, '_qq_seq_deadlines', [])
+    monkeypatch.setattr(common, '_qq_friend_events', OrderedDict())
+    monkeypatch.setattr(common, '_qq_pool_permission_floor', 0)
     monkeypatch.setattr(common, '_register_qq_group_bot_for_calibration', Mock())
     monkeypatch.setattr(common, '_get_qq_group_self_open_id', lambda *args: 'bot')
     monkeypatch.setattr(common, 'getTokenNow', lambda _: 'test-token')
@@ -221,3 +224,30 @@ def test_pool_checks_third_candidate_before_active(chat, monkeypatch):
     result = chat.event.send(chat.send_type, CHAT_ID, 'hello')
     assert result['active']
     assert [body['msg_id'] for body in _post_bodies(request, chat.path)] == ['earlier', 'current', 'latest']
+
+
+def test_evicted_revocation_cannot_be_replaced_by_older_grant(chat, monkeypatch):
+    chat_type = 'qq_private' if chat.direct else 'qq_group'
+    bot_hash = chat.event.bot_info.hash
+    monkeypatch.setattr(common, 'sdkMsgidinfoMaxSize', 1)
+    common._record_qq_pool_permission(bot_hash, chat_type, CHAT_ID, False, 200)
+    common._record_qq_pool_permission(bot_hash, chat_type, 'another', True, 201)
+    common._record_qq_pool_permission(bot_hash, chat_type, CHAT_ID, True, 199)
+    request = _record_requests(monkeypatch)
+    assert chat.event.send(chat.send_type, CHAT_ID, 'hello')['active']
+    assert 'msg_id' not in _post_bodies(request, chat.path)[0]
+
+
+def test_expired_known_msg_releases_last_sequence_slot(chat, monkeypatch):
+    chat_type = 'qq_private' if chat.direct else 'qq_group'
+    bot_hash = str(chat.event.bot_info.hash)
+    now = time.monotonic()
+    monkeypatch.setattr(common, 'sdkMsgidinfoMaxSize', 1)
+    send = chat.event.indeAPI.send_message
+    common._qq_passive_pool.add(bot_hash, chat_type, CHAT_ID, 'expiring', CHAT_ID, now + 2, now)
+    request = _record_requests(monkeypatch, (200, {'id': 'one'}), (200, {'id': 'two'}))
+    assert send(chat_type, CHAT_ID, 'one', reply_msg_id='expiring')['active']
+    monkeypatch.setattr(common.time, 'monotonic', lambda: now + 3)
+    common.prune_qq_passive_pool()
+    assert send(chat_type, CHAT_ID, 'two', reply_msg_id='current')['active']
+    assert [(p['msg_id'], p['msg_seq']) for p in _post_bodies(request, chat.path)] == [('expiring', 1), ('current', 1)]

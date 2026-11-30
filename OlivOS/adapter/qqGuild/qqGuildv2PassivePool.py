@@ -1,4 +1,18 @@
-"""In-memory QQ passive candidates; the shared counter owns replay and invalidation records."""
+# -*- encoding: utf-8 -*-
+r'''
+_______________________    ________________
+__  __ \__  /____  _/_ |  / /_  __ \_  ___/
+_  / / /_  /  __  / __ | / /_  / / /____ \
+/ /_/ /_  /____/ /  __ |/ / / /_/ /____/ /
+\____/ /_____/___/  _____/  \____/ /____/
+
+@File      :   OlivOS/qqGuildv2PassivePool.py
+@Author    :   lunzhiPenxil仑质
+@Contact   :   lunzhipenxil@gmail.com
+@License   :   AGPL
+@Copyright :   (C) 2020-2026, OlivOS-Team
+@Desc      :   QQ 群聊与单聊的被动回复候选索引
+'''
 
 from bisect import bisect_left, insort
 from collections import namedtuple
@@ -11,7 +25,7 @@ _PROTECTED_DEPTH = 4
 
 
 class _DeadlineIndex:
-    """Min-heap of live entries plus a bounded number of stale entries."""
+    """按到期时间维护最小堆；惰性删除产生的旧项数量有上限。"""
 
     def __init__(self, key):
         self.entries = {}
@@ -34,7 +48,7 @@ class _DeadlineIndex:
     def first(self):
         while self._heap:
             entry = self._heap[0]
-            # A reinserted message can have the same ID and deadline as a stale entry.
+            # 同一消息重新入池时，ID 和到期时间可能与已淘汰的项相同。
             if self.entries.get(self._key(entry)) is entry:
                 return entry
             heappop(self._heap)
@@ -46,18 +60,16 @@ class _DeadlineIndex:
             self._heap.clear()
             self.entries.clear()
         elif len(self._heap) > size + max(32, size // 4):
-            # Rebuild only after enough removals/replacements, never by scanning all chats.
+            # 旧项积累到阈值才重建索引，避免每次移除都扫描全部会话。
             self._heap = list(self.entries.values())
             heapify(self._heap)
 
 
 class PassivePool:
-    """Index same-chat candidates by deadline, using the counter's reentrant lock.
+    """按会话和到期时间索引候选，与序号分配共用可重入锁。
 
-    Clock values are supplied by the caller on the same monotonic clock; the
-    deadline must come from the original platform message time. The caller must
-    reject replays of consumed/invalidated IDs using the shared counter before
-    inserting. No message bodies, reply counts or tombstones are stored here.
+    调用方用原消息时间计算单调时钟截止点，并负责识别已失效凭据的重放。
+    池内不保存消息正文、回复次数或永久失效标记。
     """
 
     def __init__(self, lock, *, max_size=128000, per_chat=32):
@@ -82,7 +94,7 @@ class PassivePool:
             if chat is None:
                 chat = self._chats[chat_key] = []
             else:
-                chat_key = chat[0].chat  # Share the session key between all of its entries.
+                chat_key = chat[0].chat  # 同一会话的候选共用键对象。
             entry = _Entry(expires_at, key, chat_key, sender_id)
             insort(chat, entry)
             self._all.put(entry)
@@ -92,7 +104,7 @@ class PassivePool:
             else:
                 self._update_deep_head(chat_key, chat)
             if len(self._all.entries) > self._max_size:
-                # Count the incoming candidate when deciding which chats are above four.
+                # 先把新项算入会话深度，再选取可以淘汰的最早到期项。
                 self._remove(self._deep.first() or self._all.first())
 
     def origin(self, bot_hash, msg_id, now):
@@ -112,6 +124,11 @@ class PassivePool:
         with self._lock:
             entry = self._all.entries.get((bot_hash, msg_id))
             if entry is not None:
+                self._remove(entry)
+
+    def discard_chat(self, bot_hash, chat_type, chat_id):
+        with self._lock:
+            for entry in tuple(self._chats.get((bot_hash, chat_type, chat_id), ())):
                 self._remove(entry)
 
     def prune(self, now):

@@ -44,6 +44,10 @@ def bot(monkeypatch, tmp_path):
         monkeypatch.setattr(common, name, {})
     monkeypatch.setattr(common, '_qq_passive_pool', common.PassivePool(common.sdkMsgidinfoLock))
     monkeypatch.setattr(common, '_qq_seq_origins', {})
+    monkeypatch.setattr(common, '_qq_seq_deadlines', [])
+    monkeypatch.setattr(common, '_qq_friend_events', common.OrderedDict())
+    monkeypatch.setattr(common, '_qq_pool_permissions', common.OrderedDict())
+    monkeypatch.setattr(common, '_qq_pool_permission_floor', 0)
     monkeypatch.setattr(common, '_get_qq_group_self_open_id', lambda *args: 'bot')
     monkeypatch.setattr(common.req, 'request', Mock(side_effect=AssertionError('Unexpected network call')))
     return bot
@@ -120,6 +124,28 @@ def test_group_and_private_replies_share_one_message_quota(bot, monkeypatch):
 
     # 同一个 msg_id 在群内和单聊共用次数，私聊回复接着群里的序号往下排。
     assert common.sdkMsgidinfo['|'.join([str(bot.hash), 'qq_group', 'group', 'test-message'])]['seq'] == 3
+
+
+def test_late_group_origin_does_not_restart_msg_sequence(bot, monkeypatch):
+    request = send_recorder(monkeypatch, [(200, {'id': 'private'}), (200, {'id': 'group'})])
+    fake = OlivOS.API.Event(OlivOS.contentAPI.fake_sdk_event(bot))
+    assert fake.indeAPI.send_message('qq_private', 'member', 'one', reply_msg_id='test-message')['active']
+    message = message_event(bot, 'GROUP_MESSAGE_CREATE')
+    assert message.reply('two')['active']
+    assert [json.loads(call.kwargs['data'])['msg_seq'] for call in request.call_args_list] == [1, 2]
+
+
+def test_deleted_friend_cannot_consume_group_message_slot(bot, monkeypatch):
+    message_event(bot, 'C2C_MESSAGE_CREATE', {'author': {'user_openid': 'member'}})
+    now = int(time.time())
+    common._track_qq_pool_permission_event(bot.hash, 'FRIEND_DEL', {'openid': 'member', 'timestamp': now})
+    event = message_event(bot, 'GROUP_MESSAGE_CREATE', {'id': 'group-message'})
+    request = send_recorder(monkeypatch)
+    result = event.indeAPI.send_message('qq_private', 'member', 'one', reply_msg_id='group-message')
+    assert not result['active']
+    request.assert_not_called()
+    assert event.reply('in group')['active']
+    assert json.loads(request.call_args.kwargs['data'])['msg_seq'] == 1
 
 
 def test_group_reply_limit_defaults_to_five(bot, monkeypatch):

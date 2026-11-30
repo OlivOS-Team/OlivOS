@@ -36,6 +36,9 @@ OK_BODY = '{"id":"MSGID","timestamp":"2026-11-09T23:00:00+08:00"}'
 def retry_delays(monkeypatch):
     delays = []
     monkeypatch.setattr(SDK.time, 'sleep', delays.append)
+    monkeypatch.setattr(SDK, 'sdkMsgidinfo', {})
+    monkeypatch.setattr(SDK, '_qq_seq_origins', {})
+    monkeypatch.setattr(SDK, '_qq_seq_deadlines', [])
     return delays
 
 

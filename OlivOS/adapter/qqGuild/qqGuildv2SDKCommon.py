@@ -32,6 +32,7 @@ from collections import OrderedDict, deque
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from enum import IntEnum
+from heapq import heappop, heappush
 from urllib import parse
 
 import requests as req
@@ -127,6 +128,9 @@ sdkMsgidinfoMaxSize = 128000
 _qq_passive_pool = PassivePool(sdkMsgidinfoLock)
 _qq_seq_origins = {}
 _qq_pool_permissions = OrderedDict()
+_qq_pool_permission_floor = int(time.time()) - 1
+_qq_friend_events = OrderedDict()
+_qq_seq_deadlines = []
 _QQ_PASSIVE_POOL_TIMEOUT = 20.0
 sdkEventidinfo = {}
 sdkEventidinfoLock = threading.Lock()
@@ -4282,10 +4286,13 @@ def _apply_incoming_sender(target_event, user_id, nickname, role='member', card=
 
 
 def _record_qq_pool_permission(bot_hash, chat_type, chat_id, allowed, timestamp):
+    global _qq_pool_permission_floor
     if not isinstance(chat_id, str) or not chat_id or type(allowed) is not bool or timestamp <= 0:
         return
     key = (str(bot_hash), chat_type, chat_id)
     with sdkMsgidinfoLock:
+        if allowed and timestamp <= _qq_pool_permission_floor:
+            return
         old = _qq_pool_permissions.get(key)
         # 同一秒内无法确定开关事件顺序时，关闭优先。
         if old is not None and (timestamp < old[0] or (timestamp == old[0] and not old[1])):
@@ -4293,7 +4300,8 @@ def _record_qq_pool_permission(bot_hash, chat_type, chat_id, allowed, timestamp)
         _qq_pool_permissions[key] = (timestamp, allowed)
         _qq_pool_permissions.move_to_end(key)
         if len(_qq_pool_permissions) > sdkMsgidinfoMaxSize:
-            _qq_pool_permissions.popitem(last=False)
+            _, (evicted_at, _) = _qq_pool_permissions.popitem(last=False)
+            _qq_pool_permission_floor = max(_qq_pool_permission_floor, evicted_at)
 
 
 def _track_qq_pool_permission_event(bot_hash, event_type, data):
@@ -4301,14 +4309,26 @@ def _track_qq_pool_permission_event(bot_hash, event_type, data):
         return
     if event_type in ('GROUP_MSG_RECEIVE', 'GROUP_MSG_REJECT', 'GROUP_DEL_ROBOT'):
         chat_type, chat_id = 'qq_group', data.get('group_openid')
-    elif event_type in ('C2C_MSG_RECEIVE', 'C2C_MSG_REJECT', 'FRIEND_DEL'):
+    elif event_type in ('C2C_MSG_RECEIVE', 'C2C_MSG_REJECT', 'FRIEND_DEL', 'FRIEND_ADD'):
         chat_type, chat_id = 'qq_private', data.get('openid', data.get('user_openid'))
     else:
         return
-    _record_qq_pool_permission(
-        bot_hash, chat_type, chat_id, event_type.endswith('_RECEIVE'),
-        _parse_qq_message_timestamp(data.get('timestamp'), default=0)
-    )
+    stamp = _parse_qq_message_timestamp(data.get('timestamp'), default=0)
+    if chat_type == 'qq_private' and event_type in ('FRIEND_ADD', 'FRIEND_DEL') and isinstance(chat_id, str) and stamp:
+        key = (str(bot_hash), chat_id)
+        with sdkMsgidinfoLock:
+            previous = _qq_friend_events.get(key, (0, True))
+            available = event_type == 'FRIEND_ADD'
+            if stamp > previous[0] or (stamp == previous[0] and not available):
+                _qq_friend_events[key] = (stamp, available)
+                _qq_friend_events.move_to_end(key)
+                if not available:
+                    _qq_passive_pool.discard_chat(str(bot_hash), chat_type, chat_id)
+                if len(_qq_friend_events) > sdkMsgidinfoMaxSize:
+                    _qq_friend_events.popitem(last=False)
+        if available:
+            return
+    _record_qq_pool_permission(bot_hash, chat_type, chat_id, event_type.endswith('_RECEIVE'), stamp)
 
 
 def _register_qq_passive_origin(bot_hash, chat_type, chat_id, data, author, sender_id, self_ids):
@@ -4325,9 +4345,15 @@ def _register_qq_passive_origin(bot_hash, chat_type, chat_id, data, author, send
     origin = (chat_type, chat_id, sender_id, now + sdkMsgidinfoTTL - age)
     key = (str(bot_hash), msg_id)
     with sdkMsgidinfoLock:
-        entry = _qq_seq_origins.get(key)
-        if entry is None or entry not in sdkMsgidinfo:
-            _qq_passive_pool.add(key[0], chat_type, chat_id, msg_id, sender_id, origin[3], now)
+        if chat_type == 'qq_private' and not _qq_friend_events.get((key[0], chat_id), (0, True))[1]:
+            return None
+        seq_key = _qq_seq_origins.get(key)
+        record = sdkMsgidinfo.get(seq_key)
+        if record is not None:
+            _remember_qq_seq_source(seq_key, record, (key, origin))
+            origin = record['origin']
+        if record is None or not (record.get('invalid') or record.get('exhausted')):
+            _qq_passive_pool.add(key[0], *origin[:2], msg_id, origin[2], origin[3], now)
     if chat_type == 'qq_private' and age < sdkMsgidinfoTTL:
         _record_qq_pool_permission(bot_hash, chat_type, chat_id, author.get('allow_proactive_msg'), stamp)
     return origin
@@ -5461,8 +5487,8 @@ class _QQPassiveRoute:
         self.first_failure = None
         origin = (_get_qq_passive_origin(self.bot_hash, self.initial_id, event)
                   if self.initial_id is not None else None)
-        # 只有能归属到目标会话的直接回复才不要求主动推送授权。
-        self.allow_ungranted_pool = origin is not None and (
+        # 仅有仍有效、可归属的直接回复才不要求主动推送授权。
+        self.allow_ungranted_pool = origin is not None and origin[3] > time.monotonic() and (
             origin[:2] == (chat_type, chat_id)
             or (origin[0] == 'qq_group' and chat_type == 'qq_private' and origin[2] == chat_id)
         )
@@ -5470,6 +5496,11 @@ class _QQPassiveRoute:
     def _get_candidates(self):
         if self.candidates is None:
             with sdkMsgidinfoLock:
+                if self.chat_type == 'qq_private' and not _qq_friend_events.get(
+                    (self.bot_hash, self.chat_id), (0, True)
+                )[1]:
+                    self.candidates = deque()
+                    return self.candidates
                 allowed = _qq_pool_permissions.get((self.bot_hash, self.chat_type, self.chat_id), (0, False))[1]
                 ids = (_qq_passive_pool.candidates(self.bot_hash, self.chat_type, self.chat_id, time.monotonic())
                        if self.allow_ungranted_pool or allowed else ())
@@ -5525,10 +5556,9 @@ class _QQPassiveRoute:
 
     def _discard_rejected(self):
         key = (self.bot_hash, self.msg_id)
-        scope = _get_qq_passive_scope(self.event, self.chat_type, self.chat_id, self.msg_id)
-        seq_key = event_action._get_reply_seq_key(self.event, *scope, self.msg_id)
         with sdkMsgidinfoLock:
-            record = sdkMsgidinfo.get(seq_key)
+            # 迟到的来源登记能补充作用域，但不更换首次分配的计数键。
+            record = sdkMsgidinfo.get(_qq_seq_origins.get(key))
             if record is not None:
                 record['invalid'] = True
             _qq_passive_pool.discard(*key)
@@ -5656,16 +5686,20 @@ class event_action_common(object):
             def reserve(limit, confirmed):
                 with sdkMsgidinfoLock:
                     now = time.monotonic()
+                    if chat_type == 'qq_private' and not _qq_friend_events.get((bot_hash, chat_id), (0, True))[1]:
+                        return -2
                     if require_permission and not _qq_pool_permissions.get(
                         (bot_hash, chat_type, chat_id), (0, False)
                     )[1]:
                         return -1
-                    old = sdkMsgidinfo.get(reply_seq_key, {})
+                    seq_key = _qq_seq_origins.get(key, reply_seq_key)
+                    old = sdkMsgidinfo.get(seq_key, {})
                     if (old.get('invalid') or (origin is not None and origin[3] <= now)
                             or (require_candidate and _qq_passive_pool.origin(*key, now) is None)):
                         return -1
-                    seq = get_msgid(reply_seq_key, max_seq=limit, source=(key, origin) if origin is not None else None)
+                    seq = get_msgid(seq_key, max_seq=limit, source=(key, origin))
                     if confirmed and (seq is None or seq == limit):
+                        sdkMsgidinfo[seq_key]['exhausted'] = True
                         _qq_passive_pool.discard(*key)
                     return seq
 
@@ -5685,8 +5719,14 @@ class event_action_common(object):
                         cached = sdkGroupPassiveLimitInfo.get((bot_hash, scope_chat_id), {})
                     if (cached.get('member_role') == 'member'
                             and time.monotonic() - cached['cached_at'] < sdkGroupPassiveLimitTTL):
-                        _qq_passive_pool.discard(*key)
-            if msg_seq == -1:
+                        with sdkMsgidinfoLock:
+                            seq_key = _qq_seq_origins.get(key, reply_seq_key)
+                            if seq_key in sdkMsgidinfo:
+                                sdkMsgidinfo[seq_key]['exhausted'] = True
+                            _qq_passive_pool.discard(*key)
+            if msg_seq == -2:
+                error = 'passive reply requires the QQ friendship to be active'
+            elif msg_seq == -1:
                 error = 'passive reply no longer available'
             elif msg_seq == 0:
                 error = 'passive reply sequence cache is full'
@@ -9877,16 +9917,35 @@ class markdown_tag:
         return res
 
 
+def _remove_qq_seq(key, record):
+    sdkMsgidinfo.pop(key)
+    if 'source_key' in record:
+        _qq_seq_origins.pop(record['source_key'], None)
+
+
+def _remember_qq_seq_source(key, record, source):
+    source_key, origin = source
+    if 'source_key' not in record:
+        record['source_key'] = source_key
+        _qq_seq_origins[source_key] = key
+    if origin is not None and 'origin' not in record:
+        record['origin'] = origin
+        heappush(_qq_seq_deadlines, (origin[3], key))
+
+
 def _prune_qq_msgidinfo(now):
+    while _qq_seq_deadlines and _qq_seq_deadlines[0][0] <= now:
+        expires_at, key = heappop(_qq_seq_deadlines)
+        record = sdkMsgidinfo.get(key)
+        if record is not None and 'origin' in record and record['origin'][3] == expires_at:
+            _remove_qq_seq(key, record)
     # 顺序按第一次分配保存；未过期的序号不能因容量被逐出。
     while sdkMsgidinfo:
         oldest_key = next(iter(sdkMsgidinfo))
         oldest = sdkMsgidinfo[oldest_key]
         if now - oldest['created_at'] < sdkMsgidinfoTTL:
             break
-        sdkMsgidinfo.pop(oldest_key)
-        if 'source_key' in oldest:
-            _qq_seq_origins.pop(oldest['source_key'], None)
+        _remove_qq_seq(oldest_key, oldest)
 
 
 def get_msgid(key: str, max_seq=None, *, source=None):
@@ -9907,10 +9966,8 @@ def get_msgid(key: str, max_seq=None, *, source=None):
             sdkMsgidinfo[key] = cache_data
         cache_data['seq'] = next_seq
         cache_data['updated_at'] = now
-        if source is not None and 'origin' not in cache_data:
-            source_key, origin = source
-            cache_data.update(source_key=source_key, origin=origin)
-            _qq_seq_origins[source_key] = key
+        if source is not None:
+            _remember_qq_seq_source(key, cache_data, source)
         return next_seq
 
 
