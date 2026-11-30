@@ -125,16 +125,6 @@ if __name__ == '__main__':
     OlivOSTarget.start()
 ```
 
-### 旧版本访问 HTTPS 时提示证书校验失败
-
-如果日志包含 `CERTIFICATE_VERIFY_FAILED`，请先确认系统时间正确，再按安装方式更新根证书：
-
-- 源码或 pip 安装：在运行 OlivOS 的 Python 环境执行 `python -m pip install --upgrade "certifi>=2026.11.20"`，然后重启 OlivOS。该版本仍支持 Python 3.7。
-- 自带 `python` 目录的发行包：在实例目录运行相同命令，但将 `python` 换成 Windows 的 `.\python\python.exe` 或 Linux/macOS 的 `./python/bin/python`。
-- 单文件可执行版：更新系统 Python 不会改变内嵌证书。请停止实例，备份原程序，从[官方发布页](https://github.com/OlivOS-Team/OlivOS/releases)下载包含新版证书的同平台构建，只替换可执行文件，保留实例配置和插件后重启。
-
-使用单位 HTTPS 代理时，请向管理员获取可信的 PEM 证书包，通过 `REQUESTS_CA_BUNDLE` 指定其绝对路径再启动。若只有一个更新源仍然失败，请联系该源维护者检查域名和服务端证书链，不要关闭校验或改用 HTTP。
-
 ## 插件
 请参考插件默认模板[OlivOSPluginTemplate](https://github.com/OlivOS-Team/OlivOSPluginTemplate)和[官方文档](https://doc.olivos.wiki)进行插件开发。
 
