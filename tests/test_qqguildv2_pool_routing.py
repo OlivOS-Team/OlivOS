@@ -111,6 +111,23 @@ def test_event_send_does_not_borrow_pool_id_without_permission(chat, monkeypatch
     assert _post_bodies(request, chat.path) == [{'content': 'hello', 'msg_type': 0}]
 
 
+def test_passive_pool_still_delivers_when_active_rate_limit_is_full(chat, monkeypatch):
+    chat.set_permission(True)
+    scene = 'qq_private' if chat.direct else 'qq_group'
+    limiter = common.ProactiveRateLimiter(lambda: 0)
+    monkeypatch.setattr(common, '_qq_proactive_rate', limiter)
+    for _ in range(5 if chat.direct else 20):
+        assert limiter.reserve(chat.event.bot_info.id, scene, CHAT_ID, False) is None
+    request = _record_requests(monkeypatch, (200, {'id': 'passive'}), (400, {'code': 40034031}),
+                               (400, {'code': 40034031}))
+
+    assert chat.event.send(chat.send_type, CHAT_ID, 'hello')['active']
+    result = chat.event.send(chat.send_type, CHAT_ID, 'hello again')
+
+    assert not result['active'] and result['data']['rate_limited']
+    assert [body['msg_id'] for body in _post_bodies(request, chat.path)] == ['earlier', 'earlier', 'current']
+
+
 def test_event_reply_uses_current_id_before_older_pool_id(chat, monkeypatch):
     chat.set_permission(False)
     request = _record_requests(monkeypatch, (400, {'code': 40034031}), (200, {'id': 'sent'}))

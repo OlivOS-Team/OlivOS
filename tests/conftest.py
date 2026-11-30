@@ -1,6 +1,7 @@
 """Run tests in temporary installations; never load the developer's bot configuration."""
 
 import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -20,6 +21,11 @@ def isolated_installation(tmp_path, monkeypatch):
     monkeypatch.setenv('PYTHONPATH', repo + os.pathsep + os.environ.get('PYTHONPATH', ''))
     for name in ('OLIVOS_WEBUI_HOST', 'OLIVOS_WEBUI_PORT'):
         monkeypatch.delenv(name, raising=False)
+
+    # 限流窗口是进程级状态；同一测试进程里每个用例模拟独立启动。
+    qq_sdk = sys.modules.get('OlivOS.adapter.qqGuild.qqGuildv2SDKCommon')
+    if qq_sdk is not None:
+        monkeypatch.setattr(qq_sdk, '_qq_proactive_rate', qq_sdk.ProactiveRateLimiter())
 
 
 @pytest.fixture(scope='module')

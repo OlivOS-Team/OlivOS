@@ -44,6 +44,7 @@ import OlivOS
 
 from . import qqGuildv2Store as qqStore
 from .qqGuildv2PassivePool import PassivePool
+from .qqGuildv2ProactiveRate import ProactiveRateLimiter
 
 modelName = 'qqGuildv2SDK'
 event_action = None
@@ -102,6 +103,17 @@ sdkAPIRouteTemp = {
     'strategy_id': '-1',
     'panel_id': '-1',
     'image_id': '-1'
+}
+
+_qq_proactive_rate = ProactiveRateLimiter()
+_QQ_PROACTIVE_RATE_ERROR = 40034100
+_QQ_MESSAGE_ROUTES = {
+    sdkAPIRoute['qq_groups'] + '/{group_openid}/messages': ('qq_group', 'group_openid'),
+    sdkAPIRoute['qq_users'] + '/{openid}/messages': ('qq_private', 'openid'),
+}
+_QQ_MEDIA_ROUTES = {
+    sdkAPIRoute['qq_groups'] + '/{openid}/files': 'qq_group',
+    sdkAPIRoute['qq_users'] + '/{openid}/files': 'qq_private',
 }
 
 sdkSubSelfInfo = {}
@@ -430,6 +442,7 @@ class bot_info_T(object):
         self.intents = intents
         self.debug_mode = False
         self.debug_logger = None
+        self.proactive_certified = False
 
 
 def get_SDK_bot_info_from_Plugin_bot_info(plugin_bot_info):
@@ -440,6 +453,7 @@ def get_SDK_bot_info_from_Plugin_bot_info(plugin_bot_info):
         intents=plugin_bot_info.post_info.port
     )
     res.debug_mode = plugin_bot_info.debug_mode
+    res.proactive_certified = getattr(plugin_bot_info, 'extends', {}).get('qq_proactive_certified') is True
     return res
 
 
@@ -687,6 +701,23 @@ class PAYLOAD(object):
 '''
 
 
+def _reserve_qq_proactive_request(bot_info, route, metadata, payload):
+    scene = _QQ_MESSAGE_ROUTES.get(route)
+    if scene is not None:
+        if (payload.get('msg_id') or payload.get('event_id') or payload.get('is_wakeup') is True
+                or payload.get('msg_type') == 6):
+            return None
+        chat_type, target_key = scene
+    else:
+        chat_type = _QQ_MEDIA_ROUTES.get(route)
+        if chat_type is None or payload.get('srv_send_msg') is not True:
+            return None
+        target_key = 'openid'
+    return _qq_proactive_rate.reserve(
+        bot_info.id, chat_type, str(metadata[target_key]), getattr(bot_info, 'proactive_certified', False)
+    )
+
+
 class api_templet(object):
     def __init__(self):
         self.bot_info = None
@@ -759,6 +790,7 @@ class api_templet(object):
     def do_api(self, req_type='POST'):
         self.res = None
         self.res_code = None
+        self._qq_proactive_blocked = None
         try:
             self.__switch_host()
             tmp_payload_dict = {}
@@ -791,6 +823,11 @@ class api_templet(object):
                         return None
                     connect, read = timeout if isinstance(timeout, tuple) else (timeout, timeout)
                     timeout = req.adapters.TimeoutSauce(connect=connect, read=read, total=remaining)
+                self._qq_proactive_blocked = _reserve_qq_proactive_request(
+                    self.bot_info, self.route, tmp_sdkAPIRouteTemp, tmp_payload_dict
+                )
+                if self._qq_proactive_blocked is not None:
+                    return None
                 msg_res = req.request("POST", send_url, headers=headers, data=payload, timeout=timeout)
             elif req_type == 'GET':
                 msg_res = req.request(
@@ -5868,6 +5905,17 @@ class event_action_common(object):
             'response': raw_obj if raw_obj is not None else api_obj.res
         })
         if operation == 'send' and chat_type in ('qq_group', 'qq_private'):
+            blocked = getattr(api_obj, '_qq_proactive_blocked', None)
+            if blocked is not None:
+                scope, retry_after = blocked
+                res_data['data'].update({
+                    'error': 'QQ 主动消息达到本地发送限额',
+                    'rate_limited': True,
+                    'rate_limit_scope': scope,
+                    'retry_after': retry_after,
+                })
+            elif api_code == _QQ_PROACTIVE_RATE_ERROR:
+                res_data['data']['rate_limited'] = True
             extend = getattr(getattr(target_event, 'data', None), 'extend', {})
             observation = extend.get('qq_interaction_observation') if isinstance(extend, dict) else None
             event_id = getattr(getattr(api_obj, 'data', None), 'event_id', None)
@@ -6604,6 +6652,8 @@ class event_action_common(object):
             'passive_fallbacks': passive_fallbacks,
             'results': results
         })
+        if any(result['data'].get('rate_limited') for result in results):
+            res_data['data']['rate_limited'] = True
         return res_data
 
     def _validate_keyboard_permissions(keyboard, chat_type):
@@ -7319,6 +7369,9 @@ class event_action_common(object):
         status = result.get('data', {}).get('http_status')
         if result.get('active', False):
             event_action._delete_markdown_images(target_event, uploaded)
+        elif result['data'].get('rate_limited') and not result['data'].get('partial'):
+            event_action._delete_markdown_images(target_event, uploaded)
+            return result, None
         elif status in (None, 408) or status >= 500 or result['data'].get('partial'):
             # 结果不确定时保留素材，避免"其实发出去了又删掉"；
             # 素材会占用 100 张配额，需人工确认后用查询/删除接口清理。
@@ -7584,6 +7637,9 @@ class event_action_common(object):
             result_status = res_data.get('data', {}).get('http_status')
             if res_data.get('active', False):
                 event_action._delete_markdown_images(target_event, uploaded)
+            elif res_data['data'].get('rate_limited') and not res_data['data'].get('partial'):
+                event_action._delete_markdown_images(target_event, uploaded)
+                return res_data
             elif result_status in (None, 408) or result_status >= 500 or res_data['data'].get('partial'):
                 # 结果不确定时保留素材，避免"其实发出去了又删掉"；
                 # 素材会占用 100 张配额，需人工确认后用查询/删除接口清理。
@@ -8667,7 +8723,7 @@ class event_action_common(object):
             ttl = None
             if flag_remote:
                 # 远程资源直接交给 QQ 平台拉取，避免 OlivOS 额外下载和重复编码。
-                file_info, ttl = event_action._upload_resource_direct(
+                file_info, ttl, _ = event_action._upload_resource_direct(
                     target_event,
                     chat_id,
                     type_chat,
@@ -8678,7 +8734,7 @@ class event_action_common(object):
                 )
             else:
                 if len(file_data) <= sdkResourceUploadDirectMaxSize:
-                    file_info, ttl = event_action._upload_resource_direct(
+                    file_info, ttl, rate_limited = event_action._upload_resource_direct(
                         target_event,
                         chat_id,
                         type_chat,
@@ -8687,7 +8743,7 @@ class event_action_common(object):
                         file_name=file_name,
                         flag_send_msg=flag_send_msg
                     )
-                    if file_info is None:
+                    if file_info is None and not rate_limited:
                         # file_data 直传失败时回退到文档的分片上传流程。
                         file_info, ttl = event_action._upload_resource_chunked(
                             target_event,
@@ -8750,7 +8806,11 @@ class event_action_common(object):
             api_obj=msg_upload_api,
             flag_success=file_info is not None
         )
-        return file_info, ttl
+        return file_info, ttl, flag_send_msg and file_info is None and (
+            getattr(msg_upload_api, '_qq_proactive_blocked', None) is not None
+            or msg_upload_api.res_code == 429
+            or event_action._get_api_error_code(init_api_json(msg_upload_api.res)) == _QQ_PROACTIVE_RATE_ERROR
+        )
 
     # 按文档的分片上传流程处理本地文件：预上传换取 upload_id 与分片预签名 URL，
     # 逐片 PUT 并确认，最后携带 upload_id 调用上传接口合并取 file_info。
