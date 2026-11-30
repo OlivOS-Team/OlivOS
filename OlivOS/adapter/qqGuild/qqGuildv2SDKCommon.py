@@ -28,7 +28,7 @@ import threading
 import time
 import traceback
 import uuid
-from collections import deque
+from collections import OrderedDict, deque
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from enum import IntEnum
@@ -42,6 +42,7 @@ from requests_toolbelt import MultipartEncoder
 import OlivOS
 
 from . import qqGuildv2Store as qqStore
+from .qqGuildv2PassivePool import PassivePool
 
 modelName = 'qqGuildv2SDK'
 event_action = None
@@ -117,12 +118,16 @@ sdkSubSelfOpenInfoFile = os.path.join('data', 'qqGuildv2', 'bot_self.json')
 sdkTokenInfo = {}
 sdkTokenRefreshAhead = 60.0  # token 提前刷新窗口(秒),文档:过期前 60s 内可换新,旧 token 仍有效
 sdkMsgidinfo = {}
-sdkMsgidinfoLock = threading.Lock()
+sdkMsgidinfoLock = threading.RLock()
 # 2026-11-17 起群聊被动回复有效期由 5 分钟延长至 60 分钟，本地 msg_seq 窗口要跟着
 # 对齐：提前过期会让同一个 msg_id 从 seq=1 重新计数，被平台按重复消息拒掉。
 # 窗口拉长后同一时刻在册的 msg_id 多了一个量级，容量同步放大。
 sdkMsgidinfoTTL = 3600.0
-sdkMsgidinfoMaxSize = 20000
+sdkMsgidinfoMaxSize = 128000
+_qq_passive_pool = PassivePool(sdkMsgidinfoLock)
+_qq_seq_origins = {}
+_qq_pool_permissions = OrderedDict()
+_QQ_PASSIVE_POOL_TIMEOUT = 20.0
 sdkEventidinfo = {}
 sdkEventidinfoLock = threading.Lock()
 sdkEventidinfoMaxSize = 10000
@@ -241,6 +246,7 @@ qqPassiveFallbackErrorCodes = {
     'event_id': {40034025, 40034026, 40034027, 40034128}
 }
 qqLocalPassiveFallbackErrors = {
+    'passive reply no longer available',
     'passive reply sequence cache is full',
     'passive reply count exceeded',
     'passive event reply cache is full',
@@ -313,7 +319,7 @@ sdkUnhandledEventMaxSize = 200
 # ACK 限制在途请求与排队任务,保持插件调度非阻塞。
 sdkInteractionAckMaxConcurrency = 8
 sdkInteractionAckMaxPending = 32
-sdkInteractionAckMaxQueueAge = 5.0
+sdkInteractionAckMaxQueueAge = 3.0
 # 用户信息缓存:消息/事件/mentions 中出现过的用户,按各类 openid 建索引,
 # 记录昵称/角色/union_openid 等,供 get_stranger_info / at 昵称补全使用。
 sdkUserInfo = {}
@@ -773,10 +779,15 @@ class api_templet(object):
 
             msg_res = None
             if req_type == 'POST':
-                msg_res = req.request(
-                    "POST", send_url, headers=headers, data=payload,
-                    timeout=OlivOS.webTool.OlivOS_http_timeout
-                )
+                timeout = OlivOS.webTool.OlivOS_http_timeout
+                deadline = getattr(self, '_qq_send_deadline', None)
+                if deadline is not None:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        return None
+                    connect, read = timeout if isinstance(timeout, tuple) else (timeout, timeout)
+                    timeout = req.adapters.TimeoutSauce(connect=connect, read=read, total=remaining)
+                msg_res = req.request("POST", send_url, headers=headers, data=payload, timeout=timeout)
             elif req_type == 'GET':
                 msg_res = req.request(
                     "GET", send_url, headers=headers,
@@ -2318,6 +2329,7 @@ def _do_qq_group_api_request(bot_info, api_obj, req_type, op_key, wait=False):
             'rate_limited': True,
             'backed_off': False
         }
+    observed_at = int(time.time()) if op_key == 'group_bot_state' else None
     api_obj.do_api(req_type)
     raw_obj = None
     if api_obj.res is not None:
@@ -2338,6 +2350,11 @@ def _do_qq_group_api_request(bot_info, api_obj, req_type, op_key, wait=False):
         and 200 <= api_obj.res_code < 300
         and all(code_val == 0 for code_val in api_codes)
     )
+    if flag_success and observed_at is not None and isinstance(raw_obj, dict):
+        allowed = raw_obj.get('allow_proactive_msg')
+        if type(allowed) is not bool and isinstance(raw_obj.get('data'), dict):
+            allowed = raw_obj['data'].get('allow_proactive_msg')
+        _record_qq_pool_permission(bot_hash, 'qq_group', group_openid, allowed, observed_at)
     is_denied = bool(api_codes & qqGroupApiDeniedCodes)
     if is_denied:
         _mark_qq_group_api_denied(bot_hash, op_key)
@@ -3413,7 +3430,10 @@ def _parse_qq_message_timestamp(timestamp, default=None):
     if isinstance(timestamp, bool):
         return default
     if isinstance(timestamp, (int, float)):
-        return int(timestamp)
+        try:
+            return int(timestamp)
+        except (ValueError, OverflowError):
+            return default
     if isinstance(timestamp, str):
         tmp_timestamp = timestamp.strip()
         if tmp_timestamp == '':
@@ -3492,7 +3512,8 @@ def _register_qq_rx_message(
     sender_name=None,
     timestamp=None,
     channel_id=None,
-    msg_idx=None
+    msg_idx=None,
+    passive_origin=None
 ):
     global sdkRxMessageInfoLastCleanup
     if message_id is None or str(message_id) == '':
@@ -3541,6 +3562,8 @@ def _register_qq_rx_message(
             'time': _parse_qq_message_timestamp(timestamp),
             'created_monotonic': now
         }
+        if passive_origin is not None:
+            sdkRxMessageInfo[cache_key]['passive_origin'] = passive_origin
     _register_qq_msg_idx(bot_hash, chat_type, chat_id, msg_idx, message_id)
     if sender_id is not None and str(sender_id) != '':
         _register_qq_user_info(
@@ -3975,12 +3998,12 @@ class _InteractionAckPool(object):
         self.lock = threading.Lock()
         self.workers = 0
 
-    def submit(self, bot_info, interaction_id, code=0):
+    def submit(self, bot_info, interaction_id, code=0, *, observation=None):
         with self.lock:
             if len(self.pending) >= self.max_pending:
                 return False
             self.pending.append((
-                time.monotonic(), event_action._ack_interaction_plant, bot_info, interaction_id, code
+                time.monotonic(), event_action._ack_interaction_plant, bot_info, interaction_id, code, observation
             ))
             if self.workers < self.max_workers:
                 self.workers += 1
@@ -3999,11 +4022,17 @@ class _InteractionAckPool(object):
                 if not self.pending:
                     self.workers -= 1
                     return
-                queued_at, callback, bot_info, interaction_id, code = self.pending.popleft()
+                queued_at, callback, bot_info, interaction_id, code, observation = self.pending.popleft()
             try:
                 # 网络阻塞后不继续发送积压的旧应答;仅限制排队时间,不替代 HTTP 超时。
                 if time.monotonic() - queued_at <= sdkInteractionAckMaxQueueAge:
-                    callback(bot_info, interaction_id, code)
+                    if observation is not None:
+                        observation['ack_started'] = time.monotonic()
+                    ack_result = callback(bot_info, interaction_id, code)
+                    if observation is not None:
+                        observation['ack_result'] = (time.monotonic(), ack_result)
+                elif observation is not None:
+                    observation['ack_queue_expired'] = True
             except Exception:
                 traceback.print_exc()
 
@@ -4252,6 +4281,83 @@ def _apply_incoming_sender(target_event, user_id, nickname, role='member', card=
         target_event.data.sender['card'] = card.strip()
 
 
+def _record_qq_pool_permission(bot_hash, chat_type, chat_id, allowed, timestamp):
+    if not isinstance(chat_id, str) or not chat_id or type(allowed) is not bool or timestamp <= 0:
+        return
+    key = (str(bot_hash), chat_type, chat_id)
+    with sdkMsgidinfoLock:
+        old = _qq_pool_permissions.get(key)
+        # 同一秒内无法确定开关事件顺序时，关闭优先。
+        if old is not None and (timestamp < old[0] or (timestamp == old[0] and not old[1])):
+            return
+        _qq_pool_permissions[key] = (timestamp, allowed)
+        _qq_pool_permissions.move_to_end(key)
+        if len(_qq_pool_permissions) > sdkMsgidinfoMaxSize:
+            _qq_pool_permissions.popitem(last=False)
+
+
+def _track_qq_pool_permission_event(bot_hash, event_type, data):
+    if not isinstance(data, dict):
+        return
+    if event_type in ('GROUP_MSG_RECEIVE', 'GROUP_MSG_REJECT', 'GROUP_DEL_ROBOT'):
+        chat_type, chat_id = 'qq_group', data.get('group_openid')
+    elif event_type in ('C2C_MSG_RECEIVE', 'C2C_MSG_REJECT', 'FRIEND_DEL'):
+        chat_type, chat_id = 'qq_private', data.get('openid', data.get('user_openid'))
+    else:
+        return
+    _record_qq_pool_permission(
+        bot_hash, chat_type, chat_id, event_type.endswith('_RECEIVE'),
+        _parse_qq_message_timestamp(data.get('timestamp'), default=0)
+    )
+
+
+def _register_qq_passive_origin(bot_hash, chat_type, chat_id, data, author, sender_id, self_ids):
+    msg_id = data.get('id')
+    if (not isinstance(msg_id, str) or not msg_id or msg_id.startswith('REFIDX_')
+            or not isinstance(chat_id, str) or not chat_id or not isinstance(sender_id, str)
+            or not sender_id or sender_id in self_ids or author.get('bot') is True):
+        return None
+    stamp = _parse_qq_message_timestamp(data.get('timestamp'), default=0)
+    if stamp <= 0:
+        return None
+    now = time.monotonic()
+    age = max(0, time.time() - stamp)
+    origin = (chat_type, chat_id, sender_id, now + sdkMsgidinfoTTL - age)
+    key = (str(bot_hash), msg_id)
+    with sdkMsgidinfoLock:
+        entry = _qq_seq_origins.get(key)
+        if entry is None or entry not in sdkMsgidinfo:
+            _qq_passive_pool.add(key[0], chat_type, chat_id, msg_id, sender_id, origin[3], now)
+    if chat_type == 'qq_private' and age < sdkMsgidinfoTTL:
+        _record_qq_pool_permission(bot_hash, chat_type, chat_id, author.get('allow_proactive_msg'), stamp)
+    return origin
+
+
+def _get_qq_passive_origin(bot_hash, msg_id, target_event=None):
+    key = (str(bot_hash), str(msg_id))
+    with sdkMsgidinfoLock:
+        old = sdkMsgidinfo.get(_qq_seq_origins.get(key))
+        if old is not None and 'origin' in old:
+            return old['origin']
+        event_source = getattr(target_event, '_qq_passive_source', None)
+        if event_source is not None and event_source[0] == key:
+            return event_source[1]
+        origin = _qq_passive_pool.origin(*key, time.monotonic())
+        if origin is not None:
+            return origin
+    with sdkRxMessageInfoLock:
+        item = sdkRxMessageInfo.get(key)
+        return item.get('passive_origin') if item is not None else None
+
+
+def prune_qq_passive_pool():
+    """由插件进程维护循环调用，与发信共享同一份内存。"""
+    now = time.monotonic()
+    with sdkMsgidinfoLock:
+        _qq_passive_pool.prune(now)
+        _prune_qq_msgidinfo(now)
+
+
 def get_Event_from_SDK(target_event):
     target_event.base_info['time'] = target_event.sdk_event.base_info['time']
     target_event.base_info['self_id'] = str(target_event.sdk_event.base_info['self_id'])
@@ -4268,6 +4374,7 @@ def get_Event_from_SDK(target_event):
     )
     event_type = target_event.sdk_event.payload.data.t
     event_data = target_event.sdk_event.payload.data.d
+    _track_qq_pool_permission_event(plugin_event_bot_hash, event_type, event_data)
     dedupe_key = _get_qq_event_dedupe_key(
         plugin_event_bot_hash,
         event_type,
@@ -4276,8 +4383,27 @@ def get_Event_from_SDK(target_event):
     if _is_qq_event_duplicate(dedupe_key):
         target_event.active = False
         return
+    if event_type == 'INTERACTION_CREATE':
+        received_at = time.monotonic()
+        interaction_id, interaction_type, resolved = _get_qq_interaction_info(event_data)
+        valid_button = interaction_id is not None and interaction_type == 11 and isinstance(resolved, dict)
+        observation = {'received_at': received_at} if valid_button else None
+        ack_scheduled = False
+        # ACK 不等首次 Bot 查询或群身份补全，避免把查询延迟算进按钮时限。
+        if interaction_id is not None and (valid_button or interaction_type == 12):
+            ack_bot = bot_info_T(
+                target_event.sdk_event.base_info['self_id'], target_event.sdk_event.base_info['token'],
+                model=target_event.platform['model']
+            )
+            ack_scheduled = _interaction_ack_pool.submit(ack_bot, interaction_id, observation=observation)
+            if not ack_scheduled and target_event.log_func is not None:
+                target_event.log_func(3, OlivOS.L10NAPI.getTrans(
+                    'OlivOS qqGuildv2SDK interaction ACK skipped: queue full or worker start failed',
+                    [], modelName
+                ), [(modelName, 'default')])
     if (isinstance(event_data, dict) and event_data.get('group_openid')
-            and event_type not in ('GROUP_AT_MESSAGE_CREATE', 'GROUP_MESSAGE_CREATE', 'GROUP_DEL_ROBOT')):
+            and event_type not in ('GROUP_AT_MESSAGE_CREATE', 'GROUP_MESSAGE_CREATE',
+                                   'GROUP_DEL_ROBOT', 'INTERACTION_CREATE')):
         _get_qq_group_self_open_id(
             plugin_event_bot_hash, event_data['group_openid'],
             bot_info_T(id=target_event.sdk_event.base_info['self_id'],
@@ -4589,6 +4715,11 @@ def get_Event_from_SDK(target_event):
                 target_event.data.extend['sub_self_open_id'] = sub_self_open_id
             if reference_message_id is not None:
                 target_event.data.extend['qq_reference_message_id'] = str(reference_message_id)
+            passive_origin = _register_qq_passive_origin(
+                plugin_event_bot_hash, 'qq_group', group_openid, event_data, author, member_openid, tmp_self_ids
+            )
+            if passive_origin is not None:
+                target_event._qq_passive_source = ((plugin_event_bot_hash, event_data['id']), passive_origin)
             _register_qq_rx_message(
                 plugin_event_bot_hash,
                 'qq_group',
@@ -4601,7 +4732,8 @@ def get_Event_from_SDK(target_event):
                 timestamp=event_data.get('timestamp', None),
                 msg_idx=_parse_qq_message_scene_ext(
                     event_data.get('message_scene', None)
-                ).get('msg_idx', None)
+                ).get('msg_idx', None),
+                passive_origin=passive_origin
             )
     elif target_event.sdk_event.payload.data.t == 'C2C_MESSAGE_CREATE':
         author = event_data.get('author', {})
@@ -4674,6 +4806,11 @@ def get_Event_from_SDK(target_event):
                 target_event.data.extend['sub_self_id'] = str(sdkSubSelfInfo[plugin_event_bot_hash])
             if reference_message_id is not None:
                 target_event.data.extend['qq_reference_message_id'] = str(reference_message_id)
+            passive_origin = _register_qq_passive_origin(
+                plugin_event_bot_hash, 'qq_private', user_openid, event_data, author, user_openid, tmp_self_ids
+            )
+            if passive_origin is not None:
+                target_event._qq_passive_source = ((plugin_event_bot_hash, event_data['id']), passive_origin)
             _register_qq_rx_message(
                 plugin_event_bot_hash,
                 'qq_private',
@@ -4686,7 +4823,8 @@ def get_Event_from_SDK(target_event):
                 timestamp=event_data.get('timestamp', None),
                 msg_idx=_parse_qq_message_scene_ext(
                     event_data.get('message_scene', None)
-                ).get('msg_idx', None)
+                ).get('msg_idx', None),
+                passive_origin=passive_origin
             )
     elif target_event.sdk_event.payload.data.t in [
         'MESSAGE_CREATE',
@@ -4945,8 +5083,7 @@ def get_Event_from_SDK(target_event):
         }
     elif target_event.sdk_event.payload.data.t == 'INTERACTION_CREATE':
         target_event.active = False
-        interaction_id, interaction_type, resolved = _get_qq_interaction_info(event_data)
-        if interaction_id is not None and interaction_type == 11 and isinstance(resolved, dict):
+        if valid_button:
             # 回调按钮走独立通知,不把 button_data 当成普通消息或指令解析。
             scene = event_data.get('scene', None)
             if scene not in ['group', 'c2c', 'guild']:
@@ -4990,9 +5127,10 @@ def get_Event_from_SDK(target_event):
                 'chat_type': chat_type,
                 'chat_id': chat_id,
                 'interaction_id': interaction_id,
-                # d.id 用于被动消息和互动应答;外层 payload.id 可能带事件名前缀。
+                # PUT 使用 d.id；POST 仍保留原值，待真实首包证据确认外层 ID 的行为。
                 'event_id': interaction_id,
-                'qq_auto_ack': False
+                'qq_auto_ack': ack_scheduled,
+                'qq_interaction_observation': observation
             }
         else:
             _record_unhandled_qq_event(
@@ -5001,20 +5139,6 @@ def get_Event_from_SDK(target_event):
                 target_event.sdk_event.payload.data.id,
                 event_data
             )
-        # 按钮和快捷菜单安排 code=0 应答;其他互动无需 ACK,同一 id 只安排一次。
-        if interaction_id is not None and (target_event.active or interaction_type == 12):
-            tmp_ack_bot_info = bot_info_T(
-                target_event.sdk_event.base_info['self_id'],
-                target_event.sdk_event.base_info['token']
-            )
-            ack_scheduled = _interaction_ack_pool.submit(tmp_ack_bot_info, str(interaction_id))
-            if target_event.active:
-                target_event.data.extend['qq_auto_ack'] = ack_scheduled
-            if not ack_scheduled and target_event.log_func is not None:
-                target_event.log_func(3, OlivOS.L10NAPI.getTrans(
-                    'OlivOS qqGuildv2SDK interaction ACK skipped: queue full or worker start failed',
-                    [], modelName
-                ), [(modelName, 'default')])
     elif target_event.sdk_event.payload.data.t in qqInternalEventTypes:
         # 其余对不上 OlivOS 标准事件的平台事件:解析后留在 SDK 层环形缓存
         target_event.active = False
@@ -5299,6 +5423,9 @@ def _get_qq_passive_scope(target_event, chat_type, chat_id, msg_id):
     的来处走，不能跟着本次发送的目标会话走。
     """
     bot_hash = str(getattr(getattr(target_event, 'bot_info', None), 'hash', ''))
+    passive_origin = _get_qq_passive_origin(bot_hash, msg_id, target_event)
+    if passive_origin is not None:
+        return passive_origin[:2]
     origin = _get_qq_rx_message(bot_hash, msg_id)
     if isinstance(origin, dict):
         origin_chat_type = origin.get('chat_type', None)
@@ -5317,6 +5444,94 @@ def _get_qq_passive_max_seq(scope_chat_type):
     if scope_chat_type == 'qq_private':
         return 4
     return qqGroupPassiveLimitStandard
+
+
+class _QQPassiveRoute:
+    """一次逻辑发送共用候选快照、当前凭据与主动切换状态。"""
+
+    def __init__(self, event, chat_type, chat_id, msg_id):
+        self.event = event
+        self.bot_hash = str(event.bot_info.hash)
+        self.chat_type = chat_type
+        self.chat_id = chat_id
+        self.initial_id = self.msg_id = None if msg_id is None else str(msg_id)
+        self.candidates = None
+        self.deadline = None
+        self.is_active = False
+        self.first_failure = None
+        origin = (_get_qq_passive_origin(self.bot_hash, self.initial_id, event)
+                  if self.initial_id is not None else None)
+        # 只有能归属到目标会话的直接回复才不要求主动推送授权。
+        self.allow_ungranted_pool = origin is not None and (
+            origin[:2] == (chat_type, chat_id)
+            or (origin[0] == 'qq_group' and chat_type == 'qq_private' and origin[2] == chat_id)
+        )
+
+    def _get_candidates(self):
+        if self.candidates is None:
+            with sdkMsgidinfoLock:
+                allowed = _qq_pool_permissions.get((self.bot_hash, self.chat_type, self.chat_id), (0, False))[1]
+                ids = (_qq_passive_pool.candidates(self.bot_hash, self.chat_type, self.chat_id, time.monotonic())
+                       if self.allow_ungranted_pool or allowed else ())
+            self.candidates = deque(candidate for candidate in ids if candidate != self.initial_id)
+        return self.candidates
+
+    def has_alternatives(self):
+        return bool(self._get_candidates())
+
+    def send(self, api_obj):
+        if self.deadline is None:
+            self.deadline = time.monotonic() + _QQ_PASSIVE_POOL_TIMEOUT
+            self._get_candidates()
+        while time.monotonic() < self.deadline:
+            if self.msg_id is None and not self.is_active:
+                candidates = self._get_candidates()
+                self.msg_id = candidates.popleft() if candidates else None
+                self.is_active = self.msg_id is None
+            event_action._clear_qq_passive_message(api_obj)
+            from_pool = self.msg_id is not None and self.msg_id != self.initial_id
+            result = event_action._prepare_qq_passive_message(
+                self.event, api_obj, self.chat_type, self.chat_id, self.msg_id, None,
+                require_candidate=from_pool, require_permission=from_pool and not self.allow_ungranted_pool
+            )
+            if result is None:
+                if time.monotonic() >= self.deadline:
+                    break
+                api_obj._qq_send_deadline = self.deadline
+                api_obj.do_api()
+                result = event_action._make_api_result(self.event, api_obj, self.chat_type, self.chat_id, 'send')
+                if not event_action._should_fallback_qq_passive(result, self.msg_id, None):
+                    result['data']['qq_delivery'] = 'active' if self.is_active else 'passive'
+                    if self.first_failure is not None and self.is_active:
+                        reply_id, failure, reason = self.first_failure
+                        result['data']['passive_fallback'] = {
+                            'attempted': True, 'reply_type': 'msg_id', 'reply_id': reply_id,
+                            'reason': reason, 'passive_result': failure
+                        }
+                        self.first_failure = None
+                    return result
+                self._discard_rejected()
+                reason = 'platform_rejected_passive_reply'
+            elif result['data']['error'] in qqLocalPassiveFallbackErrors:
+                reason = 'local_passive_reply_count_exceeded'
+            else:
+                return result
+            if self.first_failure is None:
+                self.first_failure = (self.msg_id, result, reason)
+            self.msg_id = None
+        return event_action._make_local_result(
+            self.chat_type, self.chat_id, 'send', 'QQ message send deadline exceeded'
+        )
+
+    def _discard_rejected(self):
+        key = (self.bot_hash, self.msg_id)
+        scope = _get_qq_passive_scope(self.event, self.chat_type, self.chat_id, self.msg_id)
+        seq_key = event_action._get_reply_seq_key(self.event, *scope, self.msg_id)
+        with sdkMsgidinfoLock:
+            record = sdkMsgidinfo.get(seq_key)
+            if record is not None:
+                record['invalid'] = True
+            _qq_passive_pool.discard(*key)
 
 
 class event_action_common(object):
@@ -5414,38 +5629,66 @@ class event_action_common(object):
         chat_type,
         chat_id,
         msg_id,
-        event_id
+        event_id,
+        require_candidate=False,
+        require_permission=False
     ):
         api_obj.data.msg_id = None if msg_id is None else str(msg_id)
         api_obj.data.event_id = None if event_id is None else str(event_id)
         if msg_id is not None and chat_type in ['qq_group', 'qq_private']:
-            # 计数范围跟着 msg_id 的来处走：群消息的 msg_id 私聊回复时与群内回复共用计数。
-            scope_chat_type, scope_chat_id = _get_qq_passive_scope(
-                target_event, chat_type, chat_id, msg_id
-            )
-            max_seq = _get_qq_passive_max_seq(scope_chat_type)
-            reply_seq_key = event_action._get_reply_seq_key(
-                target_event,
-                scope_chat_type,
-                scope_chat_id,
-                msg_id
-            )
-            msg_seq = get_msgid(reply_seq_key, max_seq=max_seq)
-            if msg_seq is None and scope_chat_type == 'qq_group':
-                # 普通成员只能回 5 次；机器人是群主/管理员时有 50 次。
-                # 触到基础上限才去查角色，常规路径不额外打接口。
-                try:
-                    scope_limit = _get_qq_group_passive_limit(
-                        str(target_event.bot_info.hash),
-                        scope_chat_id,
-                        get_SDK_bot_info_from_Event(target_event)
+            bot_hash = str(target_event.bot_info.hash)
+            msg_id, chat_id = str(msg_id), str(chat_id)
+            key = (bot_hash, msg_id)
+            origin = _get_qq_passive_origin(*key, target_event=target_event)
+            if origin is not None:
+                scope_chat_type, scope_chat_id, sender_id, _ = origin
+                if (origin[:2] != (chat_type, chat_id)
+                        and not (scope_chat_type == 'qq_group' and chat_type == 'qq_private'
+                                 and sender_id == chat_id)):
+                    return event_action._make_local_result(
+                        chat_type, chat_id, 'send', 'passive reply message belongs to another conversation'
                     )
-                except Exception:
-                    traceback.print_exc()
-                    scope_limit = max_seq
-                if scope_limit > max_seq:
-                    msg_seq = get_msgid(reply_seq_key, max_seq=scope_limit)
-            if msg_seq == 0:
+            else:
+                scope_chat_type, scope_chat_id = _get_qq_passive_scope(target_event, chat_type, chat_id, msg_id)
+            reply_seq_key = event_action._get_reply_seq_key(target_event, scope_chat_type, scope_chat_id, msg_id)
+            max_seq = _get_qq_passive_max_seq(scope_chat_type)
+
+            def reserve(limit, confirmed):
+                with sdkMsgidinfoLock:
+                    now = time.monotonic()
+                    if require_permission and not _qq_pool_permissions.get(
+                        (bot_hash, chat_type, chat_id), (0, False)
+                    )[1]:
+                        return -1
+                    old = sdkMsgidinfo.get(reply_seq_key, {})
+                    if (old.get('invalid') or (origin is not None and origin[3] <= now)
+                            or (require_candidate and _qq_passive_pool.origin(*key, now) is None)):
+                        return -1
+                    seq = get_msgid(reply_seq_key, max_seq=limit, source=(key, origin) if origin is not None else None)
+                    if confirmed and (seq is None or seq == limit):
+                        _qq_passive_pool.discard(*key)
+                    return seq
+
+            msg_seq = reserve(max_seq, scope_chat_type == 'qq_private')
+            if scope_chat_type == 'qq_group' and msg_seq in (None, max_seq):
+                if msg_seq is None:
+                    limit = _get_qq_group_passive_limit(
+                        bot_hash, scope_chat_id, get_SDK_bot_info_from_Event(target_event)
+                    )
+                    with sdkGroupPassiveLimitLock:
+                        cached = sdkGroupPassiveLimitInfo.get((bot_hash, scope_chat_id), {})
+                    known_member = (cached.get('member_role') == 'member'
+                                    and time.monotonic() - cached['cached_at'] < sdkGroupPassiveLimitTTL)
+                    msg_seq = reserve(limit, limit > max_seq or known_member)
+                else:
+                    with sdkGroupPassiveLimitLock:
+                        cached = sdkGroupPassiveLimitInfo.get((bot_hash, scope_chat_id), {})
+                    if (cached.get('member_role') == 'member'
+                            and time.monotonic() - cached['cached_at'] < sdkGroupPassiveLimitTTL):
+                        _qq_passive_pool.discard(*key)
+            if msg_seq == -1:
+                error = 'passive reply no longer available'
+            elif msg_seq == 0:
                 error = 'passive reply sequence cache is full'
             elif msg_seq is None:
                 error = 'passive reply count exceeded'
@@ -5584,6 +5827,32 @@ class event_action_common(object):
             'pending_review': flag_async_accepted,
             'response': raw_obj if raw_obj is not None else api_obj.res
         })
+        if operation == 'send' and chat_type in ('qq_group', 'qq_private'):
+            extend = getattr(getattr(target_event, 'data', None), 'extend', {})
+            observation = extend.get('qq_interaction_observation') if isinstance(extend, dict) else None
+            event_id = getattr(getattr(api_obj, 'data', None), 'event_id', None)
+            if observation is not None and event_id is not None:
+                payload_id = extend.get('qq_payload_id')
+                ack = observation.get('ack_result')
+                diagnostic = {
+                    'event_id_matches_body': event_id == extend.get('interaction_id'),
+                    'event_id_matches_envelope': payload_id is not None and event_id == payload_id,
+                    'envelope_prefixed': isinstance(payload_id, str) and payload_id.startswith('INTERACTION_CREATE:'),
+                    'ack_queued': extend.get('qq_auto_ack'),
+                    'ack_queue_expired': observation.get('ack_queue_expired', False),
+                    'ack_http_status': None if ack is None or ack[1] is None else ack[1][0],
+                    'ack_error_code': ack[1][1] if ack and ack[1] and type(ack[1][1]) is int else None,
+                    'ack_finished_ms': None if ack is None else round((ack[0] - observation['received_at']) * 1000),
+                    'send_elapsed_ms': round((time.monotonic() - observation['received_at']) * 1000)
+                }
+                res_data['data']['interaction_delivery'] = diagnostic
+                if not flag_success:
+                    event_action._log_qq_send_retry(
+                        target_event, chat_type, chat_id,
+                        '按钮被动发信 HTTP=%s code=%s %s' % (
+                            api_obj.res_code, api_code if type(api_code) is int else None, diagnostic
+                        )
+                    )
         if flag_success and operation == 'send' and message_id is not None:
             # 机器人自己发出的消息也进内容缓存:
             # 频道内用户引用机器人消息时,get_msg 凭该缓存取回内容。
@@ -5635,7 +5904,7 @@ class event_action_common(object):
             type(http_status) is not int
             or http_status < 400
             or http_status >= 500
-            or http_status == 429
+            or http_status in (408, 429)
         ):
             return False
         reply_type, _ = event_action._get_qq_passive_reply_info(msg_id, event_id)
@@ -5692,7 +5961,7 @@ class event_action_common(object):
             type(http_status) is not int
             or http_status < 400
             or http_status >= 500
-            or http_status == 429
+            or http_status in (408, 429)
         ):
             return False
         return event_action._qq_send_error_code(result) in qqSendRetryErrorCodes
@@ -5735,7 +6004,7 @@ class event_action_common(object):
             event_id
         )
 
-    def _retry_qq_send(target_event, api_obj, chat_type, chat_id, msg_id, event_id, result):
+    def _retry_qq_send(target_event, api_obj, chat_type, chat_id, msg_id, event_id, result, *, passive_route=None):
         """发送明确未成功的失败，最多追加三次请求；不确定结果绝不重发。"""
         if not event_action._should_retry_qq_send(result):
             return result
@@ -5745,20 +6014,21 @@ class event_action_common(object):
         for attempt, delay in enumerate(qqSendRetryDelays, 1):
             if not event_action._should_retry_qq_send(current):
                 break
-            reserve_error = event_action._reserve_qq_passive_slot(
-                target_event, api_obj, chat_type, chat_id, msg_id, event_id
-            )
-            if reserve_error is not None:
-                event_action._log_qq_send_retry(
-                    target_event, chat_type, chat_id,
-                    '消息发送失败 (错误码 %s)，被动回复额度不足，停止重试' % first_code
-                )
-                return current
             time.sleep(delay)
-            api_obj.do_api()
-            current = event_action._make_api_result(
-                target_event, api_obj, chat_type, chat_id, 'send'
-            )
+            if passive_route is not None:
+                current = passive_route.send(api_obj)
+            else:
+                reserve_error = event_action._reserve_qq_passive_slot(
+                    target_event, api_obj, chat_type, chat_id, msg_id, event_id
+                )
+                if reserve_error is not None:
+                    event_action._log_qq_send_retry(
+                        target_event, chat_type, chat_id,
+                        '消息发送失败 (错误码 %s)，被动回复额度不足，停止重试' % first_code
+                    )
+                    return current
+                api_obj.do_api()
+                current = event_action._make_api_result(target_event, api_obj, chat_type, chat_id, 'send')
             current['data']['send_retry'] = {
                 'attempted': True,
                 'attempts': attempt,
@@ -5855,7 +6125,9 @@ class event_action_common(object):
         chat_id,
         msg_id,
         event_id,
-        result
+        result,
+        *,
+        passive_route=None
     ):
         """长度类错误重试仍失败时的降级：markdown 转纯文本，再按字节拆段重发。
 
@@ -5867,7 +6139,9 @@ class event_action_common(object):
             return result
         if result.get('active', False):
             return result
-        if event_action._qq_send_error_code(result) not in qqSendLengthErrorCodes:
+        http_status = result['data'].get('http_status')
+        if (type(http_status) is not int or not 400 <= http_status < 500 or http_status in (408, 429)
+                or event_action._qq_send_error_code(result) not in qqSendLengthErrorCodes):
             return result
         msg_type = getattr(api_obj.data, 'msg_type', None)
         if msg_type == 2:
@@ -5896,6 +6170,8 @@ class event_action_common(object):
         else:
             return result
         max_parts = event_action._qq_send_max_fallback_parts(chat_type, msg_id, event_id)
+        if passive_route is not None and (passive_route.is_active or passive_route.has_alternatives()):
+            max_parts = qqSendLengthFallbackMaxParts
         parts = event_action._split_qq_text_by_bytes(text, max_parts=max_parts)
         if len(parts) == 0:
             return result
@@ -5908,6 +6184,18 @@ class event_action_common(object):
         results = []
         for part in parts:
             api_obj.data.content = part
+            if passive_route is not None:
+                part_result = passive_route.send(api_obj)
+                active = part_result['data'].get('qq_delivery') == 'active'
+                part_result['data']['send_length_fallback'] = {
+                    'reason': degrade_reason, 'part': len(results) + 1,
+                    'parts': len(parts), 'bytes': len(part.encode('utf-8')), 'active': active
+                }
+                active_parts += active
+                results.append(part_result)
+                if not part_result.get('active', False):
+                    break
+                continue
             if passive_mode:
                 # 每一段（包括第一段）都要拿新的 msg_seq / 新的 event 计数，
                 # 复用上一次失败的凭据会被平台按去重拒掉。
@@ -6048,6 +6336,16 @@ class event_action_common(object):
                 target_event, chat_id, op_key
             )
 
+    def _make_qq_passive_route(target_event, chat_type, chat_id, msg_id, event_id, enabled, ignore_event=False):
+        if not enabled or event_id is not None or chat_type not in ('qq_group', 'qq_private'):
+            return None
+        extend = getattr(getattr(target_event, 'data', None), 'extend', None)
+        if (not ignore_event and isinstance(extend, dict) and msg_id is None
+                and (extend.get('qq_event_type') == 'INTERACTION_CREATE'
+                     or extend.get('qq_event_type') in qqEventReplyTypes[chat_type])):
+            return None
+        return _QQPassiveRoute(target_event, chat_type, str(chat_id), msg_id)
+
     def _send_qq_api(
         target_event,
         api_obj,
@@ -6056,7 +6354,9 @@ class event_action_common(object):
         msg_id,
         event_id,
         allow_active_fallback=False,
-        allow_length_fallback=True
+        allow_length_fallback=True,
+        passive_route=None,
+        use_passive_pool=False
     ):
         message_reference = getattr(api_obj.data, 'message_reference', None)
         if chat_type in ['qq_group', 'qq_private'] and isinstance(message_reference, dict):
@@ -6077,6 +6377,21 @@ class event_action_common(object):
                     # 普通 message_id 无法映射为 REFIDX 时只取消可见引用，
                     # 不影响独立的 msg_id 被动回复凭据。
                     api_obj.data.message_reference = None
+        if passive_route is None and use_passive_pool:
+            passive_route = event_action._make_qq_passive_route(
+                target_event, chat_type, chat_id, msg_id, event_id, enabled=True
+            )
+        if passive_route is not None:
+            result = passive_route.send(api_obj)
+            result = event_action._retry_qq_send(
+                target_event, api_obj, chat_type, chat_id, msg_id, event_id, result, passive_route=passive_route
+            )
+            if allow_length_fallback:
+                result = event_action._fallback_qq_length_send(
+                    target_event, api_obj, chat_type, chat_id, msg_id, event_id, result, passive_route=passive_route
+                )
+            event_action._check_qq_group_send_result_suspect(target_event, chat_type, chat_id, result)
+            return result
         passive_error = event_action._prepare_qq_passive_message(
             target_event,
             api_obj,
@@ -6901,7 +7216,10 @@ class event_action_common(object):
         reply_msg_id=None,
         quote_msg_id=None,
         event_id=None,
-        force_active=False
+        force_active=False,
+        *,
+        ignore_event_passive=False,
+        passive_route=None
     ):
         content_parts = []
         image_sources = {}
@@ -6954,12 +7272,14 @@ class event_action_common(object):
             msg_id=reply_msg_id,
             event_id=event_id,
             quote_msg_id=quote_msg_id,
-            force_active=force_active
+            force_active=force_active,
+            ignore_event_passive=ignore_event_passive,
+            passive_route=passive_route
         )
         status = result.get('data', {}).get('http_status')
         if result.get('active', False):
             event_action._delete_markdown_images(target_event, uploaded)
-        elif status is None or status >= 500:
+        elif status in (None, 408) or status >= 500 or result['data'].get('partial'):
             # 结果不确定时保留素材，避免"其实发出去了又删掉"；
             # 素材会占用 100 张配额，需人工确认后用查询/删除接口清理。
             event_action._log_markdown_image(
@@ -6971,12 +7291,16 @@ class event_action_common(object):
                     ', '.join(str(image.get('image_id', '?')) for image in (uploaded or [])) or '无'
                 )
             )
-        else:
+        elif 400 <= status < 500:
             event_action._delete_markdown_images(target_event, uploaded)
+            if status == 429:
+                return result, None
             event_action._log_markdown_image(
                 target_event,
                 'Markdown 发送被拒绝 (HTTP %s)，回退到原有图文发送流程' % status
             )
+            if event_id is not None and result['data'].get('passive_fallback'):
+                event_id, force_active = None, True
             fallback_result = event_action.send_qq_msg(
                 target_event,
                 chat_id,
@@ -6986,7 +7310,9 @@ class event_action_common(object):
                 quote_msg_id=quote_msg_id,
                 event_id=event_id,
                 force_active=force_active,
-                allow_markdown=False
+                allow_markdown=False,
+                ignore_event_passive=ignore_event_passive,
+                passive_route=passive_route
             )
             fallback_result.setdefault('data', {})['markdown_fallback'] = (
                 'Markdown 发送被拒绝 (HTTP %s)' % status
@@ -7005,7 +7331,10 @@ class event_action_common(object):
         quote_msg_id=None,
         force_verify_image_resource=None,
         local_images=None,
-        force_active=False
+        force_active=False,
+        *,
+        ignore_event_passive=False,
+        passive_route=None
     ):
         res_data = OlivOS.contentAPI.api_result_data_template.universal_result()
         res_data['data']['chat_type'] = str(chat_type)
@@ -7122,7 +7451,9 @@ class event_action_common(object):
                     quote_msg_id=quote_msg_id,
                     event_id=event_id,
                     force_active=force_active,
-                    allow_markdown=False
+                    allow_markdown=False,
+                    ignore_event_passive=ignore_event_passive,
+                    passive_route=passive_route
                 )
                 fallback_result.setdefault('data', {})['markdown_fallback'] = upload_error
                 return fallback_result
@@ -7143,8 +7474,8 @@ class event_action_common(object):
 
         if chat_type in ['qq_group', 'qq_private']:
             if force_active:
-                msg_id, event_id = None, None
-            else:
+                msg_id = event_id = passive_route = None
+            elif not ignore_event_passive and passive_route is None:
                 msg_id, event_id = event_action._resolve_qq_passive_ids(
                     target_event,
                     chat_type,
@@ -7155,6 +7486,10 @@ class event_action_common(object):
             allow_active_fallback = (
                 msg_id is not None or event_id is not None
             )
+            if passive_route is None:
+                passive_route = event_action._make_qq_passive_route(
+                    target_event, chat_type, chat_id, msg_id, event_id, enabled=not force_active
+                )
         else:
             allow_active_fallback = False
 
@@ -7200,7 +7535,8 @@ class event_action_common(object):
             allow_active_fallback=allow_active_fallback,
             # 带本地图片时不要在长度降级里把 markdown 转成纯文本（那会丢图），
             # 交给下面的图文回退流程处理。
-            allow_length_fallback=local_images is None
+            allow_length_fallback=local_images is None,
+            passive_route=passive_route
         )
         event_action._attach_qq_log_content(res_data, tmp_log_content)
 
@@ -7208,7 +7544,7 @@ class event_action_common(object):
             result_status = res_data.get('data', {}).get('http_status')
             if res_data.get('active', False):
                 event_action._delete_markdown_images(target_event, uploaded)
-            elif result_status is None or result_status >= 500:
+            elif result_status in (None, 408) or result_status >= 500 or res_data['data'].get('partial'):
                 # 结果不确定时保留素材，避免"其实发出去了又删掉"；
                 # 素材会占用 100 张配额，需人工确认后用查询/删除接口清理。
                 event_action._log_markdown_image(
@@ -7220,8 +7556,10 @@ class event_action_common(object):
                         ', '.join(str(image.get('image_id', '?')) for image in (uploaded or [])) or '无'
                     )
                 )
-            else:
+            elif 400 <= result_status < 500:
                 event_action._delete_markdown_images(target_event, uploaded)
+                if result_status == 429:
+                    return res_data
                 event_action._log_markdown_image(
                     target_event,
                     'Markdown 发送被拒绝 (HTTP %s)，回退到原有图文发送流程'
@@ -7232,6 +7570,8 @@ class event_action_common(object):
                     local_images
                 )
                 if fallback_message is not None:
+                    if event_id is not None and res_data['data'].get('passive_fallback'):
+                        event_id, force_active = None, True
                     fallback_result = event_action.send_qq_msg(
                         target_event,
                         chat_id,
@@ -7241,7 +7581,9 @@ class event_action_common(object):
                         quote_msg_id=quote_msg_id,
                         event_id=event_id,
                         force_active=force_active,
-                        allow_markdown=False
+                        allow_markdown=False,
+                        ignore_event_passive=True,
+                        passive_route=passive_route
                     )
                     fallback_result.setdefault('data', {})['markdown_fallback'] = (
                         'Markdown 发送被拒绝 (HTTP %s)' % result_status
@@ -7392,7 +7734,8 @@ class event_action_common(object):
             chat_id,
             msg_id,
             event_id,
-            allow_active_fallback=allow_active_fallback
+            allow_active_fallback=allow_active_fallback,
+            use_passive_pool=not force_active
         )
         event_action._attach_qq_log_content(res_data, tmp_log_content)
 
@@ -7843,6 +8186,7 @@ class event_action_common(object):
             this_msg.metadata.interaction_id = str(interaction_id)
             this_msg.data.code = int(code)
             this_msg.do_api('PUT')
+            return this_msg.res_code, event_action._get_api_error_code(init_api_json(this_msg.res))
         except Exception:
             traceback.print_exc()
 
@@ -9533,19 +9877,24 @@ class markdown_tag:
         return res
 
 
-def get_msgid(key: str, max_seq=None):
+def _prune_qq_msgidinfo(now):
+    # 顺序按第一次分配保存；未过期的序号不能因容量被逐出。
+    while sdkMsgidinfo:
+        oldest_key = next(iter(sdkMsgidinfo))
+        oldest = sdkMsgidinfo[oldest_key]
+        if now - oldest['created_at'] < sdkMsgidinfoTTL:
+            break
+        sdkMsgidinfo.pop(oldest_key)
+        if 'source_key' in oldest:
+            _qq_seq_origins.pop(oldest['source_key'], None)
+
+
+def get_msgid(key: str, max_seq=None, *, source=None):
     """线程安全地分配被动回复序号；0 表示缓存已满，None 表示次数超限。"""
     key = str(key)
     now = time.monotonic()
     with sdkMsgidinfoLock:
-        # dict 保持插入顺序；created_at 不随回复更新，因此只需从最旧项开始清理。
-        while len(sdkMsgidinfo) > 0:
-            oldest_key = next(iter(sdkMsgidinfo))
-            oldest_data = sdkMsgidinfo[oldest_key]
-            if now - oldest_data['created_at'] < sdkMsgidinfoTTL:
-                break
-            sdkMsgidinfo.pop(oldest_key, None)
-
+        _prune_qq_msgidinfo(now)
         cache_data = sdkMsgidinfo.get(key)
         # 不逐出仍有效的旧 key，避免同一 msg_id 从 seq=1 重新开始而绕过上限。
         if cache_data is None and len(sdkMsgidinfo) >= sdkMsgidinfoMaxSize:
@@ -9553,11 +9902,15 @@ def get_msgid(key: str, max_seq=None):
         next_seq = 1 if cache_data is None else cache_data['seq'] + 1
         if max_seq is not None and next_seq > max_seq:
             return None
-        sdkMsgidinfo[key] = {
-            'seq': next_seq,
-            'created_at': now if cache_data is None else cache_data['created_at'],
-            'updated_at': now
-        }
+        if cache_data is None:
+            cache_data = {'created_at': now}
+            sdkMsgidinfo[key] = cache_data
+        cache_data['seq'] = next_seq
+        cache_data['updated_at'] = now
+        if source is not None and 'origin' not in cache_data:
+            source_key, origin = source
+            cache_data.update(source_key=source_key, origin=origin)
+            _qq_seq_origins[source_key] = key
         return next_seq
 
 

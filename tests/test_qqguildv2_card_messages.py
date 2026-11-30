@@ -13,6 +13,7 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 '''
 
 import json
+import time
 from types import SimpleNamespace
 from unittest.mock import Mock
 from urllib.parse import urlparse
@@ -47,6 +48,10 @@ def bot(monkeypatch):
     )
     monkeypatch.setattr(common, 'sdkSelfInfo', {bot.hash: {'id': 'bot', 'username': 'bot'}})
     monkeypatch.setattr(common, '_get_qq_group_self_open_id', lambda *args, **kwargs: 'bot')
+    monkeypatch.setattr(common, 'qqEventDedupeCache', {})
+    monkeypatch.setattr(common, '_qq_passive_pool', common.PassivePool(common.sdkMsgidinfoLock))
+    monkeypatch.setattr(common, '_qq_seq_origins', {})
+    monkeypatch.setattr(common, 'sdkRxMessageInfo', {})
     monkeypatch.setattr(
         common.req,
         'request',
@@ -65,7 +70,7 @@ def message_event(bot, event_type, data=None):
         },
         'group_openid': 'group',
         'content': '',
-        'timestamp': '2026-09-16T12:00:00+08:00'
+        'timestamp': int(time.time())
     }
     if data:
         body.update(data)

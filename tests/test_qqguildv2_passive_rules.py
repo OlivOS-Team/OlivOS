@@ -42,6 +42,8 @@ def bot(monkeypatch, tmp_path):
         'sdkGroupPassiveLimitInfo'
     ]:
         monkeypatch.setattr(common, name, {})
+    monkeypatch.setattr(common, '_qq_passive_pool', common.PassivePool(common.sdkMsgidinfoLock))
+    monkeypatch.setattr(common, '_qq_seq_origins', {})
     monkeypatch.setattr(common, '_get_qq_group_self_open_id', lambda *args: 'bot')
     monkeypatch.setattr(common.req, 'request', Mock(side_effect=AssertionError('Unexpected network call')))
     return bot
@@ -53,7 +55,7 @@ def message_event(bot, event_type, data=None):
         'author': {'member_openid': 'member', 'user_openid': 'user', 'username': 'tester'},
         'group_openid': 'group',
         'content': '',
-        'timestamp': '2026-11-18T12:00:00+08:00',
+        'timestamp': int(time.time()),
         **(data or {})
     }
     payload = SDK.PAYLOAD.rxPacket({'op': 0, 's': 1, 't': event_type, 'd': body})
@@ -91,7 +93,6 @@ def test_group_message_id_resolves_for_private_reply_to_sender(bot):
 def test_private_reply_passes_group_message_id_to_direct_api(bot, monkeypatch):
     request = send_recorder(monkeypatch)
     event = message_event(bot, 'GROUP_MESSAGE_CREATE')
-    common._register_qq_rx_message(bot.hash, 'qq_group', 'group', 'test-message')
     message = OlivOS.messageAPI.Message_templet('olivos_string', 'hello')
 
     result = SDK.event_action.send_qq_msg(
@@ -107,7 +108,8 @@ def test_private_reply_passes_group_message_id_to_direct_api(bot, monkeypatch):
 def test_group_and_private_replies_share_one_message_quota(bot, monkeypatch):
     send_recorder(monkeypatch, [(200, {'id': 'a'}), (200, {'id': 'b'}), (200, {'id': 'c'})])
     event = message_event(bot, 'GROUP_MESSAGE_CREATE')
-    common._register_qq_rx_message(bot.hash, 'qq_group', 'group', 'test-message')
+    common.sdkRxMessageInfo.clear()
+    common._qq_passive_pool.discard(str(bot.hash), 'test-message')
     message = OlivOS.messageAPI.Message_templet('olivos_string', 'hello')
 
     SDK.event_action.send_qq_msg(event, 'group', message, reply_msg_id='test-message')
@@ -155,7 +157,6 @@ def test_group_reply_limit_reaches_fifty_for_administrator(bot, monkeypatch):
 def test_private_group_reply_uses_group_limit(bot, monkeypatch):
     monkeypatch.setattr(common, '_get_qq_group_passive_limit', lambda *args, **kwargs: 50)
     event = message_event(bot, 'GROUP_MESSAGE_CREATE')
-    common._register_qq_rx_message(bot.hash, 'qq_group', 'group', 'test-message')
 
     for _ in range(6):
         assert SDK.event_action._prepare_qq_passive_message(

@@ -17,6 +17,7 @@ import copy
 import json
 import queue
 import threading
+import time
 from types import SimpleNamespace
 from unittest.mock import Mock
 from urllib.parse import urlparse
@@ -388,3 +389,37 @@ def test_button_click_indeapi_message_sends_passive_event_id(
     assert 'msg_id' not in body
     assert body['content'] == '收到'
     assert ack[1].wait(1)
+
+
+def test_rejected_button_event_does_not_borrow_message_pool(bot, monkeypatch):
+    monkeypatch.setattr(common, 'getTokenNow', lambda _: None)
+    monkeypatch.setattr(common, '_qq_pool_permissions', common.OrderedDict())
+    pool = common.PassivePool(common.sdkMsgidinfoLock)
+    monkeypatch.setattr(common, '_qq_passive_pool', pool)
+    now = time.monotonic()
+    pool.add(str(bot.hash), 'qq_group', 'group', 'old-message', 'member', now + 60, now)
+    common._record_qq_pool_permission(bot.hash, 'qq_group', 'group', True, int(time.time()))
+    posts = []
+
+    def respond(method, url, **kwargs):
+        if method == 'PUT':
+            return SimpleNamespace(text='{"err_code":"untrusted-ack-detail"}', status_code=200)
+        posts.append(json.loads(kwargs['data']))
+        if len(posts) == 1:
+            return SimpleNamespace(text='{"code":40034027}', status_code=400)
+        return SimpleNamespace(text='{"id":"sent"}', status_code=200)
+
+    monkeypatch.setattr(common.req, 'request', respond)
+    event = OlivOS.API.Event(interaction(bot, button_body()))
+    event.bot_info = bot
+    original = event.indeAPI.send_message('qq_group', 'group', 'one', flag_log=False)
+    next_result = event.indeAPI.send_message('qq_group', 'group', 'two', flag_log=False)
+
+    assert original['active'] and next_result['active']
+    assert [(body.get('event_id'), body.get('msg_id')) for body in posts] == [
+        ('interaction-1', None), (None, None), (None, None),
+    ]
+    diagnostic = original['data']['passive_fallbacks'][0]['passive_result']['data']['interaction_delivery']
+    assert diagnostic['event_id_matches_body'] and not diagnostic['event_id_matches_envelope']
+    assert diagnostic['ack_error_code'] is None
+    assert 'untrusted-ack-detail' not in repr(diagnostic)
