@@ -75,4 +75,4 @@ if __name__ == '__main__':
     context.load_verify_locations(cadata=pem.decode('ascii'))
     if not context.get_ca_certs():
         sys.exit('产物中没有可用于 TLS 验证的根证书。')
-    print(f'已验证产物的 certifi {certifi.__version__} 根证书包。')
+    print(f'certifi {certifi.__version__}: OK')
