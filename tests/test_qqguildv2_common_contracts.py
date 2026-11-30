@@ -467,7 +467,6 @@ def test_delete_message_routes_each_chat_type(monkeypatch, chat_type, api_name, 
     fake_api = FakeAPI('', 200 if chat_type.startswith('qq_') else 204)
     monkeypatch.setattr(common.API, api_name, lambda bot_info, fake_api=fake_api: fake_api)
     monkeypatch.setattr(common, 'get_SDK_bot_info_from_Event', lambda event: None)
-    monkeypatch.setattr(common, '_check_sent_message_for_delete', lambda *args: None)
     monkeypatch.setattr(common, '_acquire_delete_rate', lambda bot_hash: True)
     result = ACTION.delete_message(make_event(), chat_type, 'chat-1', 'm1')
     assert result['active'] is True
@@ -491,29 +490,18 @@ def test_delete_message_validates_target_before_network(monkeypatch, chat_type, 
     assert result['data']['error'] == error
 
 
-@pytest.mark.parametrize('delete_error,rate_allowed,error', [
-    ('message not recallable', True, 'message not recallable'),
-    (None, False, 'message recall rate limit exceeded'),
-])
-def test_delete_message_stops_on_cache_or_rate_limit(monkeypatch, delete_error, rate_allowed, error):
-    '''撤回缓存校验或频率限制失败时应停止并返回明确错误。'''
+def test_delete_message_stops_on_rate_limit(monkeypatch):
+    '''本地 10 QPS 令牌用尽时应停止并返回明确错误。'''
 
-    monkeypatch.setattr(common, '_check_sent_message_for_delete', lambda *args: delete_error)
-    monkeypatch.setattr(common, '_acquire_delete_rate', lambda bot_hash: rate_allowed)
+    monkeypatch.setattr(common, '_acquire_delete_rate', lambda bot_hash: False)
     result = ACTION.delete_message(make_event(), 'qq_group', 'group-1', 'm1')
     assert result['active'] is False
-    assert result['data']['error'] == error
+    assert result['data']['error'] == 'message recall rate limit exceeded'
 
 
-def test_delete_message_does_not_prejudge_recall_window(monkeypatch):
-    '''超过 2 分钟的消息不得被本地预判拦下，时限交给平台判断。'''
+def test_delete_message_sends_regardless_of_message_age(monkeypatch):
+    '''撤回不再做本地时限预判，旧消息也直接交给平台判断。'''
 
-    monkeypatch.setattr(common, 'sdkSentMessageInfo', {
-        ('bot-hash', 'qq_group', 'group-1', 'm1'): {
-            'created_monotonic': 0.0,
-            'timestamp': None
-        }
-    })
     monkeypatch.setattr(common, '_acquire_delete_rate', lambda bot_hash: True)
     fake_api = FakeAPI(
         '{"message":"已超出消息撤回时限","code":40064004,"err_code":40064004}',
@@ -524,6 +512,7 @@ def test_delete_message_does_not_prejudge_recall_window(monkeypatch):
     result = ACTION.delete_message(make_event(), 'qq_group', 'group-1', 'm1')
     assert fake_api.calls == ['DELETE']
     assert result['data']['http_status'] == 400
+    assert result['data']['code'] == 40064004
 
 
 @pytest.mark.parametrize('body,expected_code,expected_error_code', [
@@ -547,7 +536,6 @@ def test_delete_message_exposes_short_code_and_err_code(
 ):
     '''返回结构同时暴露平台原始短码 code 与 error_code(err_code 优先)。'''
 
-    monkeypatch.setattr(common, '_check_sent_message_for_delete', lambda *args: None)
     monkeypatch.setattr(common, '_acquire_delete_rate', lambda bot_hash: True)
     fake_api = FakeAPI(body, 400)
     monkeypatch.setattr(common.API, 'deleteQQMessage', lambda bot_info: fake_api)

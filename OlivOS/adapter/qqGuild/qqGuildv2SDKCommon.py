@@ -133,10 +133,6 @@ sdkGroupPassiveLimitTTL = 21600.0
 qqGroupPassiveLimitStandard = 5
 qqGroupPassiveLimitManager = 50
 qqGroupPassiveLimitRelation = {'owner', 'admin'}
-sdkSentMessageInfo = {}
-sdkSentMessageInfoLock = threading.Lock()
-sdkSentMessageInfoLastCleanup = 0.0
-sdkSentMessageInfoMaxSize = 20000
 sdkDeleteRateInfo = {}
 sdkDeleteRateInfoLock = threading.Lock()
 sdkSelfInfo = {}
@@ -5589,13 +5585,6 @@ class event_action_common(object):
             'response': raw_obj if raw_obj is not None else api_obj.res
         })
         if flag_success and operation == 'send' and message_id is not None:
-            _register_sent_message(
-                target_event.bot_info.hash,
-                chat_type,
-                chat_id,
-                message_id,
-                timestamp=timestamp
-            )
             # 机器人自己发出的消息也进内容缓存:
             # 频道内用户引用机器人消息时,get_msg 凭该缓存取回内容。
             sent_sender_name = None
@@ -7486,20 +7475,6 @@ class event_action_common(object):
             )
 
         if chat_type in ['qq_group', 'qq_private']:
-            delete_error = _check_sent_message_for_delete(
-                target_event.bot_info.hash,
-                chat_type,
-                chat_id,
-                message_id
-            )
-            if delete_error is not None:
-                return event_action._make_local_result(
-                    chat_type,
-                    chat_id,
-                    'delete',
-                    delete_error,
-                    message_id=message_id
-                )
             if not _acquire_delete_rate(target_event.bot_info.hash):
                 return event_action._make_local_result(
                     chat_type,
@@ -7532,13 +7507,6 @@ class event_action_common(object):
             'delete',
             fallback_message_id=message_id
         )
-        if res_data['active']:
-            _forget_sent_message(
-                target_event.bot_info.hash,
-                chat_type,
-                chat_id,
-                message_id
-            )
         if not res_data['active'] and target_event.log_func is not None:
             try:
                 target_event.log_func(
@@ -9619,69 +9587,6 @@ def use_eventid(key: str, max_count: int, ttl: float):
             'ttl': float(ttl)
         }
         return next_count
-
-
-def _register_sent_message(bot_hash, chat_type, chat_id, message_id, timestamp=None):
-    """记录本进程发出的消息，用于撤回前的会话和时限校验。"""
-    global sdkSentMessageInfoLastCleanup
-
-    if message_id is None:
-        return
-    now = time.monotonic()
-    cache_key = (str(bot_hash), str(chat_type), str(chat_id), str(message_id))
-    with sdkSentMessageInfoLock:
-        if now - sdkSentMessageInfoLastCleanup >= 60:
-            expired_keys = [
-                key
-                for key, data in sdkSentMessageInfo.items()
-                if now - data['created_monotonic'] >= 600
-            ]
-            for key in expired_keys:
-                sdkSentMessageInfo.pop(key, None)
-            sdkSentMessageInfoLastCleanup = now
-        sdkSentMessageInfo[cache_key] = {
-            'created_monotonic': now,
-            'timestamp': timestamp
-        }
-        if len(sdkSentMessageInfo) > sdkSentMessageInfoMaxSize:
-            oldest_key = min(
-                sdkSentMessageInfo,
-                key=lambda key: sdkSentMessageInfo[key]['created_monotonic']
-            )
-            sdkSentMessageInfo.pop(oldest_key, None)
-
-
-def _check_sent_message_for_delete(bot_hash, chat_type, chat_id, message_id):
-    """只做会话归属校验；撤回时限与操作权限交给平台判断。
-
-    官方对撤回时限的判定与群内身份相关（管理员对普通成员消息、机器人对自己发出的消息
-    实际表现并不一致），本地猜不准，预判只会把平台的合法操作挡在外面。
-    因此这里只保留本进程能确定的一条：消息 ID 属于另一个会话，防止插件传错 ID 误撤。
-    进程重启后缓存为空，未知消息一律交给平台判断。
-    """
-    bot_hash = str(bot_hash)
-    chat_type = str(chat_type)
-    chat_id = str(chat_id)
-    message_id = str(message_id)
-    with sdkSentMessageInfoLock:
-        for cache_key in sdkSentMessageInfo:
-            if cache_key[0] == bot_hash and cache_key[3] == message_id:
-                if cache_key[1] == chat_type and cache_key[2] == chat_id:
-                    return None
-                return 'message does not belong to the target chat'
-    return None
-
-
-def _forget_sent_message(bot_hash, chat_type, chat_id, message_id):
-    """撤回成功后移除本地归属记录。"""
-    cache_key = (
-        str(bot_hash),
-        str(chat_type),
-        str(chat_id),
-        str(message_id)
-    )
-    with sdkSentMessageInfoLock:
-        sdkSentMessageInfo.pop(cache_key, None)
 
 
 def _acquire_delete_rate(bot_hash):

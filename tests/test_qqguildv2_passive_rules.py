@@ -38,7 +38,7 @@ def bot(monkeypatch, tmp_path):
     for name in [
         'qqEventDedupeCache', 'sdkUserInfo', 'sdkSubSelfInfo',
         'sdkRxMessageInfo', 'sdkForwardMessageInfo', 'sdkMsgIdxInfo',
-        'sdkMsgidinfo', 'sdkEventidinfo', 'sdkSentMessageInfo',
+        'sdkMsgidinfo', 'sdkEventidinfo',
         'sdkGroupPassiveLimitInfo'
     ]:
         monkeypatch.setattr(common, name, {})

@@ -373,7 +373,6 @@ def test_button_click_indeapi_message_sends_passive_event_id(
     monkeypatch.setattr(common.req, 'request', request)
     monkeypatch.setattr(common, 'getTokenNow', lambda _: None)
     monkeypatch.setattr(common, 'sdkMsgidinfo', {})
-    monkeypatch.setattr(common, 'sdkSentMessageInfo', {})
 
     result = event.indeAPI.send_message(target_type, chat_id, '收到', flag_log=False)
 
