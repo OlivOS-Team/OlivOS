@@ -9,6 +9,7 @@
 """
 
 import json
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -261,7 +262,9 @@ def _install_harness(monkeypatch, records, accounts, model_type):
     return control_queue
 
 
-def _run_model(monkeypatch, tmp_path, model_type):
+def _run_model(monkeypatch, tmp_path, model_type, argv=None):
+    if argv is not None:
+        monkeypatch.setattr(sys, 'argv', argv)
     records = {
         'instances': [],
         'constructed': [],
@@ -331,3 +334,20 @@ def test_model_type_startup_baseline(monkeypatch, tmp_path, model_type):
     elif contract.kind == 'control':
         assert _target_starts(records, 'target') == []
         assert records['host_ui'] == []
+
+
+def test_proc_templet_start_unity_mode_dispatch(monkeypatch):
+    """锁定 start_unity 的现状：processing->start、threading->start_lite、未知返回 None。"""
+    proc = OlivOS.API.Proc_templet(Proc_name='probe', rx_queue=None)
+    monkeypatch.setattr(proc, 'start', lambda: 'process')
+    monkeypatch.setattr(proc, 'start_lite', lambda: 'thread')
+
+    assert proc.start_unity('processing') == 'process'
+    assert proc.start_unity('threading') == 'thread'
+    assert proc.start_unity('unknown') is None
+
+
+def test_multi_login_ui_is_skipped_with_noblock(monkeypatch, tmp_path):
+    records, _bot, _queue = _run_model(
+        monkeypatch, tmp_path, 'multiLoginUI', argv=['main.py', '--noblock'])
+    assert records['host_ui'] == []

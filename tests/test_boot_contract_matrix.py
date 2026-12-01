@@ -5,6 +5,7 @@
 都必须同步更新本文件，否则元测试直接失败。
 """
 
+import copy
 import re
 from pathlib import Path
 from typing import NamedTuple, Optional
@@ -234,6 +235,15 @@ def test_config_patch_models_are_effective():
     result = OlivOS.bootAPI.get_patch_config(basic, patch)
     assert result['models']['m']['enable'] is False
     assert result['models']['m']['value'] == 1
+
+
+def test_get_patch_config_mutates_basic_in_place_current_behavior():
+    """锁定现状：get_patch_config 原地修改入参；本次重构不修这个行为。"""
+    basic = copy.deepcopy(OlivOS.bootDataAPI.default_Conf)
+    result = OlivOS.bootAPI.get_patch_config(basic, {'system': {'name': 'Patched'}})
+
+    assert result is basic
+    assert basic['system']['name'] == 'Patched'
 
 
 def test_entry_contract_cases_are_anchored_in_current_entrypoints():
