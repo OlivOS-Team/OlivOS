@@ -144,8 +144,7 @@ ENTRY_CONTRACT_CASES = {
 
 
 def _model_types_from_code():
-    source = BOOT_API_PATH.read_text(encoding='utf-8')
-    return set(re.findall(r"basic_conf_models_this\['type'\] == '([^']+)'", source))
+    return set(OlivOS.bootModelAPI.MODEL_HANDLERS)
 
 
 def _control_actions_from_code():

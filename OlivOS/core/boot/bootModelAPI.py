@@ -106,7 +106,7 @@ def handle_plugin(ctx, model_conf, mode):
         restart_interval_minutes=model_conf.get('restart_interval_minutes', 0),
         enable_gui=not ctx.webui_only,
     )
-    ctx.start_component(model_conf['name'], plugin_proc, mode='processing')
+    ctx.start_component(model_conf['name'], plugin_proc, model_conf=model_conf)
     return ModelResult.HANDLED
 
 
@@ -186,7 +186,7 @@ def handle_statistics(ctx, model_conf, mode):
         control_queue=ctx.control.control_queue,
         logger_proc=ctx.procs.get(logger_name),
     )
-    ctx.start_component(name, statistics_proc, mode='threading')
+    ctx.start_component(name, statistics_proc, model_conf=model_conf)
     return ModelResult.HANDLED
 
 
@@ -206,7 +206,7 @@ def handle_webUI(ctx, model_conf, mode):
         account_path=ctx.models['OlivOS_account_config']['data']['path'],
         runtime=ctx.procs,
     )
-    ctx.start_component(name, webui_proc, mode='threading')
+    ctx.start_component(name, webui_proc, model_conf=model_conf)
     schedule_status_packet = ctx.schedule_status_packet
     if schedule_status_packet is not None:
         ctx.procs[name].Proc_info.rx_queue.put(schedule_status_packet, block=False)
