@@ -310,6 +310,9 @@ CI 顺序为 **Lint → Test → Build**（`.github/workflows/build.yml`），�
 
 - `conf/basic.json` 是基础配置；`conf/config.json` 是补丁配置，启动时由 `bootAPI.get_patch_config`
   深合并；两者不存在时退化为 `bootDataAPI.default_Conf`。
+- 启动时 `bootConfigAPI.load_boot_config` 会调用 `validate_boot_config` 校验 `system`/`models`/`queue`、
+  `system.init` 引用、`control_queue` 与 `event`/`type_event` 结构；缺字段会抛出包含模型名的 `ValueError`。
+  可选字段读取用 `bootConfigAPI.model_option`，必需字段用 `model_required`。未知模型 type 仍静默跳过。
 - 队列名、模型表、初始化顺序、账号更新时要通知哪些模型，全部由 `default_Conf` + `bootAPI` 的分支共同决定，
   两边必须保持一致。
 - `conf/account.json` 存账号（`id` / `enable` / `password` / `sdk_type` / `platform_type` /

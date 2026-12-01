@@ -24,6 +24,8 @@ import time
 
 import OlivOS
 
+from . import bootConfigAPI
+
 modelName = 'bootModelAPI'
 
 
@@ -102,8 +104,9 @@ def handle_plugin(ctx, model_conf, mode):
         treading_mode=model_conf['treading_mode'],
         restart_gate=model_conf['restart_gate'],
         enable_auto_restart=model_conf['enable_auto_restart'],
-        restart_at=model_conf.get('restart_at', []),
-        restart_interval_minutes=model_conf.get('restart_interval_minutes', 0),
+        restart_at=bootConfigAPI.model_option(model_conf, 'restart_at', []),
+        restart_interval_minutes=bootConfigAPI.model_option(
+            model_conf, 'restart_interval_minutes', 0),
         enable_gui=not ctx.webui_only,
     )
     ctx.start_component(model_conf['name'], plugin_proc, model_conf=model_conf)
@@ -176,11 +179,11 @@ def handle_statistics(ctx, model_conf, mode):
     name = model_conf['name']
     if name in ctx.procs:
         return ModelResult.HANDLED
-    logger_name = model_conf.get('logger_proc')
+    logger_name = bootConfigAPI.model_option(model_conf, 'logger_proc')
     statistics_proc = OlivOS.statisticsAPI.server(
         Proc_name=name,
-        scan_interval=model_conf.get('interval', 1),
-        dead_interval=model_conf.get('dead_interval', 1),
+        scan_interval=bootConfigAPI.model_option(model_conf, 'interval', 1),
+        dead_interval=bootConfigAPI.model_option(model_conf, 'dead_interval', 1),
         rx_queue=None,
         tx_queue=None,
         control_queue=ctx.control.control_queue,
@@ -720,7 +723,7 @@ MODEL_HANDLERS = {
 
 
 def dispatch(ctx, model_conf, mode):
-    handler = MODEL_HANDLERS.get(model_conf.get('type'))
+    handler = MODEL_HANDLERS.get(bootConfigAPI.model_option(model_conf, 'type'))
     if handler is None:
         return ModelResult.UNHANDLED
     return handler(ctx, model_conf, mode)

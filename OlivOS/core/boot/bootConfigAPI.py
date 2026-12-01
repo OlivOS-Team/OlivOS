@@ -64,6 +64,71 @@ def ensure_statistics_model(basic_conf):
     return basic_conf
 
 
+def model_option(model_conf, key, default=None):
+    '''读取可选模型字段；配置不是字典时返回默认值。'''
+    if not isinstance(model_conf, dict):
+        return default
+    return model_conf.get(key, default)
+
+
+def model_required(model_conf, key, model_name=None):
+    '''读取必需模型字段；缺失时抛出包含模型名的配置错误。'''
+    if isinstance(model_conf, dict) and key in model_conf:
+        return model_conf[key]
+    if model_name is None:
+        model_name = model_conf.get('name') if isinstance(model_conf, dict) else '<unknown>'
+    raise ValueError('配置错误：模型 [%s] 缺少字段 %s' % (model_name, key))
+
+
+def validate_boot_config(config):
+    '''启动前校验配置骨架；只校验结构，不改变字段语义。'''
+    if not isinstance(config, dict):
+        raise ValueError('配置错误：基础配置必须是 JSON 对象')
+    system = config.get('system')
+    models = config.get('models')
+    queues = config.get('queue')
+    if not isinstance(system, dict):
+        raise ValueError('配置错误：system 必须是对象')
+    if not isinstance(models, dict):
+        raise ValueError('配置错误：models 必须是对象')
+    if not isinstance(queues, list) or not all(isinstance(item, str) for item in queues):
+        raise ValueError('配置错误：queue 必须是字符串列表')
+    control_queue = system.get('control_queue')
+    if control_queue is not None and control_queue not in queues:
+        raise ValueError('配置错误：system.control_queue [%s] 不在 queue 中' % control_queue)
+    init_list = system.get('init', [])
+    if not isinstance(init_list, list):
+        raise ValueError('配置错误：system.init 必须是列表')
+    for name in init_list:
+        model_conf = models.get(name)
+        if not isinstance(model_conf, dict):
+            raise ValueError('配置错误：system.init 引用了不存在的模型 [%s]' % name)
+        model_name = model_option(model_conf, 'name', name)
+        model_required(model_conf, 'name', model_name)
+        model_required(model_conf, 'type', model_name)
+        model_required(model_conf, 'enable', model_name)
+        if not isinstance(model_conf['enable'], bool):
+            raise ValueError('配置错误：模型 [%s] 的 enable 必须是布尔值' % model_name)
+        if not isinstance(model_conf['type'], str):
+            raise ValueError('配置错误：模型 [%s] 的 type 必须是字符串' % model_name)
+        logger_name = model_conf.get('logger_proc')
+        if logger_name is not None and logger_name not in models:
+            raise ValueError(
+                '配置错误：模型 [%s] 的 logger_proc [%s] 不存在' % (model_name, logger_name))
+    for table_name in ('event', 'type_event'):
+        table = system.get(table_name)
+        if table is None:
+            continue
+        if not isinstance(table, dict):
+            raise ValueError('配置错误：system.%s 必须是对象' % table_name)
+        for event_name, model_list in table.items():
+            if not isinstance(model_list, list) or not all(
+                    isinstance(item, str) for item in model_list):
+                raise ValueError(
+                    '配置错误：system.%s[%s] 必须是字符串列表' % (table_name, event_name))
+    return config
+
+
 def load_boot_config(basic_conf_path, patch_conf_path, preload_print=None):
     '''按现有顺序读取基础/补丁配置；日志文案与默认配置引用语义保持不变。'''
     print_fn = preload_print or print
@@ -109,6 +174,7 @@ def load_boot_config(basic_conf_path, patch_conf_path, preload_print=None):
         print_fn('patch config from [%s] ... done' % patch_conf_path)
 
     ensure_statistics_model(basic_conf)
+    validate_boot_config(basic_conf)
     return basic_conf
 
 

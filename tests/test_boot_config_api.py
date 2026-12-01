@@ -1,6 +1,9 @@
 """阶段 B1：配置装载器行为基线。"""
 
+import copy
 import json
+
+import pytest
 
 import OlivOS
 from OlivOS.core.boot import bootConfigAPI
@@ -47,8 +50,8 @@ def test_patch_merges_in_place_and_keeps_unrelated_model_fields(tmp_path, monkey
         },
         'queue': ['control'],
         'models': {
-            'logger': {'type': 'logger', 'enable': True},
-            'm': {'type': 'custom', 'enable': True, 'value': 1},
+            'logger': {'name': 'logger', 'type': 'logger', 'enable': True},
+            'm': {'name': 'm', 'type': 'custom', 'enable': True, 'value': 1},
         },
     }
     patch = {'system': {'name': 'Patched'}, 'models': {'m': {'enable': False}}}
@@ -89,3 +92,87 @@ def test_get_patch_config_wrapper_delegates_to_config_module():
     result = OlivOS.bootAPI.get_patch_config(basic, {'system': {'name': 'B'}})
     assert result is basic
     assert result['system']['name'] == 'B'
+
+
+def test_model_option_reads_optional_fields_with_default():
+    assert bootConfigAPI.model_option({'value': 1}, 'value', 0) == 1
+    assert bootConfigAPI.model_option({}, 'value', 0) == 0
+    assert bootConfigAPI.model_option(None, 'value', 0) == 0
+
+
+def test_model_required_reports_model_name():
+    with pytest.raises(ValueError) as result:
+        bootConfigAPI.model_required({'name': 'demo'}, 'type')
+    assert 'demo' in str(result.value)
+    assert 'type' in str(result.value)
+
+
+def test_default_conf_passes_validation():
+    config = copy.deepcopy(OlivOS.bootDataAPI.default_Conf)
+    assert bootConfigAPI.validate_boot_config(config) is config
+
+
+def test_validate_rejects_model_missing_type():
+    config = {
+        'system': {'init': ['m'], 'control_queue': 'control'},
+        'queue': ['control'],
+        'models': {'m': {'name': 'm', 'enable': True}},
+    }
+    with pytest.raises(ValueError) as result:
+        bootConfigAPI.validate_boot_config(config)
+    assert '[m]' in str(result.value)
+    assert 'type' in str(result.value)
+
+
+def test_validate_rejects_missing_init_model():
+    config = {
+        'system': {'init': ['missing'], 'control_queue': 'control'},
+        'queue': ['control'],
+        'models': {},
+    }
+    with pytest.raises(ValueError) as result:
+        bootConfigAPI.validate_boot_config(config)
+    assert 'missing' in str(result.value)
+
+
+def test_validate_rejects_control_queue_not_declared():
+    config = {
+        'system': {'init': [], 'control_queue': 'missing'},
+        'queue': [],
+        'models': {},
+    }
+    with pytest.raises(ValueError) as result:
+        bootConfigAPI.validate_boot_config(config)
+    assert 'control_queue' in str(result.value)
+
+
+def test_validate_rejects_event_table_value_not_list():
+    config = {
+        'system': {'init': [], 'control_queue': 'control', 'event': {'ready': 'plugin'}},
+        'queue': ['control'],
+        'models': {},
+    }
+    with pytest.raises(ValueError) as result:
+        bootConfigAPI.validate_boot_config(config)
+    assert 'ready' in str(result.value)
+
+
+def test_load_boot_config_validates_before_start(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    _write(tmp_path / 'basic.json', {
+        'system': {'init': ['m'], 'control_queue': 'control'},
+        'queue': ['control'],
+        'models': {'m': {'name': 'm', 'enable': True}},
+    })
+    _write(tmp_path / 'patch.json', {})
+
+    with pytest.raises(ValueError) as result:
+        bootConfigAPI.load_boot_config('basic.json', 'patch.json')
+    assert 'type' in str(result.value)
+
+
+def test_account_editor_type_list_has_mapping():
+    from OlivOS.core.core import accountMetadataAPI
+
+    metadata = accountMetadataAPI.getAccountEditorMetadata()
+    assert set(metadata['type_list']) <= set(accountMetadataAPI.accountTypeMappingList)
