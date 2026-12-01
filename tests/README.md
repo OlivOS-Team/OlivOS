@@ -153,6 +153,8 @@ V8 block 分支参考 **92.53%**（1401/1514）。报告识别并去除了 106 �
 | 启动契约矩阵 | `test_boot_contract_matrix.py` | 45 个唯一模型 type、18 个控制 action、配置补丁路径与非 init 模型类型；代码分支与契约矩阵不一致时失败 |
 | 模型装配基线 | `test_boot_model_baseline.py` | 全部 45 个 type 的启动装配、Proc 名/模式、按账号扇出、辅助线程、一次性步骤与阻塞 UI |
 | 控制与事件基线 | `test_boot_control_baseline.py`, `test_boot_event_baseline.py` | restart/stop/force、按需 webview 页面、system.event 顺序、未知事件与 type_event 停止扇出 |
+| 模型与生命周期 API | `test_boot_model_api.py`, `test_boot_runtime_api.py`, `test_boot_config_api.py`, `test_boot_event_api.py` | 处理器注册表、BootContext 模式/启停 seam、配置装载器、事件包序列 |
+| 架构门禁 | `test_boot_architecture.py` | 45 个 handler 覆盖契约矩阵、无内联 type/action 分支、handler 不绕过生命周期 seam |
 | 启动运行时 | `test_boot_runtime.py` | 启动装配、按账号/模型创建进程、控制包路由、停止与清理，全部使用假进程和假队列 |
 | 启动 CLI 与入口 | `test_boot_cli.py`, `test_main_entry_baseline.py`, `test_startup_error.py` | argparse/未知参数/`--version`、main.py 参数透传、import 失败兜底、`python -m OlivOS` 与 pip console script 元数据 |
 | 日志 | `test_logging.py` | 文本清理、队列满、等级过滤、文件批量写入、GUI 转发 |

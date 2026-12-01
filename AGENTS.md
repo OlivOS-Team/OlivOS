@@ -31,7 +31,8 @@ main.py
   → OlivOS.bootCLIAPI.run(argv)（--basic-conf / --patch-conf / --noblock / --help / --version；
     --reset-webui-password 也在此处理）
   → OlivOS.bootAPI.Entity(basic_conf=..., patch_conf=..., noblock=...).start()
-  → 读取/合并配置 → 创建队列 → Control 主循环按 model 的 type 逐个初始化进程
+  → 读取/合并配置 → 创建队列 → Control 主循环：
+      init 包交 bootModelAPI.dispatch；其他控制包交 bootControlAPI.dispatch
 ```
 
 `main.py` 保留 stdlib-only 的 `report_startup_error`，用于 `import OlivOS` 失败时的冻结包兜底；
@@ -89,6 +90,13 @@ CI 顺序为 **Lint → Test → Build**（`.github/workflows/build.yml`），�
 | `main.py` | 启动引导：最外层错误兜底，委托 `bootCLIAPI.run`；PyInstaller/Nuitka/pack 入口。 |
 | `OlivOS/__main__.py` | `python -m OlivOS` 入口，调用 `bootCLIAPI.main`。 |
 | `OlivOS/core/boot/bootCLIAPI.py` | CLI 参数解析、`--reset-webui-password`、启动编排与 pip 入口错误上报。 |
+| `OlivOS/core/boot/bootAPI.py` | 启动门面：配置装载入口、`Control` 主循环、模型初始化 dispatch、生命周期工具与兼容导出。 |
+| `OlivOS/core/boot/bootConfigAPI.py` | 基础/补丁配置读取、补丁合并与旧配置统计模型补全。 |
+| `OlivOS/core/boot/bootRuntimeAPI.py` | `BootContext`：队列、组件注册、模式解析、启停与监控 seam。 |
+| `OlivOS/core/boot/bootModelAPI.py` | 45 个模型 type 的处理器注册表与按账号扇出 helper。 |
+| `OlivOS/core/boot/bootControlAPI.py` | 主控制循环 action 路由（restart/send/stop/init_type/webview/退出）。 |
+| `OlivOS/core/boot/bootEventAPI.py` | `system.event` / `system.type_event` 扇出与账号更新广播。 |
+| `OlivOS/core/boot/bootDataAPI.py` | `default_Conf`、默认模型/队列/事件配置。 |
 | `OlivOS/__init__.py` | 总装配：导入全部 core 模块与 adapter，并把 `OlivOS.xxxSDK` / `OlivOS.xxxLinkServerAPI` 等名字暴露到包命名空间。 |
 | `OlivOS/core/core/API.py` | 通用运行核心：`Control` / `Control.packet`、`bot_info_T`、`Event`、`Proc_templet`、`StoppableThread`。 |
 | `OlivOS/core/core/pluginAPI.py` | 插件加载与调度器 `shallow`、全局 `gProc`、`rx_packet`。 |
