@@ -17,6 +17,7 @@ import OlivOS
 
 ROOT = Path(__file__).resolve().parents[1]
 BOOT_API_PATH = ROOT / 'OlivOS/core/boot/bootAPI.py'
+CONTROL_API_PATH = ROOT / 'OlivOS/core/boot/bootControlAPI.py'
 MAIN_PATH = ROOT / 'main.py'
 README_PATH = ROOT / 'README.md'
 
@@ -148,9 +149,11 @@ def _model_types_from_code():
 
 
 def _control_actions_from_code():
-    source = BOOT_API_PATH.read_text(encoding='utf-8')
-    actions = set(re.findall(r"rx_packet_data\.action == '([^']+)'", source))
-    for block in re.findall(r"rx_packet_data\.action in \(([^)]*)\)", source):
+    boot_source = BOOT_API_PATH.read_text(encoding='utf-8')
+    control_source = CONTROL_API_PATH.read_text(encoding='utf-8')
+    actions = set(re.findall(r"rx_packet_data\.action == '([^']+)'", boot_source))
+    actions.update(re.findall(r"(?<![\w.])action == '([^']+)'", control_source))
+    for block in re.findall(r"(?<![\w.])action in \(([^)]*)\)", control_source):
         actions.update(re.findall(r"'([^']+)'", block))
     return actions
 
