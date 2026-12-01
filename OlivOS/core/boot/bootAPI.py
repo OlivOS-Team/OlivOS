@@ -20,7 +20,6 @@ import sys
 import os
 import threading
 import time
-import json
 import multiprocessing
 import platform
 import psutil
@@ -30,6 +29,8 @@ import traceback
 import copy
 
 import OlivOS
+
+from . import bootConfigAPI
 
 modelName = 'bootAPI'
 
@@ -43,37 +44,7 @@ def releaseDir(dir_path):
 
 
 def ensure_statistics_model(basic_conf):
-    # 旧版 basic.json 没有统计组件；运行时补全，并确保它在任意 WebUI 模型之前启动。
-    if not isinstance(basic_conf, dict):
-        return basic_conf
-    models = basic_conf.get('models')
-    if not isinstance(models, dict):
-        return basic_conf
-    model_name = 'OlivOS_statistics'
-    if model_name not in models:
-        model = copy.deepcopy(OlivOS.bootDataAPI.default_Conf['models'][model_name])
-        if model.get('logger_proc') not in models:
-            logger_names = [
-                name for name, item in models.items()
-                if isinstance(item, dict) and item.get('type') == 'logger'
-            ]
-            model['logger_proc'] = logger_names[0] if logger_names else None
-        models[model_name] = model
-    system = basic_conf.get('system')
-    if not isinstance(system, dict):
-        return basic_conf
-    init_list = system.get('init')
-    if not isinstance(init_list, list) or model_name in init_list:
-        return basic_conf
-    webui_indexes = [
-        index for index, name in enumerate(init_list)
-        if isinstance(models.get(name), dict) and models[name].get('type') == 'webUI'
-    ]
-    if webui_indexes:
-        init_list.insert(webui_indexes[0], model_name)
-    else:
-        init_list.append(model_name)
-    return basic_conf
+    return bootConfigAPI.ensure_statistics_model(basic_conf)
 
 
 def resolve_noblock(noblock=None, argv=None):
@@ -106,7 +77,6 @@ class Entity(object):
         basic_conf_path = self.Config['basic_conf_path']
         patch_conf_path = self.Config['patch_conf_path']
         basic_conf = None
-        patch_conf = None
         basic_conf_models = None
         Proc_dict = {}
         Proc_Proc_dict = {}
@@ -132,49 +102,11 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
         print(start_up_show_str)
         print('･ﾟ( ﾉヮ´ )(`ヮ´ )σ`∀´) ﾟ∀ﾟ)σ' + ' [OlivOS - Witness Union]\n')
 
-        preLoadPrint(f"init config from [{basic_conf_path}] ... ")
-        try:
-            with open(basic_conf_path, 'r', encoding='utf-8') as basic_conf_f:
-                basic_conf = json.loads(basic_conf_f.read())
-        except Exception:
-            preLoadPrint(f"init config from [{basic_conf_path}] ... not hit")
-            releaseDir('./conf')
-            basic_conf = OlivOS.bootDataAPI.default_Conf
-            preLoadPrint('init config from default ... done')
-        else:
-            preLoadPrint(f"init config from [{basic_conf_path}] ... done")
-
-        preLoadPrint(f"patch config from [{patch_conf_path}] ... ")
-        try:
-            with open(patch_conf_path, 'r', encoding='utf-8') as patch_conf_f:
-                patch_conf = json.loads(patch_conf_f.read())
-        except Exception:
-            preLoadPrint(f"patch config from [{patch_conf_path}] ... not hit")
-            # 确保 patch_conf_path 的父目录存在，支持自定义嵌套路径
-            patch_conf_dir = os.path.dirname(patch_conf_path)
-            if patch_conf_dir:
-                releaseDir(patch_conf_dir)
-            # 若 config.json 不存在，自动释放最小模板供用户参照编辑
-            if not os.path.exists(patch_conf_path):
-                try:
-                    default_patch_conf = {
-                        "system": {
-                            "name": "OlivOS"
-                        }
-                    }
-                    with open(patch_conf_path, 'w', encoding='utf-8') as patch_conf_f:
-                        json.dump(default_patch_conf, patch_conf_f, indent=4, ensure_ascii=False)
-                    preLoadPrint(f'release default [{patch_conf_path}] ... done')
-                except Exception:
-                    preLoadPrint(f'release default [{patch_conf_path}] ... failed')
-            preLoadPrint('patch config from default ... done')
-        else:
-            basic_conf = get_patch_config(basic_conf, patch_conf)
-            preLoadPrint(f"patch config from [{patch_conf_path}] ... done")
+        basic_conf = bootConfigAPI.load_boot_config(
+            basic_conf_path, patch_conf_path, preload_print=preLoadPrint)
 
         preLoadPrint('init models from config ... ')
         if basic_conf is not None:
-            ensure_statistics_model(basic_conf)
             basic_conf_models = basic_conf['models']
             preLoadPrint('init models from config ... done')
         else:
@@ -1441,55 +1373,11 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 
 
 def get_patch_config(basic_conf: dict, patch_conf: dict):
-    res = basic_conf
-    list_patch = [
-        ['system', 'name'],
-        ['system', 'init'],
-        ['system', 'event'],
-        ['system', 'type_event'],
-        ['system', 'control_queue'],
-        ['system', 'interval'],
-        ['system', 'proc_mode'],
-        ['queue']
-    ]
-    for i in list_patch:
-        patch_config_by_path(basic_conf, patch_conf, i)
-    if 'models' in basic_conf:
-        for i in basic_conf['models']:
-            patch_config_by_path(basic_conf, patch_conf, ['models', i])
-    return res
+    return bootConfigAPI.get_patch_config(basic_conf, patch_conf)
 
 
 def patch_config_by_path(basic_conf: dict, patch_conf: dict, path: list):
-    basic_conf_this = basic_conf
-    patch_conf_this = patch_conf
-    if len(path) > 0:
-        for idx in range(len(path)):
-            if idx == len(path) - 1:
-                break
-            # patch_conf 缺失该路径节点时安全跳过，避免 KeyError
-            if path[idx] not in patch_conf_this:
-                return
-            basic_conf_this = basic_conf_this[path[idx]]
-            patch_conf_this = patch_conf_this[path[idx]]
-        conf_key = path[-1]
-        if (
-            conf_key in basic_conf_this
-            and conf_key in patch_conf_this
-        ):
-            flag_same_type = False
-            if type(basic_conf_this[conf_key]) is type(patch_conf_this[conf_key]):
-                flag_same_type = True
-            elif (
-                type(basic_conf_this[conf_key]) in (int, float)
-                and type(patch_conf_this[conf_key]) in (int, float)
-            ):
-                flag_same_type = True
-            if flag_same_type:
-                if type(basic_conf_this[conf_key]) is dict:
-                    basic_conf_this[conf_key].update(patch_conf_this[conf_key])
-                else:
-                    basic_conf_this[conf_key] = patch_conf_this[conf_key]
+    return bootConfigAPI.patch_config_by_path(basic_conf, patch_conf, path)
 
 
 def update_get_func(Proc_dict, basic_conf_models_this, control_queue):

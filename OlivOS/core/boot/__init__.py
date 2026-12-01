@@ -17,5 +17,6 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 from . import (
     bootAPI,
     bootCLIAPI,
+    bootConfigAPI,
     bootDataAPI,
 )
