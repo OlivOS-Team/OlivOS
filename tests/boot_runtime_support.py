@@ -92,6 +92,7 @@ class FakeProc:
         self.schedule_generation = 'generation-1'
         self.debug_logger = None
         self.commit_calls = []
+        self.consume_calls = []
         self.start_modes = []
         self.records = kwargs.get('_records') or FakeRuntimeRecords.current
         self.records['instances'].append(self)
@@ -108,6 +109,9 @@ class FakeProc:
     def commit_accounts(self, request_id, models):
         self.commit_calls.append((request_id, models))
         return True
+
+    def consume(self, packet):
+        self.consume_calls.append(packet)
 
     def log(self, level, message, segment=None):
         self.records['logs'].append((level, message))
