@@ -394,7 +394,7 @@ def test_button_click_indeapi_message_sends_passive_event_id(
 def test_rejected_button_event_does_not_borrow_message_pool(bot, monkeypatch):
     monkeypatch.setattr(common, 'getTokenNow', lambda _: None)
     monkeypatch.setattr(common, '_qq_pool_permissions', common.OrderedDict())
-    pool = common.PassivePool(common.sdkMsgidinfoLock)
+    pool = common._new_qq_passive_pool(common.sdkMsgidinfoLock)
     monkeypatch.setattr(common, '_qq_passive_pool', pool)
     now = time.monotonic()
     pool.add(str(bot.hash), 'qq_group', 'group', 'old-message', 'member', now + 60, now)

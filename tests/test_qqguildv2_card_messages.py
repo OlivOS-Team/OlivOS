@@ -49,7 +49,7 @@ def bot(monkeypatch):
     monkeypatch.setattr(common, 'sdkSelfInfo', {bot.hash: {'id': 'bot', 'username': 'bot'}})
     monkeypatch.setattr(common, '_get_qq_group_self_open_id', lambda *args, **kwargs: 'bot')
     monkeypatch.setattr(common, 'qqEventDedupeCache', {})
-    monkeypatch.setattr(common, '_qq_passive_pool', common.PassivePool(common.sdkMsgidinfoLock))
+    monkeypatch.setattr(common, '_qq_passive_pool', common._new_qq_passive_pool(common.sdkMsgidinfoLock))
     monkeypatch.setattr(common, '_qq_seq_origins', {})
     monkeypatch.setattr(common, 'sdkRxMessageInfo', {})
     monkeypatch.setattr(

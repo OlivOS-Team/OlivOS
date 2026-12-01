@@ -1,6 +1,13 @@
+from functools import partial
 from threading import RLock
 
-from OlivOS.adapter.qqGuild.qqGuildv2PassivePool import PassivePool
+from OlivOS.adapter.qqGuild import qqGuildv2SDKCommon as common
+
+
+PassivePool = partial(
+    common.PassivePool, max_size=common._QQ_PASSIVE_POOL_SIZE,
+    per_chat=common._QQ_PASSIVE_POOL_PER_CHAT, protected_depth=common._QQ_PASSIVE_POOL_PROTECTED_DEPTH
+)
 
 
 def add(pool, msg_id, expires_at, *, bot='bot', kind='qq_group', chat='chat', sender='sender', now=0):

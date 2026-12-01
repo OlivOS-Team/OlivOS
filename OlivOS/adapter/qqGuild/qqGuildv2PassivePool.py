@@ -21,7 +21,6 @@ from operator import attrgetter
 
 
 _Entry = namedtuple('_Entry', 'expires_at key chat sender_id')
-_PROTECTED_DEPTH = 4
 
 
 class _DeadlineIndex:
@@ -72,10 +71,11 @@ class PassivePool:
     池内不保存消息正文、回复次数或永久失效标记。
     """
 
-    def __init__(self, lock, *, max_size=128000, per_chat=32):
+    def __init__(self, lock, *, max_size, per_chat, protected_depth):
         self._lock = lock
         self._max_size = max_size
         self._per_chat = per_chat
+        self._protected_depth = protected_depth
         self._all = _DeadlineIndex(attrgetter('key'))
         self._deep = _DeadlineIndex(attrgetter('chat'))
         self._chats = {}
@@ -153,7 +153,7 @@ class PassivePool:
                 self._chats.clear()
 
     def _update_deep_head(self, chat_key, chat):
-        if len(chat) > _PROTECTED_DEPTH:
+        if len(chat) > self._protected_depth:
             self._deep.put(chat[0])
         else:
             self._deep.discard(chat_key)

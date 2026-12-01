@@ -9,7 +9,7 @@ import pytest
 
 import OlivOS
 from OlivOS.adapter.qqGuild import qqGuildv2SDKCommon as common
-from OlivOS.adapter.qqGuild.qqGuildv2ProactiveRate import ProactiveRateLimiter
+from OlivOS.adapter.qqGuild.qqGuildv2SDKCommon import ProactiveRateLimiter
 
 
 SDK = OlivOS.qqGuildv2SDK

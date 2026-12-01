@@ -30,7 +30,7 @@ def chat(request, monkeypatch):
         'sdkEventidinfo', '_qq_seq_origins',
     ):
         monkeypatch.setattr(common, name, {})
-    monkeypatch.setattr(common, '_qq_passive_pool', common.PassivePool(common.sdkMsgidinfoLock))
+    monkeypatch.setattr(common, '_qq_passive_pool', common._new_qq_passive_pool(common.sdkMsgidinfoLock))
     monkeypatch.setattr(common, '_qq_pool_permissions', OrderedDict())
     monkeypatch.setattr(common, '_qq_seq_deadlines', [])
     monkeypatch.setattr(common, '_qq_friend_events', OrderedDict())

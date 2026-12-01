@@ -42,7 +42,7 @@ def bot(monkeypatch, tmp_path):
         'sdkGroupPassiveLimitInfo'
     ]:
         monkeypatch.setattr(common, name, {})
-    monkeypatch.setattr(common, '_qq_passive_pool', common.PassivePool(common.sdkMsgidinfoLock))
+    monkeypatch.setattr(common, '_qq_passive_pool', common._new_qq_passive_pool(common.sdkMsgidinfoLock))
     monkeypatch.setattr(common, '_qq_seq_origins', {})
     monkeypatch.setattr(common, '_qq_seq_deadlines', [])
     monkeypatch.setattr(common, '_qq_friend_events', common.OrderedDict())

@@ -44,7 +44,6 @@ import OlivOS
 
 from . import qqGuildv2Store as qqStore
 from .qqGuildv2PassivePool import PassivePool
-from .qqGuildv2ProactiveRate import ProactiveRateLimiter
 
 modelName = 'qqGuildv2SDK'
 event_action = None
@@ -105,8 +104,84 @@ sdkAPIRouteTemp = {
     'image_id': '-1'
 }
 
-_qq_proactive_rate = ProactiveRateLimiter()
-_QQ_PROACTIVE_RATE_ERROR = 40034100
+# ============ QQ 消息策略参数：时间为秒，容量为条数 ============
+# 主动消息：本地按认证档计算，只统计实际尝试发出的主动请求，不与被动额度合计。
+# 每条限额依次为（窗口秒数、最多尝试条数、返回给调用方的限制维度）。
+_QQ_ACTIVE_BOT_RATES = {
+    'qq_group': (60.0, 60, 'bot_minute'),  # 同一 Bot 的所有群聊：60 条/分钟。
+    'qq_private': (1.0, 10, 'bot_second'),  # 同一 Bot 的所有单聊：10 条/秒。
+}
+_QQ_ACTIVE_RECIPIENT_RATES = (
+    (60.0, 20, 'recipient_minute'),  # 同一 Bot 的同一群或好友：20 条/分钟。
+    (86400.0, 1000, 'recipient_day'),  # 同一接收方：滚动 24 小时 1000 条。
+)
+_QQ_PROACTIVE_RATE_ERROR = 40034100  # 平台主动限频错误码，不因换格式重发。
+
+# 被动消息：候选池与回复计数各自限容，容量相同不代表是同一份状态。
+sdkMsgidinfoTTL = 3600.0  # 群聊与单聊 msg_id 的有效期；未知来源按本地首次登记计时。
+sdkMsgidinfoMaxSize = 128000  # 进程内 msg_seq 计数记录上限，不驱逐仍有效的记录。
+sdkEventidinfoTTL = 3600.0  # event_id 回复次数的本地记录保留时长，不代表平台保证有效。
+sdkEventidinfoMaxSize = 10000  # 进程内 event_id 计数记录上限。
+qqGroupPassiveLimitStandard = 5  # 群聊每个 msg_id 的基础回复次数。
+qqGroupPassiveLimitManager = 50  # 群聊每个 msg_id 的管理员／群主档回复次数。
+qqGroupPassiveLimitRelation = {'owner', 'admin'}
+qqPrivatePassiveLimit = 4  # 单聊每个 msg_id 的回复次数。
+_QQ_EVENT_REPLY_LIMITS = {'qq_group': 5, 'qq_private': 4}  # 每个 event_id 的回复次数，不用管理员档。
+sdkGroupPassiveLimitTTL = 21600.0  # 判定群聊 msg_id 档位的角色缓存时长（6 小时）。
+_QQ_PASSIVE_POOL_SIZE = 128000  # 进程内候选池的总条数上限。
+_QQ_PASSIVE_POOL_PER_CHAT = 32  # 单个 Bot 的单个会话最多保留的候选条数。
+_QQ_PASSIVE_POOL_PROTECTED_DEPTH = 4  # 池满时先从超过此深度的会话淘汰，不是固定保留名额。
+_QQ_PASSIVE_POOL_TIMEOUT = 20.0  # 一次发送选择凭据并尝试发送的总时间预算。
+_QQ_PASSIVE_LENGTH_MAX_PARTS = {'qq_group': 3, 'qq_private': 2}  # 长度降级的被动拆段软上限。
+
+# 相关 API 的独立窗口，不计入主动或被动消息额度。
+_QQ_DELETE_RATE_WINDOW = 1.0
+_QQ_DELETE_RATE_LIMIT = 10  # 每个 Bot 每秒最多尝试撤回 10 条。
+qqGroupApiRateWindow = 60.0  # 同一 Bot 的每种群管理 API 单独计数。
+qqGroupApiRateDefault = 30  # 未单列的群管理 API 每分钟最多 30 次。
+qqGroupApiRateLimitMap = {
+    'group_member_list': 60,
+    'group_member_info': 30,
+    'group_batch_remove_members': 30,
+    'group_member_blacklist_get': 30,
+    'group_member_blacklist_set': 60,
+    'group_bot_state': 30  # 群角色查询，供被动回复档位判断。
+}
+qqUserInfoRateWindow = 60.0
+qqUserInfoRateLimit = 10  # 本进程的用户基本信息查询：10 次/分钟。
+sdkSubSelfOpenInfoRateWindow = 60.0
+sdkSubSelfOpenInfoRateLimit = 30  # 每个 Bot 的自身群 openid 查询：30 次/分钟。
+
+# 回复失败后的重试与长度降级。
+# 只重试明确未发送的失败；超时、HTTP 429 和 5xx 不在这里重试。
+qqSendLengthErrorCodes = {40054007, 40054018}
+qqSendRetryErrorCodes = qqSendLengthErrorCodes | {50055001, 50055006}
+qqSendRetryDelays = (0.3, 0.6, 1.2)  # 各次重试前的等待时间。
+qqSendLengthFallbackMaxBytes = 900  # 长度降级拆分后每段的 UTF-8 字节上限。
+qqSendLengthFallbackMaxParts = 4  # 长度降级后每条逻辑消息的拆段上限。
+
+# 消息缓存和互动应答：以下为本地资源上限，不是 QQ 发信配额。
+qqEventDedupeTTL = 120.0  # 入站推送的去重记录保留时长。
+qqEventDedupeMaxSize = 10000
+sdkRxMessageInfoTTL = 7200.0  # 用于查询或引用的消息正文缓存。
+sdkRxMessageInfoMaxSize = 20000
+sdkRxMessageContentMaxLen = 4096  # 缓存单条消息正文的字符上限。
+sdkForwardMessageInfoTTL = 7200.0  # 合并转发节点缓存。
+sdkForwardMessageInfoMaxSize = 5000
+sdkMsgIdxInfoTTL = 7200.0  # 群聊与单聊的引用索引缓存。
+sdkMsgIdxInfoMaxSize = 20000
+sdkInteractionAckMaxConcurrency = 8  # 同时在途的按钮应答请求数。
+sdkInteractionAckMaxPending = 32  # 等待发出应答的任务条数。
+sdkInteractionAckMaxQueueAge = 3.0  # 应答任务允许在队列中等待的最长时间。
+
+
+def _new_qq_passive_pool(lock):
+    return PassivePool(
+        lock, max_size=_QQ_PASSIVE_POOL_SIZE, per_chat=_QQ_PASSIVE_POOL_PER_CHAT,
+        protected_depth=_QQ_PASSIVE_POOL_PROTECTED_DEPTH
+    )
+
+
 _QQ_MESSAGE_ROUTES = {
     sdkAPIRoute['qq_groups'] + '/{group_openid}/messages': ('qq_group', 'group_openid'),
     sdkAPIRoute['qq_users'] + '/{openid}/messages': ('qq_private', 'openid'),
@@ -125,35 +200,22 @@ sdkSubSelfOpenInfoRequestHistory = {}
 sdkSubSelfOpenInfoDisabled = set()
 sdkSubSelfOpenInfoInFlight = set()
 sdkSubSelfOpenInfoRetryCooldown = 60.0
-sdkSubSelfOpenInfoRateWindow = 60.0
-sdkSubSelfOpenInfoRateLimit = 30
 sdkSubSelfOpenInfoFile = os.path.join('data', 'qqGuildv2', 'bot_self.json')
 sdkTokenInfo = {}
 sdkTokenRefreshAhead = 60.0  # token 提前刷新窗口(秒),文档:过期前 60s 内可换新,旧 token 仍有效
 sdkMsgidinfo = {}
 sdkMsgidinfoLock = threading.RLock()
-# 2026-11-17 起群聊被动回复有效期由 5 分钟延长至 60 分钟，本地 msg_seq 窗口要跟着
-# 对齐：提前过期会让同一个 msg_id 从 seq=1 重新计数，被平台按重复消息拒掉。
-# 窗口拉长后同一时刻在册的 msg_id 多了一个量级，容量同步放大。
-sdkMsgidinfoTTL = 3600.0
-sdkMsgidinfoMaxSize = 128000
-_qq_passive_pool = PassivePool(sdkMsgidinfoLock)
+_qq_passive_pool = _new_qq_passive_pool(sdkMsgidinfoLock)
 _qq_seq_origins = {}
 _qq_pool_permissions = OrderedDict()
 _qq_pool_permission_floor = int(time.time()) - 1
 _qq_friend_events = OrderedDict()
 _qq_seq_deadlines = []
-_QQ_PASSIVE_POOL_TIMEOUT = 20.0
 sdkEventidinfo = {}
 sdkEventidinfoLock = threading.Lock()
-sdkEventidinfoMaxSize = 10000
-# 群消息被动回复条数：普通成员 5 次，机器人是群主/管理员时 50 次（2026-11-17 起）。
+# 群聊被动回复档位缓存。
 sdkGroupPassiveLimitInfo = {}
 sdkGroupPassiveLimitLock = threading.RLock()
-sdkGroupPassiveLimitTTL = 21600.0
-qqGroupPassiveLimitStandard = 5
-qqGroupPassiveLimitManager = 50
-qqGroupPassiveLimitRelation = {'owner', 'admin'}
 sdkDeleteRateInfo = {}
 sdkDeleteRateInfoLock = threading.Lock()
 sdkSelfInfo = {}
@@ -269,15 +331,6 @@ qqLocalPassiveFallbackErrors = {
     'passive event reply count exceeded'
 }
 
-# 2026-11-09：平台发送侧开始按分片灰度收紧消息长度上限，官方限值内的消息也会被
-# 40054007（消息长度超限）/ 40054018（消息过长或异常）拒掉，社区反馈同一内容重试常能通过。
-# 这类错误代表「确定没有发出去」，可以重试；超时、无状态码、5xx、429
-# 都可能其实已经发出去了，一律不重试。
-qqSendRetryErrorCodes = {40054007, 40054018, 50055001, 50055006}
-qqSendLengthErrorCodes = {40054007, 40054018}
-qqSendRetryDelays = (0.3, 0.6, 1.2)  # 重试间隔（秒）
-qqSendLengthFallbackMaxBytes = 900  # 长度降级拆分后单条的目标字节上限
-qqSendLengthFallbackMaxParts = 4  # 单条消息最多拆成几段
 # 40035006：素材接口服务端内部错误（COS 处理、链接生成等失败），官方文档写可稍后重试。
 # 40035003：complete 阶段 md5 与 COS ETag 比对失败，多块对象或 ETag 缺失回退可能触发。
 qqMediaImageRetryErrorCodes = {40035003, 40035006}
@@ -302,40 +355,26 @@ qqUploadStageNames = {
 }
 qqEventDedupeCache = {}
 qqEventDedupeLock = threading.Lock()
-qqEventDedupeTTL = 120.0
 # 远程图片下载"钉住 DNS 解析"窗口的互斥锁（见 event_action._fetch_markdown_image_with_addresses）。
 qqMarkdownImageFetchLock = threading.Lock()
-qqEventDedupeMaxSize = 10000
 # 消息内容缓存:收到/发出的消息按 message_id 暂存,供 get_msg 取引用文本。
 # QQ 群/C2C 无"获取指定消息"官方接口,该缓存是取引用文本的唯一来源;频道可回源官方接口。
 sdkRxMessageInfo = {}
 sdkRxMessageInfoLock = threading.Lock()
 sdkRxMessageInfoLastCleanup = 0.0
-sdkRxMessageInfoTTL = 7200.0
-sdkRxMessageInfoMaxSize = 20000
 # 合并转发节点缓存:OneBot 风格通过外层消息 ID 再取回节点列表。
 sdkForwardMessageInfo = {}
 sdkForwardMessageInfoLock = threading.Lock()
 sdkForwardMessageInfoLastCleanup = 0.0
-sdkForwardMessageInfoTTL = 7200.0
-sdkForwardMessageInfoMaxSize = 5000
 # QQ 群/C2C 引用索引:message_scene.ext 的 msg_idx <-> message_id。
 # 接收时把 ref_msg_idx 还原为业务层 message_id，发送时再反向转为 REFIDX。
 sdkMsgIdxInfo = {}
 sdkMsgIdxInfoLock = threading.Lock()
 sdkMsgIdxInfoLastCleanup = 0.0
-sdkMsgIdxInfoTTL = 7200.0
-sdkMsgIdxInfoMaxSize = 20000
-# 消息内容缓存单条文本上限:防御超长消息(长 markdown/合并转发)把缓存撑大。
-sdkRxMessageContentMaxLen = 4096
 # 未映射到 OlivOS 标准事件的平台事件环形缓存(按 bot 维度),供 SDK 层查询。
 sdkUnhandledEventInfo = {}
 sdkUnhandledEventLock = threading.Lock()
 sdkUnhandledEventMaxSize = 200
-# ACK 限制在途请求与排队任务,保持插件调度非阻塞。
-sdkInteractionAckMaxConcurrency = 8
-sdkInteractionAckMaxPending = 32
-sdkInteractionAckMaxQueueAge = 3.0
 # 用户信息缓存:消息/事件/mentions 中出现过的用户,按各类 openid 建索引,
 # 记录昵称/角色/union_openid 等,供 get_stranger_info / at 昵称补全使用。
 sdkUserInfo = {}
@@ -347,21 +386,8 @@ sdkUserInfoMaxSize = 50000
 # 群管理接口滑动窗口限流:各接口独立配额(QPM),不与消息/撤回等共享池子互抢。
 sdkQQGroupApiRateInfo = {}
 sdkQQGroupApiRateInfoLock = threading.Lock()
-qqGroupApiRateLimitMap = {
-    'group_member_list': 60,
-    'group_member_info': 30,
-    'group_batch_remove_members': 30,
-    'group_member_blacklist_get': 30,
-    'group_member_blacklist_set': 60,
-    # 群内角色查询（判断被动回复上限 5/50），官方额度 30 QPM。
-    'group_bot_state': 30
-}
-qqGroupApiRateWindow = 60.0
-# 获取用户基本信息:按确认的 10 QPM 限流,与群管理额度分开计。
 sdkQQUserInfoRateHistory = deque()
 sdkQQUserInfoRateLock = threading.Lock()
-qqUserInfoRateLimit = 10
-qqUserInfoRateWindow = 60.0
 qqUserInfoNoFriendCode = 40184001
 # 未成年人模式:该账号在未成年人模式下不提供用户资料,按 miss 处理,不进缓存也不重试。
 qqUserInfoMinorModeCodes = {40011033}
@@ -697,6 +723,61 @@ class PAYLOAD(object):
 '''
 对于POST接口的实现
 '''
+
+
+def _qq_rate_retry_after(history, now, window, limit):
+    # 不修改计数；多级限额必须全部通过后才能记账。
+    if len(history) < limit:
+        return 0.0
+    return max(0.0, window - (now - history[-limit]))
+
+
+class ProactiveRateLimiter:
+    def __init__(self, clock=time.monotonic):
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._scopes = {}
+
+    def reserve(self, app_id, scene, recipient):
+        """原子检查 Bot 和接收方额度；超额立即返回限制维度和剩余秒数。"""
+        scope = (str(app_id), scene)
+        window, limit, label = _QQ_ACTIVE_BOT_RATES[scene]
+        day_window = _QQ_ACTIVE_RECIPIENT_RATES[-1][0]
+        with self._lock:
+            now = self._clock()
+            state = self._scopes.get(scope)
+            if state is None:
+                state = self._scopes[scope] = (deque(), OrderedDict())
+            bot, recipients = state
+            while bot and now - bot[0] >= window:
+                bot.popleft()
+            remaining = _qq_rate_retry_after(bot, now, window, limit)
+            if remaining:
+                return label, remaining
+
+            # 按最后发信时间回收过期接收方，不遍历仍在窗口内的记录。
+            while recipients:
+                oldest = next(iter(recipients.values()))
+                if now - oldest[-1] < day_window:
+                    break
+                recipients.popitem(last=False)
+            history = recipients.get(recipient)
+            if history is None:
+                history = recipients[recipient] = deque()
+            else:
+                while history and now - history[0] >= day_window:
+                    history.popleft()
+                for window, limit, label in _QQ_ACTIVE_RECIPIENT_RATES:
+                    remaining = _qq_rate_retry_after(history, now, window, limit)
+                    if remaining:
+                        return label, remaining
+                recipients.move_to_end(recipient)
+            bot.append(now)
+            history.append(now)
+            return None
+
+
+_qq_proactive_rate = ProactiveRateLimiter()
 
 
 def _reserve_qq_proactive_request(bot_info, route, metadata, payload):
@@ -1930,7 +2011,7 @@ def _build_qq_group_member_list_result(bot_hash, group_openid, members=None):
 # ============ 群管理接口滑动窗口限流与 11253 降级 ============
 def _acquire_qq_group_api_rate(bot_hash, op_key, wait=False, wait_timeout=90.0):
     # 每个 bot 的每个接口独立滑动窗口;wait=True 时短暂阻塞等额(全量翻页场景),超时放弃。
-    limit = qqGroupApiRateLimitMap.get(op_key, 30)
+    limit = qqGroupApiRateLimitMap.get(op_key, qqGroupApiRateDefault)
     window = qqGroupApiRateWindow
     rate_key = (str(bot_hash), str(op_key))
     deadline = time.monotonic() + wait_timeout
@@ -1940,10 +2021,10 @@ def _acquire_qq_group_api_rate(bot_hash, op_key, wait=False, wait_timeout=90.0):
             history = sdkQQGroupApiRateInfo.setdefault(rate_key, deque())
             while history and now - history[0] >= window:
                 history.popleft()
-            if len(history) < limit:
+            wait_time = _qq_rate_retry_after(history, now, window, limit)
+            if not wait_time:
                 history.append(now)
                 return True
-            wait_time = window - (now - history[0])
         if not wait or time.monotonic() + wait_time > deadline:
             return False
         time.sleep(min(max(wait_time, 0.05), 1.0))
@@ -5501,7 +5582,7 @@ def _get_qq_passive_scope(target_event, chat_type, chat_id, msg_id):
 def _get_qq_passive_max_seq(scope_chat_type):
     """msg_seq 的基础上限：单聊 4 次，群聊按普通成员的 5 次起步。"""
     if scope_chat_type == 'qq_private':
-        return 4
+        return qqPrivatePassiveLimit
     return qqGroupPassiveLimitStandard
 
 
@@ -5772,13 +5853,10 @@ class event_action_common(object):
             res_data['data']['reply_msg_id'] = str(msg_id)
             return res_data
         if event_id is not None and chat_type in ['qq_group', 'qq_private']:
-            max_count = 4 if chat_type == 'qq_private' else 5
-            # 2026-11-17 起群聊被动回复有效期同为 60 分钟。
-            ttl = 3600.0
             reply_count = use_eventid(
                 event_action._get_reply_seq_key(target_event, chat_type, chat_id, event_id),
-                max_count=max_count,
-                ttl=ttl
+                max_count=_QQ_EVENT_REPLY_LIMITS[chat_type],
+                ttl=sdkEventidinfoTTL
             )
             if reply_count == 0:
                 error = 'passive event reply cache is full'
@@ -6199,8 +6277,7 @@ class event_action_common(object):
         """拆段数按剩余被动回复额度封顶。"""
         if msg_id is None and event_id is None:
             return qqSendLengthFallbackMaxParts
-        # 群聊一个凭据只允许 5 次、私聊 4 次回复，首发与重试已经用掉两次。
-        return 2 if chat_type == 'qq_private' else 3
+        return _QQ_PASSIVE_LENGTH_MAX_PARTS[chat_type]
 
     def _fallback_qq_length_send(
         target_event,
@@ -10061,9 +10138,9 @@ def _acquire_delete_rate(bot_hash):
     now = time.monotonic()
     with sdkDeleteRateInfoLock:
         history = sdkDeleteRateInfo.setdefault(bot_hash, deque())
-        while history and now - history[0] >= 1:
+        while history and now - history[0] >= _QQ_DELETE_RATE_WINDOW:
             history.popleft()
-        if len(history) >= 10:
+        if _qq_rate_retry_after(history, now, _QQ_DELETE_RATE_WINDOW, _QQ_DELETE_RATE_LIMIT):
             return False
         history.append(now)
         return True
