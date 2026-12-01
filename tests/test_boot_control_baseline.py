@@ -121,3 +121,29 @@ def test_init_type_open_tx_turing_test_page_creates_page(monkeypatch, tmp_path):
 
     assert ('tx_turingTest_webview_page', 'txpage+page2') in harness.records['constructed']
     assert ('txpage+page2', 'processing') in harness.records['started']
+
+
+def test_complete_plugin_lifecycle_uses_context_stop_seam():
+    from types import SimpleNamespace
+    from OlivOS.core.boot import bootRuntimeAPI
+    from boot_runtime_support import FakeProc
+
+    records = {
+        'instances': [], 'constructed': [], 'started': [], 'terminated': [],
+        'parent_terminated': [], 'logs': [], 'lifecycle': [],
+    }
+    ctx = bootRuntimeAPI.BootContext(
+        config={'models': {}}, control=SimpleNamespace(), queues={})
+    proc = FakeProc(Proc_name='plugin', Proc_type='plugin', _records=records)
+    ctx.start_component('plugin', proc, mode='processing')
+    packet = SimpleNamespace(action='plugin_lifecycle_complete', key={
+        'name': 'plugin',
+        'operation': 'stop',
+        'generation': 'generation-1',
+    })
+
+    assert OlivOS.bootAPI.complete_plugin_lifecycle(
+        packet, ctx.procs, ctx.proc_handles, ctx=ctx) == 'stop'
+    assert 'plugin' not in ctx.procs
+    assert 'plugin' not in ctx.components
+    assert records['terminated'] == ['plugin']

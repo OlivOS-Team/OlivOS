@@ -338,7 +338,7 @@ def request_plugin_lifecycle(proc, action, started_at=None):
         }), block=False)
 
 
-def complete_plugin_lifecycle(packet, proc_dict, process_dict):
+def complete_plugin_lifecycle(packet, proc_dict, process_dict, ctx=None):
     request = packet.key
     name = request.get('name')
     proc = proc_dict.get(name)
@@ -347,7 +347,10 @@ def complete_plugin_lifecycle(packet, proc_dict, process_dict):
     if (operation not in permitted or name not in process_dict or getattr(proc, 'Proc_type', None) != 'plugin'
             or request.get('generation') != proc.schedule_generation):
         return None
-    stop_component(name, proc_dict, process_dict)
+    if ctx is not None:
+        ctx.stop_component(name)
+    else:
+        stop_component(name, proc_dict, process_dict)
     return operation
 
 

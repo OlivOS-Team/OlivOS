@@ -41,7 +41,8 @@ def handle_restart_do(ctx, packet):
     boot = _boot()
     request = packet.key
     if isinstance(request, dict):
-        operation = boot.complete_plugin_lifecycle(packet, ctx.procs, ctx.proc_handles)
+        operation = boot.complete_plugin_lifecycle(
+            packet, ctx.procs, ctx.proc_handles, ctx=ctx)
         if operation == 'restart':
             ctx.control.control_queue.put(
                 ctx.control.packet('init', request['name']), block=False)
