@@ -23,7 +23,7 @@ from pathlib import Path
 
 
 def report_startup_error():
-    '''不依赖 OlivOS 的兜底上报：import 失败时仍然可用。'''
+    '''不依赖 OlivOS 的兜底上报：import 失败时仍然可用，与 bootCLIAPI 的同名实现保持一致。'''
     # 启动阶段日志组件可能尚未可用，直接保存异常，不依赖消息队列。
     details = traceback.format_exc()
     message = 'OlivOS 启动或运行失败，请查看错误日志。'

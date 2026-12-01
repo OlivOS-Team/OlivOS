@@ -39,6 +39,17 @@ class StartupArgumentParser(argparse.ArgumentParser):
         self.print_usage(sys.stderr)
         raise StartupArgumentError(message)
 
+    def _print_message(self, message, file=None):
+        if not message:
+            return
+        file = file or sys.stderr
+        try:
+            file.write(message)
+        except UnicodeEncodeError:
+            # 非 UTF-8 的重定向标准流（例如 Windows cp1252）不能编码中文帮助文本。
+            encoding = getattr(file, 'encoding', None) or 'utf-8'
+            file.write(message.encode(encoding, 'backslashreplace').decode(encoding))
+
 
 @dataclass(frozen=True)
 class StartupOptions(object):
@@ -132,6 +143,7 @@ def run(argv=None):
 
 
 def report_startup_error():
+    '''启动失败兜底；与 main.py 的 stdlib-only 版本保持一致。'''
     # 启动阶段日志组件可能尚未可用，直接保存异常，不依赖消息队列。
     details = traceback.format_exc()
     message = 'OlivOS 启动或运行失败，请查看错误日志。'

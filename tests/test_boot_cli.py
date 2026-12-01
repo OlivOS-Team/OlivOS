@@ -1,5 +1,6 @@
 """第一阶段 A：库内 CLI 入口的单元与子进程基线。"""
 
+import io
 import os
 import subprocess
 import sys
@@ -48,6 +49,19 @@ def test_parse_startup_args_version_exits_zero(capsys):
         bootCLIAPI.parse_startup_args(['--version'], version='OlivOS test-version')
     assert result.value.code == 0
     assert 'OlivOS test-version' in capsys.readouterr().out
+
+
+def test_parser_help_survives_non_utf8_stdout(monkeypatch):
+    stream = io.TextIOWrapper(io.BytesIO(), encoding='ascii', errors='strict')
+    monkeypatch.setattr(sys, 'stdout', stream)
+    parser = bootCLIAPI.build_parser(version='OlivOS test-version')
+
+    parser.print_help()
+    stream.flush()
+
+    output = stream.buffer.getvalue().decode('ascii')
+    assert '--basic-conf' in output
+    assert '\\u' in output
 
 
 def _install_fake_entity(monkeypatch):
