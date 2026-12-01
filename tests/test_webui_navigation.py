@@ -2701,6 +2701,21 @@ def test_account_touch_drag_can_cancel_and_reorder_at_320px(account_transfer):
         driver.execute_cdp_cmd('Emulation.setTouchEmulationEnabled', {'enabled': False})
 
 
+def wait_account_export(browser, path, ids):
+    """等待下载完整落盘：Chrome 会先创建文件，内容可能稍后才写完。"""
+
+    def ready(_):
+        try:
+            text = path.read_text(encoding='utf-8')
+            payload = json.loads(text)
+            exported_ids = [int(row['id']) for row in payload['account']]
+        except (OSError, UnicodeDecodeError, ValueError, KeyError, TypeError):
+            return False
+        return text if exported_ids == ids else False
+
+    return browser.wait.until(ready)
+
+
 def assert_account_export(text, ids):
     payload = json.loads(text)
     assert list(payload) == ['account']
@@ -2890,8 +2905,8 @@ def test_account_json_download_and_repeated_upload_round_trip(account_transfer, 
         browser.click('#accounts-select-all')
         browser.click('#export-accounts-menu-toggle')
         browser.click('#account-export-file')
-        browser.wait.until(lambda _: path.is_file())
-        assert_account_export(path.read_text(encoding='utf-8'), [51002, 51001, 51003])
+        text = wait_account_export(browser, path, [51002, 51001, 51003])
+        assert_account_export(text, [51002, 51001, 51003])
     finally:
         driver.execute_cdp_cmd('Browser.setDownloadBehavior', {'behavior': 'default'})
 
