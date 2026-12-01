@@ -69,6 +69,16 @@ class BootContext(object):
     def proc(self, name):
         return self.procs.get(name)
 
+    def system_event(self, name):
+        system = self.config.get('system') if isinstance(self.config, dict) else None
+        table = system.get('event', {}) if isinstance(system, dict) else {}
+        return table.get(name, []) if isinstance(table, dict) else []
+
+    def system_type_event(self, name):
+        system = self.config.get('system') if isinstance(self.config, dict) else None
+        table = system.get('type_event', {}) if isinstance(system, dict) else {}
+        return table.get(name, []) if isinstance(table, dict) else []
+
     def resolve_proc_mode(self, model_conf=None, default='threading'):
         '''复刻 Entity.start 现有的模式决策；类型特例集中在这里。'''
         if not model_conf:

@@ -31,6 +31,7 @@ import copy
 import OlivOS
 
 from . import bootConfigAPI
+from . import bootEventAPI
 from . import bootRuntimeAPI
 
 modelName = 'bootAPI'
@@ -1270,32 +1271,14 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
                         and 'action' in rx_packet_data.key
                         and type(rx_packet_data.key['action']) is list
                     ):
-                        for event_this in rx_packet_data.key['action']:
-                            if (
-                                'event' in basic_conf['system']
-                                and event_this in basic_conf['system']['event']
-                            ):
-                                for model_this in basic_conf['system']['event'][event_this]:
-                                    main_control.control_queue.put(
-                                        main_control.packet('init', model_this),
-                                        block=False
-                                    )
+                        bootEventAPI.emit_init_event(ctx, rx_packet_data.key['action'])
                 elif rx_packet_data.action == 'call_system_stop_type_event':
                     if (
                         type(rx_packet_data.key) is dict
                         and 'action' in rx_packet_data.key
                         and type(rx_packet_data.key['action']) is list
                     ):
-                        for event_this in rx_packet_data.key['action']:
-                            if (
-                                'type_event' in basic_conf['system']
-                                and event_this in basic_conf['system']['type_event']
-                            ):
-                                for model_this in basic_conf['system']['type_event'][event_this]:
-                                    main_control.control_queue.put(
-                                        main_control.packet('stop_type', model_this),
-                                        block=False
-                                    )
+                        bootEventAPI.emit_stop_type_event(ctx, rx_packet_data.key['action'])
                 elif rx_packet_data.action == 'webui_accounts':
                     if isinstance(rx_packet_data.key, dict):
                         web_proc = Proc_dict.get(rx_packet_data.key.get('name'))
@@ -1307,25 +1290,9 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
                         and 'data' in rx_packet_data.key
                         and type(rx_packet_data.key['data']) is dict
                     ):
-                        account_bot_info_dict = rx_packet_data.key['data']
-                        plugin_bot_info_dict = OlivOS.accountAPI.Account.getEnabledAccountData(
-                            account_bot_info_dict
-                        )
-                        main_control.control_queue.put(
-                            main_control.packet(
-                                'send', {
-                                    'target': {
-                                        'type': 'all',
-                                        'fliter': 'control_only'
-                                    },
-                                    'data': {
-                                        'action': 'account_update',
-                                        'data': account_bot_info_dict
-                                    }
-                                }
-                            ),
-                            block=False
-                        )
+                        bootEventAPI.apply_account_update(ctx, rx_packet_data.key['data'])
+                        account_bot_info_dict = ctx.account_bot_info_dict
+                        plugin_bot_info_dict = ctx.plugin_bot_info_dict
                 elif rx_packet_data.action == 'init_type':
                     for tmp_Proc_name in basic_conf_models:
                         basic_conf_models_this = basic_conf_models[tmp_Proc_name]
