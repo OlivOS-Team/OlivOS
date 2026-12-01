@@ -227,191 +227,35 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
                                     Proc_Proc_dict[tmp_Proc_name] = Proc_dict[tmp_Proc_name].start_unity(
                                         tmp_proc_mode)
                         elif basic_conf_models_this['type'] == 'post':
-                            flag_need_enable = False
-                            for bot_info_key in plugin_bot_info_dict:
-                                if plugin_bot_info_dict[bot_info_key].platform['sdk'] == 'onebot':
-                                    if plugin_bot_info_dict[
-                                        bot_info_key
-                                    ].platform['model'] in OlivOS.flaskServerAPI.gCheckList:
-                                        if plugin_bot_info_dict[bot_info_key].post_info.type == 'post':
-                                            flag_need_enable = True
-                            if basic_conf_models_this['name'] in Proc_dict:
-                                ctx.stop_component(basic_conf_models_this['name'])
-                            if not flag_need_enable:
+                            if bootModelAPI.handle_post(
+                                ctx, basic_conf_models_this, tmp_proc_mode
+                            ) is bootModelAPI.ModelResult.SKIP:
                                 continue
-                            flask_proc = OlivOS.flaskServerAPI.server(
-                                Proc_name=basic_conf_models_this['name'],
-                                scan_interval=basic_conf_models_this['interval'],
-                                dead_interval=basic_conf_models_this['dead_interval'],
-                                Flask_namespace=__name__,
-                                Flask_server_methods=['GET', 'POST'],
-                                Flask_host=basic_conf_models_this['server']['host'],
-                                Flask_port=basic_conf_models_this['server']['port'],
-                                tx_queue=multiprocessing_dict[basic_conf_models_this['tx_queue']],
-                                debug_mode=basic_conf_models_this['debug'],
-                                logger_proc=Proc_dict[basic_conf_models_this['logger_proc']],
-                                bot_info_dict=plugin_bot_info_dict,
-                            )
-                            ctx.start_component(
-                                basic_conf_models_this['name'],
-                                flask_proc,
-                                mode=tmp_proc_mode,
-                            )
                         elif basic_conf_models_this['type'] == 'onebotV11_host':
-                            enbale_bot_info_keys = []
-                            for bot_info_key in plugin_bot_info_dict:
-                                if (
-                                    plugin_bot_info_dict[bot_info_key].platform['sdk'] == 'onebot'
-                                    and plugin_bot_info_dict[
-                                        bot_info_key
-                                    ].platform['model'] in OlivOS.onebotV11HostServerAPI.gCheckList
-                                    and plugin_bot_info_dict[bot_info_key].post_info.type == 'websocket_host'
-                                ):
-                                    enbale_bot_info_keys.append(bot_info_key)
-
-                            if not enbale_bot_info_keys:
+                            if bootModelAPI.handle_onebot_v11_host(
+                                ctx, basic_conf_models_this, tmp_proc_mode
+                            ) is bootModelAPI.ModelResult.SKIP:
                                 continue
-                            for bot_info_key in enbale_bot_info_keys:
-                                tmp_Proc_name = basic_conf_models_this['name'] + '=' + bot_info_key
-                                tmp_queue_name = basic_conf_models_this['rx_queue'] + '=' + bot_info_key
-                                multiprocessing_dict[tmp_queue_name] = multiprocessing.Queue()
-                                Proc_dict[tmp_Proc_name] = OlivOS.onebotV11HostServerAPI.server(
-                                    Proc_name=tmp_Proc_name,
-                                    scan_interval=basic_conf_models_this['interval'],
-                                    dead_interval=basic_conf_models_this['dead_interval'],
-                                    rx_queue=multiprocessing_dict[tmp_queue_name],
-                                    tx_queue=multiprocessing_dict[basic_conf_models_this['tx_queue']],
-                                    logger_proc=Proc_dict[basic_conf_models_this['logger_proc']],
-                                    bot_info_dict=plugin_bot_info_dict[bot_info_key],
-                                    debug_mode=False
-                                )
-                                Proc_Proc_dict[tmp_Proc_name] = Proc_dict[tmp_Proc_name].start_unity(
-                                    tmp_proc_mode
-                                )
                         elif basic_conf_models_this['type'] == 'onebotV11_link':
-                            enbale_bot_info_keys = []
-                            for bot_info_key in plugin_bot_info_dict:
-                                if (
-                                    plugin_bot_info_dict[bot_info_key].platform['sdk'] == 'onebot'
-                                    and plugin_bot_info_dict[
-                                        bot_info_key
-                                    ].platform['model'] in OlivOS.onebotV11LinkServerAPI.gCheckList
-                                    and plugin_bot_info_dict[bot_info_key].post_info.type == 'websocket'
-                                ):
-                                    enbale_bot_info_keys.append(bot_info_key)
-
-                            if not enbale_bot_info_keys:
+                            if bootModelAPI.handle_onebot_v11_link(
+                                ctx, basic_conf_models_this, tmp_proc_mode
+                            ) is bootModelAPI.ModelResult.SKIP:
                                 continue
-                            for bot_info_key in enbale_bot_info_keys:
-                                tmp_Proc_name = basic_conf_models_this['name'] + '=' + bot_info_key
-                                tmp_queue_name = basic_conf_models_this['rx_queue'] + '=' + bot_info_key
-                                multiprocessing_dict[tmp_queue_name] = multiprocessing.Queue()
-                                Proc_dict[tmp_Proc_name] = OlivOS.onebotV11LinkServerAPI.server(
-                                    Proc_name=tmp_Proc_name,
-                                    scan_interval=basic_conf_models_this['interval'],
-                                    dead_interval=basic_conf_models_this['dead_interval'],
-                                    rx_queue=multiprocessing_dict[tmp_queue_name],
-                                    tx_queue=multiprocessing_dict[basic_conf_models_this['tx_queue']],
-                                    logger_proc=Proc_dict[basic_conf_models_this['logger_proc']],
-                                    bot_info=plugin_bot_info_dict[bot_info_key],
-                                    debug_mode=False
-                                )
-                                Proc_Proc_dict[tmp_Proc_name] = Proc_dict[tmp_Proc_name].start_unity(
-                                    tmp_proc_mode
-                                )
                         elif basic_conf_models_this['type'] == 'onebotV12_link':
-                            flag_need_enable = False
-                            for bot_info_key in plugin_bot_info_dict:
-                                if plugin_bot_info_dict[bot_info_key].platform['sdk'] == 'onebot':
-                                    if plugin_bot_info_dict[
-                                        bot_info_key
-                                    ].platform['model'] in OlivOS.onebotV12LinkServerAPI.gCheckList:
-                                        flag_need_enable = True
-                            if not flag_need_enable:
+                            if bootModelAPI.handle_onebot_v12_link(
+                                ctx, basic_conf_models_this, tmp_proc_mode
+                            ) is bootModelAPI.ModelResult.SKIP:
                                 continue
-                            for bot_info_key in plugin_bot_info_dict:
-                                if plugin_bot_info_dict[bot_info_key].platform['sdk'] == 'onebot':
-                                    if plugin_bot_info_dict[
-                                        bot_info_key
-                                    ].platform['model'] in OlivOS.onebotV12LinkServerAPI.gCheckList:
-                                        tmp_Proc_name = basic_conf_models_this['name'] + '=' + bot_info_key
-                                        tmp_queue_name = basic_conf_models_this['rx_queue'] + '=' + bot_info_key
-                                        multiprocessing_dict[tmp_queue_name] = multiprocessing.Queue()
-                                        Proc_dict[tmp_Proc_name] = OlivOS.onebotV12LinkServerAPI.server(
-                                            Proc_name=tmp_Proc_name,
-                                            scan_interval=basic_conf_models_this['interval'],
-                                            dead_interval=basic_conf_models_this['dead_interval'],
-                                            rx_queue=multiprocessing_dict[tmp_queue_name],
-                                            tx_queue=multiprocessing_dict[basic_conf_models_this['tx_queue']],
-                                            logger_proc=Proc_dict[basic_conf_models_this['logger_proc']],
-                                            bot_info_dict=plugin_bot_info_dict[bot_info_key],
-                                            debug_mode=False
-                                        )
-                                        Proc_Proc_dict[tmp_Proc_name] = Proc_dict[tmp_Proc_name].start_unity(
-                                            tmp_proc_mode
-                                        )
                         elif basic_conf_models_this['type'] == 'milky_auto':
-                            enbale_bot_info_keys = []
-                            for bot_info_key in plugin_bot_info_dict:
-                                if (
-                                    plugin_bot_info_dict[bot_info_key].platform['sdk'] == 'onebot'
-                                    and plugin_bot_info_dict[
-                                        bot_info_key
-                                    ].platform['model'] in OlivOS.milkyAutoServerAPI.gCheckList
-                                    and plugin_bot_info_dict[bot_info_key].post_info.type == 'auto'
-                                ):
-                                    enbale_bot_info_keys.append(bot_info_key)
-
-                            if not enbale_bot_info_keys:
+                            if bootModelAPI.handle_milky_auto(
+                                ctx, basic_conf_models_this, tmp_proc_mode
+                            ) is bootModelAPI.ModelResult.SKIP:
                                 continue
-                            for bot_info_key in enbale_bot_info_keys:
-                                tmp_Proc_name = basic_conf_models_this['name'] + '=' + bot_info_key
-                                tmp_queue_name = basic_conf_models_this['rx_queue'] + '=' + bot_info_key
-                                multiprocessing_dict[tmp_queue_name] = multiprocessing.Queue()
-                                Proc_dict[tmp_Proc_name] = OlivOS.milkyAutoServerAPI.server(
-                                    Proc_name=tmp_Proc_name,
-                                    scan_interval=basic_conf_models_this['interval'],
-                                    dead_interval=basic_conf_models_this['dead_interval'],
-                                    rx_queue=multiprocessing_dict[tmp_queue_name],
-                                    tx_queue=multiprocessing_dict[basic_conf_models_this['tx_queue']],
-                                    logger_proc=Proc_dict[basic_conf_models_this['logger_proc']],
-                                    bot_info=plugin_bot_info_dict[bot_info_key],
-                                    debug_mode=False
-                                )
-                                Proc_Proc_dict[tmp_Proc_name] = Proc_dict[tmp_Proc_name].start_unity(
-                                    tmp_proc_mode
-                                )
                         elif basic_conf_models_this['type'] == 'qqRed_link':
-                            flag_need_enable = False
-                            for bot_info_key in plugin_bot_info_dict:
-                                if plugin_bot_info_dict[bot_info_key].platform['sdk'] == 'onebot':
-                                    if plugin_bot_info_dict[
-                                        bot_info_key
-                                    ].platform['model'] in OlivOS.qqRedLinkServerAPI.gCheckList:
-                                        flag_need_enable = True
-                            if not flag_need_enable:
+                            if bootModelAPI.handle_qq_red_link(
+                                ctx, basic_conf_models_this, tmp_proc_mode
+                            ) is bootModelAPI.ModelResult.SKIP:
                                 continue
-                            for bot_info_key in plugin_bot_info_dict:
-                                if plugin_bot_info_dict[bot_info_key].platform['sdk'] == 'onebot':
-                                    if plugin_bot_info_dict[
-                                        bot_info_key
-                                    ].platform['model'] in OlivOS.qqRedLinkServerAPI.gCheckList:
-                                        tmp_Proc_name = basic_conf_models_this['name'] + '=' + bot_info_key
-                                        tmp_queue_name = basic_conf_models_this['rx_queue'] + '=' + bot_info_key
-                                        multiprocessing_dict[tmp_queue_name] = multiprocessing.Queue()
-                                        Proc_dict[tmp_Proc_name] = OlivOS.qqRedLinkServerAPI.server(
-                                            Proc_name=tmp_Proc_name,
-                                            scan_interval=basic_conf_models_this['interval'],
-                                            dead_interval=basic_conf_models_this['dead_interval'],
-                                            rx_queue=multiprocessing_dict[tmp_queue_name],
-                                            tx_queue=multiprocessing_dict[basic_conf_models_this['tx_queue']],
-                                            logger_proc=Proc_dict[basic_conf_models_this['logger_proc']],
-                                            bot_info_dict=plugin_bot_info_dict[bot_info_key],
-                                            debug_mode=False
-                                        )
-                                        Proc_Proc_dict[tmp_Proc_name] = Proc_dict[tmp_Proc_name].start_unity(
-                                            tmp_proc_mode
-                                        )
                         elif basic_conf_models_this['type'] == 'dingtalk_link':
                             flag_need_enable = False
                             for bot_info_key in plugin_bot_info_dict:

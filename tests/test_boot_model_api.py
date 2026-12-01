@@ -25,6 +25,12 @@ def test_registry_contains_all_c1_handlers():
         'account_config_save',
         'statistics',
         'webUI',
+        'post',
+        'onebotV11_host',
+        'onebotV11_link',
+        'onebotV12_link',
+        'milky_auto',
+        'qqRed_link',
     }
 
 
@@ -78,3 +84,38 @@ def test_account_config_handler_updates_context(monkeypatch):
     assert result is bootModelAPI.ModelResult.HANDLED
     assert ctx.account_bot_info_dict is accounts
     assert ctx.plugin_bot_info_dict is enabled
+
+
+def test_iter_bot_infos_filters_sdk_model_and_post_type():
+    ctx = _ctx()
+    matching = SimpleNamespace(
+        platform={'sdk': 'onebot', 'model': 'default'},
+        post_info=SimpleNamespace(type='websocket'),
+    )
+    other_sdk = SimpleNamespace(
+        platform={'sdk': 'telegram_poll', 'model': 'default'},
+        post_info=SimpleNamespace(type='websocket'),
+    )
+    other_post = SimpleNamespace(
+        platform={'sdk': 'onebot', 'model': 'default'},
+        post_info=SimpleNamespace(type='post'),
+    )
+    ctx.plugin_bot_info_dict = {
+        'a': matching,
+        'b': other_sdk,
+        'c': other_post,
+    }
+
+    result = list(bootModelAPI.iter_bot_infos(
+        ctx, 'onebot', {'default'}, post_type='websocket'))
+
+    assert result == [('a', matching)]
+
+
+def test_per_account_name_and_queue_helpers():
+    ctx = _ctx()
+    model_conf = {'name': 'link', 'rx_queue': 'link_rx'}
+
+    assert bootModelAPI.per_account_name(model_conf, 'hash') == 'link=hash'
+    queue_obj = bootModelAPI.ensure_per_account_queue(ctx, model_conf, 'hash')
+    assert ctx.queues['link_rx=hash'] is queue_obj
