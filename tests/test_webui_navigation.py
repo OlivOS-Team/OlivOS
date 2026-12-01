@@ -3709,25 +3709,37 @@ def test_browser_mode_does_not_repeat_top_safe_area(browser):
 def test_standalone_mode_uses_top_safe_area(navigation_host, tmp_path):
     url = f"http://127.0.0.1:{navigation_host.config['port']}"
     # --app 启动应用窗口，使页面命中 display-mode: standalone。
-    session = ChromeSession(tmp_path / 'standalone-profile', app_url=url)
-    try:
-        driver = session.open()
-        login_ui(driver, navigation_host.test_password)
-        driver.execute_cdp_cmd('Emulation.setDeviceMetricsOverride', {
-            'width': 390, 'height': 844, 'deviceScaleFactor': 1, 'mobile': True,
-        })
-        driver.execute_cdp_cmd('Emulation.setSafeAreaInsetsOverride', {'insets': {'top': 47}})
-        state = driver.execute_script('''
-            const header = document.querySelector('#shell > main > header');
-            return {
-              standalone: matchMedia('(display-mode: standalone)').matches,
-              safeTop: getComputedStyle(document.documentElement)
-                .getPropertyValue('--safe-area-top').trim(),
-              paddingTop: getComputedStyle(header).paddingTop,
-            };
-        ''')
-    finally:
-        session.close()
+    last_error = None
+    for attempt in range(3):
+        session = ChromeSession(tmp_path / ('standalone-profile-%d' % attempt), app_url=url)
+        try:
+            try:
+                driver = session.open()
+                # --app 偶发只打开空白窗口；显式导航可确保首屏加载，并保持 standalone。
+                driver.get(url)
+                login_ui(driver, navigation_host.test_password)
+            except Exception as error:
+                # CI 上第二个 Chrome 实例可能启动失败或首屏超时，换干净 profile 重试。
+                last_error = error
+                continue
+            driver.execute_cdp_cmd('Emulation.setDeviceMetricsOverride', {
+                'width': 390, 'height': 844, 'deviceScaleFactor': 1, 'mobile': True,
+            })
+            driver.execute_cdp_cmd('Emulation.setSafeAreaInsetsOverride', {'insets': {'top': 47}})
+            state = driver.execute_script('''
+                const header = document.querySelector('#shell > main > header');
+                return {
+                  standalone: matchMedia('(display-mode: standalone)').matches,
+                  safeTop: getComputedStyle(document.documentElement)
+                    .getPropertyValue('--safe-area-top').trim(),
+                  paddingTop: getComputedStyle(header).paddingTop,
+                };
+            ''')
+            break
+        finally:
+            session.close()
+    else:
+        raise last_error
     assert state == {'standalone': True, 'safeTop': '47px', 'paddingTop': '67px'}, state
 
 
