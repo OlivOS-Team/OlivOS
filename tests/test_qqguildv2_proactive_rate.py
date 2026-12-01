@@ -8,6 +8,7 @@ from unittest.mock import Mock
 import pytest
 
 import OlivOS
+from OlivOS.adapter.qqGuild import qqGuildv2Policy as _policy
 from OlivOS.adapter.qqGuild import qqGuildv2SDKCommon as common
 from OlivOS.adapter.qqGuild.qqGuildv2SDKCommon import ProactiveRateLimiter
 
@@ -184,7 +185,7 @@ def test_active_retry_must_reserve_its_own_slot(transport, monkeypatch):
     for _ in range(19):
         assert ACTION.send_qq_msg(target, 'g', TEXT, force_active=True)['active']
     request.return_value = SimpleNamespace(status_code=400, text='{"code": 40054007}')
-    monkeypatch.setattr(common, 'qqSendRetryDelays', (0,))
+    monkeypatch.setattr(_policy, 'qqSendRetryDelays', (0,))
     result = ACTION.create_markdown_message(target, 'qq_group', 'g', {'content': 'x'}, force_active=True)
     assert not result['active']
     assert result['data']['rate_limit_scope'] == 'recipient_minute'

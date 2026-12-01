@@ -11,6 +11,7 @@ from unittest.mock import Mock
 import pytest
 
 import OlivOS
+from OlivOS.adapter.qqGuild import qqGuildv2Policy as _policy
 from OlivOS.adapter.qqGuild import qqGuildv2SDKCommon as common
 
 SDK = OlivOS.qqGuildv2SDK
@@ -246,7 +247,7 @@ def test_pool_checks_third_candidate_before_active(chat, monkeypatch):
 def test_evicted_revocation_cannot_be_replaced_by_older_grant(chat, monkeypatch):
     chat_type = 'qq_private' if chat.direct else 'qq_group'
     bot_hash = chat.event.bot_info.hash
-    monkeypatch.setattr(common, 'sdkMsgidinfoMaxSize', 1)
+    monkeypatch.setattr(_policy, 'sdkMsgidinfoMaxSize', 1)
     common._record_qq_pool_permission(bot_hash, chat_type, CHAT_ID, False, 200)
     common._record_qq_pool_permission(bot_hash, chat_type, 'another', True, 201)
     common._record_qq_pool_permission(bot_hash, chat_type, CHAT_ID, True, 199)
@@ -259,7 +260,7 @@ def test_expired_known_msg_releases_last_sequence_slot(chat, monkeypatch):
     chat_type = 'qq_private' if chat.direct else 'qq_group'
     bot_hash = str(chat.event.bot_info.hash)
     now = time.monotonic()
-    monkeypatch.setattr(common, 'sdkMsgidinfoMaxSize', 1)
+    monkeypatch.setattr(_policy, 'sdkMsgidinfoMaxSize', 1)
     send = chat.event.indeAPI.send_message
     common._qq_passive_pool.add(bot_hash, chat_type, CHAT_ID, 'expiring', CHAT_ID, now + 2, now)
     request = _record_requests(monkeypatch, (200, {'id': 'one'}), (200, {'id': 'two'}))

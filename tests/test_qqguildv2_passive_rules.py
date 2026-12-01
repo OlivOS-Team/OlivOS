@@ -22,6 +22,7 @@ from unittest.mock import Mock
 import pytest
 
 import OlivOS
+from OlivOS.adapter.qqGuild import qqGuildv2Policy as _policy
 from OlivOS.adapter.qqGuild import qqGuildv2SDKCommon as common
 
 SDK = OlivOS.qqGuildv2SDK
@@ -232,7 +233,7 @@ def test_event_reply_window_is_sixty_minutes(bot, monkeypatch):
         event, SimpleNamespace(data=SimpleNamespace()), 'qq_group', 'group', None, 'event-1'
     ) is None
     assert captured['ttl'] == 3600.0
-    assert common.sdkMsgidinfoTTL == 3600.0
+    assert _policy.sdkMsgidinfoTTL == 3600.0
 
 
 def test_msgid_cache_survives_more_than_five_minutes(bot):

@@ -10,7 +10,6 @@ per-file-ignores =
     OlivOS/core/inlineData/*: E501
     *inlineData*: E501
     *qqGuildv2SDK.py: F403, F405
-    *qqGuildv2SDKCommon.py: F403, F405
     *qqGuildv2SDKGroup.py: F403, F405
     *qqGuildv2SDKGuild.py: F403, F405
     *qqGuildv2SDKGuildPrivate.py: F403, F405

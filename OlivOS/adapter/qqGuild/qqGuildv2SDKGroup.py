@@ -833,7 +833,7 @@ class event_action_group(object):
                 if (
                     isinstance(cache_data, dict)
                     and now - cache_data.get('cached_at', 0)
-                    < sdkGroupRestrictChatInfoTTL
+                    < _policy.sdkGroupRestrictChatInfoTTL
                 ):
                     return copy.deepcopy(cache_data.get('result', None))
                 sdkGroupRestrictChatInfo.pop(cache_key, None)
@@ -852,14 +852,14 @@ class event_action_group(object):
                     this_key
                     for this_key, this_data in sdkGroupRestrictChatInfo.items()
                     if now - this_data.get('cached_at', 0)
-                    >= sdkGroupRestrictChatInfoTTL
+                    >= _policy.sdkGroupRestrictChatInfoTTL
                 ]
                 for expired_key in expired_keys:
                     sdkGroupRestrictChatInfo.pop(expired_key, None)
                 if (
                     cache_key not in sdkGroupRestrictChatInfo
                     and len(sdkGroupRestrictChatInfo)
-                    >= sdkGroupRestrictChatInfoMaxSize
+                    >= _policy.sdkGroupRestrictChatInfoMaxSize
                 ):
                     oldest_key = min(
                         sdkGroupRestrictChatInfo,

@@ -22,6 +22,7 @@ from unittest.mock import Mock
 import pytest
 
 import OlivOS
+from OlivOS.adapter.qqGuild import qqGuildv2Policy as _policy
 from OlivOS.adapter.qqGuild import qqGuildv2SDKCommon as common
 from OlivOS.adapter.qqGuild import qqGuildv2Store as store
 
@@ -54,7 +55,7 @@ def group_api(monkeypatch):
     monkeypatch.setattr(common, 'sdkQQGroupTier1Pending', set())
     monkeypatch.setattr(common, 'sdkQQGroupTier1Thread', None)
     monkeypatch.setattr(common, 'sdkQQGroupTier1Event', threading.Event())
-    monkeypatch.setattr(common, 'sdkQQGroupTier1Spacing', 0.0)
+    monkeypatch.setattr(_policy, 'sdkQQGroupTier1Spacing', 0.0)
     monkeypatch.setattr(common, 'sdkUserInfo', {})
     monkeypatch.setattr(common, 'sdkQQUserInfoMinorLogged', {})
     monkeypatch.setattr(common, 'sdkQQGroupRefreshCooldown', {})
@@ -208,7 +209,7 @@ def test_rate_limit_window_isolated_per_bot(group_api, monkeypatch):
     hash_b = 'bot_hash_b'
     clock = [100.0]
     monkeypatch.setattr(common.time, 'monotonic', lambda: clock[0])
-    limit = common.qqGroupApiRateLimitMap['group_member_list']
+    limit = _policy.qqGroupApiRateLimitMap['group_member_list']
     for _ in range(limit):
         assert common._acquire_qq_group_api_rate(hash_a, 'group_member_list') is True
     assert common._acquire_qq_group_api_rate(hash_a, 'group_member_list') is False
@@ -847,7 +848,7 @@ def test_tier1_queue_retry_backoff_max_3_and_dedup(group_api, monkeypatch):
     monkeypatch.setattr(common.time, 'monotonic', lambda: clock[0])
     monkeypatch.setattr(common, '_ensure_qq_group_tier1_thread', Mock())
     monkeypatch.setattr(common, '_register_qq_group_calibration_bot', Mock())
-    monkeypatch.setattr(common, 'sdkQQGroupTier1RetryDelays', (30.0, 300.0, 1800.0))
+    monkeypatch.setattr(_policy, 'sdkQQGroupTier1RetryDelays', (30.0, 300.0, 1800.0))
 
     attempts = []
 
@@ -952,7 +953,7 @@ def test_warm_daily_page_budget_defers_without_consuming_and_resets_next_day(gro
         platform_platform='qqGuild', platform_model=bot_b.model
     )
     monkeypatch.setattr(common, '_ensure_qq_group_warm_thread', Mock())
-    monkeypatch.setattr(common, 'sdkQQGroupWarmDailyPageLimit', 2)
+    monkeypatch.setattr(_policy, 'sdkQQGroupWarmDailyPageLimit', 2)
     day = ['2026-11-22']
     monkeypatch.setattr(common.time, 'strftime', lambda fmt: day[0])
 
@@ -1028,7 +1029,7 @@ def test_group_member_add_enqueues_tier1_and_overflow_drops_oldest(group_api, mo
     monkeypatch.setattr(common, 'qqEventDedupeCache', {})
     monkeypatch.setattr(common, '_get_qq_group_self_open_id', lambda *args: 'SELF-OPENID')
     monkeypatch.setattr(common, '_ensure_qq_group_tier1_thread', Mock())
-    monkeypatch.setattr(common, 'sdkQQGroupTier1MaxSize', 2)
+    monkeypatch.setattr(_policy, 'sdkQQGroupTier1MaxSize', 2)
 
     enqueued_events = []
     orig_enqueue = common._enqueue_qq_group_tier1
@@ -1094,7 +1095,7 @@ def test_raw_get_qq_group_member_list_respects_11253_and_60_qpm(group_api, monke
             return self.res
 
     monkeypatch.setattr(common.API, 'getQQGroupMembers', OkMembers)
-    limit = common.qqGroupApiRateLimitMap['group_member_list']
+    limit = _policy.qqGroupApiRateLimitMap['group_member_list']
     for _ in range(limit):
         res = OlivOS.qqGuildv2SDK.event_action.get_qq_group_member_list(event, 'g_rate')
         assert res['active'] is True
@@ -1292,7 +1293,7 @@ def test_calibration_tick_filters_priority_groups_and_skips_exhausted_bot(group_
     bot_a, hash_a, _ = group_api
     monkeypatch.setattr(common, '_ensure_qq_group_calibration_thread', Mock())
     monkeypatch.setattr(common, '_ensure_qq_group_warm_thread', Mock())
-    monkeypatch.setattr(common, 'sdkQQGroupWarmDailyPageLimit', 10)
+    monkeypatch.setattr(_policy, 'sdkQQGroupWarmDailyPageLimit', 10)
 
     now = int(time.time())
     day = 86400
@@ -1328,12 +1329,12 @@ def test_calibration_tick_filters_priority_groups_and_skips_exhausted_bot(group_
 def test_tier1_defaults_and_worker_spacing_and_removed_constants(group_api, monkeypatch):
     bot, bot_hash, _ = group_api
     # 校验 F2.4 默认常量与 F2.7 已移除的无用常量。
-    assert common.sdkQQGroupTier1RetryDelays == (65.0, 300.0, 1800.0)
+    assert _policy.sdkQQGroupTier1RetryDelays == (65.0, 300.0, 1800.0)
     assert not hasattr(common, 'sdkQQGroupCalibrateMaxAge')
     assert not hasattr(common, 'sdkQQGroupCalibrateGroupSpacing')
 
     # 验证 tier1 worker 在锁外按 sdkQQGroupTier1Spacing 休眠。
-    monkeypatch.setattr(common, 'sdkQQGroupTier1Spacing', 2.0)
+    monkeypatch.setattr(_policy, 'sdkQQGroupTier1Spacing', 2.0)
     monkeypatch.setattr(common, '_qq_group_tier1_step', Mock(return_value=(True, 0.0)))
     sleeps = []
 
@@ -1546,7 +1547,7 @@ def test_suspect_single_worker_generation_reschedule_cap_and_ttl(group_api, monk
     assert (str(bot_hash), 'g_resched') not in common.sdkQQGroupSuspectState
 
     # 场景 4：队列上限丢最旧并同步清 pending。
-    monkeypatch.setattr(common, 'sdkQQGroupSuspectQueueMaxSize', 2)
+    monkeypatch.setattr(_policy, 'sdkQQGroupSuspectQueueMaxSize', 2)
     assert common._schedule_qq_group_suspect_verify(bot_hash, bot, 'gq1', delay=10.0) is True
     assert common._schedule_qq_group_suspect_verify(bot_hash, bot, 'gq2', delay=20.0) is True
     assert common._schedule_qq_group_suspect_verify(bot_hash, bot, 'gq3', delay=30.0) is True
@@ -1561,10 +1562,10 @@ def test_tier1_default_65s_retry_passes_after_60s_rate_window(group_api, monkeyp
     monkeypatch.setattr(common.time, 'monotonic', lambda: clock[0])
     monkeypatch.setattr(common, '_ensure_qq_group_tier1_thread', Mock())
     monkeypatch.setattr(common, '_register_qq_group_calibration_bot', Mock())
-    assert common.sdkQQGroupTier1RetryDelays == (65.0, 300.0, 1800.0)
+    assert _policy.sdkQQGroupTier1RetryDelays == (65.0, 300.0, 1800.0)
 
     # 先打满 group_member_info 的 30 QPM 滑动窗口。
-    limit = common.qqGroupApiRateLimitMap['group_member_info']
+    limit = _policy.qqGroupApiRateLimitMap['group_member_info']
     for _ in range(limit):
         assert common._acquire_qq_group_api_rate(bot_hash, 'group_member_info') is True
 
@@ -1615,7 +1616,7 @@ def test_memory_bounds_clear_group_calibration_and_stub_proc_logging(group_api, 
     monkeypatch.setattr(common.time, 'monotonic', lambda: clock[0])
     monkeypatch.setattr(common, '_ensure_qq_group_calibration_thread', Mock())
     monkeypatch.setattr(common, '_ensure_qq_group_warm_thread', Mock())
-    monkeypatch.setattr(common, 'sdkQQGroupWarmDailyPageLimit', 5)
+    monkeypatch.setattr(_policy, 'sdkQQGroupWarmDailyPageLimit', 5)
 
     # 1. sdkQQGroupApiBackoff 读取时 pop 过期项；写入超 2000 时清过期项。
     common.sdkQQGroupApiBackoff[(str(bot_hash), 'group_member_info', 'g_exp')] = 400.0

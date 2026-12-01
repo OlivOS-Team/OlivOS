@@ -25,6 +25,7 @@ from urllib.parse import urlparse
 import pytest
 
 import OlivOS
+from OlivOS.adapter.qqGuild import qqGuildv2Policy as _policy
 from OlivOS.adapter.qqGuild import qqGuildv2SDKCommon as common
 
 SDK = OlivOS.qqGuildv2SDK
@@ -231,7 +232,7 @@ def test_ack_pool_discards_expired_queued_requests(bot, monkeypatch):
         assert pool.submit(None, 'running')
         assert started.wait(1)
         assert pool.submit(None, 'expired')
-        now[0] += common.sdkInteractionAckMaxQueueAge + 1
+        now[0] += _policy.sdkInteractionAckMaxQueueAge + 1
     finally:
         release.set()
         for thread in set(threading.enumerate()) - original_threads:
