@@ -86,7 +86,7 @@ def test_init_type_open_webview_page_creates_page(monkeypatch, tmp_path):
         'control_queue': 'control',
     }
     monkeypatch.setattr(OlivOS.webviewUIAPI, 'page', make_proc_factory('webview_page', harness.records))
-    monkeypatch.setattr(OlivOS.bootAPI.platform, 'system', lambda: 'Windows')
+    monkeypatch.setattr(OlivOS.bootControlAPI.platform, 'system', lambda: 'Windows')
     _run_with_extras(harness, tmp_path, [
         harness.packet('init_type_open_webview_page', {
             'target': {'action': 'init', 'name': 'page1'},
@@ -111,7 +111,7 @@ def test_init_type_open_tx_turing_test_page_creates_page(monkeypatch, tmp_path):
     }
     monkeypatch.setattr(
         OlivOS.libEXEModelAPI, 'txTuringTestPage', make_proc_factory('tx_turingTest_webview_page', harness.records))
-    monkeypatch.setattr(OlivOS.bootAPI.platform, 'system', lambda: 'Windows')
+    monkeypatch.setattr(OlivOS.bootControlAPI.platform, 'system', lambda: 'Windows')
     _run_with_extras(harness, tmp_path, [
         harness.packet('init_type_open_tx_turingTest_webview_page', {
             'target': {'action': 'init', 'name': 'page2'},

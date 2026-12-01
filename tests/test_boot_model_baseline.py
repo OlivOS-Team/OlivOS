@@ -258,7 +258,7 @@ def _install_harness(monkeypatch, records, accounts, model_type):
     monkeypatch.setattr(OlivOS.updateAPI, 'get_exe_name', lambda: None)
     monkeypatch.setattr(boot.time, 'sleep', lambda seconds: records['sleeps'].append(seconds))
     if model_type in WINDOWS_TYPES:
-        monkeypatch.setattr(boot.platform, 'system', lambda: 'Windows')
+        monkeypatch.setattr(OlivOS.bootModelAPI.platform, 'system', lambda: 'Windows')
     return control_queue
 
 

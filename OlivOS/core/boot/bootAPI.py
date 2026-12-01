@@ -20,7 +20,6 @@ import sys
 import os
 import time
 import multiprocessing
-import platform
 import psutil
 import atexit
 import importlib
@@ -30,7 +29,7 @@ import copy
 import OlivOS
 
 from . import bootConfigAPI
-from . import bootEventAPI
+from . import bootControlAPI
 from . import bootModelAPI
 from . import bootRuntimeAPI
 
@@ -79,10 +78,6 @@ class Entity(object):
         patch_conf_path = self.Config['patch_conf_path']
         basic_conf = None
         basic_conf_models = None
-        account_bot_info_dict = {}
-        plugin_bot_info_dict = {}
-        logger_proc = None
-        schedule_status_packet = None
 
         preLoadPrint('OlivOS - Witness Union')
         # 仅在整个实例启动时清理；插件重载由 WebUI 切换挂载后回收旧快照。
@@ -142,8 +137,6 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
             flag_noblock=flag_noblock,
             webui_only=webui_only,
         )
-        Proc_dict = ctx.procs
-        Proc_Proc_dict = ctx.proc_handles
 
         while True:
             if main_control.control_queue.empty():
@@ -184,254 +177,10 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
                             ctx, basic_conf_models_this, tmp_proc_mode)
                         if result is bootModelAPI.ModelResult.SKIP:
                             continue
-                        account_bot_info_dict = ctx.account_bot_info_dict
-                        plugin_bot_info_dict = ctx.plugin_bot_info_dict
-                        logger_proc = ctx.logger_proc
-                elif rx_packet_data.action in ('restart_do', 'plugin_lifecycle_complete'):
-                    request = rx_packet_data.key
-                    if isinstance(request, dict):
-                        operation = complete_plugin_lifecycle(rx_packet_data, Proc_dict, Proc_Proc_dict)
-                        if operation == 'restart':
-                            main_control.control_queue.put(main_control.packet('init', request['name']), block=False)
-                        elif operation == 'update':
-                            main_control.control_queue.put(
-                                main_control.packet('init_type', 'update_replace'), block=False)
-                        if (operation is not None and schedule_status_packet is not None
-                                and schedule_status_packet.key['schedule_source']['name'] == request['name']):
-                            schedule_status_packet = None
-                            _send_schedule_status(Proc_dict)
-                    elif rx_packet_data.action == 'restart_do':
-                        proc_this = get_proc_for_restart(Proc_dict, request)
-                        if proc_this is None or request not in Proc_Proc_dict:
-                            logG(4, f'组件 [{request}] 不在运行中，已忽略重载请求')
-                        elif proc_this.Proc_type == 'plugin':
-                            request_plugin_lifecycle(proc_this, 'restart_do')
-                        else:
-                            time.sleep(proc_this.Proc_info.dead_interval)
-                            stop_component(request, Proc_dict, Proc_Proc_dict)
-                            main_control.control_queue.put(main_control.packet('init_type', proc_this.Proc_type),
-                                                           block=False)
-                elif rx_packet_data.action == 'plugin_lifecycle_rejected':
-                    request = rx_packet_data.key
-                    proc_this = Proc_dict.get(request['name'])
-                    if request['generation'] == getattr(proc_this, 'schedule_generation', None):
-                        logG(3, f'组件 [{request["name"]}] 取消 {request["operation"]}: {request["reason"]}')
-                elif rx_packet_data.action == 'restart_send':
-                    request = rx_packet_data.key
-                    proc_type = request.get('type') if isinstance(request, dict) else request
-                    started_at = request.get('started_at') if isinstance(request, dict) else None
-                    for tmp_Proc_name in basic_conf_models:
-                        basic_conf_models_this = basic_conf_models[tmp_Proc_name]
-                        if basic_conf_models_this['type'] == proc_type:
-                            proc_this = get_proc_for_restart(Proc_dict, basic_conf_models_this['name'])
-                            if proc_this is None:
-                                # WebUI 按钮与原生托盘菜单发同一个包，连点两下就会打在
-                                # dead_interval 真空期里：此时忽略请求，不能让核心崩掉。
-                                logG(4, OlivOS.L10NAPI.getTrans(
-                                    '组件 [{0}] 正在重载，已忽略重复的重载请求',
-                                    [basic_conf_models_this['name']],
-                                    modelName
-                                ))
-                                continue
-                            if proc_this.Proc_type == 'plugin':
-                                request_plugin_lifecycle(proc_this, 'restart_do', started_at)
-                            else:
-                                proc_this.Proc_info.rx_queue.put(
-                                    main_control.packet('restart_do', proc_this.Proc_name), block=False)
-                elif rx_packet_data.action == 'send':
-                    if (isinstance(rx_packet_data.key, dict)
-                            and rx_packet_data.key.get('target', {}).get('type') == 'webUI'
-                            and rx_packet_data.key.get('data', {}).get('action') == 'plugin_schedule_status'):
-                        if _current_schedule_source(rx_packet_data, Proc_dict):
-                            schedule_status_packet = rx_packet_data
-                            _send_schedule_status(Proc_dict, rx_packet_data)
+                else:
+                    result = bootControlAPI.dispatch(ctx, rx_packet_data)
+                    if result is bootControlAPI.ControlResult.SKIP:
                         continue
-                    OlivOS.webUI.serverAPI.forward_packet(rx_packet_data, Proc_dict)
-                    if type(rx_packet_data.key) is dict:
-                        if 'target' in rx_packet_data.key:
-                            if 'type' in rx_packet_data.key['target']:
-                                flag_target_all = (rx_packet_data.key['target']['type'] == 'all')
-                                flag_fliter = 'all'
-                                if 'fliter' in rx_packet_data.key['target']:
-                                    flag_fliter = rx_packet_data.key['target']['fliter']
-                                for tmp_Proc_name in basic_conf_models:
-                                    basic_conf_models_this = basic_conf_models[tmp_Proc_name]
-                                    if (
-                                        flag_target_all
-                                        or basic_conf_models_this['type'] == rx_packet_data.key['target']['type']
-                                    ):
-                                        model_name = basic_conf_models_this['name']
-                                        if 'hash' in rx_packet_data.key['target']:
-                                            model_name = '%s=%s' % (
-                                                basic_conf_models_this['name'],
-                                                rx_packet_data.key['target']['hash']
-                                            )
-                                        if model_name in Proc_dict:
-                                            if flag_fliter in ['all', 'control_only']:
-                                                try:
-                                                    if Proc_dict[model_name].Proc_info.control_rx_queue is not None:
-                                                        Proc_dict[model_name].Proc_info.control_rx_queue.put(
-                                                            rx_packet_data,
-                                                            block=False
-                                                        )
-                                                except Exception:
-                                                    traceback.print_exc()
-                                            if flag_fliter in ['all', 'rx_only']:
-                                                try:
-                                                    if Proc_dict[model_name].Proc_info.rx_queue is not None:
-                                                        Proc_dict[model_name].Proc_info.rx_queue.put(
-                                                            rx_packet_data,
-                                                            block=False
-                                                        )
-                                                except Exception:
-                                                    traceback.print_exc()
-                elif rx_packet_data.action == 'init_type_open_webview_page':
-                    if isinstance(rx_packet_data.key, dict):
-                        page_data = rx_packet_data.key.get('data', {})
-                        for web_proc in list(Proc_dict.values()):
-                            if web_proc.Proc_type == 'webUI':
-                                web_proc.consume(OlivOS.API.Control.packet('send', {
-                                    'data': dict(page_data, action='webui_open_page')
-                                }))
-                    if platform.system() == 'Windows':
-                        if (
-                            type(rx_packet_data.key) is dict
-                            and 'target' in rx_packet_data.key
-                            and type(rx_packet_data.key['target']) is dict
-                            and 'data' in rx_packet_data.key
-                            and type(rx_packet_data.key['data']) is dict
-                            and 'action' in rx_packet_data.key['target']
-                            and 'name' in rx_packet_data.key['target']
-                            and 'title' in rx_packet_data.key['data']
-                            and 'url' in rx_packet_data.key['data']
-                        ):
-                            if 'init' == rx_packet_data.key['target']['action']:
-                                for basic_conf_models_this_key in basic_conf_models:
-                                    basic_conf_models_this = basic_conf_models[basic_conf_models_this_key]
-                                    if 'webview_page' == basic_conf_models_this['type']:
-                                        if basic_conf_models_this['name'] not in Proc_dict:
-                                            model_name = '%s+%s' % (
-                                                basic_conf_models_this['name'],
-                                                rx_packet_data.key['target']['name']
-                                            )
-                                            Proc_dict[model_name] = OlivOS.webviewUIAPI.page(
-                                                Proc_name=model_name,
-                                                scan_interval=basic_conf_models_this['interval'],
-                                                dead_interval=basic_conf_models_this['dead_interval'],
-                                                rx_queue=None,
-                                                tx_queue=None,
-                                                control_queue=multiprocessing_dict[
-                                                    basic_conf_models_this['control_queue']
-                                                ],
-                                                logger_proc=Proc_dict[basic_conf_models_this['logger_proc']],
-                                                title=rx_packet_data.key['data']['title'],
-                                                url=rx_packet_data.key['data']['url']
-                                            )
-                                        if model_name not in Proc_Proc_dict:
-                                            Proc_Proc_dict[model_name] = Proc_dict[model_name].start_unity('processing')
-                elif rx_packet_data.action == 'init_type_open_tx_turingTest_webview_page':
-                    if platform.system() == 'Windows':
-                        if (
-                            type(rx_packet_data.key) is dict
-                            and 'target' in rx_packet_data.key
-                            and type(rx_packet_data.key['target']) is dict
-                            and 'data' in rx_packet_data.key
-                            and type(rx_packet_data.key['data']) is dict
-                            and 'action' in rx_packet_data.key['target']
-                            and 'name' in rx_packet_data.key['target']
-                            and 'title' in rx_packet_data.key['data']
-                            and 'url' in rx_packet_data.key['data']
-                        ):
-                            if 'init' == rx_packet_data.key['target']['action']:
-                                for basic_conf_models_this_key in basic_conf_models:
-                                    basic_conf_models_this = basic_conf_models[basic_conf_models_this_key]
-                                    if 'tx_turingTest_webview_page' == basic_conf_models_this['type']:
-                                        if basic_conf_models_this['name'] not in Proc_dict:
-                                            model_name = '%s+%s' % (
-                                                basic_conf_models_this['name'],
-                                                rx_packet_data.key['target']['name']
-                                            )
-                                            Proc_dict[model_name] = OlivOS.libEXEModelAPI.txTuringTestPage(
-                                                Proc_name=model_name,
-                                                scan_interval=basic_conf_models_this['interval'],
-                                                dead_interval=basic_conf_models_this['dead_interval'],
-                                                rx_queue=None,
-                                                tx_queue=None,
-                                                control_queue=multiprocessing_dict[
-                                                    basic_conf_models_this['control_queue']
-                                                ],
-                                                logger_proc=Proc_dict[basic_conf_models_this['logger_proc']],
-                                                title=rx_packet_data.key['data']['title'],
-                                                url=rx_packet_data.key['data']['url']
-                                            )
-                                        if model_name not in Proc_Proc_dict:
-                                            Proc_Proc_dict[model_name] = Proc_dict[model_name].start_unity('processing')
-                elif rx_packet_data.action == 'call_system_event':
-                    if (
-                        type(rx_packet_data.key) is dict
-                        and 'action' in rx_packet_data.key
-                        and type(rx_packet_data.key['action']) is list
-                    ):
-                        bootEventAPI.emit_init_event(ctx, rx_packet_data.key['action'])
-                elif rx_packet_data.action == 'call_system_stop_type_event':
-                    if (
-                        type(rx_packet_data.key) is dict
-                        and 'action' in rx_packet_data.key
-                        and type(rx_packet_data.key['action']) is list
-                    ):
-                        bootEventAPI.emit_stop_type_event(ctx, rx_packet_data.key['action'])
-                elif rx_packet_data.action == 'webui_accounts':
-                    if isinstance(rx_packet_data.key, dict):
-                        web_proc = Proc_dict.get(rx_packet_data.key.get('name'))
-                        if web_proc is not None and web_proc.Proc_type == 'webUI':
-                            web_proc.commit_accounts(rx_packet_data.key.get('request_id'), basic_conf_models)
-                elif rx_packet_data.action == 'call_account_update':
-                    if (
-                        type(rx_packet_data.key) is dict
-                        and 'data' in rx_packet_data.key
-                        and type(rx_packet_data.key['data']) is dict
-                    ):
-                        bootEventAPI.apply_account_update(ctx, rx_packet_data.key['data'])
-                        account_bot_info_dict = ctx.account_bot_info_dict
-                        plugin_bot_info_dict = ctx.plugin_bot_info_dict
-                elif rx_packet_data.action == 'init_type':
-                    for tmp_Proc_name in basic_conf_models:
-                        basic_conf_models_this = basic_conf_models[tmp_Proc_name]
-                        if basic_conf_models_this['type'] == rx_packet_data.key:
-                            main_control.control_queue.put(
-                                main_control.packet('init', basic_conf_models_this['name']),
-                                block=False
-                            )
-                            logG(1, OlivOS.L10NAPI.getTrans('OlivOS model [{0}] type init', [
-                                tmp_Proc_name
-                            ],
-                                modelName
-                            ))
-                elif rx_packet_data.action in ('stop_type', 'stop', 'stop_type_force', 'stop_force'):
-                    action = rx_packet_data.action
-                    if action.startswith('stop_type'):
-                        names = [name for name, proc in Proc_dict.items() if proc.Proc_type == rx_packet_data.key]
-                    else:
-                        names = [rx_packet_data.key]
-                    for name in names:
-                        proc = Proc_dict.get(name)
-                        if getattr(proc, 'Proc_type', None) == 'plugin' and not action.endswith('_force'):
-                            request_plugin_lifecycle(proc, 'plugin_stop')
-                        else:
-                            stop_component(name, Proc_dict, Proc_Proc_dict)
-                            logG(1, f'OlivOS model [{name}] will stop')
-                            if (getattr(proc, 'Proc_type', None) == 'plugin' and schedule_status_packet is not None
-                                    and schedule_status_packet.key['schedule_source']['name'] == name):
-                                schedule_status_packet = None
-                                _send_schedule_status(Proc_dict)
-                elif rx_packet_data.action == 'exit_total':
-                    killMain()
-                ctx.sync_runtime(
-                    account_bot_info_dict=account_bot_info_dict,
-                    plugin_bot_info_dict=plugin_bot_info_dict,
-                    logger_proc=logger_proc,
-                    schedule_status_packet=schedule_status_packet,
-                )
                 ctx.monitor()
             except Exception:
                 # 单个异常包不能终结主控制循环：记录一次后继续处理后续包，
