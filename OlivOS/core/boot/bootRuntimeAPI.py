@@ -17,6 +17,7 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 # here put the import lib
 
 import multiprocessing
+import threading
 
 modelName = 'bootRuntimeAPI'
 
@@ -48,6 +49,7 @@ class BootContext(object):
         self.queues = queues
         self.procs = {}
         self.proc_handles = {}
+        self.components = {}
         self.account_bot_info_dict = {}
         self.plugin_bot_info_dict = {}
         self.logger_proc = None
@@ -66,6 +68,88 @@ class BootContext(object):
 
     def proc(self, name):
         return self.procs.get(name)
+
+    def resolve_proc_mode(self, model_conf=None, default='threading'):
+        '''复刻 Entity.start 现有的模式决策；类型特例集中在这里。'''
+        if not model_conf:
+            return default
+        raw = 'auto'
+        system = self.config.get('system') if isinstance(self.config, dict) else None
+        if isinstance(system, dict) and 'proc_mode' in system:
+            raw = system['proc_mode']
+        if 'proc_mode' in model_conf:
+            raw = model_conf['proc_mode']
+        mode = raw
+        if raw in ('webUI', 'auto'):
+            mode = 'threading'
+        model_type = model_conf.get('type')
+        if model_type == 'plugin':
+            mode = 'processing'
+        elif model_type in ('statistics', 'webUI'):
+            mode = 'threading'
+        elif model_type in ('webview_page', 'tx_turingTest_webview_page'):
+            mode = 'processing'
+        return mode
+
+    def register_component(self, name, proc, proc_type=None):
+        self.procs[name] = proc
+        record = {
+            'name': name,
+            'proc': proc,
+            'handle': None,
+            'mode': None,
+            'proc_type': proc_type or getattr(proc, 'Proc_type', None),
+            'controllable': True,
+        }
+        self.components[name] = record
+        return record
+
+    def start_component(self, name, proc, model_conf=None, mode=None):
+        if mode is None:
+            mode = self.resolve_proc_mode(model_conf)
+        record = self.register_component(name, proc)
+        record['mode'] = mode
+        handle = proc.start_unity(mode)
+        record['handle'] = handle
+        self.proc_handles[name] = handle
+        return handle
+
+    def start_auxiliary_task(self, name, target, args=(), kwargs=None):
+        thread = threading.Thread(target=target, args=args, kwargs=kwargs or {})
+        thread.start()
+        self.components[name] = {
+            'name': name,
+            'proc': None,
+            'handle': thread,
+            'mode': 'threading',
+            'proc_type': 'auxiliary',
+            'controllable': False,
+        }
+        return thread
+
+    def stop_component(self, name):
+        record = self.components.get(name)
+        if record is not None and record.get('proc') is None:
+            self.components.pop(name, None)
+            return False
+        from . import bootAPI
+        bootAPI.stop_component(name, self.procs, self.proc_handles)
+        self.components.pop(name, None)
+        return True
+
+    def component_state(self, name):
+        record = self.components.get(name)
+        if record is not None and record.get('proc') is None:
+            handle = record.get('handle')
+            alive = getattr(handle, 'is_alive', lambda: False)
+            return 'running' if alive() else 'absent'
+        if name in self.procs:
+            handle = self.proc_handles.get(name)
+            if handle is None:
+                return 'running'
+            alive = getattr(handle, 'is_alive', lambda: True)
+            return 'running' if alive() else 'absent'
+        return 'absent'
 
     def sync_runtime(self, account_bot_info_dict=None, plugin_bot_info_dict=None,
                      logger_proc=None, schedule_status_packet=None):

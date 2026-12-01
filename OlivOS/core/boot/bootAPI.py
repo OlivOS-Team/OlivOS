@@ -192,9 +192,7 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
                                 }
                             ).start()
                         elif basic_conf_models_this['type'] == 'logger':
-                            Proc_dict[
-                                basic_conf_models_this['name']
-                            ] = OlivOS.diagnoseAPI.logger(
+                            logger_proc_this = OlivOS.diagnoseAPI.logger(
                                 Proc_name=basic_conf_models_this['name'],
                                 scan_interval=basic_conf_models_this['interval'],
                                 dead_interval=basic_conf_models_this['dead_interval'],
@@ -203,20 +201,14 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
                                 logger_vis_level=basic_conf_models_this['fliter'],
                                 control_queue=multiprocessing_dict[basic_conf_models_this['control_queue']]
                             )
-                            Proc_Proc_dict[
-                                basic_conf_models_this['name']
-                            ] = Proc_dict[
-                                basic_conf_models_this['name']
-                            ].start_unity(
-                                tmp_proc_mode
+                            ctx.start_component(
+                                basic_conf_models_this['name'],
+                                logger_proc_this,
+                                mode=tmp_proc_mode,
                             )
                             for this_bot_info in plugin_bot_info_dict:
-                                plugin_bot_info_dict[
-                                    this_bot_info
-                                ].debug_logger = Proc_dict[
-                                    basic_conf_models_this['name']
-                                ]
-                            gLoggerProc = Proc_dict[basic_conf_models_this['name']]
+                                plugin_bot_info_dict[this_bot_info].debug_logger = logger_proc_this
+                            gLoggerProc = logger_proc_this
                         elif basic_conf_models_this['type'] == 'plugin':
                             if basic_conf_models_this['name'] in Proc_dict:
                                 continue
@@ -282,10 +274,10 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
                                         if plugin_bot_info_dict[bot_info_key].post_info.type == 'post':
                                             flag_need_enable = True
                             if basic_conf_models_this['name'] in Proc_dict:
-                                stop_component(basic_conf_models_this['name'], Proc_dict, Proc_Proc_dict)
+                                ctx.stop_component(basic_conf_models_this['name'])
                             if not flag_need_enable:
                                 continue
-                            Proc_dict[basic_conf_models_this['name']] = OlivOS.flaskServerAPI.server(
+                            flask_proc = OlivOS.flaskServerAPI.server(
                                 Proc_name=basic_conf_models_this['name'],
                                 scan_interval=basic_conf_models_this['interval'],
                                 dead_interval=basic_conf_models_this['dead_interval'],
@@ -298,8 +290,11 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
                                 logger_proc=Proc_dict[basic_conf_models_this['logger_proc']],
                                 bot_info_dict=plugin_bot_info_dict,
                             )
-                            Proc_Proc_dict[basic_conf_models_this['name']] = Proc_dict[
-                                basic_conf_models_this['name']].start_unity(tmp_proc_mode)
+                            ctx.start_component(
+                                basic_conf_models_this['name'],
+                                flask_proc,
+                                mode=tmp_proc_mode,
+                            )
                         elif basic_conf_models_this['type'] == 'onebotV11_host':
                             enbale_bot_info_keys = []
                             for bot_info_key in plugin_bot_info_dict:
@@ -1073,10 +1068,11 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
                                     }
                                 ).start()
                         elif basic_conf_models_this['type'] == 'update_get':
-                            threading.Thread(
-                                target=update_get_func,
-                                args=(Proc_dict, basic_conf_models_this, main_control.control_queue)
-                            ).start()
+                            ctx.start_auxiliary_task(
+                                'update_get',
+                                update_get_func,
+                                args=(Proc_dict, basic_conf_models_this, main_control.control_queue),
+                            )
                         elif basic_conf_models_this['type'] == 'update_replace':
                             exe_name = OlivOS.updateAPI.get_exe_name() if platform.system() == 'Windows' else None
                             if exe_name is None or not os.path.isfile(os.path.join('resource', exe_name)):

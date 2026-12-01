@@ -110,3 +110,94 @@ def test_entity_start_monitors_through_context(monkeypatch, tmp_path):
     assert calls
     assert 'Proc_dict' in calls[0]
     assert 'logger' in calls[0]['Proc_dict']
+
+
+def test_resolve_proc_mode_matches_existing_rules():
+    ctx = bootRuntimeAPI.BootContext(
+        config={'system': {'proc_mode': 'auto'}, 'models': {}},
+        control=SimpleNamespace(), queues={})
+
+    assert ctx.resolve_proc_mode({'type': 'custom'}) == 'threading'
+    assert ctx.resolve_proc_mode({'type': 'custom', 'proc_mode': 'processing'}) == 'processing'
+    assert ctx.resolve_proc_mode({'type': 'custom', 'proc_mode': 'webUI'}) == 'threading'
+    assert ctx.resolve_proc_mode({'type': 'plugin', 'proc_mode': 'threading'}) == 'processing'
+    assert ctx.resolve_proc_mode({'type': 'statistics', 'proc_mode': 'processing'}) == 'threading'
+    assert ctx.resolve_proc_mode({'type': 'webUI', 'proc_mode': 'processing'}) == 'threading'
+    assert ctx.resolve_proc_mode({'type': 'webview_page', 'proc_mode': 'auto'}) == 'processing'
+    assert ctx.resolve_proc_mode({'type': 'tx_turingTest_webview_page'}) == 'processing'
+    assert ctx.resolve_proc_mode(None, default='custom-default') == 'custom-default'
+
+
+def test_start_component_registers_proc_handle_and_record():
+    from boot_runtime_support import FakeProc
+
+    records = {
+        'instances': [], 'constructed': [], 'started': [], 'terminated': [],
+        'parent_terminated': [], 'logs': [], 'lifecycle': [],
+    }
+    ctx = bootRuntimeAPI.BootContext(
+        config={'system': {'proc_mode': 'auto'}, 'models': {}},
+        control=SimpleNamespace(), queues={})
+    proc = FakeProc(Proc_name='target', Proc_type='custom', _records=records)
+
+    handle = ctx.start_component(
+        'target', proc, model_conf={'type': 'custom', 'proc_mode': 'processing'})
+
+    assert ctx.procs['target'] is proc
+    assert ctx.proc_handles['target'] is handle
+    assert ctx.components['target']['proc'] is proc
+    assert ctx.components['target']['handle'] is handle
+    assert ctx.components['target']['mode'] == 'processing'
+    assert ctx.components['target']['controllable'] is True
+    assert records['started'] == [('target', 'processing')]
+    assert ctx.component_state('target') == 'running'
+
+
+def test_stop_component_wraps_boot_helper_and_removes_record():
+    from boot_runtime_support import FakeProc
+
+    records = {
+        'instances': [], 'constructed': [], 'started': [], 'terminated': [],
+        'parent_terminated': [], 'logs': [], 'lifecycle': [],
+    }
+    ctx = bootRuntimeAPI.BootContext(
+        config={'system': {'proc_mode': 'auto'}, 'models': {}},
+        control=SimpleNamespace(), queues={})
+    proc = FakeProc(Proc_name='target', Proc_type='custom', _records=records)
+    ctx.start_component('target', proc, mode='threading')
+
+    assert ctx.stop_component('target') is True
+    assert ctx.procs == {}
+    assert ctx.proc_handles == {}
+    assert ctx.components == {}
+    assert records['terminated'] == ['target']
+    assert ctx.component_state('target') == 'absent'
+
+
+def test_start_auxiliary_task_records_non_controllable_component():
+    ctx = bootRuntimeAPI.BootContext(
+        config={'models': {}}, control=SimpleNamespace(), queues={})
+    called = []
+
+    thread = ctx.start_auxiliary_task('task', lambda value: called.append(value), args=(42,))
+    thread.join(timeout=1)
+
+    assert called == [42]
+    assert 'task' not in ctx.procs
+    assert ctx.components['task']['proc'] is None
+    assert ctx.components['task']['controllable'] is False
+    assert ctx.components['task']['mode'] == 'threading'
+    assert ctx.component_state('task') == 'absent'
+
+
+def test_monitor_does_not_include_auxiliary_tasks(monkeypatch):
+    ctx = bootRuntimeAPI.BootContext(
+        config={'models': {}}, control=SimpleNamespace(), queues={})
+    ctx.start_auxiliary_task('task', lambda: None).join(timeout=1)
+    calls = []
+    monkeypatch.setattr(OlivOS.bootAPI, 'bootMonitor', lambda varDict: calls.append(varDict))
+
+    ctx.monitor()
+
+    assert calls == [{'Proc_dict': ctx.procs}]
+    assert 'task' not in calls[0]['Proc_dict']
