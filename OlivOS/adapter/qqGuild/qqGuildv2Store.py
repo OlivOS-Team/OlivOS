@@ -11,6 +11,8 @@ import sqlite3
 import threading
 import time
 
+from . import qqGuildv2Policy as _policy
+
 
 __all__ = [
     'open_db', 'close_db', 'upsert_group', 'touch_group', 'remove_group', 'get_group',
@@ -25,7 +27,6 @@ __all__ = [
 
 _DEFAULT_PATH = os.path.join('data', 'qqGuildv2', 'qqguildv2.sqlite3')
 _LEGACY_PATH = os.path.join('data', 'qqGuildv2', 'group_members')
-_DAY = 86400
 _LOCK = threading.RLock()
 _IMPORT_LOCK = threading.Lock()
 _connection = None
@@ -52,12 +53,12 @@ def _connect(path, default_path):
     if path != ':memory:':
         parent = os.path.dirname(os.path.abspath(path))
         os.makedirs(parent, exist_ok=True)
-    db = sqlite3.connect(path, timeout=5, check_same_thread=False)
+    db = sqlite3.connect(path, timeout=_policy.STORE_SQLITE_BUSY_TIMEOUT, check_same_thread=False)
     db.row_factory = sqlite3.Row
     try:
         db.execute('PRAGMA auto_vacuum=INCREMENTAL')
         db.execute('PRAGMA journal_mode=WAL')
-        db.execute('PRAGMA busy_timeout=5000')
+        db.execute('PRAGMA busy_timeout=%d' % (_policy.STORE_SQLITE_BUSY_TIMEOUT * 1000))
         db.executescript('''
             CREATE TABLE IF NOT EXISTS groups(
                 bot_hash TEXT NOT NULL, group_openid TEXT NOT NULL,
@@ -120,9 +121,9 @@ def open_db(path=None):
             _connection.commit()
             # Run the initial sweep before any new events can be recorded.
             now = int(time.time())
-            _evict_locked(now, 1000)
-            _evict_suspect_locked(now, 1000)
-            _evict_member_placeholders_locked(now, 1000)
+            _evict_locked(now, _policy.STORE_SWEEP_BATCH_SIZE)
+            _evict_suspect_locked(now, _policy.STORE_SWEEP_BATCH_SIZE)
+            _evict_member_placeholders_locked(now, _policy.STORE_SWEEP_BATCH_SIZE)
             _commit_locked()
             if path is None:
                 import_legacy(os.path.abspath(_LEGACY_PATH))
@@ -188,8 +189,8 @@ def _commit_locked():
 
 
 def _maintenance(stop):
-    next_sweep = time.monotonic() + 3600
-    while not stop.wait(5):
+    next_sweep = time.monotonic() + _policy.STORE_SWEEP_INTERVAL
+    while not stop.wait(_policy.STORE_WRITE_INTERVAL):
         try:
             with _LOCK:
                 if stop is not _stop or _connection is None:
@@ -197,11 +198,11 @@ def _maintenance(stop):
                 _commit_locked()
                 if time.monotonic() >= next_sweep:
                     now = int(time.time())
-                    _evict_locked(now, 1000)
-                    _evict_suspect_locked(now, 1000)
-                    _evict_member_placeholders_locked(now, 1000)
+                    _evict_locked(now, _policy.STORE_SWEEP_BATCH_SIZE)
+                    _evict_suspect_locked(now, _policy.STORE_SWEEP_BATCH_SIZE)
+                    _evict_member_placeholders_locked(now, _policy.STORE_SWEEP_BATCH_SIZE)
                     _commit_locked()
-                    next_sweep = time.monotonic() + 3600
+                    next_sweep = time.monotonic() + _policy.STORE_SWEEP_INTERVAL
         except sqlite3.Error:
             _log.exception('QQ group cache maintenance failed')
 
@@ -384,7 +385,7 @@ def get_members(bot_hash, group_openid):
                     result.pop(member_key[2], None)
                 else:
                     result[member_key[2]] = dict(row)
-        cutoff = time.time() - 60 * _DAY
+        cutoff = time.time() - _policy.STORE_MEMBER_STALE_AGE
         for row in result.values():
             if row.get('bot') is not None:
                 row['bot'] = bool(row['bot'])
@@ -392,7 +393,7 @@ def get_members(bot_hash, group_openid):
         return result
 
 
-def list_seed_groups(bot_hash, limit=3):
+def list_seed_groups(bot_hash, limit=_policy.SELF_OPENID_SEED_LIMIT):
     with _LOCK:
         bot_hash = str(bot_hash)
         rows = _db().execute('SELECT * FROM groups WHERE bot_hash=?', (bot_hash,)).fetchall()
@@ -441,7 +442,7 @@ def reconcile_group_members(bot_hash, group_openid, keep_openids, sync_started_a
     bot_hash = str(bot_hash)
     group_openid = str(group_openid)
     cutoff = int(sync_started_at)
-    batch_size = 490
+    batch_size = _policy.STORE_MEMBER_RECONCILE_BATCH_SIZE
     with _LOCK:
         db = _db()
         _commit_locked()
@@ -498,12 +499,12 @@ def _evict_locked(now, limit, members=True, groups=True):
     _commit_locked()
     if groups and members:
         condition = "last_seen_at<? OR (last_seen_at<? AND (state!='dormant' OR members_state!='evicted'))"
-        params = (now - 365 * _DAY, now - 120 * _DAY)
+        params = (now - _policy.STORE_DORMANT_GROUP_AGE, now - _policy.STORE_DORMANT_MEMBER_AGE)
     elif groups:
-        condition, params = 'last_seen_at<?', (now - 365 * _DAY,)
+        condition, params = 'last_seen_at<?', (now - _policy.STORE_DORMANT_GROUP_AGE,)
     else:
         condition = "last_seen_at<? AND (state!='dormant' OR members_state!='evicted')"
-        params = (now - 120 * _DAY,)
+        params = (now - _policy.STORE_DORMANT_MEMBER_AGE,)
     rows = db.execute('SELECT bot_hash,group_openid,last_seen_at FROM groups WHERE ' + condition +
                       ' ORDER BY last_seen_at LIMIT ?', params + (max(0, int(limit)),)).fetchall()
     if rows:
@@ -511,7 +512,7 @@ def _evict_locked(now, limit, members=True, groups=True):
             for row in rows:
                 key = (row['bot_hash'], row['group_openid'])
                 db.execute('DELETE FROM members WHERE bot_hash=? AND group_openid=?', key)
-                if groups and row['last_seen_at'] < now - 365 * _DAY:
+                if groups and row['last_seen_at'] < now - _policy.STORE_DORMANT_GROUP_AGE:
                     db.execute('DELETE FROM groups WHERE bot_hash=? AND group_openid=?', key)
                 else:
                     db.execute(
@@ -529,12 +530,12 @@ def _evict_locked(now, limit, members=True, groups=True):
     return len(rows)
 
 
-def evict_members_by_age(now=None, limit=1000):
+def evict_members_by_age(now=None, limit=_policy.STORE_SWEEP_BATCH_SIZE):
     with _LOCK:
         return _evict_locked(int(time.time() if now is None else now), limit, groups=False)
 
 
-def evict_groups_by_age(now=None, limit=1000):
+def evict_groups_by_age(now=None, limit=_policy.STORE_SWEEP_BATCH_SIZE):
     with _LOCK:
         return _evict_locked(int(time.time() if now is None else now), limit, members=False)
 
@@ -546,7 +547,7 @@ def _evict_suspect_locked(now, limit):
         "SELECT bot_hash,group_openid FROM groups "
         "WHERE state='suspect' AND last_seen_at<? "
         'ORDER BY last_seen_at LIMIT ?',
-        (now - 30 * _DAY, max(0, int(limit)))
+        (now - _policy.STORE_SUSPECT_GROUP_AGE, max(0, int(limit)))
     ).fetchall()
     if rows:
         try:
@@ -568,7 +569,7 @@ def _evict_suspect_locked(now, limit):
     return len(rows)
 
 
-def evict_suspect_groups(now=None, limit=1000):
+def evict_suspect_groups(now=None, limit=_policy.STORE_SWEEP_BATCH_SIZE):
     with _LOCK:
         return _evict_suspect_locked(int(time.time() if now is None else now), limit)
 
@@ -579,7 +580,7 @@ def _evict_member_placeholders_locked(now, limit):
         return 0
     db = _db()
     _commit_locked()
-    cutoff = int(now) - 60 * _DAY
+    cutoff = int(now) - _policy.STORE_MEMBER_PLACEHOLDER_AGE
     rows = db.execute(
         "SELECT bot_hash, group_openid, member_openid FROM members "
         "WHERE (username IS NULL OR username='') "
@@ -607,7 +608,7 @@ def _evict_member_placeholders_locked(now, limit):
     return len(rows)
 
 
-def evict_member_placeholders(now=None, limit=1000):
+def evict_member_placeholders(now=None, limit=_policy.STORE_SWEEP_BATCH_SIZE):
     """删除超过 60 天且无昵称/无群名片的纯占位成员行，返回删除条数。"""
     with _LOCK:
         return _evict_member_placeholders_locked(
@@ -647,7 +648,7 @@ def import_legacy(dir_rel):
         if not _IMPORT_LOCK.acquire(blocking=False):
             return False
         _import_changes = set()
-        if len([name for name in names if name.endswith('.json')]) > 5000:
+        if len([name for name in names if name.endswith('.json')]) > _policy.STORE_LEGACY_BACKGROUND_THRESHOLD:
             try:
                 threading.Thread(target=_import_legacy, args=(os.fspath(dir_rel), _connection),
                                  daemon=True, name='qqguildv2-import').start()
@@ -724,10 +725,10 @@ def _import_legacy(directory, connection):
                 batch.append(('group', key, timestamp, {}))
                 batch.extend(('member', key + (member_id,), timestamp, fields)
                              for member_id, fields in members)
-                while len(batch) >= 5000:
-                    if not _import_batch(connection, batch[:5000]):
+                while len(batch) >= _policy.STORE_LEGACY_BATCH_SIZE:
+                    if not _import_batch(connection, batch[:_policy.STORE_LEGACY_BATCH_SIZE]):
                         return False
-                    del batch[:5000]
+                    del batch[:_policy.STORE_LEGACY_BATCH_SIZE]
             if batch and not _import_batch(connection, batch):
                 return False
             with _LOCK:

@@ -15,6 +15,8 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 '''
 
 from .qqGuildv2SDKCommon import *
+
+from . import qqGuildv2Policy as _policy
 # 星号导入不会带出下划线开头的名字，这些私有工具函数必须显式导入，
 # 否则群入群申请、成员列表等路径会在运行期抛 NameError。
 from .qqGuildv2SDKCommon import (
@@ -326,8 +328,8 @@ class event_action_group(object):
         send_mode = 'active' if msg_id is None and event_id is None else 'reply'
         chat_type = 'direct' if flag_direct else 'group'
         res_text = str(api_obj.res) if api_obj.res is not None else 'no response'
-        if len(res_text) > 1000:
-            res_text = res_text[:1000] + '...'
+        if len(res_text) > _policy.API_ERROR_PREVIEW_LENGTH:
+            res_text = res_text[:_policy.API_ERROR_PREVIEW_LENGTH] + '...'
         res_code_text = 'n/a' if api_obj.res_code is None else str(api_obj.res_code)
         try:
             target_event.log_func(
@@ -514,13 +516,13 @@ class event_action_group(object):
             'batches': []
         })
         try:
-            page_limit = min(100, max(1, int(limit)))
+            page_limit = min(_policy.GROUP_BLACKLIST_PAGE_MAX, max(1, int(limit)))
         except (TypeError, ValueError):
-            page_limit = 20
+            page_limit = _policy.GROUP_BLACKLIST_PAGE_DEFAULT
         res_data['data']['page_size'] = page_limit
         cursor = ''
         page_res = None
-        while res_data['data']['pages'] < 500:
+        while res_data['data']['pages'] < _policy.GROUP_BLACKLIST_MAX_PAGES:
             page_res = event_action._request_qq_group_member_blacklist_page(
                 target_event,
                 group_openid,
@@ -585,11 +587,11 @@ class event_action_group(object):
             'op': op,
             'requested': len(valid_ids),
             'batches': 0,
-            'batch_size': 20,
+            'batch_size': _policy.GROUP_BLACKLIST_BATCH_SIZE,
             'fail_openids': [],
             'results': []
         })
-        batch_size = 20
+        batch_size = _policy.GROUP_BLACKLIST_BATCH_SIZE
         flag_all_ok = True
         last_error = None
         last_error_code = None
@@ -648,12 +650,12 @@ class event_action_group(object):
             'operation': 'set_qq_group_batch_remove_members',
             'requested': len(valid_ids),
             'batches': 0,
-            'batch_size': 20,
+            'batch_size': _policy.GROUP_REMOVE_MEMBER_BATCH_SIZE,
             'removed_openids': [],
             'add_to_member_blacklist_fail_openids': [],
             'results': []
         })
-        batch_size = 20
+        batch_size = _policy.GROUP_REMOVE_MEMBER_BATCH_SIZE
         flag_all_ok = True
         last_error = None
         last_error_code = None
@@ -691,7 +693,7 @@ class event_action_group(object):
         res_data['data']['error_code'] = last_error_code
         return res_data
 
-    def refresh_qq_group_member_list(target_event, group_openid, max_pages=500):
+    def refresh_qq_group_member_list(target_event, group_openid, max_pages=_policy.GROUP_MEMBER_REFRESH_MAX_PAGES):
         """全量刷新群成员列表(SDK 级,Tier 2 手动入口)
 
         分页拉取全量成员(每页 30 条,60 QPM 限速),逐页写入本地缓存。
@@ -1053,7 +1055,7 @@ class event_action_group(object):
         target_event,
         group_openid,
         member_openid,
-        duration=1800
+        duration=_policy.GROUP_MUTE_DEFAULT_DURATION
     ):
         try:
             duration = int(duration)
@@ -1124,13 +1126,13 @@ class event_action_group(object):
     def get_qq_group_join_request_list_standard(
         target_event,
         group_openid,
-        count=50
+        count=_policy.GROUP_JOIN_REQUEST_DEFAULT_COUNT
     ):
         res_data = OlivOS.contentAPI.api_result_data_template.get_group_system_msg()
         try:
-            limit = min(100, max(1, int(count)))
+            limit = min(_policy.GROUP_JOIN_REQUEST_MAX_COUNT, max(1, int(count)))
         except (TypeError, ValueError):
-            limit = 50
+            limit = _policy.GROUP_JOIN_REQUEST_DEFAULT_COUNT
         raw_result = event_action.get_qq_group_join_request_list(
             target_event,
             group_openid,

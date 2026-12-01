@@ -43,7 +43,98 @@ from requests_toolbelt import MultipartEncoder
 import OlivOS
 
 from . import qqGuildv2Store as qqStore
+from . import qqGuildv2Policy as _policy
 from .qqGuildv2PassivePool import PassivePool
+from .qqGuildv2Policy import (  # noqa: F401 - 保留现有 SDK 名称及调用方覆盖点。
+    _QQ_ACTIVE_BOT_RATES,
+    _QQ_ACTIVE_RECIPIENT_RATES,
+    _QQ_DELETE_RATE_LIMIT,
+    _QQ_DELETE_RATE_WINDOW,
+    _QQ_EVENT_REPLY_LIMITS,
+    _QQ_PASSIVE_LENGTH_MAX_PARTS,
+    _QQ_PASSIVE_POOL_PER_CHAT,
+    _QQ_PASSIVE_POOL_PROTECTED_DEPTH,
+    _QQ_PASSIVE_POOL_SIZE,
+    _QQ_PASSIVE_POOL_TIMEOUT,
+    _QQ_PROACTIVE_RATE_ERROR,
+    qqCardMessageTypes,
+    qqEventDedupeMaxSize,
+    qqEventDedupeTTL,
+    qqGroupApiRateDefault,
+    qqGroupApiRateLimitMap,
+    qqGroupApiRateWindow,
+    qqGroupPassiveLimitManager,
+    qqGroupPassiveLimitRelation,
+    qqGroupPassiveLimitStandard,
+    qqMediaImageApiRetryBaseDelay,
+    qqMediaImageApiRetryBudget,
+    qqMediaImagePutTimeout,
+    qqMediaImageRetryErrorCodes,
+    qqPassivePoolCleanupInterval,
+    qqPrivatePassiveLimit,
+    qqSendLengthErrorCodes,
+    qqSendLengthFallbackMaxBytes,
+    qqSendLengthFallbackMaxParts,
+    qqSendRetryDelays,
+    qqSendRetryErrorCodes,
+    qqUserInfoRateLimit,
+    qqUserInfoRateWindow,
+    sdkEventidinfoMaxSize,
+    sdkEventidinfoTTL,
+    sdkForwardMessageInfoMaxSize,
+    sdkForwardMessageInfoTTL,
+    sdkGroupPassiveLimitTTL,
+    sdkGroupRestrictChatInfoMaxSize,
+    sdkGroupRestrictChatInfoTTL,
+    sdkInteractionAckMaxConcurrency,
+    sdkInteractionAckMaxPending,
+    sdkInteractionAckMaxQueueAge,
+    sdkMsgIdxInfoMaxSize,
+    sdkMsgIdxInfoTTL,
+    sdkMsgidinfoMaxSize,
+    sdkMsgidinfoTTL,
+    sdkQQGroupApiBackoffMaxSize,
+    sdkQQGroupCalibrationActiveWindow,
+    sdkQQGroupCalibrationCheckInterval,
+    sdkQQGroupCalibrationPerTick,
+    sdkQQGroupCalibrationStaleAge,
+    sdkQQGroupRefreshCooldownSeconds,
+    sdkQQGroupSuspectMaxReschedules,
+    sdkQQGroupSuspectQueueMaxSize,
+    sdkQQGroupSuspectStateTTL,
+    sdkQQGroupSuspectVerifyDelay,
+    sdkQQGroupTier1MaxSize,
+    sdkQQGroupTier1RetryDelays,
+    sdkQQGroupTier1Spacing,
+    sdkQQGroupWarmDailyPageLimit,
+    sdkQQGroupWarmDailyWaitTimeout,
+    sdkQQGroupWarmFailCooldownSeconds,
+    sdkQQGroupWarmMaxRateWaits,
+    sdkQQGroupWarmMaxRounds,
+    sdkQQGroupWarmPageBatch,
+    sdkQQGroupWarmQueueMaxSize,
+    sdkQQGroupWarmRateLimitWait,
+    sdkQQGroupWarmSpacing,
+    sdkResourceUploadBlockSize,
+    sdkResourceUploadDirectMaxSize,
+    sdkResourceUploadInfoMaxSize,
+    sdkResourceUploadMd5_10mSize,
+    sdkResourceUploadPartMaxConcurrency,
+    sdkResourceUploadPartRetryMax,
+    sdkResourceUploadPartTimeout,
+    sdkResourceUploadTTLLongTerm,
+    sdkResourceUploadTTLMargin,
+    sdkRxMessageContentMaxLen,
+    sdkRxMessageInfoMaxSize,
+    sdkRxMessageInfoTTL,
+    sdkSubSelfOpenInfoRateLimit,
+    sdkSubSelfOpenInfoRateWindow,
+    sdkSubSelfOpenInfoRetryCooldown,
+    sdkTokenRefreshAhead,
+    sdkUnhandledEventMaxSize,
+    sdkUserInfoMaxSize,
+    sdkUserInfoTTL,
+)
 
 modelName = 'qqGuildv2SDK'
 event_action = None
@@ -104,76 +195,6 @@ sdkAPIRouteTemp = {
     'image_id': '-1'
 }
 
-# ============ QQ 消息策略参数：时间为秒，容量为条数 ============
-# 主动消息：本地按认证档计算，只统计实际尝试发出的主动请求，不与被动额度合计。
-# 每条限额依次为（窗口秒数、最多尝试条数、返回给调用方的限制维度）。
-_QQ_ACTIVE_BOT_RATES = {
-    'qq_group': (60.0, 60, 'bot_minute'),  # 同一 Bot 的所有群聊：60 条/分钟。
-    'qq_private': (1.0, 10, 'bot_second'),  # 同一 Bot 的所有单聊：10 条/秒。
-}
-_QQ_ACTIVE_RECIPIENT_RATES = (
-    (60.0, 20, 'recipient_minute'),  # 同一 Bot 的同一群或好友：20 条/分钟。
-    (86400.0, 1000, 'recipient_day'),  # 同一接收方：滚动 24 小时 1000 条。
-)
-_QQ_PROACTIVE_RATE_ERROR = 40034100  # 平台主动限频错误码，不因换格式重发。
-
-# 被动消息：候选池与回复计数各自限容，容量相同不代表是同一份状态。
-sdkMsgidinfoTTL = 3600.0  # 群聊与单聊 msg_id 的有效期；未知来源按本地首次登记计时。
-sdkMsgidinfoMaxSize = 128000  # 进程内 msg_seq 计数记录上限，不驱逐仍有效的记录。
-sdkEventidinfoTTL = 3600.0  # event_id 回复次数的本地记录保留时长，不代表平台保证有效。
-sdkEventidinfoMaxSize = 10000  # 进程内 event_id 计数记录上限。
-qqGroupPassiveLimitStandard = 5  # 群聊每个 msg_id 的基础回复次数。
-qqGroupPassiveLimitManager = 50  # 群聊每个 msg_id 的管理员／群主档回复次数。
-qqGroupPassiveLimitRelation = {'owner', 'admin'}
-qqPrivatePassiveLimit = 4  # 单聊每个 msg_id 的回复次数。
-_QQ_EVENT_REPLY_LIMITS = {'qq_group': 5, 'qq_private': 4}  # 每个 event_id 的回复次数，不用管理员档。
-sdkGroupPassiveLimitTTL = 21600.0  # 判定群聊 msg_id 档位的角色缓存时长（6 小时）。
-_QQ_PASSIVE_POOL_SIZE = 128000  # 进程内候选池的总条数上限。
-_QQ_PASSIVE_POOL_PER_CHAT = 32  # 单个 Bot 的单个会话最多保留的候选条数。
-_QQ_PASSIVE_POOL_PROTECTED_DEPTH = 4  # 池满时先从超过此深度的会话淘汰，不是固定保留名额。
-_QQ_PASSIVE_POOL_TIMEOUT = 20.0  # 一次发送选择凭据并尝试发送的总时间预算。
-_QQ_PASSIVE_LENGTH_MAX_PARTS = {'qq_group': 3, 'qq_private': 2}  # 长度降级的被动拆段软上限。
-
-# 相关 API 的独立窗口，不计入主动或被动消息额度。
-_QQ_DELETE_RATE_WINDOW = 1.0
-_QQ_DELETE_RATE_LIMIT = 10  # 每个 Bot 每秒最多尝试撤回 10 条。
-qqGroupApiRateWindow = 60.0  # 同一 Bot 的每种群管理 API 单独计数。
-qqGroupApiRateDefault = 30  # 未单列的群管理 API 每分钟最多 30 次。
-qqGroupApiRateLimitMap = {
-    'group_member_list': 60,
-    'group_member_info': 30,
-    'group_batch_remove_members': 30,
-    'group_member_blacklist_get': 30,
-    'group_member_blacklist_set': 60,
-    'group_bot_state': 30  # 群角色查询，供被动回复档位判断。
-}
-qqUserInfoRateWindow = 60.0
-qqUserInfoRateLimit = 10  # 本进程的用户基本信息查询：10 次/分钟。
-sdkSubSelfOpenInfoRateWindow = 60.0
-sdkSubSelfOpenInfoRateLimit = 30  # 每个 Bot 的自身群 openid 查询：30 次/分钟。
-
-# 回复失败后的重试与长度降级。
-# 只重试明确未发送的失败；超时、HTTP 429 和 5xx 不在这里重试。
-qqSendLengthErrorCodes = {40054007, 40054018}
-qqSendRetryErrorCodes = qqSendLengthErrorCodes | {50055001, 50055006}
-qqSendRetryDelays = (0.3, 0.6, 1.2)  # 各次重试前的等待时间。
-qqSendLengthFallbackMaxBytes = 900  # 长度降级拆分后每段的 UTF-8 字节上限。
-qqSendLengthFallbackMaxParts = 4  # 长度降级后每条逻辑消息的拆段上限。
-
-# 消息缓存和互动应答：以下为本地资源上限，不是 QQ 发信配额。
-qqEventDedupeTTL = 120.0  # 入站推送的去重记录保留时长。
-qqEventDedupeMaxSize = 10000
-sdkRxMessageInfoTTL = 7200.0  # 用于查询或引用的消息正文缓存。
-sdkRxMessageInfoMaxSize = 20000
-sdkRxMessageContentMaxLen = 4096  # 缓存单条消息正文的字符上限。
-sdkForwardMessageInfoTTL = 7200.0  # 合并转发节点缓存。
-sdkForwardMessageInfoMaxSize = 5000
-sdkMsgIdxInfoTTL = 7200.0  # 群聊与单聊的引用索引缓存。
-sdkMsgIdxInfoMaxSize = 20000
-sdkInteractionAckMaxConcurrency = 8  # 同时在途的按钮应答请求数。
-sdkInteractionAckMaxPending = 32  # 等待发出应答的任务条数。
-sdkInteractionAckMaxQueueAge = 3.0  # 应答任务允许在队列中等待的最长时间。
-
 
 def _new_qq_passive_pool(lock):
     return PassivePool(
@@ -199,10 +220,8 @@ sdkSubSelfOpenInfoRequestHistory = {}
 # 兼容保留：11253 禁用状态已收编到 sdkQQGroupApiDenied[(bot_hash, 'group_bot_state')]。
 sdkSubSelfOpenInfoDisabled = set()
 sdkSubSelfOpenInfoInFlight = set()
-sdkSubSelfOpenInfoRetryCooldown = 60.0
 sdkSubSelfOpenInfoFile = os.path.join('data', 'qqGuildv2', 'bot_self.json')
 sdkTokenInfo = {}
-sdkTokenRefreshAhead = 60.0  # token 提前刷新窗口(秒),文档:过期前 60s 内可换新,旧 token 仍有效
 sdkMsgidinfo = {}
 sdkMsgidinfoLock = threading.RLock()
 _qq_passive_pool = _new_qq_passive_pool(sdkMsgidinfoLock)
@@ -222,19 +241,8 @@ sdkSelfInfo = {}
 # 富媒体上传 file_info 缓存:同一资源在平台返回的 ttl 内重发时免重复上传。
 sdkResourceUploadInfo = {}
 sdkResourceUploadInfoLock = threading.Lock()
-sdkResourceUploadInfoMaxSize = 2000
-sdkResourceUploadTTLMargin = 30.0  # 缓存留出的安全余量,避免拿到临期 file_info
-sdkResourceUploadTTLLongTerm = 6 * 86400.0  # 平台 ttl 为 0(长期有效)时的本地缓存时长
-sdkResourceUploadDirectMaxSize = 4 * 1024 * 1024  # 本地文件 base64 直传上限,超过走文档的分片上传
-sdkResourceUploadMd5_10mSize = 10002432  # 文档规定 md5_10m 校验的字节数(约 10MB)
-sdkResourceUploadBlockSize = 5 * 1024 * 1024  # 预上传未返回分块大小时的默认值(文档默认 5MB)
-sdkResourceUploadPartTimeout = 120.0  # 单个分片 PUT 的请求超时
-sdkResourceUploadPartRetryMax = 3  # 单个分片的最大尝试次数
-sdkResourceUploadPartMaxConcurrency = 8  # 分片并发上限,防御平台下发异常并发数
 sdkGroupRestrictChatInfo = {}
 sdkGroupRestrictChatInfoLock = threading.Lock()
-sdkGroupRestrictChatInfoTTL = 30.0
-sdkGroupRestrictChatInfoMaxSize = 100
 
 qqMessageEventTypes = {
     'MESSAGE_CREATE',
@@ -309,15 +317,6 @@ qqEventReplyTypes = {
     }
 }
 qqAsyncAcceptedCodes = {304023, 304024}
-# 2026-10-28：群聊/单聊新增图文卡片（msg_type=8）。目前官方只开放 tuwen。
-qqCardMessageTypes = {
-    'tuwen': {
-        'title': (1, 50),
-        'description': (1, 200),
-        'url': 1024,
-        'pic_url': 1024
-    }
-}
 qqPassiveFallbackErrorCodes = {
     # 40034031：msgid 已经过期，清除被动回复凭据后尝试主动发送。
     'msg_id': {304103, 40034005, 40034024, 40034031, 40034128},
@@ -331,14 +330,6 @@ qqLocalPassiveFallbackErrors = {
     'passive event reply count exceeded'
 }
 
-# 40035006：素材接口服务端内部错误（COS 处理、链接生成等失败），官方文档写可稍后重试。
-# 40035003：complete 阶段 md5 与 COS ETag 比对失败，多块对象或 ETag 缺失回退可能触发。
-qqMediaImageRetryErrorCodes = {40035003, 40035006}
-# 素材接口重试按总时长预算而非固定次数：官方只说"可稍后重试"，
-# COS 内部错误通常亚秒恢复，固定 1 次 0.2 秒经常不够；预算兜底防止无限等待。
-qqMediaImageApiRetryBudget = 2.5  # 单阶段（prepare/直传/complete）重试总时长预算（秒）
-qqMediaImageApiRetryBaseDelay = 0.2  # 首次重试间隔（秒），之后指数退避（0.2/0.4/0.8…）
-qqMediaImagePutTimeout = 120.0  # 素材直传 PUT 的请求超时；10MB 大图在慢网下 20 秒全局超时不够
 qqMarkdownImageStageNames = {
     'prepare': '申请上传',
     'upload': '直传图片',
@@ -374,14 +365,11 @@ sdkMsgIdxInfoLastCleanup = 0.0
 # 未映射到 OlivOS 标准事件的平台事件环形缓存(按 bot 维度),供 SDK 层查询。
 sdkUnhandledEventInfo = {}
 sdkUnhandledEventLock = threading.Lock()
-sdkUnhandledEventMaxSize = 200
 # 用户信息缓存:消息/事件/mentions 中出现过的用户,按各类 openid 建索引,
 # 记录昵称/角色/union_openid 等,供 get_stranger_info / at 昵称补全使用。
 sdkUserInfo = {}
 sdkUserInfoLock = threading.Lock()
 sdkUserInfoLastCleanup = 0.0
-sdkUserInfoTTL = 7 * 86400.0
-sdkUserInfoMaxSize = 50000
 # QQ 群成员持久化缓存由 SQLite 存储层统一管理。
 # 群管理接口滑动窗口限流:各接口独立配额(QPM),不与消息/撤回等共享池子互抢。
 sdkQQGroupApiRateInfo = {}
@@ -396,7 +384,6 @@ sdkQQUserInfoMinorLogLock = threading.Lock()
 # 11253 按 (bot_hash, op_key) 在本进程永久禁用；其他权限/频控错误按群退避。
 sdkQQGroupApiDenied = set()
 sdkQQGroupApiBackoff = {}
-sdkQQGroupApiBackoffMaxSize = 2000
 qqGroupApiDeniedCode = 11253
 # QQ OpenAPI V2 常见同时返回旧 code(11253) 与新版 8 位 err_code(40012010)。
 qqGroupApiDeniedCodes = {11253, 40012010}
@@ -409,45 +396,27 @@ sdkQQGroupSuspectVerifying = set()
 sdkQQGroupSuspectLock = threading.Lock()
 sdkQQGroupSuspectThread = None
 sdkQQGroupSuspectEvent = threading.Event()
-sdkQQGroupSuspectVerifyDelay = 600.0
-sdkQQGroupSuspectQueueMaxSize = 2000
-sdkQQGroupSuspectMaxReschedules = 3
-sdkQQGroupSuspectStateTTL = 86400.0
 # Tier 2 定期全量错峰校准:优先队列 + SQL 巡检，统一投递后台续翻 worker。
 sdkQQGroupCalibrationGroups = {}
 sdkQQGroupCalibrationBotInfo = {}
 sdkQQGroupCalibrationLock = threading.Lock()
 sdkQQGroupCalibrationThread = None
-sdkQQGroupCalibrationCheckInterval = 1800.0
-sdkQQGroupCalibrationPerTick = 50
-sdkQQGroupCalibrationActiveWindow = 14 * 86400
-sdkQQGroupCalibrationStaleAge = 7 * 86400
 # 群成员后台续翻队列：统一层首屏仅拉 1 页，剩余页由单线程后台匀速补全。
 sdkQQGroupWarmQueue = deque()
 sdkQQGroupWarmPending = set()
 sdkQQGroupWarmSeen = {}
 sdkQQGroupWarmStartedAt = {}
 sdkQQGroupWarmFailCooldown = {}
-sdkQQGroupWarmFailCooldownSeconds = 300.0
 sdkQQGroupWarmLock = threading.Lock()
 sdkQQGroupWarmThread = None
 sdkQQGroupWarmEvent = threading.Event()
-sdkQQGroupWarmSpacing = 3.0
-sdkQQGroupWarmRateLimitWait = 30.0
-sdkQQGroupWarmMaxRateWaits = 10
 sdkQQGroupWarmRateLimitUntilByBot = {}
-sdkQQGroupWarmPageBatch = 10
-sdkQQGroupWarmMaxRounds = 20
-sdkQQGroupWarmQueueMaxSize = 500
 # 手动全量刷新群成员冷却：同一 (bot_hash, group_openid) 60 秒内不重复触发全量翻页。
 sdkQQGroupRefreshCooldown = {}
 sdkQQGroupRefreshCooldownLock = threading.Lock()
-sdkQQGroupRefreshCooldownSeconds = 60.0
 # 后台续翻每日页预算（按 (bot_hash, 'YYYY-MM-DD') 隔离），防止大号无限消耗配额。
 sdkQQGroupWarmDailyPages = {}
-sdkQQGroupWarmDailyPageLimit = 3000
 sdkQQGroupWarmDailyLock = threading.Lock()
-sdkQQGroupWarmDailyWaitTimeout = 60.0
 # Tier 1 单成员补全队列：入群事件触发，单线程消费 + 有界延迟重试。
 sdkQQGroupTier1Queue = deque()
 sdkQQGroupTier1Delayed = []
@@ -455,9 +424,6 @@ sdkQQGroupTier1Pending = set()
 sdkQQGroupTier1Lock = threading.Lock()
 sdkQQGroupTier1Thread = None
 sdkQQGroupTier1Event = threading.Event()
-sdkQQGroupTier1MaxSize = 2000
-sdkQQGroupTier1RetryDelays = (65.0, 300.0, 1800.0)
-sdkQQGroupTier1Spacing = 2.0
 
 
 class bot_info_T(object):
@@ -1023,7 +989,7 @@ def getTokenNow(bot_info: bot_info_T):
                     and raw_obj.get('access_token', None) is not None
                 ):
                     tmp_new_token = raw_obj['access_token']
-                    tmp_new_expire_at = tmpTime + int(raw_obj.get('expires_in', 7200))
+                    tmp_new_expire_at = tmpTime + int(raw_obj.get('expires_in', _policy.TOKEN_DEFAULT_TTL))
         except Exception:
             tmp_new_token = None
         if tmp_new_token is not None:
@@ -1703,7 +1669,7 @@ def _register_qq_user_info(
         username = None
     now_monotonic = time.monotonic()
     with sdkUserInfoLock:
-        if now_monotonic - sdkUserInfoLastCleanup >= 300:
+        if now_monotonic - sdkUserInfoLastCleanup >= _policy.USER_INFO_CACHE_SWEEP_INTERVAL:
             expired_keys = [
                 key for key, data in sdkUserInfo.items()
                 if now_monotonic - data['time_monotonic'] >= sdkUserInfoTTL
@@ -1758,7 +1724,7 @@ def _register_qq_user_info(
             oldest_keys = sorted(
                 sdkUserInfo,
                 key=lambda key: sdkUserInfo[key]['time_monotonic']
-            )[:max(100, len(sdkUserInfo) - sdkUserInfoMaxSize + len(user_ids))]
+            )[:max(_policy.USER_INFO_CACHE_EVICT_MIN, len(sdkUserInfo) - sdkUserInfoMaxSize + len(user_ids))]
             for key in oldest_keys:
                 sdkUserInfo.pop(key, None)
         for user_id in user_ids:
@@ -2009,7 +1975,7 @@ def _build_qq_group_member_list_result(bot_hash, group_openid, members=None):
 
 
 # ============ 群管理接口滑动窗口限流与 11253 降级 ============
-def _acquire_qq_group_api_rate(bot_hash, op_key, wait=False, wait_timeout=90.0):
+def _acquire_qq_group_api_rate(bot_hash, op_key, wait=False, wait_timeout=_policy.GROUP_API_WAIT_TIMEOUT):
     # 每个 bot 的每个接口独立滑动窗口;wait=True 时短暂阻塞等额(全量翻页场景),超时放弃。
     limit = qqGroupApiRateLimitMap.get(op_key, qqGroupApiRateDefault)
     window = qqGroupApiRateWindow
@@ -2027,7 +1993,7 @@ def _acquire_qq_group_api_rate(bot_hash, op_key, wait=False, wait_timeout=90.0):
                 return True
         if not wait or time.monotonic() + wait_time > deadline:
             return False
-        time.sleep(min(max(wait_time, 0.05), 1.0))
+        time.sleep(min(max(wait_time, _policy.GROUP_API_WAIT_MIN_SLEEP), _policy.GROUP_API_WAIT_MAX_SLEEP))
 
 
 def _mark_qq_group_api_denied(bot_hash, op_key):
@@ -2124,7 +2090,7 @@ def _mark_qq_group_suspect(bot_hash, bot_info, group_openid, op_key=None):
             return
     now = time.monotonic()
     if op_key is not None and str(op_key) != '':
-        _set_qq_group_api_backoff(bot_hash, str(op_key), gid, 86400.0, now=now)
+        _set_qq_group_api_backoff(bot_hash, str(op_key), gid, _policy.GROUP_API_SUSPECT_BACKOFF, now=now)
     if not qqStore.mark_group_suspect(bot_hash, gid):
         # 群已从库中删除时只保留接口退避，避免复活已删群行。
         return
@@ -2182,7 +2148,9 @@ def _cleanup_expired_suspect_state_locked(now):
     ]
     for item_key in expired:
         sdkQQGroupSuspectState.pop(item_key, None)
-    if len(sdkQQGroupSuspectGeneration) > sdkQQGroupSuspectQueueMaxSize * 2:
+    if len(sdkQQGroupSuspectGeneration) > (
+        sdkQQGroupSuspectQueueMaxSize * _policy.GROUP_SUSPECT_GENERATION_COMPACT_FACTOR
+    ):
         in_due = {(item[1], item[3]) for item in sdkQQGroupSuspectDue}
         stale_gens = [
             item_key for item_key in sdkQQGroupSuspectGeneration
@@ -2233,7 +2201,9 @@ def _qq_group_suspect_worker():
             traceback.print_exc()
             processed, next_wait = False, 1.0
         if not processed:
-            timeout = 1.0 if next_wait is None else min(1.0, next_wait)
+            timeout = _policy.GROUP_BACKGROUND_CHECK_INTERVAL
+            if next_wait is not None:
+                timeout = min(timeout, next_wait)
             if timeout > 0.0:
                 sdkQQGroupSuspectEvent.wait(timeout=timeout)
 
@@ -2335,7 +2305,7 @@ def _verify_qq_group_suspect(
                     else:
                         state['last_at'] = now
         # 代次一致且复核确认 11255 后再写 group_bot_state 24h 退避。
-        _set_qq_group_api_backoff(bot_hash, 'group_bot_state', gid, 86400.0, now=now)
+        _set_qq_group_api_backoff(bot_hash, 'group_bot_state', gid, _policy.GROUP_API_SUSPECT_BACKOFF, now=now)
         if should_remove:
             qqStore.remove_group_if_suspect(bot_hash, gid)
         elif reschedule_delay is not None:
@@ -2483,7 +2453,7 @@ def _do_qq_group_api_request(bot_info, api_obj, req_type, op_key, wait=False):
     elif 11255 in api_codes and group_openid is not None:
         _mark_qq_group_suspect(bot_hash, bot_info, str(group_openid), op_key)
     elif bool(api_codes & {100017, 40023001}):
-        _set_qq_group_api_backoff(bot_hash, op_key, str(group_openid), 3600.0)
+        _set_qq_group_api_backoff(bot_hash, op_key, str(group_openid), _policy.GROUP_API_THROTTLE_BACKOFF)
     return {
         'active': flag_success,
         'http_status': api_obj.res_code,
@@ -2598,7 +2568,7 @@ def _register_qq_group_for_calibration(bot_hash, bot_info, group_openid):
     with sdkQQGroupCalibrationLock:
         sdkQQGroupCalibrationBotInfo[bot_hash] = bot_info
         groups_map = sdkQQGroupCalibrationGroups.setdefault(bot_hash, {})
-        if gid not in groups_map and len(groups_map) < 2000:
+        if gid not in groups_map and len(groups_map) < _policy.GROUP_CALIBRATION_QUEUE_PER_BOT:
             groups_map[gid] = 0.0
     _ensure_qq_group_calibration_thread()
 
@@ -2608,7 +2578,7 @@ def _qq_group_fetch_member_pages(
     group_openid,
     bot_hash=None,
     wait=True,
-    max_pages=500,
+    max_pages=_policy.GROUP_MEMBER_REFRESH_MAX_PAGES,
     start_cursor=None,
     reconcile=False,
     seen=None,
@@ -2760,7 +2730,7 @@ def _qq_group_calibration_tick(now=None, per_tick=None):
             with sdkQQGroupCalibrationLock:
                 existing = sdkQQGroupCalibrationGroups.setdefault(bot_hash, {})
                 for rest_gid, ts in remaining.items():
-                    if rest_gid not in existing and len(existing) < 2000:
+                    if rest_gid not in existing and len(existing) < _policy.GROUP_CALIBRATION_QUEUE_PER_BOT:
                         existing[rest_gid] = ts
     # 第二段：SQL 巡检，为每个未禁用且预算未耗尽的 bot 拉取 14 天内活跃且未完整/超 7 天未校准的群。
     for bot_hash, bot_info in bot_items:
@@ -2943,7 +2913,7 @@ def _pop_warm_queue_victim_locked():
 
 def _set_qq_group_warm_fail_cooldown_locked(key):
     now_mono = time.monotonic()
-    if len(sdkQQGroupWarmFailCooldown) >= 1000:
+    if len(sdkQQGroupWarmFailCooldown) >= _policy.GROUP_WARM_COOLDOWN_SWEEP_THRESHOLD:
         expired = [k for k, v in sdkQQGroupWarmFailCooldown.items() if v <= now_mono]
         for expired_key in expired:
             sdkQQGroupWarmFailCooldown.pop(expired_key, None)
@@ -3239,7 +3209,7 @@ def _qq_group_warm_worker():
             if sdkQQGroupWarmSpacing > 0.0:
                 sdkQQGroupWarmEvent.wait(timeout=sdkQQGroupWarmSpacing)
         else:
-            wait_timeout = 1.0 if next_wait is None else next_wait
+            wait_timeout = _policy.GROUP_BACKGROUND_CHECK_INTERVAL if next_wait is None else next_wait
             if wait_timeout > 0.0:
                 sdkQQGroupWarmEvent.wait(timeout=wait_timeout)
 
@@ -3422,7 +3392,9 @@ def _qq_group_tier1_worker():
             if sdkQQGroupTier1Spacing > 0.0:
                 time.sleep(sdkQQGroupTier1Spacing)
         else:
-            timeout = 1.0 if next_wait is None else min(1.0, next_wait)
+            timeout = _policy.GROUP_BACKGROUND_CHECK_INTERVAL
+            if next_wait is not None:
+                timeout = min(timeout, next_wait)
             if timeout > 0.0:
                 sdkQQGroupTier1Event.wait(timeout=timeout)
 
@@ -3581,7 +3553,7 @@ def _register_qq_msg_idx(bot_hash, chat_type, chat_id, msg_idx, message_id):
     cache_key = (str(bot_hash), str(chat_type), str(chat_id), str(msg_idx))
     with sdkMsgIdxInfoLock:
         # 过期清理按 60s 节流,避免每条消息全量扫描。
-        if now - sdkMsgIdxInfoLastCleanup >= 60:
+        if now - sdkMsgIdxInfoLastCleanup >= _policy.MESSAGE_CACHE_SWEEP_INTERVAL:
             expired_keys = [
                 key for key, data in sdkMsgIdxInfo.items()
                 if now - data['created_monotonic'] >= sdkMsgIdxInfoTTL
@@ -3594,7 +3566,7 @@ def _register_qq_msg_idx(bot_hash, chat_type, chat_id, msg_idx, message_id):
             oldest_keys = sorted(
                 sdkMsgIdxInfo,
                 key=lambda key: sdkMsgIdxInfo[key]['created_monotonic']
-            )[:100]
+            )[:_policy.MESSAGE_CACHE_EVICT_BATCH]
             for key in oldest_keys:
                 sdkMsgIdxInfo.pop(key, None)
         sdkMsgIdxInfo[cache_key] = {
@@ -3651,7 +3623,7 @@ def _register_qq_rx_message(
     now = time.monotonic()
     cache_key = (str(bot_hash), str(message_id))
     with sdkRxMessageInfoLock:
-        if now - sdkRxMessageInfoLastCleanup >= 60:
+        if now - sdkRxMessageInfoLastCleanup >= _policy.MESSAGE_CACHE_SWEEP_INTERVAL:
             expired_keys = [
                 key for key, data in sdkRxMessageInfo.items()
                 if now - data['created_monotonic'] >= sdkRxMessageInfoTTL
@@ -3664,7 +3636,7 @@ def _register_qq_rx_message(
             oldest_keys = sorted(
                 sdkRxMessageInfo,
                 key=lambda key: sdkRxMessageInfo[key]['created_monotonic']
-            )[:100]
+            )[:_policy.MESSAGE_CACHE_EVICT_BATCH]
             for key in oldest_keys:
                 sdkRxMessageInfo.pop(key, None)
         sdkRxMessageInfo[cache_key] = {
@@ -3870,10 +3842,10 @@ def _get_qq_group_self_open_id(bot_hash, group_openid, bot_info, now=None):
             return None
         sdkSubSelfOpenInfoInFlight.add(bot_hash)
     try:
-        candidates = qqStore.list_seed_groups(bot_hash, 3)
+        candidates = qqStore.list_seed_groups(bot_hash)
         if group_openid is not None and str(group_openid) != '':
             group_openid = str(group_openid)
-            if group_openid not in candidates and len(candidates) < 3:
+            if group_openid not in candidates and len(candidates) < _policy.SELF_OPENID_SEED_LIMIT:
                 candidates.append(group_openid)
         for candidate in candidates:
             request_time = time.monotonic() if now is None else now
@@ -3901,7 +3873,7 @@ def _get_qq_group_self_open_id(bot_hash, group_openid, bot_info, now=None):
                 continue
             if _qq_api_result_has_code(api_res, {100017, 40023001}):
                 with sdkSubSelfOpenInfoLock:
-                    sdkSubSelfOpenInfoRetryAt[cache_key] = request_time + 3600.0
+                    sdkSubSelfOpenInfoRetryAt[cache_key] = request_time + _policy.SELF_OPENID_THROTTLE_COOLDOWN
                 continue
             if not api_res.get('active', False):
                 continue
@@ -3915,7 +3887,7 @@ def _get_qq_group_self_open_id(bot_hash, group_openid, bot_info, now=None):
             qqStore.touch_group(bot_hash, candidate)
             _clear_qq_group_suspect_state(bot_hash, candidate)
             _clear_qq_group_backoff_for_group(bot_hash, candidate)
-            seeds = qqStore.list_seed_groups(bot_hash, 3)
+            seeds = qqStore.list_seed_groups(bot_hash)
             with sdkSubSelfOpenInfoLock:
                 data = _read_qq_bot_self()
                 data[bot_hash] = {
@@ -5382,7 +5354,7 @@ def _log_qq_user_info_minor_mode(openid):
     with sdkQQUserInfoMinorLogLock:
         # 缺记录不能当 0：monotonic 从开机算起，新机器前 24 小时会被误判成「刚记过」。
         last = sdkQQUserInfoMinorLogged.get(key)
-        if last is not None and now - last < 86400:
+        if last is not None and now - last < _policy.USER_INFO_MINOR_LOG_INTERVAL:
             return
         sdkQQUserInfoMinorLogged[key] = now
     proc = getattr(OlivOS.pluginAPI, 'gProc', None)
@@ -6235,7 +6207,7 @@ class event_action_common(object):
             if text[index] == '<':
                 close = text.find('>', index)
                 # QQ 的内联标签（<qqbot-at-user .../> 等）不允许从中间切开。
-                if close != -1 and close - index <= 200:
+                if close != -1 and close - index <= _policy.MESSAGE_INLINE_TAG_MAX_LENGTH:
                     tokens.append(text[index:close + 1])
                     index = close + 1
                     continue
@@ -6973,10 +6945,10 @@ class event_action_common(object):
         parsed = parse.urlparse(resource)
         if parsed.scheme in ['http', 'https']:
             try:
-                max_size = 10 * 1024 * 1024
+                max_size = _policy.MARKDOWN_IMAGE_MAX_BYTES
                 request_url = resource
                 response = None
-                for _ in range(3):
+                for _ in range(_policy.MARKDOWN_IMAGE_DOWNLOAD_ATTEMPTS):
                     # 校验与请求必须基于同一次解析结果，否则 DNS 重绑定可以在
                     # "解析校验通过 → 实际连接"之间把域名换到内网地址。
                     addresses = event_action._resolve_public_image_addresses(request_url)
@@ -6997,14 +6969,14 @@ class event_action_common(object):
                 content_length = response.headers.get('Content-Length')
                 if content_length is not None and int(content_length) > max_size:
                     response.close()
-                    return None, None, '图片超过 10MB 素材上限'
+                    return None, None, _policy.MARKDOWN_IMAGE_OVERSIZE_ERROR
                 chunks = []
                 total_size = 0
-                for chunk in response.iter_content(64 * 1024):
+                for chunk in response.iter_content(_policy.MARKDOWN_IMAGE_READ_CHUNK_BYTES):
                     total_size += len(chunk)
                     if total_size > max_size:
                         response.close()
-                        return None, None, '图片超过 10MB 素材上限'
+                        return None, None, _policy.MARKDOWN_IMAGE_OVERSIZE_ERROR
                     chunks.append(chunk)
                 file_data = b''.join(chunks)
                 file_name = os.path.basename(parse.unquote(parse.urlparse(request_url).path))
@@ -7013,12 +6985,12 @@ class event_action_common(object):
                 return None, None, '图片下载失败: %s' % exc
         else:
             try:
-                file_data = event_action._read_markdown_resource_data(resource, 10 * 1024 * 1024)
+                file_data = event_action._read_markdown_resource_data(resource, _policy.MARKDOWN_IMAGE_MAX_BYTES)
                 file_name = os.path.basename(parse.unquote(parsed.path or resource))
             except Exception as exc:
                 return None, None, '图片读取失败: %s' % exc
-        if len(file_data) > 10 * 1024 * 1024:
-            return None, None, '图片超过 10MB 素材上限'
+        if len(file_data) > _policy.MARKDOWN_IMAGE_MAX_BYTES:
+            return None, None, _policy.MARKDOWN_IMAGE_OVERSIZE_ERROR
         try:
             with Image.open(io.BytesIO(file_data)) as image:
                 width, height = image.size
@@ -7062,21 +7034,21 @@ class event_action_common(object):
         if resource.startswith('base64://'):
             encoded = resource[9:]
             if len(encoded) > max_size * 2:
-                raise ValueError('图片超过 10MB 素材上限')
+                raise ValueError(_policy.MARKDOWN_IMAGE_OVERSIZE_ERROR)
             data = base64.b64decode(encoded.encode('utf-8'))
             if len(data) > max_size:
-                raise ValueError('图片超过 10MB 素材上限')
+                raise ValueError(_policy.MARKDOWN_IMAGE_OVERSIZE_ERROR)
             return data
         if resource.startswith('data:') and ',' in resource:
             data_meta, data_raw = resource.split(',', 1)
             if data_meta.endswith(';base64'):
                 if len(data_raw) > max_size * 2:
-                    raise ValueError('图片超过 10MB 素材上限')
+                    raise ValueError(_policy.MARKDOWN_IMAGE_OVERSIZE_ERROR)
                 data = base64.b64decode(data_raw.encode('utf-8'))
             else:
                 data = parse.unquote_to_bytes(data_raw)
             if len(data) > max_size:
-                raise ValueError('图片超过 10MB 素材上限')
+                raise ValueError(_policy.MARKDOWN_IMAGE_OVERSIZE_ERROR)
             return data
         parsed = parse.urlparse(resource)
         if parsed.scheme == 'file':
@@ -7092,12 +7064,12 @@ class event_action_common(object):
         total_size = 0
         with open(file_path, 'rb') as file_obj:
             while True:
-                chunk = file_obj.read(64 * 1024)
+                chunk = file_obj.read(_policy.MARKDOWN_IMAGE_READ_CHUNK_BYTES)
                 if not chunk:
                     break
                 total_size += len(chunk)
                 if total_size > max_size:
-                    raise ValueError('图片超过 10MB 素材上限')
+                    raise ValueError(_policy.MARKDOWN_IMAGE_OVERSIZE_ERROR)
                 chunks.append(chunk)
         return b''.join(chunks)
 
@@ -7168,8 +7140,8 @@ class event_action_common(object):
         response = '无响应'
         if api_obj is not None and api_obj.res is not None:
             response = str(api_obj.res)
-        if len(response) > 1000:
-            response = response[:1000] + '...'
+        if len(response) > _policy.API_ERROR_PREVIEW_LENGTH:
+            response = response[:_policy.API_ERROR_PREVIEW_LENGTH] + '...'
         raw_obj = init_api_json(None if api_obj is None else api_obj.res)
         if isinstance(raw_obj, dict):
             error_code = event_action._get_api_error_code(raw_obj)
@@ -7177,7 +7149,7 @@ class event_action_common(object):
             if error_code is not None:
                 response = '%s (error_code=%s)' % (response, error_code)
             if error_message is not None:
-                response = '%s (message=%s)' % (response, str(error_message)[:500])
+                response = '%s (message=%s)' % (response, str(error_message)[:_policy.API_ERROR_MESSAGE_LENGTH])
         return '图片%s失败: HTTP %s 响应: %s' % (
             qqMarkdownImageStageNames.get(stage, stage),
             status,
@@ -7286,9 +7258,11 @@ class event_action_common(object):
         # 服务端只校验扩展名与 content_type，实际内容不变，重跑是幂等的。
         # 永久性错误（配额 40035007、格式 40035001/40035002 等）重跑也无济于事，直接失败。
         uploaded, _, error, last_api = upload_pipeline()
-        if error is not None and event_action._should_retry_markdown_image_api(last_api):
+        for _ in range(1, _policy.MARKDOWN_IMAGE_UPLOAD_ATTEMPTS):
+            if error is None or not event_action._should_retry_markdown_image_api(last_api):
+                break
             event_action._log_markdown_image(target_event, '%s；重新申请上传后整段重试' % error)
-            uploaded, _, error, _ = upload_pipeline()
+            uploaded, _, error, last_api = upload_pipeline()
         return uploaded, error
 
     def _delete_markdown_images(target_event, image_records):
@@ -7761,8 +7735,8 @@ class event_action_common(object):
 
         if not res_data['active'] and target_event.log_func is not None:
             response_text = str(this_msg.res) if this_msg.res is not None else 'no response'
-            if len(response_text) > 1000:
-                response_text = response_text[:1000] + '...'
+            if len(response_text) > _policy.API_ERROR_PREVIEW_LENGTH:
+                response_text = response_text[:_policy.API_ERROR_PREVIEW_LENGTH] + '...'
             response_code = 'n/a' if this_msg.res_code is None else str(this_msg.res_code)
             try:
                 target_event.log_func(
@@ -7910,8 +7884,8 @@ class event_action_common(object):
 
         if not res_data['active'] and target_event.log_func is not None:
             response_text = str(this_msg.res) if this_msg.res is not None else 'no response'
-            if len(response_text) > 1000:
-                response_text = response_text[:1000] + '...'
+            if len(response_text) > _policy.API_ERROR_PREVIEW_LENGTH:
+                response_text = response_text[:_policy.API_ERROR_PREVIEW_LENGTH] + '...'
             response_code = 'n/a' if this_msg.res_code is None else str(this_msg.res_code)
             try:
                 target_event.log_func(
@@ -8512,7 +8486,7 @@ class event_action_common(object):
         return res_data
 
     # ============ 未映射平台事件查询 ============
-    def get_unhandled_events(target_event, limit=50, flag_clear=False):
+    def get_unhandled_events(target_event, limit=_policy.UNHANDLED_EVENT_QUERY_LIMIT, flag_clear=False):
         # 取本 bot 未映射到 OlivOS 标准事件的平台事件(非按钮 INTERACTION_CREATE、
         # MESSAGE_AUDIT_*、REACTION、FORUM、GUILD/CHANNEL 变更等),按时间正序。
         res_data = OlivOS.contentAPI.api_result_data_template.universal_result()
@@ -8543,10 +8517,11 @@ class event_action_common(object):
     def generate_url_link(target_event, callback_data=None):
         """生成添加机器人好友的分享链接，官方响应保留在 data.response（链接为 data.url）。"""
         # https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/v2_generate_url_link.post.html
-        if callback_data is not None and (not isinstance(callback_data, str) or len(callback_data) > 32):
+        max_chars = _policy.SHARE_LINK_CALLBACK_MAX_CHARS
+        if callback_data is not None and (not isinstance(callback_data, str) or len(callback_data) > max_chars):
             return event_action._make_menu_panel_local_error(
                 'generate_url_link',
-                'callback_data must be a string of at most 32 characters'
+                'callback_data must be a string of at most %d characters' % max_chars
             )
         this_msg = API.generateUrlLink(get_SDK_bot_info_from_Event(target_event))
         this_msg.data.callback_data = callback_data
@@ -8949,14 +8924,20 @@ class event_action_common(object):
         upload_config = prepare_obj.get('upload_config', None)
         if type(upload_config) is not dict:
             upload_config = {}
-        concurrency = event_action._get_upload_int(upload_config.get('concurrency', None), 1)
+        concurrency = event_action._get_upload_int(
+            upload_config.get('concurrency', None), _policy.MEDIA_PART_DEFAULT_CONCURRENCY
+        )
         concurrency = max(1, min(
             concurrency,
             sdkResourceUploadPartMaxConcurrency,
             len(upload_parts)
         ))
-        retry_timeout = event_action._get_upload_float(upload_config.get('retry_timeout', None), 300.0)
-        retry_delay = event_action._get_upload_float(upload_config.get('retry_delay', None), 1.0)
+        retry_timeout = event_action._get_upload_float(
+            upload_config.get('retry_timeout', None), _policy.MEDIA_PART_DEFAULT_RETRY_TIMEOUT
+        )
+        retry_delay = event_action._get_upload_float(
+            upload_config.get('retry_delay', None), _policy.MEDIA_PART_DEFAULT_RETRY_DELAY
+        )
 
         def upload_part_this(upload_part):
             return event_action._upload_resource_part(
@@ -9727,7 +9708,7 @@ class inde_interface(OlivOS.API.inde_interface_T):
         res_data = OlivOS.qqGuildv2SDK.event_action.refresh_qq_group_member_list(
             target_event,
             gid,
-            max_pages=min(500, remaining_pages)
+            max_pages=min(_policy.GROUP_MEMBER_REFRESH_MAX_PAGES, remaining_pages)
         )
         pages = res_data.get('data', {}).get('pages', 0) if isinstance(res_data, dict) else 0
         if pages > 0:
@@ -10154,7 +10135,7 @@ def _register_qq_forward_message(bot_hash, forward_id, messages):
     forward_id = str(forward_id)
     now = time.monotonic()
     with sdkForwardMessageInfoLock:
-        if now - sdkForwardMessageInfoLastCleanup >= 60:
+        if now - sdkForwardMessageInfoLastCleanup >= _policy.MESSAGE_CACHE_SWEEP_INTERVAL:
             expired_keys = [
                 key_this
                 for key_this, data_this in sdkForwardMessageInfo.items()

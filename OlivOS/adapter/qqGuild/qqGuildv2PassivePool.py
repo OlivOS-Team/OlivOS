@@ -19,6 +19,8 @@ from collections import namedtuple
 from heapq import heapify, heappop, heappush
 from operator import attrgetter
 
+from . import qqGuildv2Policy as _policy
+
 
 _Entry = namedtuple('_Entry', 'expires_at key chat sender_id')
 
@@ -58,7 +60,7 @@ class _DeadlineIndex:
         if not size:
             self._heap.clear()
             self.entries.clear()
-        elif len(self._heap) > size + max(32, size // 4):
+        elif len(self._heap) > size + max(_policy.PASSIVE_HEAP_STALE_MIN, size // _policy.PASSIVE_HEAP_STALE_DIVISOR):
             # 旧项积累到阈值才重建索引，避免每次移除都扫描全部会话。
             self._heap = list(self.entries.values())
             heapify(self._heap)
