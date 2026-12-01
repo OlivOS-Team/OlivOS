@@ -10,6 +10,7 @@
 
 import json
 import sys
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -296,6 +297,15 @@ def _run_model(monkeypatch, tmp_path, model_type, argv=None):
     return records, bot, control_queue
 
 
+def _wait_for(predicate, timeout=5.0):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if predicate():
+            return True
+        time.sleep(0.01)
+    return predicate()
+
+
 def _target_starts(records, name):
     return [mode for proc_name, mode in records['started'] if proc_name == name]
 
@@ -317,7 +327,7 @@ def test_model_type_startup_baseline(monkeypatch, tmp_path, model_type):
         assert _target_starts(records, 'target=%s' % bot.hash) == ['processing']
     elif contract.kind == 'auxiliary':
         assert _target_starts(records, 'target') == []
-        assert records['aux_targets']
+        assert _wait_for(lambda: bool(records['aux_targets']))
     elif contract.kind == 'one_shot':
         assert _target_starts(records, 'target') == []
         if model_type in ('account_config', 'account_config_safe'):
