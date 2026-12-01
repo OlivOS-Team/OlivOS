@@ -2,7 +2,6 @@
 
 import base64
 import json
-import os
 import re
 import queue
 import threading
@@ -3706,9 +3705,8 @@ def test_browser_mode_does_not_repeat_top_safe_area(browser):
 
 
 @pytest.mark.browser
+@pytest.mark.usefixtures('chrome_session')
 def test_standalone_mode_uses_top_safe_area(navigation_host, tmp_path):
-    if not os.environ.get('OLIVOS_WEBUI_BROWSER'):
-        pytest.skip('Set OLIVOS_WEBUI_BROWSER=1 to run Chrome')
     url = f"http://127.0.0.1:{navigation_host.config['port']}"
     # --app 启动应用窗口，使页面命中 display-mode: standalone。
     session = ChromeSession(tmp_path / 'standalone-profile', app_url=url)
