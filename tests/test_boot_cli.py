@@ -5,6 +5,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -171,6 +172,31 @@ def test_cli_main_skips_report_for_marked_cli_exit(monkeypatch):
 
     assert result.value.code == 2
     assert reports == []
+
+
+def test_cli_main_reports_failure_with_log_and_dialog(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    dialogs = []
+
+    def fail_run(argv=None):
+        raise ValueError('fixture failure')
+
+    monkeypatch.setattr(bootCLIAPI, 'run', fail_run)
+    monkeypatch.setitem(sys.modules, 'ctypes', SimpleNamespace(windll=SimpleNamespace(
+        user32=SimpleNamespace(MessageBoxW=lambda *args: dialogs.append(args)))))
+    monkeypatch.setattr(sys, 'platform', 'win32')
+    monkeypatch.setattr(sys, 'frozen', True, raising=False)
+    monkeypatch.setattr(sys, 'stderr', None)
+
+    with pytest.raises(SystemExit) as result:
+        bootCLIAPI.main([])
+
+    assert result.value.code == 1
+    logs = list((tmp_path / 'logfile').glob('startup-error-*.log'))
+    assert len(logs) == 1
+    assert 'Traceback' in logs[0].read_text(encoding='utf-8')
+    assert len(dialogs) == 1
+    assert 'ValueError: fixture failure' in dialogs[0][1]
 
 
 def _subprocess_env():
