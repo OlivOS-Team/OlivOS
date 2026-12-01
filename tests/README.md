@@ -133,6 +133,7 @@ V8 block 分支参考 **92.53%**（1401/1514）。报告识别并去除了 106 �
 | QQ 官方扫码绑定 | `test_qqguild_qr_bind.py`、`test_webui.py`、`test_native_accounts.py`、`test_webui_navigation.py` | 离线 QQ 端点、AES-GCM 解密与一次性交付、过期/取消、认证与禁止缓存、快捷落盘与编辑草稿、授权链接来源校验与 UTF-8 编码、点击跳转不关闭会话与后台断网保留、切回前台再执行结果提示与页内重复账号确认、移动按钮触控尺寸与对齐、二维码按需加载与提示、回前台轮询去重与在途补查、退出清理和终端扫码隔离 |
 | QQ 官方机器人消息 | `test_qqguildv2_messages.py` | 图片卡片、合并转发、未知卡片类型与无效图片回退 |
 | QQ 官方机器人发送重试 | `test_qqguildv2_send_retry.py` | 按错误码分档重试（长度/服务端异常最多重试三次，超时/5xx/429 不重试）、重试与拆段占用被动回复额度、长度降级为纯文本并按字节拆段、内联标签不被切断 |
+| QQ 官方机器人主动消息限流 | `test_qqguildv2_proactive_rate.py` | Bot 与接收方的滑动窗口、并发抢额、重试和富媒体直发扣额、平台限频不换格式重发 |
 | QQ 官方机器人被动回复规则 | `test_qqguildv2_passive_rules.py` | 群消息 `msg_id` 私聊回复发送者（仅限发送者本人）、群内与单聊共用同一个次数上限、群主/管理员 50 次与普通成员 5 次、11253 兜底、60 分钟有效期 |
 | QQ 官方机器人被动候选池 | `test_qqguildv2_passive_pool_index.py`, `test_qqguildv2_pool_routing.py` | 群/单聊隔离与到期排序、低活跃会话保护、并发争抢最后一次、逐凭据回退、未授权不借池、图文复用同一发送路线及结果未知不重发 |
 | QQ 官方机器人群缓存 | `test_qqguildv2_store.py`, `test_qqguildv2_group_cache.py` | JSON 迁移幂等、跳过非法文件及无有效文件时保留目录、SQLite 淘汰、接口权限禁用及群级退避 |

@@ -373,7 +373,7 @@ class shallow(API.Proc_templet):
         self.Proc_data['restart_at_last'] = time.strftime('%Y-%m-%d %H:%M')
         rx_count = 0
         idle_check_at = 0.0
-        qq_passive_cleanup_at = time.monotonic() + 60
+        qq_passive_cleanup_at = time.monotonic() + OlivOS.qqGuildv2Policy.qqPassivePoolCleanupInterval
         while True:
             rx_packet_data = None
             if not self.Proc_config['ready_for_restart']:
@@ -396,7 +396,7 @@ class shallow(API.Proc_templet):
                 rx_count = 0
             if time.monotonic() >= qq_passive_cleanup_at:
                 OlivOS.qqGuildv2SDK.prune_qq_passive_pool()
-                qq_passive_cleanup_at = time.monotonic() + 60
+                qq_passive_cleanup_at = time.monotonic() + OlivOS.qqGuildv2Policy.qqPassivePoolCleanupInterval
             timer_work = self._schedule.dispatch()
             if rx_packet_data is None:
                 OlivOS.statisticsAPI.flush_traffic()

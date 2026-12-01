@@ -19,6 +19,7 @@ from types import SimpleNamespace
 import pytest
 
 from OlivOS.adapter.qqGuild import qqGuildv2SDKCommon as common
+from OlivOS.adapter.qqGuild import qqGuildv2Policy as _policy
 
 SDK = common
 
@@ -349,7 +350,7 @@ def test_split_text_keeps_utf8_boundaries():
     assert len(parts) <= 4
     assert text.startswith(''.join(parts))
     for part in parts:
-        assert len(part.encode('utf-8')) <= SDK.qqSendLengthFallbackMaxBytes
+        assert len(part.encode('utf-8')) <= _policy.qqSendLengthFallbackMaxBytes
         part.encode('utf-8').decode('utf-8')
 
 

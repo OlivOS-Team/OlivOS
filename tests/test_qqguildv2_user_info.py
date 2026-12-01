@@ -18,6 +18,7 @@ from types import SimpleNamespace
 import pytest
 
 import OlivOS
+from OlivOS.adapter.qqGuild import qqGuildv2Policy as _policy
 from OlivOS.adapter.qqGuild import qqGuildv2SDKCommon as common
 from OlivOS.adapter.qqGuild import qqGuildv2Store as store
 
@@ -58,8 +59,8 @@ def user_api(tmp_path, monkeypatch):
 
 
 def test_rate_limit_is_ten_per_minute():
-    assert common.qqUserInfoRateLimit == 10
-    assert common.qqUserInfoRateWindow == 60.0
+    assert _policy.qqUserInfoRateLimit == 10
+    assert _policy.qqUserInfoRateWindow == 60.0
 
 
 def test_cache_hit_does_not_call_api(user_api):

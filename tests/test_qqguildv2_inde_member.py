@@ -20,6 +20,7 @@ from unittest.mock import Mock
 import pytest
 
 import OlivOS
+from OlivOS.adapter.qqGuild import qqGuildv2Policy as _policy
 from OlivOS.adapter.qqGuild import qqGuildv2SDKCommon as common
 from OlivOS.adapter.qqGuild import qqGuildv2Store as store
 
@@ -35,7 +36,7 @@ def inde_ctx(monkeypatch):
     monkeypatch.setattr(common, 'sdkQQGroupCalibrationBotInfo', {})
     monkeypatch.setattr(common, 'sdkQQGroupRefreshCooldown', {})
     monkeypatch.setattr(common, 'sdkQQGroupWarmDailyPages', {})
-    monkeypatch.setattr(common, 'sdkQQGroupWarmDailyPageLimit', 3000)
+    monkeypatch.setattr(_policy, 'sdkQQGroupWarmDailyPageLimit', 3000)
     monkeypatch.setattr(
         common.req,
         'request',
@@ -208,7 +209,7 @@ def test_get_qq_group_member_cache_default_flag_log_is_false(inde_ctx):
 
 def test_refresh_qq_group_member_list_enforces_and_deducts_daily_budget(inde_ctx, monkeypatch):
     account, _, api = inde_ctx
-    monkeypatch.setattr(common, 'sdkQQGroupWarmDailyPageLimit', 5)
+    monkeypatch.setattr(_policy, 'sdkQQGroupWarmDailyPageLimit', 5)
     monkeypatch.setattr(common.time, 'strftime', lambda fmt: '2026-11-22')
 
     calls = []
@@ -245,7 +246,7 @@ def test_refresh_qq_group_member_list_enforces_and_deducts_daily_budget(inde_ctx
 def test_refresh_qq_group_member_list_end_to_end_real_fetch_db_and_budget_cap(inde_ctx, monkeypatch):
     """端到端：走真实 _qq_group_fetch_member_pages + 真实 SQLite DB + 剩余预算作为 max_pages 上限。"""
     account, _, api = inde_ctx
-    monkeypatch.setattr(common, 'sdkQQGroupWarmDailyPageLimit', 3)
+    monkeypatch.setattr(_policy, 'sdkQQGroupWarmDailyPageLimit', 3)
     monkeypatch.setattr(common.time, 'strftime', lambda fmt: '2026-11-22')
     monkeypatch.setattr(common, '_ensure_qq_group_calibration_thread', Mock())
     # 预先消耗 1 页，当日剩余预算仅 2 页。

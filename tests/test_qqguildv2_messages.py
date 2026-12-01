@@ -45,7 +45,7 @@ def bot(monkeypatch, tmp_path):
         'sdkRxMessageInfo', 'sdkForwardMessageInfo', 'sdkMsgIdxInfo'
     ]:
         monkeypatch.setattr(common, name, {})
-    monkeypatch.setattr(common, '_qq_passive_pool', common.PassivePool(common.sdkMsgidinfoLock))
+    monkeypatch.setattr(common, '_qq_passive_pool', common._new_qq_passive_pool(common.sdkMsgidinfoLock))
     monkeypatch.setattr(common, '_qq_seq_origins', {})
     monkeypatch.setattr(common, '_get_qq_group_self_open_id', lambda *args: 'bot')
     monkeypatch.setattr(common.req, 'request', Mock(side_effect=AssertionError('Unexpected network call')))
