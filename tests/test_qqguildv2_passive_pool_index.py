@@ -5,8 +5,8 @@ from OlivOS.adapter.qqGuild import qqGuildv2SDKCommon as common
 
 
 PassivePool = partial(
-    common.PassivePool, max_size=common._QQ_PASSIVE_POOL_SIZE,
-    per_chat=common._QQ_PASSIVE_POOL_PER_CHAT, protected_depth=common._QQ_PASSIVE_POOL_PROTECTED_DEPTH
+    common.PassivePool, max_size=common.QQ_PASSIVE_POOL_SIZE,
+    per_chat=common.QQ_PASSIVE_POOL_PER_CHAT, protected_depth=common.QQ_PASSIVE_POOL_PROTECTED_DEPTH
 )
 
 

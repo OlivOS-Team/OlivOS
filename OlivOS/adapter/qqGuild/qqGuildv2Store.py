@@ -58,7 +58,6 @@ def _connect(path, default_path):
     try:
         db.execute('PRAGMA auto_vacuum=INCREMENTAL')
         db.execute('PRAGMA journal_mode=WAL')
-        db.execute('PRAGMA busy_timeout=%d' % (_policy.STORE_SQLITE_BUSY_TIMEOUT * 1000))
         db.executescript('''
             CREATE TABLE IF NOT EXISTS groups(
                 bot_hash TEXT NOT NULL, group_openid TEXT NOT NULL,

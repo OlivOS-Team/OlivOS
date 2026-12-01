@@ -32,8 +32,13 @@ import traceback
 
 import OlivOS
 
-from . import qqGuildv2Policy as _policy
-from .qqGuildv2Policy import qqGuildv2WebhookHeartbeatInterval, qqGuildv2WebhookSelfProbeTimeout
+from .qqGuildv2Policy import (
+    WEBHOOK_DEAD_INTERVAL,
+    WEBHOOK_ONLINE_GRACE,
+    WEBHOOK_SCAN_INTERVAL,
+    qqGuildv2WebhookHeartbeatInterval,
+    qqGuildv2WebhookSelfProbeTimeout,
+)
 
 modelName = 'qqGuildv2WebhookServerAPI'
 
@@ -342,8 +347,8 @@ class server(OlivOS.API.Proc_templet):
         tx_queue=None,
         debug_mode=False,
         logger_proc=None,
-        scan_interval=_policy.WEBHOOK_SCAN_INTERVAL,
-        dead_interval=_policy.WEBHOOK_DEAD_INTERVAL,
+        scan_interval=WEBHOOK_SCAN_INTERVAL,
+        dead_interval=WEBHOOK_DEAD_INTERVAL,
         Flask_server_xpath='/OlivOSQQGuildv2Webhook',
         Flask_ssl_cert=None,
         Flask_ssl_key=None,
@@ -390,7 +395,7 @@ class server(OlivOS.API.Proc_templet):
     @property
     def webhook_online(self):
         last_ready = self._webhook_last_ready.value
-        max_age = qqGuildv2WebhookHeartbeatInterval + qqGuildv2WebhookSelfProbeTimeout + _policy.WEBHOOK_ONLINE_GRACE
+        max_age = qqGuildv2WebhookHeartbeatInterval + qqGuildv2WebhookSelfProbeTimeout + WEBHOOK_ONLINE_GRACE
         return not self._webhook_stopped.is_set() and last_ready > 0 and time.monotonic() - last_ready <= max_age
 
     def on_terminate(self):

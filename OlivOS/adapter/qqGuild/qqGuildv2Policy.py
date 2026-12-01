@@ -20,15 +20,15 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 # ============ 消息、会话配额与缓存 ============
 # 主动消息：本地按认证档计算，只统计实际尝试发出的主动请求，不与被动额度合计。
 # 每条限额依次为（窗口秒数、最多尝试条数、返回给调用方的限制维度）。
-_QQ_ACTIVE_BOT_RATES = {
+QQ_ACTIVE_BOT_RATES = {
     'qq_group': (60.0, 60, 'bot_minute'),  # 同一 Bot 的所有群聊：60 条/分钟。
     'qq_private': (1.0, 10, 'bot_second'),  # 同一 Bot 的所有单聊：10 条/秒。
 }
-_QQ_ACTIVE_RECIPIENT_RATES = (
+QQ_ACTIVE_RECIPIENT_RATES = (
     (60.0, 20, 'recipient_minute'),  # 同一 Bot 的同一群或好友：20 条/分钟。
     (86400.0, 1000, 'recipient_day'),  # 同一接收方：滚动 24 小时 1000 条。
 )
-_QQ_PROACTIVE_RATE_ERROR = 40034100  # 平台主动限频错误码，不因换格式重发。
+QQ_PROACTIVE_RATE_ERROR = 40034100  # 平台主动限频错误码，不因换格式重发。
 
 # 被动消息：候选池与回复计数各自限容，容量相同不代表是同一份状态。
 sdkMsgidinfoTTL = 3600.0  # 群聊与单聊 msg_id 的有效期；未知来源按本地首次登记计时。
@@ -39,17 +39,17 @@ qqGroupPassiveLimitStandard = 5  # 群聊每个 msg_id 的基础回复次数。
 qqGroupPassiveLimitManager = 50  # 群聊每个 msg_id 的管理员／群主档回复次数。
 qqGroupPassiveLimitRelation = {'owner', 'admin'}
 qqPrivatePassiveLimit = 4  # 单聊每个 msg_id 的回复次数。
-_QQ_EVENT_REPLY_LIMITS = {'qq_group': 5, 'qq_private': 4}  # 每个 event_id 的回复次数，不用管理员档。
+QQ_EVENT_REPLY_LIMITS = {'qq_group': 5, 'qq_private': 4}  # 每个 event_id 的回复次数，不用管理员档。
 sdkGroupPassiveLimitTTL = 21600.0  # 判定群聊 msg_id 档位的角色缓存时长（6 小时）。
-_QQ_PASSIVE_POOL_SIZE = 128000  # 进程内候选池的总条数上限。
-_QQ_PASSIVE_POOL_PER_CHAT = 32  # 单个 Bot 的单个会话最多保留的候选条数。
-_QQ_PASSIVE_POOL_PROTECTED_DEPTH = 4  # 池满时先从超过此深度的会话淘汰，不是固定保留名额。
-_QQ_PASSIVE_POOL_TIMEOUT = 20.0  # 一次发送选择凭据并尝试发送的总时间预算。
-_QQ_PASSIVE_LENGTH_MAX_PARTS = {'qq_group': 3, 'qq_private': 2}  # 长度降级的被动拆段软上限。
+QQ_PASSIVE_POOL_SIZE = 128000  # 进程内候选池的总条数上限。
+QQ_PASSIVE_POOL_PER_CHAT = 32  # 单个 Bot 的单个会话最多保留的候选条数。
+QQ_PASSIVE_POOL_PROTECTED_DEPTH = 4  # 池满时先从超过此深度的会话淘汰，不是固定保留名额。
+QQ_PASSIVE_POOL_TIMEOUT = 20.0  # 一次发送选择凭据并尝试发送的总时间预算。
+QQ_PASSIVE_LENGTH_MAX_PARTS = {'qq_group': 3, 'qq_private': 2}  # 长度降级的被动拆段软上限。
 
 # 相关 API 的独立窗口，不计入主动或被动消息额度。
-_QQ_DELETE_RATE_WINDOW = 1.0
-_QQ_DELETE_RATE_LIMIT = 10  # 每个 Bot 每秒最多尝试撤回 10 条。
+QQ_DELETE_RATE_WINDOW = 1.0
+QQ_DELETE_RATE_LIMIT = 10  # 每个 Bot 每秒最多尝试撤回 10 条。
 qqGroupApiRateWindow = 60.0  # 同一 Bot 的每种群管理 API 单独计数。
 qqGroupApiRateDefault = 30  # 未单列的群管理 API 每分钟最多 30 次。
 qqGroupApiRateLimitMap = {
@@ -216,7 +216,7 @@ QR_BIND_MAX_SESSIONS = 16  # 单个扫码管理器同时存在或正在创建的
 QR_BIND_POLL_INTERVAL = 2  # 建议客户端轮询扫码状态的间隔。
 
 # ============ SQLite 群与成员缓存 ============
-STORE_SQLITE_BUSY_TIMEOUT = 5  # SQLite 遇到锁时等待的时间（PRAGMA 处会换算成毫秒）。
+STORE_SQLITE_BUSY_TIMEOUT = 5  # SQLite 遇到锁时的等待时间，由连接入口设置。
 STORE_WRITE_INTERVAL = 5  # 后台合并提交写入的间隔。
 STORE_SWEEP_INTERVAL = 3600  # 定期清理长时间不活跃的数据。
 STORE_SWEEP_BATCH_SIZE = 1000  # 每类定期清理单次最多处理的记录数。
