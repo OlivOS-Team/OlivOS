@@ -13,7 +13,7 @@ import pytest
 
 import OlivOS
 from OlivOS.webUI import resourceAPI
-from webui_test_support import QQBindRemote, login_ui, make_host
+from webui_test_support import ChromeSession, QQBindRemote, login_ui, make_host
 
 
 PAGE = '''<!doctype html><html lang="zh-CN"><meta charset="utf-8">
@@ -3681,6 +3681,53 @@ def test_page_header_keeps_navigation_title_and_connection_visible_when_scrolled
     assert browser.text('#page-title') == '仪表盘'
     browser.click('#sidebar-toggle')
     assert browser.attribute('#sidebar-toggle', 'aria-expanded') == str(mobile).lower()
+
+
+@pytest.mark.browser
+def test_browser_mode_does_not_repeat_top_safe_area(browser):
+    driver = browser.driver
+    set_viewport(browser, 390, 844, mobile_device=True)
+    browser.wait.until(lambda _: browser.text('#connection') == '已连接')
+    driver.execute_cdp_cmd('Emulation.setSafeAreaInsetsOverride', {'insets': {'top': 47}})
+    try:
+        state = driver.execute_script('''
+            const header = document.querySelector('#shell > main > header');
+            return {
+              browser: matchMedia('(display-mode: browser)').matches,
+              safeTop: getComputedStyle(document.documentElement)
+                .getPropertyValue('--safe-area-top').trim(),
+              paddingTop: getComputedStyle(header).paddingTop,
+            };
+        ''')
+    finally:
+        driver.execute_cdp_cmd('Emulation.setSafeAreaInsetsOverride', {'insets': {}})
+    assert state == {'browser': True, 'safeTop': '0px', 'paddingTop': '20px'}, state
+
+
+@pytest.mark.browser
+def test_standalone_mode_uses_top_safe_area(navigation_host, tmp_path):
+    url = f"http://127.0.0.1:{navigation_host.config['port']}"
+    # --app 启动应用窗口，使页面命中 display-mode: standalone。
+    session = ChromeSession(tmp_path / 'standalone-profile', app_url=url)
+    try:
+        driver = session.open()
+        login_ui(driver, navigation_host.test_password)
+        driver.execute_cdp_cmd('Emulation.setDeviceMetricsOverride', {
+            'width': 390, 'height': 844, 'deviceScaleFactor': 1, 'mobile': True,
+        })
+        driver.execute_cdp_cmd('Emulation.setSafeAreaInsetsOverride', {'insets': {'top': 47}})
+        state = driver.execute_script('''
+            const header = document.querySelector('#shell > main > header');
+            return {
+              standalone: matchMedia('(display-mode: standalone)').matches,
+              safeTop: getComputedStyle(document.documentElement)
+                .getPropertyValue('--safe-area-top').trim(),
+              paddingTop: getComputedStyle(header).paddingTop,
+            };
+        ''')
+    finally:
+        session.close()
+    assert state == {'standalone': True, 'safeTop': '47px', 'paddingTop': '67px'}, state
 
 
 @pytest.mark.browser
