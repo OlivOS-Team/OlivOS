@@ -41,6 +41,11 @@ dictColorContext = {
     'color_006': '#80D7FF'
 }
 
+# 登录窗口的 Tk 根在主线程创建，销毁后仍可能留在引用环里；若被其它线程的
+# 循环 GC 回收，Tcl 解释器会在错误线程析构并触发 Tcl_AsyncDelete。保留根对象，
+# 让析构只发生在进程退出时的主线程。每个进程最多一个登录窗口。
+gHostUIRootKeepAlive = []
+
 
 def _account_snapshot(account_data):
     snapshot = {}
@@ -329,6 +334,8 @@ class HostUI(object):
     def start(self):
         if self.rootMode:
             self.UIObject['root'] = tkinter.Tk()
+            # 根对象必须跨线程 GC 存活，否则解释器可能在托盘线程里被析构。
+            gHostUIRootKeepAlive.append(self.UIObject['root'])
         else:
             self.UIObject['root'] = tkinter.Toplevel(name='account_manager')
         self.UIObject['root']._olivos_host_ui = self
