@@ -150,7 +150,11 @@ V8 block 分支参考 **92.53%**（1401/1514）。报告识别并去除了 106 �
 | 数据存储 | `test_user_database.py`, `test_legacy_config.py` | SQLite 持久化/隔离/并发/序列化，以及旧用户/群配置接口 |
 | 输入流缓存 | `test_iostream.py` | pickle 读写、缓存创建与清理、损坏文件、只读和并发边界 |
 | 启动与辅助功能 | `test_boot_and_metadata.py` | 配置合并、启动顺序、元数据、本地化、资源定位、更新请求、系统代理解析与进程终止边界 |
+| 启动契约矩阵 | `test_boot_contract_matrix.py` | 45 个唯一模型 type、18 个控制 action、配置补丁路径与非 init 模型类型；代码分支与契约矩阵不一致时失败 |
+| 模型装配基线 | `test_boot_model_baseline.py` | 全部 45 个 type 的启动装配、Proc 名/模式、按账号扇出、辅助线程、一次性步骤与阻塞 UI |
+| 控制与事件基线 | `test_boot_control_baseline.py`, `test_boot_event_baseline.py` | restart/stop/force、按需 webview 页面、system.event 顺序、未知事件与 type_event 停止扇出 |
 | 启动运行时 | `test_boot_runtime.py` | 启动装配、按账号/模型创建进程、控制包路由、停止与清理，全部使用假进程和假队列 |
+| 启动 CLI 与入口 | `test_boot_cli.py`, `test_main_entry_baseline.py`, `test_startup_error.py` | argparse/未知参数/`--version`、main.py 参数透传、import 失败兜底、`python -m OlivOS` 与 pip console script 元数据 |
 | 日志 | `test_logging.py` | 文本清理、队列满、等级过滤、文件批量写入、GUI 转发 |
 | 原生终端 | `test_native_terminal.py` | 坏历史记录、特殊字符串、控件异常、限频与轮转、后续记录继续显示 |
 | 原生账号管理 | `test_native_accounts.py` | 托盘入口、编辑草稿隔离、新建/修改/删除、保存与热重载总线 |
