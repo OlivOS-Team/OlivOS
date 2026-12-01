@@ -5,11 +5,21 @@ plugin_lifecycle_complete、stop_force、stop_type_force 以及按需创建 webv
 """
 
 import json
+from types import SimpleNamespace
 
 import pytest
 
 import OlivOS
 from boot_runtime_support import install_boot_harness, make_proc_factory
+
+
+def _patch_optional_module(monkeypatch, module_name, attr_name, value):
+    '''按需创建 Windows 专属模块替身，使控制分支可在非 Windows 上验证。'''
+    module = getattr(OlivOS, module_name, None)
+    if module is None:
+        module = SimpleNamespace()
+        monkeypatch.setattr(OlivOS, module_name, module, raising=False)
+    monkeypatch.setattr(module, attr_name, value)
 
 
 def _write_config(harness, tmp_path):
@@ -85,7 +95,8 @@ def test_init_type_open_webview_page_creates_page(monkeypatch, tmp_path):
         'logger_proc': 'logger',
         'control_queue': 'control',
     }
-    monkeypatch.setattr(OlivOS.webviewUIAPI, 'page', make_proc_factory('webview_page', harness.records))
+    _patch_optional_module(
+        monkeypatch, 'webviewUIAPI', 'page', make_proc_factory('webview_page', harness.records))
     monkeypatch.setattr(OlivOS.bootControlAPI.platform, 'system', lambda: 'Windows')
     _run_with_extras(harness, tmp_path, [
         harness.packet('init_type_open_webview_page', {
@@ -109,8 +120,9 @@ def test_init_type_open_tx_turing_test_page_creates_page(monkeypatch, tmp_path):
         'logger_proc': 'logger',
         'control_queue': 'control',
     }
-    monkeypatch.setattr(
-        OlivOS.libEXEModelAPI, 'txTuringTestPage', make_proc_factory('tx_turingTest_webview_page', harness.records))
+    _patch_optional_module(
+        monkeypatch, 'libEXEModelAPI', 'txTuringTestPage',
+        make_proc_factory('tx_turingTest_webview_page', harness.records))
     monkeypatch.setattr(OlivOS.bootControlAPI.platform, 'system', lambda: 'Windows')
     _run_with_extras(harness, tmp_path, [
         harness.packet('init_type_open_tx_turingTest_webview_page', {

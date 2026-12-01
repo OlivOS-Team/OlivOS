@@ -9,6 +9,7 @@
 """
 
 import json
+import platform
 import sys
 import time
 from types import SimpleNamespace
@@ -26,19 +27,6 @@ from boot_runtime_support import (
 )
 from test_boot_contract_matrix import MODEL_CONTRACT_CASES
 
-
-WINDOWS_TYPES = {
-    'multiLoginUI',
-    'multiLoginUI_asayc',
-    'nativeWinUI',
-    'gocqhttp_lib_exe_model',
-    'walleq_lib_exe_model',
-    'cwcb_lib_exe_model',
-    'opqbot_lib_exe_model',
-    'napcat_lib_exe_model',
-    'astralqsign_lib_exe_model',
-    'update_replace',
-}
 
 BOT_SPECS = {
     'terminal_link': ('terminal_link', 'default', 'websocket'),
@@ -186,6 +174,13 @@ def _config(model_type):
     }
 
 
+def _patch_module_attr(monkeypatch, module_name, attr_name, value):
+    '''Windows 专属模块在其它平台不会导入，只替换当前平台存在的模块。'''
+    module = getattr(OlivOS, module_name, None)
+    if module is not None:
+        monkeypatch.setattr(module, attr_name, value)
+
+
 def _install_harness(monkeypatch, records, accounts, model_type):
     boot = OlivOS.bootAPI
     control_queue = ScriptedControlQueue()
@@ -213,7 +208,7 @@ def _install_harness(monkeypatch, records, accounts, model_type):
     monkeypatch.setattr(OlivOS.pluginAPI, 'shallow', make_proc_factory('plugin', records))
     monkeypatch.setattr(OlivOS.statisticsAPI, 'server', make_proc_factory('statistics', records))
     monkeypatch.setattr(OlivOS.webUI.serverAPI, 'server', make_proc_factory('webUI', records))
-    monkeypatch.setattr(OlivOS.nativeWinUIAPI, 'dock', make_proc_factory('nativeWinUI', records))
+    _patch_module_attr(monkeypatch, 'nativeWinUIAPI', 'dock', make_proc_factory('nativeWinUI', records))
     for module_name, attr_name, proc_type in SERVER_PATCHES:
         monkeypatch.setattr(
             getattr(OlivOS, module_name), attr_name, make_proc_factory(proc_type, records))
@@ -235,8 +230,8 @@ def _install_harness(monkeypatch, records, accounts, model_type):
 
     for module_name in ('accountAPI', 'fanbookPollServerAPI', 'kaiheilaLinkServerAPI', 'discordLinkServerAPI'):
         monkeypatch.setattr(getattr(OlivOS, module_name), 'accountFix', account_fix)
-    monkeypatch.setattr(OlivOS.libEXEModelAPI, 'accountFix', lambda **kwargs: None)
-    monkeypatch.setattr(OlivOS.libAstralQsignEXEModelAPI, 'isBotActive', lambda *args, **kwargs: True)
+    _patch_module_attr(monkeypatch, 'libEXEModelAPI', 'accountFix', lambda **kwargs: None)
+    _patch_module_attr(monkeypatch, 'libAstralQsignEXEModelAPI', 'isBotActive', lambda *args, **kwargs: True)
     monkeypatch.setattr(OlivOS.qqGuildv2SDK, 'is_qqGuildv2_webhook_account',
                         lambda bot: model_type == 'qqGuildv2_webhook')
 
@@ -244,7 +239,7 @@ def _install_harness(monkeypatch, records, accounts, model_type):
         records['aux_targets'].append((args, kwargs))
 
     for module_name, func_name in AUX_TARGETS:
-        monkeypatch.setattr(getattr(OlivOS, module_name), func_name, aux_target)
+        _patch_module_attr(monkeypatch, module_name, func_name, aux_target)
     monkeypatch.setattr(boot, 'update_get_func', aux_target)
 
     class FakeHostUI:
@@ -255,11 +250,9 @@ def _install_harness(monkeypatch, records, accounts, model_type):
         def start(self):
             return True
 
-    monkeypatch.setattr(OlivOS.multiLoginUIAPI, 'HostUI', FakeHostUI)
+    _patch_module_attr(monkeypatch, 'multiLoginUIAPI', 'HostUI', FakeHostUI)
     monkeypatch.setattr(OlivOS.updateAPI, 'get_exe_name', lambda: None)
     monkeypatch.setattr(boot.time, 'sleep', lambda seconds: records['sleeps'].append(seconds))
-    if model_type in WINDOWS_TYPES:
-        monkeypatch.setattr(OlivOS.bootModelAPI.platform, 'system', lambda: 'Windows')
     return control_queue
 
 
@@ -320,6 +313,12 @@ def _expected_mode(contract):
 def test_model_type_startup_baseline(monkeypatch, tmp_path, model_type):
     contract = MODEL_CONTRACT_CASES[model_type]
     records, bot, control_queue = _run_model(monkeypatch, tmp_path, model_type)
+
+    if contract.platform == 'windows' and platform.system() != 'Windows':
+        assert _target_starts(records, 'target') == []
+        assert records['host_ui'] == []
+        assert records['aux_targets'] == []
+        return
 
     if contract.kind == 'component':
         assert _target_starts(records, 'target') == [_expected_mode(contract)]

@@ -624,14 +624,16 @@ def handle_native_win_ui(ctx, model_conf, mode):
     return ModelResult.HANDLED
 
 
-def _handle_lib_exe(ctx, model_conf, mode, target, require_active=False):
+def _handle_lib_exe(ctx, model_conf, mode, module_name, target_name, require_active=False):
     if platform.system() != 'Windows':
         return ModelResult.HANDLED
-    if require_active and not OlivOS.libAstralQsignEXEModelAPI.isBotActive(ctx.plugin_bot_info_dict):
+    # Windows 专属模块在其它平台不会导入，必须在平台判断之后再取。
+    module = getattr(OlivOS, module_name)
+    if require_active and not module.isBotActive(ctx.plugin_bot_info_dict):
         return ModelResult.SKIP
     ctx.start_auxiliary_task(
         model_conf['name'],
-        target,
+        getattr(module, target_name),
         kwargs={
             'plugin_bot_info_dict': ctx.plugin_bot_info_dict,
             'basic_conf_models_this': model_conf,
@@ -646,29 +648,29 @@ def _handle_lib_exe(ctx, model_conf, mode, target, require_active=False):
 
 
 def handle_gocqhttp_lib_exe(ctx, model_conf, mode):
-    return _handle_lib_exe(ctx, model_conf, mode, OlivOS.libEXEModelAPI.startGoCqhttpLibExeModel)
+    return _handle_lib_exe(ctx, model_conf, mode, 'libEXEModelAPI', 'startGoCqhttpLibExeModel')
 
 
 def handle_walleq_lib_exe(ctx, model_conf, mode):
-    return _handle_lib_exe(ctx, model_conf, mode, OlivOS.libWQEXEModelAPI.startWalleQLibExeModel)
+    return _handle_lib_exe(ctx, model_conf, mode, 'libWQEXEModelAPI', 'startWalleQLibExeModel')
 
 
 def handle_cwcb_lib_exe(ctx, model_conf, mode):
-    return _handle_lib_exe(ctx, model_conf, mode, OlivOS.libCWCBEXEModelAPI.startCWCBQLibExeModel)
+    return _handle_lib_exe(ctx, model_conf, mode, 'libCWCBEXEModelAPI', 'startCWCBQLibExeModel')
 
 
 def handle_opqbot_lib_exe(ctx, model_conf, mode):
-    return _handle_lib_exe(ctx, model_conf, mode, OlivOS.libOPQBotEXEModelAPI.startOPQBotLibExeModel)
+    return _handle_lib_exe(ctx, model_conf, mode, 'libOPQBotEXEModelAPI', 'startOPQBotLibExeModel')
 
 
 def handle_napcat_lib_exe(ctx, model_conf, mode):
-    return _handle_lib_exe(ctx, model_conf, mode, OlivOS.libNapCatEXEModelAPI.startNapCatLibExeModel)
+    return _handle_lib_exe(ctx, model_conf, mode, 'libNapCatEXEModelAPI', 'startNapCatLibExeModel')
 
 
 def handle_astralqsign_lib_exe(ctx, model_conf, mode):
     return _handle_lib_exe(
         ctx, model_conf, mode,
-        OlivOS.libAstralQsignEXEModelAPI.startAstralQsignLibExeModel,
+        'libAstralQsignEXEModelAPI', 'startAstralQsignLibExeModel',
         require_active=True,
     )
 
