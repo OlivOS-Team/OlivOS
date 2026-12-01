@@ -19,7 +19,7 @@ def _patch_optional_module(monkeypatch, module_name, attr_name, value):
     if module is None:
         module = SimpleNamespace()
         monkeypatch.setattr(OlivOS, module_name, module, raising=False)
-    monkeypatch.setattr(module, attr_name, value)
+    monkeypatch.setattr(module, attr_name, value, raising=False)
 
 
 def _write_config(harness, tmp_path):
