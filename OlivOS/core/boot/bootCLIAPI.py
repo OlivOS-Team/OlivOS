@@ -76,6 +76,10 @@ def build_parser(version=None):
         '--noblock', action='store_true',
         help='跳过启动时的多账号登录界面',
     )
+    parser.add_argument(
+        '--reset-webui-password', action='store_true',
+        help='重置 WebUI 密码（仅支持单独使用）',
+    )
     if version:
         parser.add_argument('--version', action='version', version=version)
     return parser

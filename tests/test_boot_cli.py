@@ -222,6 +222,7 @@ def test_main_help_subprocess_does_not_start_bots(tmp_path):
     assert '--basic-conf' in result.stdout
     assert '--patch-conf' in result.stdout
     assert '--noblock' in result.stdout
+    assert '--reset-webui-password' in result.stdout
     assert not (tmp_path / 'logfile').exists()
 
 
