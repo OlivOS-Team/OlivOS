@@ -32,6 +32,7 @@ import OlivOS
 
 from . import bootConfigAPI
 from . import bootEventAPI
+from . import bootModelAPI
 from . import bootRuntimeAPI
 
 modelName = 'bootAPI'
@@ -71,7 +72,6 @@ class Entity(object):
         self.noblock = noblock
 
     def start(self):
-        global gLoggerProc
         # 兼容Win平台多进程，避免形成fork-bomb
         multiprocessing.freeze_support()
         atexit.register(killMain)
@@ -182,7 +182,7 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
                             modelName
                         ))
                         if basic_conf_models_this['type'] == 'sleep':
-                            time.sleep(10)
+                            bootModelAPI.handle_sleep(ctx, basic_conf_models_this, tmp_proc_mode)
                         elif basic_conf_models_this['type'] == 'update_check':
                             threading.Thread(
                                 target=OlivOS.updateAPI.OlivOSUpdateGet,
@@ -193,52 +193,13 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
                                 }
                             ).start()
                         elif basic_conf_models_this['type'] == 'logger':
-                            logger_proc_this = OlivOS.diagnoseAPI.logger(
-                                Proc_name=basic_conf_models_this['name'],
-                                scan_interval=basic_conf_models_this['interval'],
-                                dead_interval=basic_conf_models_this['dead_interval'],
-                                logger_queue=multiprocessing_dict[basic_conf_models_this['rx_queue']],
-                                logger_mode=basic_conf_models_this['mode'],
-                                logger_vis_level=basic_conf_models_this['fliter'],
-                                control_queue=multiprocessing_dict[basic_conf_models_this['control_queue']]
-                            )
-                            ctx.start_component(
-                                basic_conf_models_this['name'],
-                                logger_proc_this,
-                                mode=tmp_proc_mode,
-                            )
-                            for this_bot_info in plugin_bot_info_dict:
-                                plugin_bot_info_dict[this_bot_info].debug_logger = logger_proc_this
-                            gLoggerProc = logger_proc_this
+                            bootModelAPI.handle_logger(ctx, basic_conf_models_this, tmp_proc_mode)
+                            logger_proc = ctx.logger_proc
                         elif basic_conf_models_this['type'] == 'plugin':
-                            if basic_conf_models_this['name'] in Proc_dict:
+                            if bootModelAPI.handle_plugin(
+                                ctx, basic_conf_models_this, tmp_proc_mode
+                            ) is bootModelAPI.ModelResult.SKIP:
                                 continue
-                            proc_plugin_func_dict = {}
-                            tmp_tx_queue_list = []
-                            for tmp_tx_queue_list_this in basic_conf_models_this['tx_queue']:
-                                tmp_tx_queue_list.append(multiprocessing_dict[tmp_tx_queue_list_this])
-                            Proc_dict[basic_conf_models_this['name']] = OlivOS.pluginAPI.shallow(
-                                Proc_name=basic_conf_models_this['name'],
-                                scan_interval=basic_conf_models_this['interval'],
-                                dead_interval=basic_conf_models_this['dead_interval'],
-                                rx_queue=multiprocessing_dict[basic_conf_models_this['rx_queue']],
-                                tx_queue=tmp_tx_queue_list,
-                                control_queue=multiprocessing_dict[basic_conf_models_this['control_queue']],
-                                logger_proc=Proc_dict[basic_conf_models_this['logger_proc']],
-                                debug_mode=basic_conf_models_this['debug'],
-                                plugin_func_dict=proc_plugin_func_dict,
-                                bot_info_dict=plugin_bot_info_dict,
-                                treading_mode=basic_conf_models_this['treading_mode'],
-                                restart_gate=basic_conf_models_this['restart_gate'],
-                                enable_auto_restart=basic_conf_models_this['enable_auto_restart'],
-                                restart_at=basic_conf_models_this.get('restart_at', []),
-                                restart_interval_minutes=basic_conf_models_this.get('restart_interval_minutes', 0),
-                                enable_gui=not webui_only
-                            )
-                            if True or 'auto' == tmp_proc_mode_raw:
-                                tmp_proc_mode = 'processing'
-                            Proc_Proc_dict[basic_conf_models_this['name']] = Proc_dict[
-                                basic_conf_models_this['name']].start_unity(tmp_proc_mode)
                         elif basic_conf_models_this['type'] == 'terminal_link':
                             flag_need_enable = False
                             for bot_info_key in plugin_bot_info_dict:
@@ -483,49 +444,17 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
                                             tmp_proc_mode
                                         )
                         elif basic_conf_models_this['type'] == 'account_config':
-                            account_bot_info_dict = OlivOS.accountAPI.Account.load(
-                                path=basic_conf_models_this['data']['path'],
-                                logger_proc=Proc_dict[basic_conf_models_this['logger_proc']]
-                            )
-                            plugin_bot_info_dict = OlivOS.accountAPI.Account.getEnabledAccountData(
-                                account_bot_info_dict
-                            )
+                            bootModelAPI.handle_account_config(ctx, basic_conf_models_this, tmp_proc_mode)
+                            account_bot_info_dict = ctx.account_bot_info_dict
+                            plugin_bot_info_dict = ctx.plugin_bot_info_dict
                         elif basic_conf_models_this['type'] == 'account_config_safe':
-                            account_bot_info_dict = OlivOS.accountAPI.Account.load(
-                                path=basic_conf_models_this['data']['path'],
-                                logger_proc=Proc_dict[basic_conf_models_this['logger_proc']],
-                                safe_mode=True
-                            )
-                            plugin_bot_info_dict = OlivOS.accountAPI.Account.getEnabledAccountData(
-                                account_bot_info_dict
-                            )
+                            bootModelAPI.handle_account_config_safe(ctx, basic_conf_models_this, tmp_proc_mode)
+                            account_bot_info_dict = ctx.account_bot_info_dict
+                            plugin_bot_info_dict = ctx.plugin_bot_info_dict
                         elif basic_conf_models_this['type'] == 'account_fix':
-                            account_bot_info_dict = OlivOS.fanbookPollServerAPI.accountFix(
-                                bot_info_dict=account_bot_info_dict,
-                                logger_proc=Proc_dict[basic_conf_models_this['logger_proc']],
-                            )
-                            account_bot_info_dict = OlivOS.kaiheilaLinkServerAPI.accountFix(
-                                bot_info_dict=account_bot_info_dict,
-                                logger_proc=Proc_dict[basic_conf_models_this['logger_proc']],
-                            )
-                            account_bot_info_dict = OlivOS.discordLinkServerAPI.accountFix(
-                                bot_info_dict=account_bot_info_dict,
-                                logger_proc=Proc_dict[basic_conf_models_this['logger_proc']],
-                            )
-                            if platform.system() == 'Windows':
-                                OlivOS.libEXEModelAPI.accountFix(
-                                    bot_info_dict=account_bot_info_dict,
-                                    logger_proc=Proc_dict[basic_conf_models_this['logger_proc']],
-                                )
-                            account_bot_info_dict = OlivOS.accountAPI.accountFix(
-                                basic_conf_models=basic_conf_models,
-                                bot_info_dict=account_bot_info_dict,
-                                logger_proc=Proc_dict[basic_conf_models_this['logger_proc']],
-                                active_procs=Proc_dict,
-                            )
-                            plugin_bot_info_dict = OlivOS.accountAPI.Account.getEnabledAccountData(
-                                account_bot_info_dict
-                            )
+                            bootModelAPI.handle_account_fix(ctx, basic_conf_models_this, tmp_proc_mode)
+                            account_bot_info_dict = ctx.account_bot_info_dict
+                            plugin_bot_info_dict = ctx.plugin_bot_info_dict
                         elif basic_conf_models_this['type'] == 'qqGuild_link':
                             flag_need_enable = False
                             for bot_info_key in plugin_bot_info_dict:
@@ -926,37 +855,9 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
                                     block=False
                                 )
                         elif basic_conf_models_this['type'] == 'statistics':
-                            model_name = basic_conf_models_this['name']
-                            if model_name not in Proc_dict:
-                                logger_name = basic_conf_models_this.get('logger_proc')
-                                Proc_dict[model_name] = OlivOS.statisticsAPI.server(
-                                    Proc_name=model_name,
-                                    scan_interval=basic_conf_models_this.get('interval', 1),
-                                    dead_interval=basic_conf_models_this.get('dead_interval', 1),
-                                    rx_queue=None,
-                                    tx_queue=None,
-                                    control_queue=main_control.control_queue,
-                                    logger_proc=Proc_dict.get(logger_name)
-                                )
-                                Proc_Proc_dict[model_name] = Proc_dict[model_name].start_unity('threading')
+                            bootModelAPI.handle_statistics(ctx, basic_conf_models_this, tmp_proc_mode)
                         elif basic_conf_models_this['type'] == 'webUI':
-                            model_name = basic_conf_models_this['name']
-                            if model_name not in Proc_dict:
-                                Proc_dict[model_name] = OlivOS.webUI.serverAPI.server(
-                                    Proc_name=model_name,
-                                    scan_interval=basic_conf_models_this['interval'],
-                                    dead_interval=basic_conf_models_this['dead_interval'],
-                                    rx_queue=multiprocessing_dict[basic_conf_models_this['rx_queue']],
-                                    control_queue=main_control.control_queue,
-                                    logger_proc=Proc_dict[basic_conf_models_this['logger_proc']],
-                                    bot_info_dict=account_bot_info_dict,
-                                    server_conf=basic_conf_models_this['server'],
-                                    account_path=basic_conf_models['OlivOS_account_config']['data']['path'],
-                                    runtime=Proc_dict
-                                )
-                                Proc_Proc_dict[model_name] = Proc_dict[model_name].start_unity('threading')
-                                if schedule_status_packet is not None:
-                                    Proc_dict[model_name].Proc_info.rx_queue.put(schedule_status_packet, block=False)
+                            bootModelAPI.handle_webUI(ctx, basic_conf_models_this, tmp_proc_mode)
                         elif basic_conf_models_this['type'] == 'nativeWinUI' and not webui_only:
                             if platform.system() == 'Windows':
                                 if basic_conf_models_this['name'] not in Proc_dict:
@@ -976,12 +877,8 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
                                     Proc_Proc_dict[basic_conf_models_this['name']] = Proc_dict[
                                         basic_conf_models_this['name']].start_unity(tmp_proc_mode)
                         elif basic_conf_models_this['type'] == 'account_config_save':
-                            OlivOS.accountAPI.Account.save(
-                                path=basic_conf_models_this['data']['path'],
-                                Account_data=account_bot_info_dict,
-                                logger_proc=Proc_dict[basic_conf_models_this['logger_proc']],
-                                protect_existing=True
-                            )
+                            bootModelAPI.handle_account_config_save(
+                                ctx, basic_conf_models_this, tmp_proc_mode)
                         elif basic_conf_models_this['type'] == 'gocqhttp_lib_exe_model':
                             if platform.system() == 'Windows':
                                 threading.Thread(

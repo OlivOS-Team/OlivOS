@@ -30,6 +30,7 @@ from .core.boot import bootCLIAPI
 from .core.boot import bootConfigAPI
 from .core.boot import bootDataAPI
 from .core.boot import bootEventAPI
+from .core.boot import bootModelAPI
 from .core.boot import bootRuntimeAPI
 from .core.inlineData import data
 from .core.core import contentAPI

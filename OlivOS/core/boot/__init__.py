@@ -20,5 +20,6 @@ from . import (
     bootConfigAPI,
     bootDataAPI,
     bootEventAPI,
+    bootModelAPI,
     bootRuntimeAPI,
 )
