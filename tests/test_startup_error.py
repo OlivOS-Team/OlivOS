@@ -17,11 +17,11 @@ def test_windowed_startup_failure_is_visible(tmp_path, monkeypatch, log_writable
     entry = Path(__file__).resolve().parents[1] / 'main.py'
     dialogs = []
 
-    def fail_start():
+    def fail_start(argv=None):
         raise error
 
     monkeypatch.setitem(sys.modules, 'OlivOS', SimpleNamespace(
-        bootAPI=SimpleNamespace(Entity=lambda **kwargs: SimpleNamespace(start=fail_start))))
+        bootCLIAPI=SimpleNamespace(run=fail_start)))
     monkeypatch.setitem(sys.modules, 'ctypes', SimpleNamespace(windll=SimpleNamespace(
         user32=SimpleNamespace(MessageBoxW=lambda *args: dialogs.append(args)))))
     monkeypatch.setattr(sys, 'platform', 'win32')

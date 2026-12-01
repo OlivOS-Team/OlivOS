@@ -76,8 +76,17 @@ def ensure_statistics_model(basic_conf):
     return basic_conf
 
 
+def resolve_noblock(noblock=None, argv=None):
+    '''显式参数优先；None 时回退旧行为（扫描 argv 中的 --noblock）。'''
+    if noblock is not None:
+        return bool(noblock)
+    if argv is None:
+        argv = sys.argv[1:]
+    return '--noblock' in argv
+
+
 class Entity(object):
-    def __init__(self, basic_conf=None, patch_conf=None):
+    def __init__(self, basic_conf=None, patch_conf=None, *, noblock=None):
         self.Config = {
             'basic_conf_path': './conf/basic.json',
             'patch_conf_path': './conf/config.json'
@@ -86,6 +95,7 @@ class Entity(object):
             self.Config['basic_conf_path'] = basic_conf
         if patch_conf is not None:
             self.Config['patch_conf_path'] = patch_conf
+        self.noblock = noblock
 
     def start(self):
         global gLoggerProc
@@ -195,13 +205,7 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
             )
 
         preLoadPrint('get init args ...')
-        # 判断启动参数
-        basic_argv = []
-        if len(sys.argv) >= 1:
-            basic_argv = sys.argv[1:]
-        flag_noblock = False
-        if '--noblock' in basic_argv:
-            flag_noblock = True
+        flag_noblock = resolve_noblock(self.noblock)
         preLoadPrint('get init args ... done')
 
         preLoadPrint('basic init done!')

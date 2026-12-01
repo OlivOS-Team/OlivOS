@@ -11,12 +11,11 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 @Contact   :   lunzhipenxil@gmail.com
 @License   :   AGPL
 @Copyright :   (C) 2020-2026, OlivOS-Team
-@Desc      :   None
+@Desc      :   OlivOS 启动引导：源码、PyInstaller、Nuitka、pack 绿色包的统一入口
 '''
 
 # here put the import lib
 
-import os
 import sys
 import traceback
 from datetime import datetime
@@ -24,6 +23,7 @@ from pathlib import Path
 
 
 def report_startup_error():
+    '''不依赖 OlivOS 的兜底上报：import 失败时仍然可用。'''
     # 启动阶段日志组件可能尚未可用，直接保存异常，不依赖消息队列。
     details = traceback.format_exc()
     message = 'OlivOS 启动或运行失败，请查看错误日志。'
@@ -47,33 +47,26 @@ def report_startup_error():
         ctypes.windll.user32.MessageBoxW(None, message, 'OlivOS 启动错误', 0x10)
 
 
-if __name__ == '__main__':
+def main(argv=None):
+    '''最外层引导：保留 import 失败兜底；CLI 编排在 OlivOS.bootCLIAPI。'''
+    argv = list(sys.argv[1:] if argv is None else argv)
     try:
         import OlivOS
 
-        if '--reset-webui-password' in sys.argv[1:]:
-            if sys.argv[1:] != ['--reset-webui-password']:
-                print('用法：在对应实例目录执行 main.py --reset-webui-password', file=sys.stderr)
-                sys.exit(2)
-            try:
-                OlivOS.webUI.authAPI.reset_command()
-            except (OSError, ValueError, EOFError, KeyboardInterrupt) as error:
-                # 交互重置不启动机器人，不生成可能包含输入上下文的异常日志。
-                message = '密码重置已取消。' if isinstance(error, (EOFError, KeyboardInterrupt)) else str(error)
-                print(message, file=sys.stderr)
-                sys.exit(2)
-            sys.exit(0)
-
-        if not os.path.exists('./conf'):
-            os.makedirs('./conf')
-        OlivOS.bootAPI.Entity(
-            basic_conf='./conf/basic.json',
-            patch_conf='./conf/config.json'
-        ).start()
+        OlivOS.bootCLIAPI.run(argv)
     except SystemExit as error:
-        if error.code is not None and error.code != 0 and '--reset-webui-password' not in sys.argv[1:]:
+        if (
+            error.code is not None
+            and error.code != 0
+            and not getattr(error, 'olivos_cli', False)
+            and '--reset-webui-password' not in argv
+        ):
             report_startup_error()
         raise
     except Exception:
         report_startup_error()
         sys.exit(1)
+
+
+if __name__ == '__main__':
+    main()
