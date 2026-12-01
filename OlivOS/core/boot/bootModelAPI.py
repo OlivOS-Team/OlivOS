@@ -18,6 +18,7 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 
 import enum
 import multiprocessing
+import os
 import platform
 import time
 
@@ -572,6 +573,159 @@ def handle_dodobot_ea_tx(ctx, model_conf, mode):
     return ModelResult.HANDLED
 
 
+def handle_update_check(ctx, model_conf, mode):
+    ctx.start_auxiliary_task(
+        model_conf['name'],
+        OlivOS.updateAPI.OlivOSUpdateGet,
+        kwargs={
+            'logger_proc': ctx.procs[model_conf['logger_proc']],
+            'flagChackOnly': True,
+            'control_queue': ctx.control.control_queue,
+        },
+    )
+    return ModelResult.HANDLED
+
+
+def handle_update_get(ctx, model_conf, mode):
+    from . import bootAPI
+    ctx.start_auxiliary_task(
+        model_conf['name'],
+        bootAPI.update_get_func,
+        args=(ctx.procs, model_conf, ctx.control.control_queue),
+    )
+    return ModelResult.HANDLED
+
+
+def handle_update_replace(ctx, model_conf, mode):
+    exe_name = OlivOS.updateAPI.get_exe_name() if platform.system() == 'Windows' else None
+    if exe_name is None or not os.path.isfile(os.path.join('resource', exe_name)):
+        return ModelResult.SKIP
+    plugin_proc = next(
+        (proc for proc in ctx.procs.values() if proc.Proc_type == 'plugin'), None)
+    if plugin_proc is not None:
+        from . import bootAPI
+        bootAPI.request_plugin_lifecycle(plugin_proc, 'update_hit')
+        return ModelResult.SKIP
+    OlivOS.updateAPI.OlivOSUpdateReplace(
+        logger_proc=ctx.procs[model_conf['logger_proc']],
+    )
+    return ModelResult.HANDLED
+
+
+def handle_multi_login_ui(ctx, model_conf, mode):
+    if ctx.flag_noblock or ctx.webui_only:
+        return ModelResult.HANDLED
+    if platform.system() != 'Windows':
+        return ModelResult.HANDLED
+    callback_data = {'res': False}
+    host_ui = OlivOS.multiLoginUIAPI.HostUI(
+        Model_name=model_conf['name'],
+        Account_data=ctx.account_bot_info_dict,
+        logger_proc=ctx.procs[model_conf['logger_proc']],
+        callbackData=callback_data,
+    )
+    result = host_ui.start()
+    if result is not True:
+        from . import bootAPI
+        bootAPI.killMain()
+    if host_ui.UIData['flag_commit']:
+        ctx.account_bot_info_dict = host_ui.UIData['Account_data']
+        ctx.plugin_bot_info_dict = OlivOS.accountAPI.Account.getEnabledAccountData(
+            ctx.account_bot_info_dict)
+    return ModelResult.HANDLED
+
+
+def handle_multi_login_ui_asayc(ctx, model_conf, mode):
+    if ctx.webui_only:
+        return ModelResult.HANDLED
+    if platform.system() == 'Windows':
+        ctx.control.control_queue.put(
+            ctx.control.packet(
+                'send', {
+                    'target': {
+                        'type': 'nativeWinUI',
+                    },
+                    'data': {
+                        'action': 'account_edit',
+                        'event': 'account_edit_on',
+                        'bot_info': ctx.account_bot_info_dict,
+                    },
+                }
+            ),
+            block=False,
+        )
+    return ModelResult.HANDLED
+
+
+def handle_native_win_ui(ctx, model_conf, mode):
+    if ctx.webui_only or platform.system() != 'Windows':
+        return ModelResult.HANDLED
+    name = model_conf['name']
+    if name not in ctx.procs:
+        native_proc = OlivOS.nativeWinUIAPI.dock(
+            Proc_name=name,
+            scan_interval=model_conf['interval'],
+            dead_interval=model_conf['dead_interval'],
+            rx_queue=ctx.queue(model_conf['rx_queue']),
+            tx_queue=None,
+            control_queue=ctx.queue(model_conf['control_queue']),
+            logger_proc=ctx.procs[model_conf['logger_proc']],
+            bot_info_dict=ctx.account_bot_info_dict,
+        )
+        ctx.register_component(name, native_proc)
+    ctx.start_registered_component(name, model_conf=model_conf, mode=mode)
+    return ModelResult.HANDLED
+
+
+def _handle_lib_exe(ctx, model_conf, mode, target, require_active=False):
+    if platform.system() != 'Windows':
+        return ModelResult.HANDLED
+    if require_active and not OlivOS.libAstralQsignEXEModelAPI.isBotActive(ctx.plugin_bot_info_dict):
+        return ModelResult.SKIP
+    ctx.start_auxiliary_task(
+        model_conf['name'],
+        target,
+        kwargs={
+            'plugin_bot_info_dict': ctx.plugin_bot_info_dict,
+            'basic_conf_models_this': model_conf,
+            'multiprocessing_dict': ctx.queues,
+            'Proc_dict': ctx.procs,
+            'Proc_Proc_dict': ctx.proc_handles,
+            'basic_conf_models': ctx.models,
+            'tmp_proc_mode': mode,
+        },
+    )
+    return ModelResult.HANDLED
+
+
+def handle_gocqhttp_lib_exe(ctx, model_conf, mode):
+    return _handle_lib_exe(ctx, model_conf, mode, OlivOS.libEXEModelAPI.startGoCqhttpLibExeModel)
+
+
+def handle_walleq_lib_exe(ctx, model_conf, mode):
+    return _handle_lib_exe(ctx, model_conf, mode, OlivOS.libWQEXEModelAPI.startWalleQLibExeModel)
+
+
+def handle_cwcb_lib_exe(ctx, model_conf, mode):
+    return _handle_lib_exe(ctx, model_conf, mode, OlivOS.libCWCBEXEModelAPI.startCWCBQLibExeModel)
+
+
+def handle_opqbot_lib_exe(ctx, model_conf, mode):
+    return _handle_lib_exe(ctx, model_conf, mode, OlivOS.libOPQBotEXEModelAPI.startOPQBotLibExeModel)
+
+
+def handle_napcat_lib_exe(ctx, model_conf, mode):
+    return _handle_lib_exe(ctx, model_conf, mode, OlivOS.libNapCatEXEModelAPI.startNapCatLibExeModel)
+
+
+def handle_astralqsign_lib_exe(ctx, model_conf, mode):
+    return _handle_lib_exe(
+        ctx, model_conf, mode,
+        OlivOS.libAstralQsignEXEModelAPI.startAstralQsignLibExeModel,
+        require_active=True,
+    )
+
+
 MODEL_HANDLERS = {
     'sleep': handle_sleep,
     'logger': handle_logger,
@@ -606,6 +760,18 @@ MODEL_HANDLERS = {
     'dodo_poll': handle_dodo_poll,
     'dodobot_ea': handle_dodobot_ea,
     'dodobot_ea_tx': handle_dodobot_ea_tx,
+    'update_check': handle_update_check,
+    'update_get': handle_update_get,
+    'update_replace': handle_update_replace,
+    'multiLoginUI': handle_multi_login_ui,
+    'multiLoginUI_asayc': handle_multi_login_ui_asayc,
+    'nativeWinUI': handle_native_win_ui,
+    'gocqhttp_lib_exe_model': handle_gocqhttp_lib_exe,
+    'walleq_lib_exe_model': handle_walleq_lib_exe,
+    'cwcb_lib_exe_model': handle_cwcb_lib_exe,
+    'opqbot_lib_exe_model': handle_opqbot_lib_exe,
+    'napcat_lib_exe_model': handle_napcat_lib_exe,
+    'astralqsign_lib_exe_model': handle_astralqsign_lib_exe,
 }
 
 

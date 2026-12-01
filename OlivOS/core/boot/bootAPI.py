@@ -18,7 +18,6 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 
 import sys
 import os
-import threading
 import time
 import multiprocessing
 import platform
@@ -184,14 +183,10 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
                         if basic_conf_models_this['type'] == 'sleep':
                             bootModelAPI.handle_sleep(ctx, basic_conf_models_this, tmp_proc_mode)
                         elif basic_conf_models_this['type'] == 'update_check':
-                            threading.Thread(
-                                target=OlivOS.updateAPI.OlivOSUpdateGet,
-                                kwargs={
-                                    'logger_proc': Proc_dict[basic_conf_models_this['logger_proc']],
-                                    'flagChackOnly': True,
-                                    'control_queue': main_control.control_queue
-                                }
-                            ).start()
+                            if bootModelAPI.handle_update_check(
+                                ctx, basic_conf_models_this, tmp_proc_mode
+                            ) is bootModelAPI.ModelResult.SKIP:
+                                continue
                         elif basic_conf_models_this['type'] == 'logger':
                             bootModelAPI.handle_logger(ctx, basic_conf_models_this, tmp_proc_mode)
                             logger_proc = ctx.logger_proc
@@ -332,170 +327,68 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
                                 ctx, basic_conf_models_this, tmp_proc_mode
                             ) is bootModelAPI.ModelResult.SKIP:
                                 continue
-                        elif basic_conf_models_this['type'] == 'multiLoginUI' and not flag_noblock and not webui_only:
-                            if platform.system() == 'Windows':
-                                tmp_callbackData = {'res': False}
-                                HostUI_obj = OlivOS.multiLoginUIAPI.HostUI(
-                                    Model_name=basic_conf_models_this['name'],
-                                    Account_data=account_bot_info_dict,
-                                    logger_proc=Proc_dict[basic_conf_models_this['logger_proc']],
-                                    callbackData=tmp_callbackData
-                                )
-                                tmp_res = HostUI_obj.start()
-                                if tmp_res is not True:
-                                    killMain()
-                                if HostUI_obj.UIData['flag_commit']:
-                                    account_bot_info_dict = HostUI_obj.UIData['Account_data']
-                                    plugin_bot_info_dict = OlivOS.accountAPI.Account.getEnabledAccountData(
-                                        account_bot_info_dict
-                                    )
-                        elif basic_conf_models_this['type'] == 'multiLoginUI_asayc' and not webui_only:
-                            if platform.system() == 'Windows':
-                                main_control.control_queue.put(
-                                    main_control.packet(
-                                        'send',
-                                        {
-                                            'target': {
-                                                'type': 'nativeWinUI'
-                                            },
-                                            'data': {
-                                                'action': 'account_edit',
-                                                'event': 'account_edit_on',
-                                                'bot_info': account_bot_info_dict
-                                            }
-                                        }
-                                    ),
-                                    block=False
-                                )
+                        elif basic_conf_models_this['type'] == 'multiLoginUI':
+                            if bootModelAPI.handle_multi_login_ui(
+                                ctx, basic_conf_models_this, tmp_proc_mode
+                            ) is bootModelAPI.ModelResult.SKIP:
+                                continue
+                        elif basic_conf_models_this['type'] == 'multiLoginUI_asayc':
+                            if bootModelAPI.handle_multi_login_ui_asayc(
+                                ctx, basic_conf_models_this, tmp_proc_mode
+                            ) is bootModelAPI.ModelResult.SKIP:
+                                continue
                         elif basic_conf_models_this['type'] == 'statistics':
                             bootModelAPI.handle_statistics(ctx, basic_conf_models_this, tmp_proc_mode)
                         elif basic_conf_models_this['type'] == 'webUI':
                             bootModelAPI.handle_webUI(ctx, basic_conf_models_this, tmp_proc_mode)
-                        elif basic_conf_models_this['type'] == 'nativeWinUI' and not webui_only:
-                            if platform.system() == 'Windows':
-                                if basic_conf_models_this['name'] not in Proc_dict:
-                                    Proc_dict[basic_conf_models_this['name']] = OlivOS.nativeWinUIAPI.dock(
-                                        Proc_name=basic_conf_models_this['name'],
-                                        scan_interval=basic_conf_models_this['interval'],
-                                        dead_interval=basic_conf_models_this['dead_interval'],
-                                        rx_queue=multiprocessing_dict[basic_conf_models_this['rx_queue']],
-                                        tx_queue=None,
-                                        control_queue=multiprocessing_dict[basic_conf_models_this['control_queue']],
-                                        logger_proc=Proc_dict[basic_conf_models_this['logger_proc']],
-                                        bot_info_dict=account_bot_info_dict
-                                    )
-                                # if True or 'auto' == tmp_proc_mode_raw:
-                                #    tmp_proc_mode = 'processing'
-                                if basic_conf_models_this['name'] not in Proc_Proc_dict:
-                                    Proc_Proc_dict[basic_conf_models_this['name']] = Proc_dict[
-                                        basic_conf_models_this['name']].start_unity(tmp_proc_mode)
+                        elif basic_conf_models_this['type'] == 'nativeWinUI':
+                            if bootModelAPI.handle_native_win_ui(
+                                ctx, basic_conf_models_this, tmp_proc_mode
+                            ) is bootModelAPI.ModelResult.SKIP:
+                                continue
                         elif basic_conf_models_this['type'] == 'account_config_save':
                             bootModelAPI.handle_account_config_save(
                                 ctx, basic_conf_models_this, tmp_proc_mode)
                         elif basic_conf_models_this['type'] == 'gocqhttp_lib_exe_model':
-                            if platform.system() == 'Windows':
-                                threading.Thread(
-                                    target=OlivOS.libEXEModelAPI.startGoCqhttpLibExeModel,
-                                    kwargs={
-                                        'plugin_bot_info_dict': plugin_bot_info_dict,
-                                        'basic_conf_models_this': basic_conf_models_this,
-                                        'multiprocessing_dict': multiprocessing_dict,
-                                        'Proc_dict': Proc_dict,
-                                        'Proc_Proc_dict': Proc_Proc_dict,
-                                        'basic_conf_models': basic_conf_models,
-                                        'tmp_proc_mode': tmp_proc_mode
-                                    }
-                                ).start()
+                            if bootModelAPI.handle_gocqhttp_lib_exe(
+                                ctx, basic_conf_models_this, tmp_proc_mode
+                            ) is bootModelAPI.ModelResult.SKIP:
+                                continue
                         elif basic_conf_models_this['type'] == 'walleq_lib_exe_model':
-                            if platform.system() == 'Windows':
-                                threading.Thread(
-                                    target=OlivOS.libWQEXEModelAPI.startWalleQLibExeModel,
-                                    kwargs={
-                                        'plugin_bot_info_dict': plugin_bot_info_dict,
-                                        'basic_conf_models_this': basic_conf_models_this,
-                                        'multiprocessing_dict': multiprocessing_dict,
-                                        'Proc_dict': Proc_dict,
-                                        'Proc_Proc_dict': Proc_Proc_dict,
-                                        'basic_conf_models': basic_conf_models,
-                                        'tmp_proc_mode': tmp_proc_mode
-                                    }
-                                ).start()
+                            if bootModelAPI.handle_walleq_lib_exe(
+                                ctx, basic_conf_models_this, tmp_proc_mode
+                            ) is bootModelAPI.ModelResult.SKIP:
+                                continue
                         elif basic_conf_models_this['type'] == 'cwcb_lib_exe_model':
-                            if platform.system() == 'Windows':
-                                threading.Thread(
-                                    target=OlivOS.libCWCBEXEModelAPI.startCWCBQLibExeModel,
-                                    kwargs={
-                                        'plugin_bot_info_dict': plugin_bot_info_dict,
-                                        'basic_conf_models_this': basic_conf_models_this,
-                                        'multiprocessing_dict': multiprocessing_dict,
-                                        'Proc_dict': Proc_dict,
-                                        'Proc_Proc_dict': Proc_Proc_dict,
-                                        'basic_conf_models': basic_conf_models,
-                                        'tmp_proc_mode': tmp_proc_mode
-                                    }
-                                ).start()
+                            if bootModelAPI.handle_cwcb_lib_exe(
+                                ctx, basic_conf_models_this, tmp_proc_mode
+                            ) is bootModelAPI.ModelResult.SKIP:
+                                continue
                         elif basic_conf_models_this['type'] == 'opqbot_lib_exe_model':
-                            if platform.system() == 'Windows':
-                                threading.Thread(
-                                    target=OlivOS.libOPQBotEXEModelAPI.startOPQBotLibExeModel,
-                                    kwargs={
-                                        'plugin_bot_info_dict': plugin_bot_info_dict,
-                                        'basic_conf_models_this': basic_conf_models_this,
-                                        'multiprocessing_dict': multiprocessing_dict,
-                                        'Proc_dict': Proc_dict,
-                                        'Proc_Proc_dict': Proc_Proc_dict,
-                                        'basic_conf_models': basic_conf_models,
-                                        'tmp_proc_mode': tmp_proc_mode
-                                    }
-                                ).start()
+                            if bootModelAPI.handle_opqbot_lib_exe(
+                                ctx, basic_conf_models_this, tmp_proc_mode
+                            ) is bootModelAPI.ModelResult.SKIP:
+                                continue
                         elif basic_conf_models_this['type'] == 'napcat_lib_exe_model':
-                            if platform.system() == 'Windows':
-                                threading.Thread(
-                                    target=OlivOS.libNapCatEXEModelAPI.startNapCatLibExeModel,
-                                    kwargs={
-                                        'plugin_bot_info_dict': plugin_bot_info_dict,
-                                        'basic_conf_models_this': basic_conf_models_this,
-                                        'multiprocessing_dict': multiprocessing_dict,
-                                        'Proc_dict': Proc_dict,
-                                        'Proc_Proc_dict': Proc_Proc_dict,
-                                        'basic_conf_models': basic_conf_models,
-                                        'tmp_proc_mode': tmp_proc_mode
-                                    }
-                                ).start()
+                            if bootModelAPI.handle_napcat_lib_exe(
+                                ctx, basic_conf_models_this, tmp_proc_mode
+                            ) is bootModelAPI.ModelResult.SKIP:
+                                continue
                         elif basic_conf_models_this['type'] == 'astralqsign_lib_exe_model':
-                            if platform.system() == 'Windows':
-                                if not OlivOS.libAstralQsignEXEModelAPI.isBotActive(plugin_bot_info_dict):
-                                    continue
-                                threading.Thread(
-                                    target=OlivOS.libAstralQsignEXEModelAPI.startAstralQsignLibExeModel,
-                                    kwargs={
-                                        'plugin_bot_info_dict': plugin_bot_info_dict,
-                                        'basic_conf_models_this': basic_conf_models_this,
-                                        'multiprocessing_dict': multiprocessing_dict,
-                                        'Proc_dict': Proc_dict,
-                                        'Proc_Proc_dict': Proc_Proc_dict,
-                                        'basic_conf_models': basic_conf_models,
-                                        'tmp_proc_mode': tmp_proc_mode
-                                    }
-                                ).start()
+                            if bootModelAPI.handle_astralqsign_lib_exe(
+                                ctx, basic_conf_models_this, tmp_proc_mode
+                            ) is bootModelAPI.ModelResult.SKIP:
+                                continue
                         elif basic_conf_models_this['type'] == 'update_get':
-                            ctx.start_auxiliary_task(
-                                'update_get',
-                                update_get_func,
-                                args=(Proc_dict, basic_conf_models_this, main_control.control_queue),
-                            )
+                            if bootModelAPI.handle_update_get(
+                                ctx, basic_conf_models_this, tmp_proc_mode
+                            ) is bootModelAPI.ModelResult.SKIP:
+                                continue
                         elif basic_conf_models_this['type'] == 'update_replace':
-                            exe_name = OlivOS.updateAPI.get_exe_name() if platform.system() == 'Windows' else None
-                            if exe_name is None or not os.path.isfile(os.path.join('resource', exe_name)):
+                            if bootModelAPI.handle_update_replace(
+                                ctx, basic_conf_models_this, tmp_proc_mode
+                            ) is bootModelAPI.ModelResult.SKIP:
                                 continue
-                            plugin_proc = next(
-                                (proc for proc in Proc_dict.values() if proc.Proc_type == 'plugin'), None)
-                            if plugin_proc is not None:
-                                request_plugin_lifecycle(plugin_proc, 'update_hit')
-                                continue
-                            OlivOS.updateAPI.OlivOSUpdateReplace(
-                                logger_proc=Proc_dict[basic_conf_models_this['logger_proc']]
-                            )
                 elif rx_packet_data.action in ('restart_do', 'plugin_lifecycle_complete'):
                     request = rx_packet_data.key
                     if isinstance(request, dict):

@@ -49,6 +49,18 @@ def test_registry_contains_all_c1_handlers():
         'dodo_poll',
         'dodobot_ea',
         'dodobot_ea_tx',
+        'update_check',
+        'update_get',
+        'update_replace',
+        'multiLoginUI',
+        'multiLoginUI_asayc',
+        'nativeWinUI',
+        'gocqhttp_lib_exe_model',
+        'walleq_lib_exe_model',
+        'cwcb_lib_exe_model',
+        'opqbot_lib_exe_model',
+        'napcat_lib_exe_model',
+        'astralqsign_lib_exe_model',
     }
 
 

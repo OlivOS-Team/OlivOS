@@ -124,6 +124,24 @@ class BootContext(object):
         self.proc_handles[name] = handle
         return handle
 
+    def start_registered_component(self, name, model_conf=None, mode=None):
+        '''仅当组件已登记但尚未启动时启动；保持现有条件式 start 语义。'''
+        if name not in self.procs:
+            raise KeyError(name)
+        if name in self.proc_handles:
+            return self.proc_handles[name]
+        if mode is None:
+            mode = self.resolve_proc_mode(model_conf)
+        proc = self.procs[name]
+        handle = proc.start_unity(mode)
+        self.proc_handles[name] = handle
+        record = self.components.get(name)
+        if record is None:
+            record = self.register_component(name, proc)
+        record['handle'] = handle
+        record['mode'] = mode
+        return handle
+
     def start_auxiliary_task(self, name, target, args=(), kwargs=None):
         thread = threading.Thread(target=target, args=args, kwargs=kwargs or {})
         thread.start()
