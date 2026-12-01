@@ -201,31 +201,10 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
                             ) is bootModelAPI.ModelResult.SKIP:
                                 continue
                         elif basic_conf_models_this['type'] == 'terminal_link':
-                            flag_need_enable = False
-                            for bot_info_key in plugin_bot_info_dict:
-                                if plugin_bot_info_dict[bot_info_key].platform['sdk'] == 'terminal_link':
-                                    flag_need_enable = True
-                            if not flag_need_enable:
+                            if bootModelAPI.handle_terminal_link(
+                                ctx, basic_conf_models_this, tmp_proc_mode
+                            ) is bootModelAPI.ModelResult.SKIP:
                                 continue
-                            for bot_info_key in plugin_bot_info_dict:
-                                if plugin_bot_info_dict[bot_info_key].platform['sdk'] == 'terminal_link':
-                                    tmp_Proc_name = basic_conf_models_this['name'] + '=' + bot_info_key
-                                    tmp_queue_name = basic_conf_models_this['rx_queue'] + '=' + bot_info_key
-                                    multiprocessing_dict[tmp_queue_name] = multiprocessing.Queue()
-                                    tmp_Proc_name = basic_conf_models_this['name'] + '=' + bot_info_key
-                                    Proc_dict[tmp_Proc_name] = OlivOS.virtualTerminalLinkServerAPI.server(
-                                        Proc_name=tmp_Proc_name,
-                                        scan_interval=basic_conf_models_this['interval'],
-                                        dead_interval=basic_conf_models_this['dead_interval'],
-                                        rx_queue=multiprocessing_dict[tmp_queue_name],
-                                        tx_queue=multiprocessing_dict[basic_conf_models_this['tx_queue']],
-                                        control_queue=multiprocessing_dict[basic_conf_models_this['control_queue']],
-                                        logger_proc=Proc_dict[basic_conf_models_this['logger_proc']],
-                                        bot_info_dict=plugin_bot_info_dict[bot_info_key],
-                                        debug_mode=False
-                                    )
-                                    Proc_Proc_dict[tmp_Proc_name] = Proc_dict[tmp_Proc_name].start_unity(
-                                        tmp_proc_mode)
                         elif basic_conf_models_this['type'] == 'post':
                             if bootModelAPI.handle_post(
                                 ctx, basic_conf_models_this, tmp_proc_mode
@@ -257,36 +236,10 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
                             ) is bootModelAPI.ModelResult.SKIP:
                                 continue
                         elif basic_conf_models_this['type'] == 'dingtalk_link':
-                            flag_need_enable = False
-                            for bot_info_key in plugin_bot_info_dict:
-                                if plugin_bot_info_dict[bot_info_key].platform['sdk'] == 'dingtalk_link':
-                                    if plugin_bot_info_dict[
-                                        bot_info_key
-                                    ].platform['model'] in OlivOS.dingtalkLinkServerAPI.gCheckList:
-                                        flag_need_enable = True
-                            if not flag_need_enable:
+                            if bootModelAPI.handle_dingtalk_link(
+                                ctx, basic_conf_models_this, tmp_proc_mode
+                            ) is bootModelAPI.ModelResult.SKIP:
                                 continue
-                            for bot_info_key in plugin_bot_info_dict:
-                                if plugin_bot_info_dict[bot_info_key].platform['sdk'] == 'dingtalk_link':
-                                    if plugin_bot_info_dict[
-                                        bot_info_key
-                                    ].platform['model'] in OlivOS.dingtalkLinkServerAPI.gCheckList:
-                                        tmp_Proc_name = basic_conf_models_this['name'] + '=' + bot_info_key
-                                        tmp_queue_name = basic_conf_models_this['rx_queue'] + '=' + bot_info_key
-                                        multiprocessing_dict[tmp_queue_name] = multiprocessing.Queue()
-                                        Proc_dict[tmp_Proc_name] = OlivOS.dingtalkLinkServerAPI.server(
-                                            Proc_name=tmp_Proc_name,
-                                            scan_interval=basic_conf_models_this['interval'],
-                                            dead_interval=basic_conf_models_this['dead_interval'],
-                                            rx_queue=multiprocessing_dict[tmp_queue_name],
-                                            tx_queue=multiprocessing_dict[basic_conf_models_this['tx_queue']],
-                                            logger_proc=Proc_dict[basic_conf_models_this['logger_proc']],
-                                            bot_info_dict=plugin_bot_info_dict[bot_info_key],
-                                            debug_mode=False
-                                        )
-                                        Proc_Proc_dict[tmp_Proc_name] = Proc_dict[tmp_Proc_name].start_unity(
-                                            tmp_proc_mode
-                                        )
                         elif basic_conf_models_this['type'] == 'account_config':
                             bootModelAPI.handle_account_config(ctx, basic_conf_models_this, tmp_proc_mode)
                             account_bot_info_dict = ctx.account_bot_info_dict
@@ -300,369 +253,85 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
                             account_bot_info_dict = ctx.account_bot_info_dict
                             plugin_bot_info_dict = ctx.plugin_bot_info_dict
                         elif basic_conf_models_this['type'] == 'qqGuild_link':
-                            flag_need_enable = False
-                            for bot_info_key in plugin_bot_info_dict:
-                                if plugin_bot_info_dict[bot_info_key].platform['sdk'] == 'qqGuild_link':
-                                    flag_need_enable = True
-                            if not flag_need_enable:
+                            if bootModelAPI.handle_qq_guild_link(
+                                ctx, basic_conf_models_this, tmp_proc_mode
+                            ) is bootModelAPI.ModelResult.SKIP:
                                 continue
-                            for bot_info_key in plugin_bot_info_dict:
-                                if plugin_bot_info_dict[bot_info_key].platform['sdk'] == 'qqGuild_link':
-                                    tmp_Proc_name = basic_conf_models_this['name'] + '=' + bot_info_key
-                                    Proc_dict[tmp_Proc_name] = OlivOS.qqGuildLinkServerAPI.server(
-                                        Proc_name=tmp_Proc_name,
-                                        scan_interval=basic_conf_models_this['interval'],
-                                        dead_interval=basic_conf_models_this['dead_interval'],
-                                        rx_queue=None,
-                                        tx_queue=multiprocessing_dict[basic_conf_models_this['tx_queue']],
-                                        logger_proc=Proc_dict[basic_conf_models_this['logger_proc']],
-                                        bot_info_dict=plugin_bot_info_dict[bot_info_key],
-                                        debug_mode=False
-                                    )
-                                    Proc_Proc_dict[tmp_Proc_name] = Proc_dict[tmp_Proc_name].start_unity(
-                                        tmp_proc_mode)
                         elif basic_conf_models_this['type'] == 'qqGuildv2_link':
-                            flag_need_enable = False
-                            for bot_info_key in plugin_bot_info_dict:
-                                if (
-                                    plugin_bot_info_dict[bot_info_key].platform['sdk'] == 'qqGuildv2_link'
-                                    and not OlivOS.qqGuildv2SDK.is_qqGuildv2_webhook_account(
-                                        plugin_bot_info_dict[bot_info_key]
-                                    )
-                                ):
-                                    flag_need_enable = True
-                            if not flag_need_enable:
+                            if bootModelAPI.handle_qq_guildv2_link(
+                                ctx, basic_conf_models_this, tmp_proc_mode
+                            ) is bootModelAPI.ModelResult.SKIP:
                                 continue
-                            for bot_info_key in plugin_bot_info_dict:
-                                if (
-                                    plugin_bot_info_dict[bot_info_key].platform['sdk'] == 'qqGuildv2_link'
-                                    and not OlivOS.qqGuildv2SDK.is_qqGuildv2_webhook_account(
-                                        plugin_bot_info_dict[bot_info_key]
-                                    )
-                                ):
-                                    tmp_Proc_name = basic_conf_models_this['name'] + '=' + bot_info_key
-                                    Proc_dict[tmp_Proc_name] = OlivOS.qqGuildv2LinkServerAPI.server(
-                                        Proc_name=tmp_Proc_name,
-                                        scan_interval=basic_conf_models_this['interval'],
-                                        dead_interval=basic_conf_models_this['dead_interval'],
-                                        rx_queue=None,
-                                        tx_queue=multiprocessing_dict[basic_conf_models_this['tx_queue']],
-                                        logger_proc=Proc_dict[basic_conf_models_this['logger_proc']],
-                                        bot_info_dict=plugin_bot_info_dict[bot_info_key],
-                                        debug_mode=False
-                                    )
-                                    Proc_Proc_dict[tmp_Proc_name] = Proc_dict[tmp_Proc_name].start_unity(
-                                        tmp_proc_mode)
                         elif basic_conf_models_this['type'] == 'qqGuildv2_webhook':
-                            webhook_bot_info_dict = {}
-                            for bot_info_key in plugin_bot_info_dict:
-                                if OlivOS.qqGuildv2SDK.is_qqGuildv2_webhook_account(
-                                    plugin_bot_info_dict[bot_info_key]
-                                ):
-                                    webhook_bot_info_dict[bot_info_key] = plugin_bot_info_dict[bot_info_key]
-                            if len(webhook_bot_info_dict) == 0:
+                            if bootModelAPI.handle_qq_guildv2_webhook(
+                                ctx, basic_conf_models_this, tmp_proc_mode
+                            ) is bootModelAPI.ModelResult.SKIP:
                                 continue
-                            tmp_server = basic_conf_models_this['server']
-                            tmp_ssl_cert = None
-                            tmp_ssl_key = None
-                            tmp_ssl_dir = None
-                            if 'cert' in tmp_server:
-                                tmp_ssl_cert = tmp_server['cert']
-                            if 'key' in tmp_server:
-                                tmp_ssl_key = tmp_server['key']
-                            if 'certdir' in tmp_server:
-                                tmp_ssl_dir = tmp_server['certdir']
-                            Proc_dict[basic_conf_models_this['name']] = OlivOS.qqGuildv2WebhookServerAPI.server(
-                                Proc_name=basic_conf_models_this['name'],
-                                scan_interval=basic_conf_models_this['interval'],
-                                dead_interval=basic_conf_models_this['dead_interval'],
-                                Flask_namespace='OlivOS_qqGuildv2_webhook',
-                                Flask_server_methods=['POST'],
-                                Flask_host=tmp_server['host'],
-                                Flask_port=tmp_server['port'],
-                                Flask_server_xpath=tmp_server['xpath'],
-                                Flask_ssl_cert=tmp_ssl_cert,
-                                Flask_ssl_key=tmp_ssl_key,
-                                Flask_ssl_dir=tmp_ssl_dir,
-                                tx_queue=multiprocessing_dict[basic_conf_models_this['tx_queue']],
-                                debug_mode=basic_conf_models_this['debug'],
-                                logger_proc=Proc_dict[basic_conf_models_this['logger_proc']],
-                                bot_info_dict=webhook_bot_info_dict
-                            )
-                            Proc_Proc_dict[basic_conf_models_this['name']] = Proc_dict[
-                                basic_conf_models_this['name']].start_unity(tmp_proc_mode)
                         elif basic_conf_models_this['type'] == 'discord_link':
-                            flag_need_enable = False
-                            for bot_info_key in plugin_bot_info_dict:
-                                if plugin_bot_info_dict[bot_info_key].platform['sdk'] == 'discord_link':
-                                    flag_need_enable = True
-                            if not flag_need_enable:
+                            if bootModelAPI.handle_discord_link(
+                                ctx, basic_conf_models_this, tmp_proc_mode
+                            ) is bootModelAPI.ModelResult.SKIP:
                                 continue
-                            for bot_info_key in plugin_bot_info_dict:
-                                if plugin_bot_info_dict[bot_info_key].platform['sdk'] == 'discord_link':
-                                    tmp_Proc_name = basic_conf_models_this['name'] + '=' + bot_info_key
-                                    Proc_dict[tmp_Proc_name] = OlivOS.discordLinkServerAPI.server(
-                                        Proc_name=tmp_Proc_name,
-                                        scan_interval=basic_conf_models_this['interval'],
-                                        dead_interval=basic_conf_models_this['dead_interval'],
-                                        rx_queue=None,
-                                        tx_queue=multiprocessing_dict[basic_conf_models_this['tx_queue']],
-                                        logger_proc=Proc_dict[basic_conf_models_this['logger_proc']],
-                                        bot_info_dict=plugin_bot_info_dict[bot_info_key],
-                                        debug_mode=False
-                                    )
-                                    Proc_Proc_dict[tmp_Proc_name] = Proc_dict[tmp_Proc_name].start_unity(
-                                        tmp_proc_mode)
                         elif basic_conf_models_this['type'] == 'kaiheila_link':
-                            flag_need_enable = False
-                            for bot_info_key in plugin_bot_info_dict:
-                                if plugin_bot_info_dict[bot_info_key].platform['sdk'] == 'kaiheila_link':
-                                    flag_need_enable = True
-                            if not flag_need_enable:
+                            if bootModelAPI.handle_kaiheila_link(
+                                ctx, basic_conf_models_this, tmp_proc_mode
+                            ) is bootModelAPI.ModelResult.SKIP:
                                 continue
-                            for bot_info_key in plugin_bot_info_dict:
-                                if plugin_bot_info_dict[bot_info_key].platform['sdk'] == 'kaiheila_link':
-                                    tmp_Proc_name = basic_conf_models_this['name'] + '=' + bot_info_key
-                                    Proc_dict[tmp_Proc_name] = OlivOS.kaiheilaLinkServerAPI.server(
-                                        Proc_name=tmp_Proc_name,
-                                        scan_interval=basic_conf_models_this['interval'],
-                                        dead_interval=basic_conf_models_this['dead_interval'],
-                                        rx_queue=None,
-                                        tx_queue=multiprocessing_dict[basic_conf_models_this['tx_queue']],
-                                        logger_proc=Proc_dict[basic_conf_models_this['logger_proc']],
-                                        bot_info_dict=plugin_bot_info_dict[bot_info_key],
-                                        debug_mode=False
-                                    )
-                                    Proc_Proc_dict[tmp_Proc_name] = Proc_dict[tmp_Proc_name].start_unity(
-                                        tmp_proc_mode)
                         elif basic_conf_models_this['type'] == 'xiaoheihe_link':
-                            flag_need_enable = False
-                            for bot_info_key in plugin_bot_info_dict:
-                                if plugin_bot_info_dict[bot_info_key].platform['sdk'] == 'xiaoheihe_link':
-                                    flag_need_enable = True
-                            if not flag_need_enable:
+                            if bootModelAPI.handle_xiaoheihe_link(
+                                ctx, basic_conf_models_this, tmp_proc_mode
+                            ) is bootModelAPI.ModelResult.SKIP:
                                 continue
-                            for bot_info_key in plugin_bot_info_dict:
-                                if plugin_bot_info_dict[bot_info_key].platform['sdk'] == 'xiaoheihe_link':
-                                    tmp_Proc_name = basic_conf_models_this['name'] + '=' + bot_info_key
-                                    Proc_dict[tmp_Proc_name] = OlivOS.xiaoheiheLinkServerAPI.server(
-                                        Proc_name=tmp_Proc_name,
-                                        scan_interval=basic_conf_models_this['interval'],
-                                        dead_interval=basic_conf_models_this['dead_interval'],
-                                        rx_queue=None,
-                                        tx_queue=multiprocessing_dict[basic_conf_models_this['tx_queue']],
-                                        logger_proc=Proc_dict[basic_conf_models_this['logger_proc']],
-                                        bot_info_dict=plugin_bot_info_dict[bot_info_key],
-                                        debug_mode=False
-                                    )
-                                    Proc_Proc_dict[tmp_Proc_name] = Proc_dict[tmp_Proc_name].start_unity(
-                                        tmp_proc_mode)
                         elif basic_conf_models_this['type'] == 'mhyVila_link':
-                            flag_need_enable = False
-                            for bot_info_key in plugin_bot_info_dict:
-                                if plugin_bot_info_dict[bot_info_key].platform['sdk'] == 'mhyVila_link':
-                                    flag_need_enable = True
-                            if not flag_need_enable:
+                            if bootModelAPI.handle_mhy_vila_link(
+                                ctx, basic_conf_models_this, tmp_proc_mode
+                            ) is bootModelAPI.ModelResult.SKIP:
                                 continue
-                            for bot_info_key in plugin_bot_info_dict:
-                                if plugin_bot_info_dict[bot_info_key].platform['sdk'] == 'mhyVila_link':
-                                    tmp_Proc_name = basic_conf_models_this['name'] + '=' + bot_info_key
-                                    Proc_dict[tmp_Proc_name] = OlivOS.mhyVilaLinkServerAPI.server(
-                                        Proc_name=tmp_Proc_name,
-                                        scan_interval=basic_conf_models_this['interval'],
-                                        dead_interval=basic_conf_models_this['dead_interval'],
-                                        rx_queue=None,
-                                        tx_queue=multiprocessing_dict[basic_conf_models_this['tx_queue']],
-                                        logger_proc=Proc_dict[basic_conf_models_this['logger_proc']],
-                                        bot_info_dict=plugin_bot_info_dict[bot_info_key],
-                                        debug_mode=False
-                                    )
-                                    Proc_Proc_dict[tmp_Proc_name] = Proc_dict[tmp_Proc_name].start_unity(
-                                        tmp_proc_mode)
                         elif basic_conf_models_this['type'] == 'biliLive_link':
-                            flag_need_enable = False
-                            for bot_info_key in plugin_bot_info_dict:
-                                if plugin_bot_info_dict[bot_info_key].platform['sdk'] == 'biliLive_link':
-                                    flag_need_enable = True
-                            if not flag_need_enable:
+                            if bootModelAPI.handle_bili_live_link(
+                                ctx, basic_conf_models_this, tmp_proc_mode
+                            ) is bootModelAPI.ModelResult.SKIP:
                                 continue
-                            for bot_info_key in plugin_bot_info_dict:
-                                if plugin_bot_info_dict[bot_info_key].platform['sdk'] == 'biliLive_link':
-                                    tmp_Proc_name = basic_conf_models_this['name'] + '=' + bot_info_key
-                                    tmp_queue_name = basic_conf_models_this['rx_queue'] + '=' + bot_info_key
-                                    multiprocessing_dict[tmp_queue_name] = multiprocessing.Queue()
-                                    Proc_dict[tmp_Proc_name] = OlivOS.biliLiveLinkServerAPI.server(
-                                        Proc_name=tmp_Proc_name,
-                                        scan_interval=basic_conf_models_this['interval'],
-                                        dead_interval=basic_conf_models_this['dead_interval'],
-                                        rx_queue=multiprocessing_dict[tmp_queue_name],
-                                        tx_queue=multiprocessing_dict[basic_conf_models_this['tx_queue']],
-                                        control_queue=multiprocessing_dict[basic_conf_models_this['control_queue']],
-                                        logger_proc=Proc_dict[basic_conf_models_this['logger_proc']],
-                                        bot_info_dict=plugin_bot_info_dict[bot_info_key],
-                                        debug_mode=False
-                                    )
-                                    Proc_Proc_dict[tmp_Proc_name] = Proc_dict[tmp_Proc_name].start_unity(
-                                        tmp_proc_mode)
                         elif basic_conf_models_this['type'] == 'hackChat_link':
-                            flag_need_enable = False
-                            for bot_info_key in plugin_bot_info_dict:
-                                if plugin_bot_info_dict[bot_info_key].platform['sdk'] == 'hackChat_link':
-                                    flag_need_enable = True
-                            if not flag_need_enable:
+                            if bootModelAPI.handle_hackchat_link(
+                                ctx, basic_conf_models_this, tmp_proc_mode
+                            ) is bootModelAPI.ModelResult.SKIP:
                                 continue
-                            for bot_info_key in plugin_bot_info_dict:
-                                if plugin_bot_info_dict[bot_info_key].platform['sdk'] == 'hackChat_link':
-                                    tmp_Proc_name = basic_conf_models_this['name'] + '=' + bot_info_key
-                                    tmp_queue_name = basic_conf_models_this['rx_queue'] + '=' + bot_info_key
-                                    multiprocessing_dict[tmp_queue_name] = multiprocessing.Queue()
-                                    Proc_dict[tmp_Proc_name] = OlivOS.hackChatLinkServerAPI.server(
-                                        Proc_name=tmp_Proc_name,
-                                        scan_interval=basic_conf_models_this['interval'],
-                                        dead_interval=basic_conf_models_this['dead_interval'],
-                                        rx_queue=multiprocessing_dict[tmp_queue_name],
-                                        tx_queue=multiprocessing_dict[basic_conf_models_this['tx_queue']],
-                                        logger_proc=Proc_dict[basic_conf_models_this['logger_proc']],
-                                        bot_info_dict=plugin_bot_info_dict[bot_info_key],
-                                        debug_mode=False
-                                    )
-                                    Proc_Proc_dict[tmp_Proc_name] = Proc_dict[tmp_Proc_name].start_unity(tmp_proc_mode)
                         elif basic_conf_models_this['type'] == 'OPQBot_link':
-                            flag_need_enable = False
-                            for bot_info_key in plugin_bot_info_dict:
-                                if plugin_bot_info_dict[bot_info_key].platform['sdk'] == 'onebot':
-                                    if plugin_bot_info_dict[
-                                        bot_info_key
-                                    ].platform['model'] in OlivOS.OPQBotLinkServerAPI.gCheckList:
-                                        flag_need_enable = True
-                            if not flag_need_enable:
+                            if bootModelAPI.handle_opqbot_link(
+                                ctx, basic_conf_models_this, tmp_proc_mode
+                            ) is bootModelAPI.ModelResult.SKIP:
                                 continue
-                            for bot_info_key in plugin_bot_info_dict:
-                                if plugin_bot_info_dict[bot_info_key].platform['sdk'] == 'onebot':
-                                    if plugin_bot_info_dict[
-                                        bot_info_key
-                                    ].platform['model'] in OlivOS.OPQBotLinkServerAPI.gCheckList:
-                                        tmp_Proc_name = basic_conf_models_this['name'] + '=' + bot_info_key
-                                        tmp_queue_name = basic_conf_models_this['rx_queue'] + '=' + bot_info_key
-                                        multiprocessing_dict[tmp_queue_name] = multiprocessing.Queue()
-                                        Proc_dict[tmp_Proc_name] = OlivOS.OPQBotLinkServerAPI.server(
-                                            Proc_name=tmp_Proc_name,
-                                            scan_interval=basic_conf_models_this['interval'],
-                                            dead_interval=basic_conf_models_this['dead_interval'],
-                                            rx_queue=multiprocessing_dict[tmp_queue_name],
-                                            tx_queue=multiprocessing_dict[basic_conf_models_this['tx_queue']],
-                                            logger_proc=Proc_dict[basic_conf_models_this['logger_proc']],
-                                            bot_info_dict=plugin_bot_info_dict[bot_info_key],
-                                            debug_mode=False
-                                        )
-                                        Proc_Proc_dict[tmp_Proc_name] = Proc_dict[tmp_Proc_name].start_unity(
-                                            tmp_proc_mode
-                                        )
                         elif basic_conf_models_this['type'] == 'telegram_poll':
-                            flag_need_enable = False
-                            for bot_info_key in plugin_bot_info_dict:
-                                if plugin_bot_info_dict[bot_info_key].platform['sdk'] == 'telegram_poll':
-                                    flag_need_enable = True
-                            if not flag_need_enable:
+                            if bootModelAPI.handle_telegram_poll(
+                                ctx, basic_conf_models_this, tmp_proc_mode
+                            ) is bootModelAPI.ModelResult.SKIP:
                                 continue
-                            Proc_dict[basic_conf_models_this['name']] = OlivOS.telegramPollServerAPI.server(
-                                Proc_name=basic_conf_models_this['name'],
-                                scan_interval=basic_conf_models_this['interval'],
-                                dead_interval=basic_conf_models_this['dead_interval'],
-                                rx_queue=None,
-                                tx_queue=multiprocessing_dict[basic_conf_models_this['tx_queue']],
-                                logger_proc=Proc_dict[basic_conf_models_this['logger_proc']],
-                                bot_info_dict=plugin_bot_info_dict,
-                                debug_mode=False
-                            )
-                            Proc_Proc_dict[basic_conf_models_this['name']] = Proc_dict[
-                                basic_conf_models_this['name']].start_unity(tmp_proc_mode)
                         elif basic_conf_models_this['type'] == 'fanbook_poll':
-                            flag_need_enable = False
-                            for bot_info_key in plugin_bot_info_dict:
-                                if plugin_bot_info_dict[bot_info_key].platform['sdk'] == 'fanbook_poll':
-                                    flag_need_enable = True
-                            if not flag_need_enable:
+                            if bootModelAPI.handle_fanbook_poll(
+                                ctx, basic_conf_models_this, tmp_proc_mode
+                            ) is bootModelAPI.ModelResult.SKIP:
                                 continue
-                            Proc_dict[basic_conf_models_this['name']] = OlivOS.fanbookPollServerAPI.server(
-                                Proc_name=basic_conf_models_this['name'],
-                                scan_interval=basic_conf_models_this['interval'],
-                                dead_interval=basic_conf_models_this['dead_interval'],
-                                rx_queue=None,
-                                tx_queue=multiprocessing_dict[basic_conf_models_this['tx_queue']],
-                                logger_proc=Proc_dict[basic_conf_models_this['logger_proc']],
-                                bot_info_dict=plugin_bot_info_dict,
-                                debug_mode=False
-                            )
-                            Proc_Proc_dict[basic_conf_models_this['name']] = Proc_dict[
-                                basic_conf_models_this['name']].start_unity(tmp_proc_mode)
                         elif basic_conf_models_this['type'] == 'dodo_link':
-                            flag_need_enable = False
-                            for bot_info_key in plugin_bot_info_dict:
-                                if plugin_bot_info_dict[bot_info_key].platform['sdk'] == 'dodo_link':
-                                    flag_need_enable = True
-                            if not flag_need_enable:
+                            if bootModelAPI.handle_dodo_link(
+                                ctx, basic_conf_models_this, tmp_proc_mode
+                            ) is bootModelAPI.ModelResult.SKIP:
                                 continue
-                            for bot_info_key in plugin_bot_info_dict:
-                                if plugin_bot_info_dict[bot_info_key].platform['sdk'] == 'dodo_link':
-                                    tmp_Proc_name = basic_conf_models_this['name'] + '=' + bot_info_key
-                                    Proc_dict[tmp_Proc_name] = OlivOS.dodoLinkServerAPI.server(
-                                        Proc_name=tmp_Proc_name,
-                                        scan_interval=basic_conf_models_this['interval'],
-                                        dead_interval=basic_conf_models_this['dead_interval'],
-                                        rx_queue=None,
-                                        tx_queue=multiprocessing_dict[basic_conf_models_this['tx_queue']],
-                                        logger_proc=Proc_dict[basic_conf_models_this['logger_proc']],
-                                        bot_info_dict=plugin_bot_info_dict[bot_info_key],
-                                        debug_mode=False
-                                    )
-                                    Proc_Proc_dict[tmp_Proc_name] = Proc_dict[tmp_Proc_name].start_unity(
-                                        tmp_proc_mode)
                         elif basic_conf_models_this['type'] == 'dodo_poll':
-                            flag_need_enable = False
-                            for bot_info_key in plugin_bot_info_dict:
-                                if plugin_bot_info_dict[bot_info_key].platform['sdk'] == 'dodo_poll':
-                                    flag_need_enable = True
-                            if not flag_need_enable:
+                            if bootModelAPI.handle_dodo_poll(
+                                ctx, basic_conf_models_this, tmp_proc_mode
+                            ) is bootModelAPI.ModelResult.SKIP:
                                 continue
-                            Proc_dict[basic_conf_models_this['name']] = OlivOS.dodoPollServerAPI.server(
-                                Proc_name=basic_conf_models_this['name'],
-                                scan_interval=basic_conf_models_this['interval'],
-                                dead_interval=basic_conf_models_this['dead_interval'],
-                                rx_queue=None,
-                                tx_queue=multiprocessing_dict[basic_conf_models_this['tx_queue']],
-                                logger_proc=Proc_dict[basic_conf_models_this['logger_proc']],
-                                bot_info_dict=plugin_bot_info_dict,
-                                debug_mode=False
-                            )
-                            Proc_Proc_dict[basic_conf_models_this['name']] = Proc_dict[
-                                basic_conf_models_this['name']].start_unity(tmp_proc_mode)
                         elif basic_conf_models_this['type'] == 'dodobot_ea':
-                            Proc_dict[basic_conf_models_this['name']] = OlivOS.dodobotEAServerAPI.server(
-                                Proc_name=basic_conf_models_this['name'],
-                                scan_interval=basic_conf_models_this['interval'],
-                                dead_interval=basic_conf_models_this['dead_interval'],
-                                rx_queue=None,
-                                tx_queue=multiprocessing_dict[basic_conf_models_this['tx_queue']],
-                                logger_proc=Proc_dict[basic_conf_models_this['logger_proc']],
-                                bot_info_dict=plugin_bot_info_dict,
-                                debug_mode=False
-                            )
-                            Proc_Proc_dict[basic_conf_models_this['name']] = Proc_dict[
-                                basic_conf_models_this['name']].start_unity(tmp_proc_mode)
+                            if bootModelAPI.handle_dodobot_ea(
+                                ctx, basic_conf_models_this, tmp_proc_mode
+                            ) is bootModelAPI.ModelResult.SKIP:
+                                continue
                         elif basic_conf_models_this['type'] == 'dodobot_ea_tx':
-                            Proc_dict[basic_conf_models_this['name']] = OlivOS.dodobotEATXAPI.server(
-                                Proc_name=basic_conf_models_this['name'],
-                                scan_interval=basic_conf_models_this['interval'],
-                                dead_interval=basic_conf_models_this['dead_interval'],
-                                rx_queue=multiprocessing_dict[basic_conf_models_this['rx_queue']],
-                                tx_queue=multiprocessing_dict[basic_conf_models_this['tx_queue']],
-                                logger_proc=Proc_dict[basic_conf_models_this['logger_proc']],
-                                bot_info_dict=plugin_bot_info_dict,
-                                debug_mode=False
-                            )
-                            Proc_Proc_dict[basic_conf_models_this['name']] = Proc_dict[
-                                basic_conf_models_this['name']].start_unity(tmp_proc_mode)
+                            if bootModelAPI.handle_dodobot_ea_tx(
+                                ctx, basic_conf_models_this, tmp_proc_mode
+                            ) is bootModelAPI.ModelResult.SKIP:
+                                continue
                         elif basic_conf_models_this['type'] == 'multiLoginUI' and not flag_noblock and not webui_only:
                             if platform.system() == 'Windows':
                                 tmp_callbackData = {'res': False}
