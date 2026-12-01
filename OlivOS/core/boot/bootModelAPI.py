@@ -244,19 +244,7 @@ def handle_onebot_v11_host(ctx, model_conf, mode):
     ]
     if not bot_keys:
         return ModelResult.SKIP
-    for bot_info_key in bot_keys:
-        proc_name = per_account_name(model_conf, bot_info_key)
-        server_proc = OlivOS.onebotV11HostServerAPI.server(
-            Proc_name=proc_name,
-            scan_interval=model_conf['interval'],
-            dead_interval=model_conf['dead_interval'],
-            rx_queue=ensure_per_account_queue(ctx, model_conf, bot_info_key),
-            tx_queue=ctx.queue(model_conf['tx_queue']),
-            logger_proc=ctx.procs[model_conf['logger_proc']],
-            bot_info_dict=ctx.plugin_bot_info_dict[bot_info_key],
-            debug_mode=False,
-        )
-        ctx.start_component(proc_name, server_proc, model_conf=model_conf)
+    _start_link_bots(ctx, model_conf, bot_keys, OlivOS.onebotV11HostServerAPI.server)
     return ModelResult.HANDLED
 
 
@@ -267,19 +255,9 @@ def handle_onebot_v11_link(ctx, model_conf, mode):
     ]
     if not bot_keys:
         return ModelResult.SKIP
-    for bot_info_key in bot_keys:
-        proc_name = per_account_name(model_conf, bot_info_key)
-        server_proc = OlivOS.onebotV11LinkServerAPI.server(
-            Proc_name=proc_name,
-            scan_interval=model_conf['interval'],
-            dead_interval=model_conf['dead_interval'],
-            rx_queue=ensure_per_account_queue(ctx, model_conf, bot_info_key),
-            tx_queue=ctx.queue(model_conf['tx_queue']),
-            logger_proc=ctx.procs[model_conf['logger_proc']],
-            bot_info=ctx.plugin_bot_info_dict[bot_info_key],
-            debug_mode=False,
-        )
-        ctx.start_component(proc_name, server_proc, model_conf=model_conf)
+    _start_link_bots(
+        ctx, model_conf, bot_keys, OlivOS.onebotV11LinkServerAPI.server,
+        bot_info_style='single')
     return ModelResult.HANDLED
 
 
@@ -290,19 +268,7 @@ def handle_onebot_v12_link(ctx, model_conf, mode):
     ]
     if not bot_keys:
         return ModelResult.SKIP
-    for bot_info_key in bot_keys:
-        proc_name = per_account_name(model_conf, bot_info_key)
-        server_proc = OlivOS.onebotV12LinkServerAPI.server(
-            Proc_name=proc_name,
-            scan_interval=model_conf['interval'],
-            dead_interval=model_conf['dead_interval'],
-            rx_queue=ensure_per_account_queue(ctx, model_conf, bot_info_key),
-            tx_queue=ctx.queue(model_conf['tx_queue']),
-            logger_proc=ctx.procs[model_conf['logger_proc']],
-            bot_info_dict=ctx.plugin_bot_info_dict[bot_info_key],
-            debug_mode=False,
-        )
-        ctx.start_component(proc_name, server_proc, model_conf=model_conf)
+    _start_link_bots(ctx, model_conf, bot_keys, OlivOS.onebotV12LinkServerAPI.server)
     return ModelResult.HANDLED
 
 
@@ -313,19 +279,9 @@ def handle_milky_auto(ctx, model_conf, mode):
     ]
     if not bot_keys:
         return ModelResult.SKIP
-    for bot_info_key in bot_keys:
-        proc_name = per_account_name(model_conf, bot_info_key)
-        server_proc = OlivOS.milkyAutoServerAPI.server(
-            Proc_name=proc_name,
-            scan_interval=model_conf['interval'],
-            dead_interval=model_conf['dead_interval'],
-            rx_queue=ensure_per_account_queue(ctx, model_conf, bot_info_key),
-            tx_queue=ctx.queue(model_conf['tx_queue']),
-            logger_proc=ctx.procs[model_conf['logger_proc']],
-            bot_info=ctx.plugin_bot_info_dict[bot_info_key],
-            debug_mode=False,
-        )
-        ctx.start_component(proc_name, server_proc, model_conf=model_conf)
+    _start_link_bots(
+        ctx, model_conf, bot_keys, OlivOS.milkyAutoServerAPI.server,
+        bot_info_style='single')
     return ModelResult.HANDLED
 
 
@@ -336,19 +292,7 @@ def handle_qq_red_link(ctx, model_conf, mode):
     ]
     if not bot_keys:
         return ModelResult.SKIP
-    for bot_info_key in bot_keys:
-        proc_name = per_account_name(model_conf, bot_info_key)
-        server_proc = OlivOS.qqRedLinkServerAPI.server(
-            Proc_name=proc_name,
-            scan_interval=model_conf['interval'],
-            dead_interval=model_conf['dead_interval'],
-            rx_queue=ensure_per_account_queue(ctx, model_conf, bot_info_key),
-            tx_queue=ctx.queue(model_conf['tx_queue']),
-            logger_proc=ctx.procs[model_conf['logger_proc']],
-            bot_info_dict=ctx.plugin_bot_info_dict[bot_info_key],
-            debug_mode=False,
-        )
-        ctx.start_component(proc_name, server_proc, model_conf=model_conf)
+    _start_link_bots(ctx, model_conf, bot_keys, OlivOS.qqRedLinkServerAPI.server)
     return ModelResult.HANDLED
 
 
