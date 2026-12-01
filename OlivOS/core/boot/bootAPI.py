@@ -154,19 +154,7 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
                     # 兼容Win平台多进程，避免形成fork-bomb
                     multiprocessing.freeze_support()
                     basic_conf_models_this = basic_conf_models[rx_packet_data.key]
-                    tmp_proc_mode_raw = 'auto'
-                    tmp_proc_mode = 'threading'
-                    if 'proc_mode' in basic_conf['system']:
-                        tmp_proc_mode_raw = basic_conf['system']['proc_mode']
-                    if 'proc_mode' in basic_conf_models_this:
-                        # 取组件自己声明的 proc_mode；此处曾误取 basic_conf['system']，
-                        # 导致模型级配置被静默忽略，所有组件都退回系统默认值。
-                        tmp_proc_mode_raw = basic_conf_models_this['proc_mode']
-                    tmp_proc_mode = tmp_proc_mode_raw
-                    if tmp_proc_mode_raw == 'webUI':
-                        tmp_proc_mode = 'threading'
-                    if 'auto' == tmp_proc_mode_raw:
-                        tmp_proc_mode = 'threading'
+                    tmp_proc_mode = ctx.resolve_proc_mode(basic_conf_models_this)
                     if basic_conf_models_this['enable']:
                         logG(1, OlivOS.L10NAPI.getTrans(
                             'OlivOS model [{0}] will init',
