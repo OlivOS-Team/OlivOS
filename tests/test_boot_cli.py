@@ -162,14 +162,21 @@ def test_cli_main_skips_report_for_marked_cli_exit(monkeypatch):
 def _subprocess_env():
     env = dict(os.environ)
     env['PYTHONPATH'] = str(ROOT) + os.pathsep + env.get('PYTHONPATH', '')
+    # CI 的 Windows 管道默认使用 cp1252，中文帮助/错误文本需要 UTF-8 才能原样传递。
+    env['PYTHONIOENCODING'] = 'utf-8'
     return env
 
 
-def test_main_help_subprocess_does_not_start_bots(tmp_path):
-    result = subprocess.run(
-        [sys.executable, str(MAIN_PATH), '--help'],
-        cwd=tmp_path, capture_output=True, text=True, timeout=30, env=_subprocess_env(),
+def _run_cli(*args, cwd):
+    return subprocess.run(
+        [sys.executable, *args],
+        cwd=cwd, capture_output=True, text=True, encoding='utf-8',
+        timeout=30, env=_subprocess_env(),
     )
+
+
+def test_main_help_subprocess_does_not_start_bots(tmp_path):
+    result = _run_cli(str(MAIN_PATH), '--help', cwd=tmp_path)
 
     assert result.returncode == 0
     assert '--basic-conf' in result.stdout
@@ -179,10 +186,7 @@ def test_main_help_subprocess_does_not_start_bots(tmp_path):
 
 
 def test_main_version_subprocess_does_not_start_bots(tmp_path):
-    result = subprocess.run(
-        [sys.executable, str(MAIN_PATH), '--version'],
-        cwd=tmp_path, capture_output=True, text=True, timeout=30, env=_subprocess_env(),
-    )
+    result = _run_cli(str(MAIN_PATH), '--version', cwd=tmp_path)
 
     assert result.returncode == 0
     assert 'OlivOS' in result.stdout
@@ -190,10 +194,7 @@ def test_main_version_subprocess_does_not_start_bots(tmp_path):
 
 
 def test_main_missing_option_value_exits_2_without_log(tmp_path):
-    result = subprocess.run(
-        [sys.executable, str(MAIN_PATH), '--basic-conf'],
-        cwd=tmp_path, capture_output=True, text=True, timeout=30, env=_subprocess_env(),
-    )
+    result = _run_cli(str(MAIN_PATH), '--basic-conf', cwd=tmp_path)
 
     assert result.returncode == 2
     assert '参数错误' in result.stderr
@@ -201,10 +202,7 @@ def test_main_missing_option_value_exits_2_without_log(tmp_path):
 
 
 def test_python_m_olivos_help_subprocess(tmp_path):
-    result = subprocess.run(
-        [sys.executable, '-m', 'OlivOS', '--help'],
-        cwd=tmp_path, capture_output=True, text=True, timeout=30, env=_subprocess_env(),
-    )
+    result = _run_cli('-m', 'OlivOS', '--help', cwd=tmp_path)
 
     assert result.returncode == 0
     assert '--basic-conf' in result.stdout
