@@ -19,4 +19,5 @@ from . import (
     bootCLIAPI,
     bootConfigAPI,
     bootDataAPI,
+    bootRuntimeAPI,
 )

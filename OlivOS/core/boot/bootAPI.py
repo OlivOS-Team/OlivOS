@@ -31,6 +31,7 @@ import copy
 import OlivOS
 
 from . import bootConfigAPI
+from . import bootRuntimeAPI
 
 modelName = 'bootAPI'
 
@@ -78,9 +79,6 @@ class Entity(object):
         patch_conf_path = self.Config['patch_conf_path']
         basic_conf = None
         basic_conf_models = None
-        Proc_dict = {}
-        Proc_Proc_dict = {}
-        Proc_logger_name = []
         account_bot_info_dict = {}
         plugin_bot_info_dict = {}
         logger_proc = None
@@ -113,13 +111,7 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
             preLoadPrint('init models from config ... failed')
             raise ValueError('基础配置为空，无法初始化组件，请检查 conf/basic.json')
 
-        preLoadPrint('generate queue from config ... ')
-        multiprocessing_dict = {}
-        for queue_name_this in basic_conf['queue']:
-            preLoadPrint('generate [%s] queue ...' % queue_name_this)
-            multiprocessing_dict[queue_name_this] = multiprocessing.Queue()
-            preLoadPrint('generate [%s] queue ... done' % queue_name_this)
-        preLoadPrint('generate queue from config ... all done')
+        multiprocessing_dict = bootRuntimeAPI.create_queues(basic_conf, preLoadPrint)
 
         main_control = OlivOS.API.Control(
             name=basic_conf['system']['name'],
@@ -143,6 +135,15 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
         preLoadPrint('basic init done!')
         setSplashClose()
         webui_only = basic_conf['system'].get('proc_mode') == 'webUI'
+        ctx = bootRuntimeAPI.BootContext(
+            config=basic_conf,
+            control=main_control,
+            queues=multiprocessing_dict,
+            flag_noblock=flag_noblock,
+            webui_only=webui_only,
+        )
+        Proc_dict = ctx.procs
+        Proc_Proc_dict = ctx.proc_handles
 
         while True:
             if main_control.control_queue.empty():
@@ -1361,7 +1362,13 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
                                 _send_schedule_status(Proc_dict)
                 elif rx_packet_data.action == 'exit_total':
                     killMain()
-                bootMonitor(varDict=locals())
+                ctx.sync_runtime(
+                    account_bot_info_dict=account_bot_info_dict,
+                    plugin_bot_info_dict=plugin_bot_info_dict,
+                    logger_proc=logger_proc,
+                    schedule_status_packet=schedule_status_packet,
+                )
+                ctx.monitor()
             except Exception:
                 # 单个异常包不能终结主控制循环：记录一次后继续处理后续包，
                 # 否则之后所有重载、优先级更新、插件事件都会投进没人消费的死队列。
