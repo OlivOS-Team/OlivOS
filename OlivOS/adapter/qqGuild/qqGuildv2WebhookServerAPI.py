@@ -32,13 +32,9 @@ import traceback
 
 import OlivOS
 
-modelName = 'qqGuildv2WebhookServerAPI'
+from . import qqGuildv2Policy as _policy
 
-# 存活心跳与自探活间隔(秒)。服务一旦假死, 日志会彻底静默、外部只能看到超时,
-# 排查时毫无线索; 因此定期打一行存活记录, 并用真实 HTTP(S) 请求自探活,
-# 连续失败按错误级别记录, 让"静默假死"变得可见。
-qqGuildv2WebhookHeartbeatInterval = 300.0
-qqGuildv2WebhookSelfProbeTimeout = 5.0
+modelName = 'qqGuildv2WebhookServerAPI'
 
 
 def get_qqGuildv2_webhook_server_conf():
@@ -345,8 +341,8 @@ class server(OlivOS.API.Proc_templet):
         tx_queue=None,
         debug_mode=False,
         logger_proc=None,
-        scan_interval=0.001,
-        dead_interval=16,
+        scan_interval=_policy.WEBHOOK_SCAN_INTERVAL,
+        dead_interval=_policy.WEBHOOK_DEAD_INTERVAL,
         Flask_server_xpath='/OlivOSQQGuildv2Webhook',
         Flask_ssl_cert=None,
         Flask_ssl_key=None,
@@ -393,7 +389,10 @@ class server(OlivOS.API.Proc_templet):
     @property
     def webhook_online(self):
         last_ready = self._webhook_last_ready.value
-        max_age = qqGuildv2WebhookHeartbeatInterval + qqGuildv2WebhookSelfProbeTimeout + 5
+        max_age = (
+            _policy.qqGuildv2WebhookHeartbeatInterval + _policy.qqGuildv2WebhookSelfProbeTimeout
+            + _policy.WEBHOOK_ONLINE_GRACE
+        )
         return not self._webhook_stopped.is_set() and last_ready > 0 and time.monotonic() - last_ready <= max_age
 
     def on_terminate(self):
@@ -476,13 +475,13 @@ class server(OlivOS.API.Proc_templet):
                 tmp_ctx.verify_mode = ssl.CERT_NONE
                 tmp_conn = http.client.HTTPSConnection(
                     tmp_host, tmp_port,
-                    timeout=qqGuildv2WebhookSelfProbeTimeout,
+                    timeout=_policy.qqGuildv2WebhookSelfProbeTimeout,
                     context=tmp_ctx
                 )
             else:
                 tmp_conn = http.client.HTTPConnection(
                     tmp_host, tmp_port,
-                    timeout=qqGuildv2WebhookSelfProbeTimeout
+                    timeout=_policy.qqGuildv2WebhookSelfProbeTimeout
                 )
             tmp_conn.request('GET', tmp_xpath)
             tmp_conn.getresponse()
@@ -501,7 +500,7 @@ class server(OlivOS.API.Proc_templet):
         # hub 被阻塞, 这里仍能完成探测并经 logger 进程把日志写出去。
         tmp_start_time = time.monotonic()
         tmp_fail_count = 0
-        while not self._webhook_stopped.wait(qqGuildv2WebhookHeartbeatInterval):
+        while not self._webhook_stopped.wait(_policy.qqGuildv2WebhookHeartbeatInterval):
             healthy = self._self_probe()
             if self._webhook_stopped.is_set():
                 return

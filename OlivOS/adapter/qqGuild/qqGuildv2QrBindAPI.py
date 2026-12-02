@@ -28,6 +28,8 @@ import requests
 
 from OlivOS.core.info.infoAPI import OlivOS_Header_UA
 
+from . import qqGuildv2Policy as _policy
+
 
 class QrBindStatus(IntEnum):
     NONE = 0
@@ -77,7 +79,7 @@ def _result(status):
 def _post(endpoint, payload):
     try:
         response = requests.post(
-            _QQ_API + endpoint, json=payload, timeout=10,
+            _QQ_API + endpoint, json=payload, timeout=_policy.QR_BIND_HTTP_TIMEOUT,
             headers={'Accept': 'application/json', 'Content-Type': 'application/json', 'User-Agent': OlivOS_Header_UA},
             allow_redirects=False,
         )
@@ -127,7 +129,7 @@ def _credentials(data, cipher):
 
 
 class QrBindManager:
-    def __init__(self, *, ttl=300, max_sessions=16):
+    def __init__(self, *, ttl=_policy.QR_BIND_SESSION_TTL, max_sessions=_policy.QR_BIND_MAX_SESSIONS):
         self._ttl = ttl
         self._max_sessions = max_sessions
         self._changed = threading.Condition(threading.Lock())
@@ -202,7 +204,10 @@ class QrBindManager:
                 session.created_at = time.monotonic()
                 session.expires_at = session.created_at + self._ttl
                 session.task_id, session.qr_url = task_id, qr_url
-                return {'bind_id': bind_id, 'qr_url': qr_url, 'expires_in': self._ttl, 'poll_interval': 2}
+                return {
+                    'bind_id': bind_id, 'qr_url': qr_url, 'expires_in': self._ttl,
+                    'poll_interval': _policy.QR_BIND_POLL_INTERVAL,
+                }
         finally:
             with self._changed:
                 self._creating.discard(bind_id)

@@ -13,7 +13,7 @@ import pytest
 
 import OlivOS
 from OlivOS.webUI import resourceAPI
-from webui_test_support import QQBindRemote, login_ui, make_host
+from webui_test_support import ChromeSession, QQBindRemote, login_ui, make_host
 
 
 PAGE = '''<!doctype html><html lang="zh-CN"><meta charset="utf-8">
@@ -2701,6 +2701,21 @@ def test_account_touch_drag_can_cancel_and_reorder_at_320px(account_transfer):
         driver.execute_cdp_cmd('Emulation.setTouchEmulationEnabled', {'enabled': False})
 
 
+def wait_account_export(browser, path, ids):
+    """等待下载完整落盘：Chrome 会先创建文件，内容可能稍后才写完。"""
+
+    def ready(_):
+        try:
+            text = path.read_text(encoding='utf-8')
+            payload = json.loads(text)
+            exported_ids = [int(row['id']) for row in payload['account']]
+        except (OSError, UnicodeDecodeError, ValueError, KeyError, TypeError):
+            return False
+        return text if exported_ids == ids else False
+
+    return browser.wait.until(ready)
+
+
 def assert_account_export(text, ids):
     payload = json.loads(text)
     assert list(payload) == ['account']
@@ -2890,8 +2905,8 @@ def test_account_json_download_and_repeated_upload_round_trip(account_transfer, 
         browser.click('#accounts-select-all')
         browser.click('#export-accounts-menu-toggle')
         browser.click('#account-export-file')
-        browser.wait.until(lambda _: path.is_file())
-        assert_account_export(path.read_text(encoding='utf-8'), [51002, 51001, 51003])
+        text = wait_account_export(browser, path, [51002, 51001, 51003])
+        assert_account_export(text, [51002, 51001, 51003])
     finally:
         driver.execute_cdp_cmd('Browser.setDownloadBehavior', {'behavior': 'default'})
 
@@ -3694,6 +3709,66 @@ def test_page_header_keeps_navigation_title_and_connection_visible_when_scrolled
     assert browser.text('#page-title') == '仪表盘'
     browser.click('#sidebar-toggle')
     assert browser.attribute('#sidebar-toggle', 'aria-expanded') == str(mobile).lower()
+
+
+@pytest.mark.browser
+def test_browser_mode_does_not_repeat_top_safe_area(browser):
+    driver = browser.driver
+    set_viewport(browser, 390, 844, mobile_device=True)
+    browser.wait.until(lambda _: browser.text('#connection') == '已连接')
+    driver.execute_cdp_cmd('Emulation.setSafeAreaInsetsOverride', {'insets': {'top': 47}})
+    try:
+        state = driver.execute_script('''
+            const header = document.querySelector('#shell > main > header');
+            return {
+              browser: matchMedia('(display-mode: browser)').matches,
+              safeTop: getComputedStyle(document.documentElement)
+                .getPropertyValue('--safe-area-top').trim(),
+              paddingTop: getComputedStyle(header).paddingTop,
+            };
+        ''')
+    finally:
+        driver.execute_cdp_cmd('Emulation.setSafeAreaInsetsOverride', {'insets': {}})
+    assert state == {'browser': True, 'safeTop': '0px', 'paddingTop': '20px'}, state
+
+
+@pytest.mark.browser
+@pytest.mark.usefixtures('chrome_session')
+def test_standalone_mode_uses_top_safe_area(navigation_host, tmp_path):
+    url = f"http://127.0.0.1:{navigation_host.config['port']}"
+    # --app 启动应用窗口，使页面命中 display-mode: standalone。
+    last_error = None
+    for attempt in range(3):
+        session = ChromeSession(tmp_path / ('standalone-profile-%d' % attempt), app_url=url)
+        try:
+            try:
+                driver = session.open()
+                # --app 偶发只打开空白窗口；显式导航可确保首屏加载，并保持 standalone。
+                driver.get(url)
+                login_ui(driver, navigation_host.test_password)
+            except Exception as error:
+                # CI 上第二个 Chrome 实例可能启动失败或首屏超时，换干净 profile 重试。
+                last_error = error
+                continue
+            driver.execute_cdp_cmd('Emulation.setDeviceMetricsOverride', {
+                'width': 390, 'height': 844, 'deviceScaleFactor': 1, 'mobile': True,
+            })
+            driver.execute_cdp_cmd('Emulation.setSafeAreaInsetsOverride', {'insets': {'top': 47}})
+            state = driver.execute_script('''
+                const header = document.querySelector('#shell > main > header');
+                return {
+                  standalone: matchMedia('(display-mode: standalone)').matches,
+                  safeTop: getComputedStyle(document.documentElement)
+                    .getPropertyValue('--safe-area-top').trim(),
+                  paddingTop: getComputedStyle(header).paddingTop,
+                };
+            ''')
+            break
+        finally:
+            session.close()
+    else:
+        raise last_error
+    assert state == {'standalone': True, 'safeTop': '47px', 'paddingTop': '67px'}, state
 
 
 @pytest.mark.browser

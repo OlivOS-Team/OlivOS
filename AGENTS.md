@@ -340,7 +340,7 @@ CI 顺序为 **Lint → Test → Build**（`.github/workflows/build.yml`），�
   `OlivOS_compatible_svn_default`。插件 `compatible_svn` 低于 `OldCompatible` 会被跳过，
   介于两者之间会告警；改变事件字段/行为时应考虑是否需要抬升 `OlivOS_SVN_Compatible`。
 - 版本号分散在 `pyproject.toml`（`[project].version`）、`setup.py`（`version`）与
-  `infoAPI.OlivOS_Version`，`pypiPublish.yml` 使用 `setup.py` 发布。三者当前并不一致。
+  `infoAPI.OlivOS_Version`，`pypiPublish.yml` 使用 `setup.py` 发布。
   除非任务明确要求发版，**不要顺手改版本号**；必须改时至少要核对这三处与发布工作流。
 - 仓库没有成文的分支/发版规范。提交历史显示改动经 PR 合入（如 `Merge pull request #214 from
   Desom-fu/dev`），提交信息使用 Conventional Commits（`fix(onebot):`、`feat(webUI):`、`ci:`、

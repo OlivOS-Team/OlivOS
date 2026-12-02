@@ -22,6 +22,7 @@ from unittest.mock import Mock
 import pytest
 
 import OlivOS
+from OlivOS.adapter.qqGuild import qqGuildv2Policy as _policy
 from OlivOS.adapter.qqGuild import qqGuildv2SDKCommon as common
 from OlivOS.adapter.qqGuild import qqGuildv2SDKGroup as group_mod
 from OlivOS.adapter.qqGuild import qqGuildv2Store as store
@@ -49,7 +50,7 @@ def warm_ctx(monkeypatch):
     monkeypatch.setattr(common, 'sdkQQGroupWarmRateLimitUntilByBot', {})
     monkeypatch.setattr(common, 'sdkQQGroupWarmThread', None)
     monkeypatch.setattr(common, 'sdkQQGroupWarmEvent', threading.Event())
-    monkeypatch.setattr(common, 'sdkQQGroupWarmSpacing', 0.0)
+    monkeypatch.setattr(_policy, 'sdkQQGroupWarmSpacing', 0.0)
     monkeypatch.setattr(common, 'sdkQQGroupWarmDailyPages', {})
     monkeypatch.setattr(common, '_register_qq_group_for_calibration', lambda *args: None)
     monkeypatch.setattr(group_mod, '_register_qq_group_for_calibration', lambda *args: None)
@@ -210,9 +211,9 @@ def test_nonempty_incomplete_cache_returns_immediately_and_dedups_warm(warm_ctx,
 
 def test_warm_worker_completes_across_rounds_and_sleeps_outside_lock(warm_ctx, monkeypatch):
     account, _, sdk_bot, _ = warm_ctx
-    monkeypatch.setattr(common, 'sdkQQGroupWarmPageBatch', 1)
-    monkeypatch.setattr(common, 'sdkQQGroupWarmMaxRounds', 5)
-    monkeypatch.setattr(common, 'sdkQQGroupWarmSpacing', 0.01)
+    monkeypatch.setattr(_policy, 'sdkQQGroupWarmPageBatch', 1)
+    monkeypatch.setattr(_policy, 'sdkQQGroupWarmMaxRounds', 5)
+    monkeypatch.setattr(_policy, 'sdkQQGroupWarmSpacing', 0.01)
     monkeypatch.setattr(common.API, 'getQQGroupMembers', make_members_api({
         'c1': (200, {'members': [{'member_openid': 'm2', 'username': 'u2'}], 'next_cursor': 'c2'}),
         'c2': (200, {'members': [{'member_openid': 'm3', 'username': 'u3'}], 'next_cursor': ''}),
@@ -442,8 +443,8 @@ def test_member_extra_exposes_source_and_counts(warm_ctx, monkeypatch):
 def test_warm_multi_round_25_pages_reconciles_departed_members(warm_ctx, monkeypatch):
     account, _, sdk_bot, _ = warm_ctx
     monkeypatch.setattr(common, '_ensure_qq_group_warm_thread', Mock())
-    monkeypatch.setattr(common, 'sdkQQGroupWarmPageBatch', 10)
-    monkeypatch.setattr(common, 'sdkQQGroupWarmMaxRounds', 10)
+    monkeypatch.setattr(_policy, 'sdkQQGroupWarmPageBatch', 10)
+    monkeypatch.setattr(_policy, 'sdkQQGroupWarmMaxRounds', 10)
 
     base_ts = int(time.time())
     # 预置旧缓存：含 25 页里的在群成员与 2 个已离群成员。
@@ -491,8 +492,8 @@ def test_warm_multi_round_25_pages_reconciles_departed_members(warm_ctx, monkeyp
 def test_warm_multi_round_mid_failure_preserves_members_and_clears_seen(warm_ctx, monkeypatch):
     account, _, sdk_bot, _ = warm_ctx
     monkeypatch.setattr(common, '_ensure_qq_group_warm_thread', Mock())
-    monkeypatch.setattr(common, 'sdkQQGroupWarmPageBatch', 10)
-    monkeypatch.setattr(common, 'sdkQQGroupWarmMaxRounds', 10)
+    monkeypatch.setattr(_policy, 'sdkQQGroupWarmPageBatch', 10)
+    monkeypatch.setattr(_policy, 'sdkQQGroupWarmMaxRounds', 10)
 
     base_ts = int(time.time())
     store.touch_group(account.hash, 'g_25p_fail')
@@ -526,7 +527,7 @@ def test_warm_multi_round_mid_failure_preserves_members_and_clears_seen(warm_ctx
 def test_warm_queue_overflow_also_drops_oldest_seen(warm_ctx, monkeypatch):
     account, _, sdk_bot, _ = warm_ctx
     monkeypatch.setattr(common, '_ensure_qq_group_warm_thread', Mock())
-    monkeypatch.setattr(common, 'sdkQQGroupWarmQueueMaxSize', 2)
+    monkeypatch.setattr(_policy, 'sdkQQGroupWarmQueueMaxSize', 2)
 
     for gid in ('g_a', 'g_b', 'g_c'):
         store.touch_group(account.hash, gid)
@@ -545,8 +546,8 @@ def test_warm_queue_overflow_also_drops_oldest_seen(warm_ctx, monkeypatch):
 def test_warm_multi_round_uses_initial_scan_started_at_cutoff(warm_ctx, monkeypatch):
     account, _, sdk_bot, _ = warm_ctx
     monkeypatch.setattr(common, '_ensure_qq_group_warm_thread', Mock())
-    monkeypatch.setattr(common, 'sdkQQGroupWarmPageBatch', 1)
-    monkeypatch.setattr(common, 'sdkQQGroupWarmMaxRounds', 5)
+    monkeypatch.setattr(_policy, 'sdkQQGroupWarmPageBatch', 1)
+    monkeypatch.setattr(_policy, 'sdkQQGroupWarmMaxRounds', 5)
 
     wall = [10000]
     monkeypatch.setattr(common.time, 'time', lambda: wall[0])
@@ -578,8 +579,8 @@ def test_warm_multi_round_uses_initial_scan_started_at_cutoff(warm_ctx, monkeypa
 def test_warm_rate_limited_preserves_progress_and_abandons_after_10(warm_ctx, monkeypatch):
     account, _, sdk_bot, _ = warm_ctx
     monkeypatch.setattr(common, '_ensure_qq_group_warm_thread', Mock())
-    monkeypatch.setattr(common, 'sdkQQGroupWarmPageBatch', 1)
-    monkeypatch.setattr(common, 'sdkQQGroupWarmMaxRounds', 10)
+    monkeypatch.setattr(_policy, 'sdkQQGroupWarmPageBatch', 1)
+    monkeypatch.setattr(_policy, 'sdkQQGroupWarmMaxRounds', 10)
 
     clock = [500.0]
     monkeypatch.setattr(common.time, 'monotonic', lambda: clock[0])
@@ -629,16 +630,16 @@ def test_warm_rate_limited_preserves_progress_and_abandons_after_10(warm_ctx, mo
     assert common.sdkQQGroupWarmQueue[0][4] == 1
     assert common.sdkQQGroupWarmQueue[0][5] == 1
     assert common.sdkQQGroupWarmRateLimitUntilByBot[str(account.hash)] == (
-        500.0 + common.sdkQQGroupWarmRateLimitWait
+        500.0 + _policy.sdkQQGroupWarmRateLimitWait
     )
 
     # 冷却期内跳过该 bot 并给出最短剩余等待时间。
     processed, wait_sec = common._qq_group_warm_step_with_wait()
     assert processed is False
-    assert wait_sec == common.sdkQQGroupWarmRateLimitWait
+    assert wait_sec == _policy.sdkQQGroupWarmRateLimitWait
 
     # 冷却到期后第 3 轮恢复成功并 complete。
-    clock[0] += common.sdkQQGroupWarmRateLimitWait
+    clock[0] += _policy.sdkQQGroupWarmRateLimitWait
     assert common._qq_group_warm_step() is True
     assert store.get_group(account.hash, 'g_rl')['members_state'] == 'complete'
     assert set(store.get_members(account.hash, 'g_rl')) == {'m1', 'm2'}
@@ -660,7 +661,7 @@ def test_warm_rate_limited_preserves_progress_and_abandons_after_10(warm_ctx, mo
         assert common._qq_group_warm_step() is True
         assert key10 in common.sdkQQGroupWarmPending
         assert common.sdkQQGroupWarmQueue[0][5] == idx + 1
-        clock[0] += common.sdkQQGroupWarmRateLimitWait
+        clock[0] += _policy.sdkQQGroupWarmRateLimitWait
     # 第 10 次限流放弃。
     assert common._qq_group_warm_step() is True
     assert key10 not in common.sdkQQGroupWarmPending
@@ -760,8 +761,8 @@ def test_warm_queue_rejects_and_evicts_exhausted_bot_first(warm_ctx, monkeypatch
     )
     sdk_bot_b = common.get_SDK_bot_info_from_Plugin_bot_info(account_b)
     monkeypatch.setattr(common, '_ensure_qq_group_warm_thread', Mock())
-    monkeypatch.setattr(common, 'sdkQQGroupWarmQueueMaxSize', 2)
-    monkeypatch.setattr(common, 'sdkQQGroupWarmDailyPageLimit', 5)
+    monkeypatch.setattr(_policy, 'sdkQQGroupWarmQueueMaxSize', 2)
+    monkeypatch.setattr(_policy, 'sdkQQGroupWarmDailyPageLimit', 5)
 
     for bh, gid in (
         (account_b.hash, 'g_b1'),
@@ -832,7 +833,7 @@ def test_warm_eviction_concurrent_reenqueue_does_not_stick_warming(warm_ctx, mon
     """复现 M1：队列满淘汰复位期间并发重入被 Pending 阻挡，不会导致群永久卡在 warming。"""
     account, _, sdk_bot, _ = warm_ctx
     monkeypatch.setattr(common, '_ensure_qq_group_warm_thread', Mock())
-    monkeypatch.setattr(common, 'sdkQQGroupWarmQueueMaxSize', 1)
+    monkeypatch.setattr(_policy, 'sdkQQGroupWarmQueueMaxSize', 1)
 
     store.touch_group(account.hash, 'g_evict')
     store.touch_group(account.hash, 'g_new')
@@ -880,13 +881,13 @@ def test_warm_eviction_concurrent_reenqueue_does_not_stick_warming(warm_ctx, mon
 
     # 复位完成后再次重入，新任务可正常接管并进入队列。
     monkeypatch.setattr(common, '_reset_qq_group_warming_state', orig_reset)
-    monkeypatch.setattr(common, 'sdkQQGroupWarmQueueMaxSize', 2)
+    monkeypatch.setattr(_policy, 'sdkQQGroupWarmQueueMaxSize', 2)
     assert common._enqueue_qq_group_warm(account.hash, sdk_bot, 'g_evict', start_cursor='') is True
     assert evict_key in common.sdkQQGroupWarmPending
     assert store.get_group(account.hash, 'g_evict')['members_state'] == 'warming'
 
     # 复位抛异常时，finally 仍必须释放 Pending，避免永久占坑。
-    monkeypatch.setattr(common, 'sdkQQGroupWarmQueueMaxSize', 1)
+    monkeypatch.setattr(_policy, 'sdkQQGroupWarmQueueMaxSize', 1)
     common.sdkQQGroupWarmQueue.clear()
     common.sdkQQGroupWarmPending.clear()
     store.upsert_group(account.hash, 'g_err_old', state='active', members_state='active')
@@ -984,11 +985,11 @@ def test_real_warm_worker_rate_limit_preserves_progress_without_starving_other_b
     sdk_bot_b = common.get_SDK_bot_info_from_Plugin_bot_info(account_b)
 
     # 缩小滑动窗口与冷却时间，让真实多线程 worker 在百毫秒级走完多轮。
-    monkeypatch.setitem(common.qqGroupApiRateLimitMap, 'group_member_list', 1)
-    monkeypatch.setattr(common, 'qqGroupApiRateWindow', 0.08)
-    monkeypatch.setattr(common, 'sdkQQGroupWarmRateLimitWait', 0.09)
-    monkeypatch.setattr(common, 'sdkQQGroupWarmPageBatch', 2)
-    monkeypatch.setattr(common, 'sdkQQGroupWarmSpacing', 0.0)
+    monkeypatch.setitem(_policy.qqGroupApiRateLimitMap, 'group_member_list', 1)
+    monkeypatch.setattr(_policy, 'qqGroupApiRateWindow', 0.08)
+    monkeypatch.setattr(_policy, 'sdkQQGroupWarmRateLimitWait', 0.09)
+    monkeypatch.setattr(_policy, 'sdkQQGroupWarmPageBatch', 2)
+    monkeypatch.setattr(_policy, 'sdkQQGroupWarmSpacing', 0.0)
 
     store.touch_group(account_a.hash, 'g_a')
     store.touch_group(account_b.hash, 'g_b')

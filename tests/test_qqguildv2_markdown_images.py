@@ -7,6 +7,7 @@ from unittest.mock import Mock
 import pytest
 
 import OlivOS
+from OlivOS.adapter.qqGuild import qqGuildv2Policy as _policy
 from OlivOS.adapter.qqGuild import qqGuildv2SDKCommon as common
 
 
@@ -582,7 +583,7 @@ def test_upload_pipeline_gives_up_after_retry_budget(monkeypatch):
     """持续 5xx 时按重试预算止损，最终返回失败原因；prepare 只跑整段两次。"""
     monkeypatch.setattr(common.time, 'sleep', Mock())
     # 预算收紧，避免真实等待。
-    monkeypatch.setattr(common, 'qqMediaImageApiRetryBudget', 0.05)
+    monkeypatch.setattr(_policy, 'qqMediaImageApiRetryBudget', 0.05)
 
     class FakePrepare:
         calls = 0

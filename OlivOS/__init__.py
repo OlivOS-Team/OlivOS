@@ -65,6 +65,7 @@ from .adapter.virtualTerminal import virtualTerminalLinkServerAPI
 from .adapter.qqGuild import qqGuildSDK
 from .adapter.qqGuild import qqGuildLinkServerAPI
 from .adapter.qqGuild import qqGuildv2SDK
+from .adapter.qqGuild import qqGuildv2Policy
 from .adapter.qqGuild import qqGuildv2LinkServerAPI
 from .adapter.qqGuild import qqGuildv2WebhookServerAPI
 from .adapter.qqGuild import qqGuildv2QrBindAPI

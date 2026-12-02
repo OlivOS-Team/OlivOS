@@ -34,6 +34,7 @@ import aiohttp
 import pytest
 
 import OlivOS
+from OlivOS.adapter.qqGuild import qqGuildv2Policy as _policy
 from OlivOS.webUI import assetAPI, pageAPI, serverAPI
 from webui_test_support import QQBindRemote, make_host
 
@@ -1231,7 +1232,7 @@ def test_webhook_watchdog_updates_and_clears_status(tmp_path, monkeypatch):
         'test-webhook', 'test-webhook', ['POST'], '127.0.0.1', 0,
         Flask_ssl_dir=str(tmp_path / 'ssl'),
     )
-    monkeypatch.setattr(OlivOS.qqGuildv2WebhookServerAPI, 'qqGuildv2WebhookHeartbeatInterval', .01)
+    monkeypatch.setattr(_policy, 'qqGuildv2WebhookHeartbeatInterval', .01)
     webhook._self_probe = Mock(return_value=True)
     watcher = threading.Thread(target=webhook._run_watchdog)
     watcher.start()

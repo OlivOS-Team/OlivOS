@@ -16,7 +16,7 @@ _BOT = 'a' * 32
 @pytest.fixture
 def store(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    spec = importlib.util.spec_from_file_location('qqguildv2_store_test', _STORE_PATH)
+    spec = importlib.util.spec_from_file_location('OlivOS.adapter.qqGuild.qqguildv2_store_test', _STORE_PATH)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     module.open_db(tmp_path / 'cache.sqlite3')

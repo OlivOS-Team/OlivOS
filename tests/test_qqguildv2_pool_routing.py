@@ -11,6 +11,7 @@ from unittest.mock import Mock
 import pytest
 
 import OlivOS
+from OlivOS.adapter.qqGuild import qqGuildv2Policy as _policy
 from OlivOS.adapter.qqGuild import qqGuildv2SDKCommon as common
 
 SDK = OlivOS.qqGuildv2SDK
@@ -30,7 +31,7 @@ def chat(request, monkeypatch):
         'sdkEventidinfo', '_qq_seq_origins',
     ):
         monkeypatch.setattr(common, name, {})
-    monkeypatch.setattr(common, '_qq_passive_pool', common.PassivePool(common.sdkMsgidinfoLock))
+    monkeypatch.setattr(common, '_qq_passive_pool', common._new_qq_passive_pool(common.sdkMsgidinfoLock))
     monkeypatch.setattr(common, '_qq_pool_permissions', OrderedDict())
     monkeypatch.setattr(common, '_qq_seq_deadlines', [])
     monkeypatch.setattr(common, '_qq_friend_events', OrderedDict())
@@ -109,6 +110,23 @@ def test_event_send_does_not_borrow_pool_id_without_permission(chat, monkeypatch
 
     assert result['active']
     assert _post_bodies(request, chat.path) == [{'content': 'hello', 'msg_type': 0}]
+
+
+def test_passive_pool_still_delivers_when_active_rate_limit_is_full(chat, monkeypatch):
+    chat.set_permission(True)
+    scene = 'qq_private' if chat.direct else 'qq_group'
+    limiter = common.ProactiveRateLimiter(lambda: 0)
+    monkeypatch.setattr(common, '_qq_proactive_rate', limiter)
+    for _ in range(10 if chat.direct else 20):
+        assert limiter.reserve(chat.event.bot_info.id, scene, CHAT_ID) is None
+    request = _record_requests(monkeypatch, (200, {'id': 'passive'}), (400, {'code': 40034031}),
+                               (400, {'code': 40034031}))
+
+    assert chat.event.send(chat.send_type, CHAT_ID, 'hello')['active']
+    result = chat.event.send(chat.send_type, CHAT_ID, 'hello again')
+
+    assert not result['active'] and result['data']['rate_limited']
+    assert [body['msg_id'] for body in _post_bodies(request, chat.path)] == ['earlier', 'earlier', 'current']
 
 
 def test_event_reply_uses_current_id_before_older_pool_id(chat, monkeypatch):
@@ -229,7 +247,7 @@ def test_pool_checks_third_candidate_before_active(chat, monkeypatch):
 def test_evicted_revocation_cannot_be_replaced_by_older_grant(chat, monkeypatch):
     chat_type = 'qq_private' if chat.direct else 'qq_group'
     bot_hash = chat.event.bot_info.hash
-    monkeypatch.setattr(common, 'sdkMsgidinfoMaxSize', 1)
+    monkeypatch.setattr(_policy, 'sdkMsgidinfoMaxSize', 1)
     common._record_qq_pool_permission(bot_hash, chat_type, CHAT_ID, False, 200)
     common._record_qq_pool_permission(bot_hash, chat_type, 'another', True, 201)
     common._record_qq_pool_permission(bot_hash, chat_type, CHAT_ID, True, 199)
@@ -242,7 +260,7 @@ def test_expired_known_msg_releases_last_sequence_slot(chat, monkeypatch):
     chat_type = 'qq_private' if chat.direct else 'qq_group'
     bot_hash = str(chat.event.bot_info.hash)
     now = time.monotonic()
-    monkeypatch.setattr(common, 'sdkMsgidinfoMaxSize', 1)
+    monkeypatch.setattr(_policy, 'sdkMsgidinfoMaxSize', 1)
     send = chat.event.indeAPI.send_message
     common._qq_passive_pool.add(bot_hash, chat_type, CHAT_ID, 'expiring', CHAT_ID, now + 2, now)
     request = _record_requests(monkeypatch, (200, {'id': 'one'}), (200, {'id': 'two'}))

@@ -22,6 +22,7 @@ from unittest.mock import Mock
 import pytest
 
 import OlivOS
+from OlivOS.adapter.qqGuild import qqGuildv2Policy as _policy
 from OlivOS.adapter.qqGuild import qqGuildv2SDKCommon as common
 
 SDK = OlivOS.qqGuildv2SDK
@@ -42,7 +43,7 @@ def bot(monkeypatch, tmp_path):
         'sdkGroupPassiveLimitInfo'
     ]:
         monkeypatch.setattr(common, name, {})
-    monkeypatch.setattr(common, '_qq_passive_pool', common.PassivePool(common.sdkMsgidinfoLock))
+    monkeypatch.setattr(common, '_qq_passive_pool', common._new_qq_passive_pool(common.sdkMsgidinfoLock))
     monkeypatch.setattr(common, '_qq_seq_origins', {})
     monkeypatch.setattr(common, '_qq_seq_deadlines', [])
     monkeypatch.setattr(common, '_qq_friend_events', common.OrderedDict())
@@ -232,7 +233,7 @@ def test_event_reply_window_is_sixty_minutes(bot, monkeypatch):
         event, SimpleNamespace(data=SimpleNamespace()), 'qq_group', 'group', None, 'event-1'
     ) is None
     assert captured['ttl'] == 3600.0
-    assert common.sdkMsgidinfoTTL == 3600.0
+    assert _policy.sdkMsgidinfoTTL == 3600.0
 
 
 def test_msgid_cache_survives_more_than_five_minutes(bot):

@@ -22,10 +22,14 @@ import uuid
 
 import OlivOS
 
+from . import qqGuildv2Policy as _policy
+
 
 class server(OlivOS.API.Proc_templet):
-    def __init__(self, Proc_name, scan_interval=0.001, dead_interval=1, rx_queue=None, tx_queue=None, logger_proc=None,
-                 debug_mode=False, bot_info_dict=None):
+    def __init__(
+        self, Proc_name, scan_interval=_policy.LINK_SCAN_INTERVAL, dead_interval=_policy.LINK_DEAD_INTERVAL,
+        rx_queue=None, tx_queue=None, logger_proc=None, debug_mode=False, bot_info_dict=None
+    ):
         OlivOS.API.Proc_templet.__init__(
             self,
             Proc_name=Proc_name,
@@ -67,7 +71,7 @@ class server(OlivOS.API.Proc_templet):
             if self.Proc_data['extend_data']['websocket_url'] is not None:
                 tmp_connect_start_time = time.time()
                 self.run_websocket_rx_connect_start()
-                if time.time() - tmp_connect_start_time < 5:
+                if time.time() - tmp_connect_start_time < _policy.LINK_SHORT_CONNECTION_SECONDS:
                     # 连接存活过短,视作失败(鉴权被拒/立即断开),累计退避
                     tmp_fail_count += 1
                 else:
@@ -76,7 +80,10 @@ class server(OlivOS.API.Proc_templet):
                 tmp_fail_count += 1
             if tmp_fail_count > 0:
                 # 指数退避:2s 起步,封顶 60s,避免高频打接口触发限频
-                tmp_backoff_interval = min(60, 2 ** min(tmp_fail_count, 6))
+                exponent = min(tmp_fail_count, _policy.LINK_RECONNECT_BACKOFF_MAX_EXPONENT)
+                tmp_backoff_interval = min(
+                    _policy.LINK_RECONNECT_BACKOFF_MAX, _policy.LINK_RECONNECT_BACKOFF_BASE ** exponent
+                )
                 self.log(
                     1,
                     'OlivOS qqGuild link server [' + self.Proc_name + '] websocket retry in '
@@ -198,8 +205,8 @@ class server(OlivOS.API.Proc_templet):
         tmp_ws_item = self.Proc_data['extend_data']['ws_item']
         while self.Proc_data['extend_data']['pulse_interval'] is not None:
             tmp_pulse_interval = self.Proc_data['extend_data']['pulse_interval']
-            if tmp_pulse_interval > 1:
-                tmp_pulse_interval -= 1
+            if tmp_pulse_interval > _policy.LINK_HEARTBEAT_SEND_AHEAD:
+                tmp_pulse_interval -= _policy.LINK_HEARTBEAT_SEND_AHEAD
             time.sleep(tmp_pulse_interval)
             tmp_data = OlivOS.qqGuildv2SDK.PAYLOAD.sendHeartbeat(
                 self.Proc_data['extend_data']['last_s']
@@ -213,7 +220,9 @@ class server(OlivOS.API.Proc_templet):
             tmp_last_rx_time = self.Proc_data['extend_data']['last_rx_time']
             if (
                 tmp_last_rx_time is not None
-                and time.time() - tmp_last_rx_time > tmp_pulse_interval * 2 + 15
+                and time.time() - tmp_last_rx_time > (
+                    tmp_pulse_interval * _policy.LINK_HEARTBEAT_MISSED_INTERVALS + _policy.LINK_HEARTBEAT_GRACE
+                )
             ):
                 # 链路静默过久(心跳 ACK/事件均无),判定为半开连接,强制断开触发重连(可 Resume)
                 self.log(1, 'OlivOS qqGuild link server [' + self.Proc_name + '] websocket pulse timeout')
