@@ -73,8 +73,9 @@ class QQBindRemote:
 class ChromeSession:
     """每个测试模块复用一个 Chrome，避免 CI 连续启动浏览器产生随机初始化失败。"""
 
-    def __init__(self, profile):
+    def __init__(self, profile, *, app_url=None):
         self.profile = Path(profile)
+        self.app_url = app_url
         self.driver = None
         self.coverage_enabled = coverage_enabled()
         self.coverage_directory = coverage_directory()
@@ -182,6 +183,8 @@ class ChromeSession:
         for argument in ('--headless=new', '--no-first-run', '--disable-background-networking',
                          '--window-size=1440,1000', f'--user-data-dir={self.profile}'):
             options.add_argument(argument)
+        if self.app_url:
+            options.add_argument(f'--app={self.app_url}')
         if os.environ.get('OLIVOS_CHROME_BINARY'):
             options.binary_location = os.environ['OLIVOS_CHROME_BINARY']
         path = os.environ.get('OLIVOS_CHROMEDRIVER')

@@ -47,6 +47,15 @@
   --danger-bg: #fdeeee;
   --danger-border: #f0b6bb;
   --control-disabled-opacity: 0.55;
+  /* 普通浏览器和 WebView 已由宿主窗口避让状态栏；只有独立/全屏模式
+     才需要页面自己补顶部安全区。Android WebView 在非 cover 视口里
+     也会返回非零 safe-area，直接叠加会出现双倍顶部留白。 */
+  --safe-area-top: 0px;
+}
+@media (display-mode: standalone), (display-mode: minimal-ui), (display-mode: fullscreen) {
+  :root {
+    --safe-area-top: env(safe-area-inset-top, 0px);
+  }
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
@@ -414,7 +423,7 @@ aside {
 }
 .sidebar-head {
   flex: 0 0 auto;
-  padding: calc(24px + env(safe-area-inset-top)) 16px 12px;
+  padding: calc(24px + var(--safe-area-top, 0px)) 16px 12px;
   border-bottom: 1px solid var(--line);
   background: var(--panel);
   display: flex;
@@ -1093,7 +1102,7 @@ main {
   align-items: center;
   gap: 12px;
   margin: 0 calc(-1 * var(--page-padding-inline)) 9px;
-  padding: calc(var(--page-padding-block) + env(safe-area-inset-top)) var(--page-padding-inline) 10px;
+  padding: calc(var(--page-padding-block) + var(--safe-area-top, 0px)) var(--page-padding-inline) 10px;
   border-bottom: 1px solid var(--line);
   background: var(--bg);
 }
@@ -2288,7 +2297,7 @@ body.performance-nav-open .performance-nav-toggle svg {
   }
   .performance-nav-drawer {
     position: sticky;
-    top: env(safe-area-inset-top, 0);
+    top: var(--safe-area-top, 0px);
     z-index: 3;
   }
   .performance-categories {
@@ -3452,7 +3461,7 @@ dialog::backdrop {
     max-width: 100%;
     height: 100dvh;
     padding:
-      calc(16px + env(safe-area-inset-top))
+      calc(16px + var(--safe-area-top, 0px))
       12px
       calc(16px + env(safe-area-inset-bottom));
     border-left: 1px solid var(--line);
@@ -3617,7 +3626,7 @@ dialog::backdrop {
       visibility 0s linear 180ms;
   }
   .sidebar-head {
-    padding: calc(16px + env(safe-area-inset-top)) 16px 12px;
+    padding: calc(16px + var(--safe-area-top, 0px)) 16px 12px;
   }
   .sidebar-scroll {
     gap: 20px;
@@ -3714,7 +3723,7 @@ dialog::backdrop {
 /* 矮视口收紧头尾留白，把可用高度留给中段导航。 */
 @media (max-height: 760px) {
   .sidebar-head {
-    padding-top: calc(16px + env(safe-area-inset-top));
+    padding-top: calc(16px + var(--safe-area-top, 0px));
     padding-bottom: 10px;
   }
   .sidebar-scroll {
