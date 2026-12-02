@@ -12,6 +12,7 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 @Desc      :   WebUI 本机密码存储与迁移
 '''
 
+import errno
 import gc
 import getpass
 import hashlib
@@ -19,6 +20,7 @@ import hmac
 import json
 import os
 import secrets
+import socket
 import stat
 import sys
 import tempfile
@@ -28,6 +30,13 @@ from contextlib import contextmanager
 from pathlib import Path
 
 PASSWORD_MIN_LENGTH = 8
+_INSTANCE_LOCKS_GUARD = threading.Lock()
+_ACTIVE_INSTANCE_LOCKS = set()
+_LOCK_BUSY_MESSAGE = 'WebUI 正在进行其他本机操作或实例仍在运行，请稍后重试'
+_LINK_FALLBACK_ERRNOS = {
+    getattr(errno, name, None)
+    for name in ('EPERM', 'EXDEV', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EACCES')
+} - {None}
 
 
 def private_path(path):
@@ -57,43 +66,143 @@ def private_path(path):
         raise OSError('无法为 WebUI 认证文件设置当前用户专用权限') from None
 
 
+def _instance_lock_identity(root):
+    normalized = os.path.normcase(str(Path(root).resolve()))
+    digest = hashlib.sha256(normalized.encode('utf-8')).hexdigest()[:24]
+    if os.name == 'nt':
+        import win32security
+        from . import localAPI
+
+        user_sid = win32security.ConvertSidToStringSid(localAPI.current_sid())
+        user = hashlib.sha256(user_sid.encode('utf-8')).hexdigest()[:16]
+        return user, digest
+    return str(os.getuid()), digest
+
+
 @contextmanager
-def credential_lock(path):
-    """串行化启动迁移和离线重置，锁文件不保存凭据。"""
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    descriptor = os.open(str(path) + '.lock', os.O_RDWR | os.O_CREAT, 0o600)
+def _windows_instance_lock(user, digest, timeout=5.0):
+    import ctypes
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
+    kernel32.CreateMutexW.argtypes = [wintypes.LPVOID, wintypes.BOOL, wintypes.LPCWSTR]
+    kernel32.CreateMutexW.restype = wintypes.HANDLE
+    kernel32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    kernel32.WaitForSingleObject.restype = wintypes.DWORD
+    kernel32.ReleaseMutex.argtypes = [wintypes.HANDLE]
+    kernel32.ReleaseMutex.restype = wintypes.BOOL
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel32.CloseHandle.restype = wintypes.BOOL
+
+    name = 'Local\\OlivOS-WebUI-Manager-%s-%s' % (user, digest)
+    handle = kernel32.CreateMutexW(None, False, name)
+    if not handle:
+        raise OSError(_LOCK_BUSY_MESSAGE) from None
+    acquired = False
+    try:
+        deadline = time.monotonic() + timeout
+        while not acquired:
+            with _INSTANCE_LOCKS_GUARD:
+                if name not in _ACTIVE_INSTANCE_LOCKS:
+                    result = kernel32.WaitForSingleObject(handle, 0)
+                    if result in (0, 0x00000080):  # WAIT_OBJECT_0 / WAIT_ABANDONED
+                        _ACTIVE_INSTANCE_LOCKS.add(name)
+                        acquired = True
+                        break
+                    if result != 0x00000102:  # WAIT_TIMEOUT
+                        raise OSError(_LOCK_BUSY_MESSAGE) from None
+            if time.monotonic() >= deadline:
+                raise OSError(_LOCK_BUSY_MESSAGE) from None
+            time.sleep(0.05)
+        yield
+    finally:
+        if acquired:
+            try:
+                kernel32.ReleaseMutex(handle)
+            finally:
+                with _INSTANCE_LOCKS_GUARD:
+                    _ACTIVE_INSTANCE_LOCKS.discard(name)
+        kernel32.CloseHandle(handle)
+
+
+@contextmanager
+def _posix_temp_instance_lock(user, digest, timeout=5.0):
+    import fcntl
+
+    lock_dir = Path(tempfile.gettempdir()) / ('olivos-webui-%s-%s' % (user, digest))
+    try:
+        lock_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    except FileExistsError:
+        pass
+    os.chmod(lock_dir, 0o700)
+    lock_path = lock_dir / 'manager.lock'
+    descriptor = os.open(str(lock_path), os.O_RDWR | os.O_CREAT, 0o600)
     locked = False
     try:
-        private_path(str(path) + '.lock')
-        if os.fstat(descriptor).st_size == 0:
-            os.write(descriptor, b'\0')
-        deadline = time.monotonic() + 5
+        private_path(str(lock_path))
+        deadline = time.monotonic() + timeout
         while not locked:
             try:
-                if os.name == 'nt':
-                    import msvcrt
-                    os.lseek(descriptor, 0, os.SEEK_SET)
-                    msvcrt.locking(descriptor, msvcrt.LK_NBLCK, 1)
-                else:
-                    import fcntl
-                    fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 locked = True
             except OSError:
                 if time.monotonic() >= deadline:
-                    raise OSError('WebUI 正在进行其他本机操作或实例仍在运行，请稍后重试') from None
+                    raise OSError(_LOCK_BUSY_MESSAGE) from None
                 time.sleep(0.05)
         yield
     finally:
         if locked:
-            if os.name == 'nt':
-                import msvcrt
-                os.lseek(descriptor, 0, os.SEEK_SET)
-                msvcrt.locking(descriptor, msvcrt.LK_UNLCK, 1)
-            else:
-                import fcntl
-                fcntl.flock(descriptor, fcntl.LOCK_UN)
+            fcntl.flock(descriptor, fcntl.LOCK_UN)
         os.close(descriptor)
+
+
+@contextmanager
+def _linux_instance_lock(user, digest, timeout=5.0):
+    address = '\0olivos-webui-manager-%s-%s' % (user, digest)
+    deadline = time.monotonic() + timeout
+    sock = None
+    fallback = False
+    try:
+        while sock is None:
+            candidate = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            try:
+                candidate.bind(address)
+                sock = candidate
+            except OSError as error:
+                candidate.close()
+                if error.errno == errno.EADDRINUSE:
+                    if time.monotonic() >= deadline:
+                        raise OSError(_LOCK_BUSY_MESSAGE) from None
+                    time.sleep(0.05)
+                    continue
+                if error.errno in (errno.EPERM, errno.EACCES, errno.EAFNOSUPPORT, errno.EINVAL):
+                    fallback = True
+                    break
+                raise OSError(_LOCK_BUSY_MESSAGE) from None
+        if fallback:
+            remaining = max(0.0, deadline - time.monotonic())
+            with _posix_temp_instance_lock(user, digest, timeout=remaining):
+                yield
+        else:
+            yield
+    finally:
+        if sock is not None:
+            sock.close()
+
+
+@contextmanager
+def instance_lock(root, timeout=5.0):
+    """运行期实例互斥，不向实例目录写入任何 .lock 文件。"""
+    user, digest = _instance_lock_identity(root)
+    if os.name == 'nt':
+        with _windows_instance_lock(user, digest, timeout=timeout):
+            yield
+    elif sys.platform.startswith('linux'):
+        with _linux_instance_lock(user, digest, timeout=timeout):
+            yield
+    else:
+        with _posix_temp_instance_lock(user, digest, timeout=timeout):
+            yield
 
 
 def password_validation_error(password, confirmation):
@@ -164,7 +273,29 @@ def read_record(path):
         raise ValueError('WebUI 认证文件损坏，请从本机重置密码') from None
 
 
-def write_record(path, record):
+def _publish_record(temporary, path, overwrite=True):
+    if overwrite:
+        os.replace(temporary, path)
+        return
+    if os.name == 'nt':
+        # Windows 上 os.rename 不覆盖已存在目标，遇并发落盘由内核原子拒绝并抛 FileExistsError。
+        os.rename(temporary, path)
+        return
+    try:
+        os.link(temporary, path)
+    except OSError as error:
+        if error.errno == errno.EEXIST:
+            raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), str(path)) from None
+        if error.errno not in _LINK_FALLBACK_ERRNOS:
+            raise
+        if path.exists():
+            raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), str(path)) from None
+        os.replace(temporary, path)
+    else:
+        os.unlink(temporary)
+
+
+def write_record(path, record, overwrite=True):
     validate_record(record)
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -178,7 +309,7 @@ def write_record(path, record):
             os.fsync(output.fileno())
         if read_record(temporary) != record:
             raise OSError('WebUI 认证文件写入校验失败')
-        os.replace(temporary, path)
+        _publish_record(temporary, path, overwrite=overwrite)
         if os.name != 'nt':
             directory = os.open(str(path.parent), os.O_RDONLY)
             try:
@@ -372,43 +503,70 @@ def display_once(password, migrated=False):
         return False
 
 
+def _load_existing_record(path, legacy):
+    record = read_record(path)
+    # 恢复「新文件已落盘、旧文件尚未删除」之间被中断的迁移；新文件始终是认证真源。
+    if legacy.exists():
+        try:
+            password = legacy.read_text(encoding='utf-8').strip()
+        except FileNotFoundError:
+            return record
+        if verify(password, record) and display_once(password, migrated=True) is not False:
+            try:
+                legacy.unlink()
+            except FileNotFoundError:
+                pass
+    return record
+
+
 def initialize(root, config):
     path = auth_path(root, config)
     legacy = Path(root) / config.get('token_path', './conf/webui_token.txt')
     if path.resolve() == legacy.resolve():
         raise ValueError('WebUI 新认证文件不能与旧令牌文件使用同一路径')
-    with credential_lock(path):
-        if path.exists():
-            record = read_record(path)
-            # 恢复「新文件已落盘、旧文件尚未删除」之间被中断的迁移；新文件始终是认证真源。
-            if legacy.exists():
-                password = legacy.read_text(encoding='utf-8').strip()
-                if verify(password, record) and display_once(password, migrated=True) is not False:
-                    legacy.unlink()
-            return record
-        if legacy.exists():
+    if path.exists():
+        return _load_existing_record(path, legacy)
+    if legacy.exists():
+        try:
             password = legacy.read_text(encoding='utf-8').strip()
-            # 历史令牌可能很短，迁移必须原样接受，强度只约束新设置的密码。
-            record = password_record(password, enforce_strength=False)
-            write_record(path, record)
-            if not verify(password, read_record(path)):
-                raise OSError('WebUI 密码迁移校验失败')
-            # 迁移后密码与原令牌一致：展示失败时保留旧令牌，它是该密码唯一可读的副本。
-            if display_once(password, migrated=True) is not False:
+        except FileNotFoundError:
+            if path.exists():
+                return _load_existing_record(path, legacy)
+            raise
+        # 历史令牌可能很短，迁移必须原样接受，强度只约束新设置的密码。
+        record = password_record(password, enforce_strength=False)
+        try:
+            write_record(path, record, False)
+        except FileExistsError:
+            return _load_existing_record(path, legacy)
+        if not verify(password, read_record(path)):
+            raise OSError('WebUI 密码迁移校验失败')
+        # 迁移后密码与原令牌一致：展示失败时保留旧令牌，它是该密码唯一可读的副本。
+        if display_once(password, migrated=True) is not False:
+            try:
                 legacy.unlink()
-            return record
-        # 后台实例不能把新生成的密码写进服务日志。
-        can_display = windows_desktop_available() or interactive_output()
-        if not can_display:
-            raise ValueError('尚未设置 WebUI 密码，请在实例目录执行 --reset-webui-password 后再启用 WebUI')
-        password = secrets.token_urlsafe(24)
-        record = password_record(password)
-        write_record(path, record)
-        if display_once(password) is False:
-            # 没人看到的密码等于不可登录，撤销本次生成，下次启动重新生成。
-            path.unlink(missing_ok=True)
-            raise OSError('无法显示 WebUI 初始密码，已撤销本次生成的密码，请重启或从本机重置密码')
+            except FileNotFoundError:
+                pass
         return record
+    # 后台实例不能把新生成的密码写进服务日志。
+    can_display = windows_desktop_available() or interactive_output()
+    if not can_display:
+        raise ValueError('尚未设置 WebUI 密码，请在实例目录执行 --reset-webui-password 后再启用 WebUI')
+    password = secrets.token_urlsafe(24)
+    record = password_record(password)
+    try:
+        write_record(path, record, False)
+    except FileExistsError:
+        return _load_existing_record(path, legacy)
+    if display_once(password) is False:
+        # 没人看到的密码等于不可登录，仅当文件内容仍是本次写入时撤销，避免误删并发重置的新凭据。
+        try:
+            if read_record(path) == record:
+                path.unlink()
+        except (OSError, ValueError):
+            pass
+        raise OSError('无法显示 WebUI 初始密码，已撤销本次生成的密码，请重启或从本机重置密码')
+    return record
 
 
 def reset_offline(root, config, record):
@@ -416,14 +574,13 @@ def reset_offline(root, config, record):
     legacy = Path(root) / config.get('token_path', './conf/webui_token.txt')
     if path.resolve() == legacy.resolve():
         raise ValueError('WebUI 新认证文件不能与旧令牌文件使用同一路径')
-    with credential_lock(path):
-        write_record(path, record)
-        if legacy.exists():
-            try:
-                legacy.unlink()
-            except OSError:
-                # 旧令牌此时只是残留文件：认证以新文件为准，删除失败不影响本次重置。
-                pass
+    write_record(path, record)
+    if legacy.exists():
+        try:
+            legacy.unlink()
+        except OSError:
+            # 旧令牌此时只是残留文件：认证以新文件为准，删除失败不影响本次重置。
+            pass
 
 
 def set_local_password(root, record):
@@ -434,8 +591,8 @@ def set_local_password(root, record):
     try:
         localAPI.request(root, {'action': 'reset', 'record': record})
     except FileNotFoundError:
-        # 运行期锁覆盖整个服务生命周期，不能因管理入口/监听元数据缺失而误判为离线。
-        with credential_lock(root / 'data/webui/manager'):
+        # 运行期互斥覆盖整个服务生命周期，不能因管理入口/监听元数据缺失而误判为离线。
+        with instance_lock(root):
             if serverAPI.active_listener(root) is not None:
                 raise OSError('WebUI 正在运行但无法连接本机管理入口，未修改密码') from None
             reset_offline(root, config, record)
