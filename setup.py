@@ -20,7 +20,7 @@ with open('README.md', 'r', encoding='utf-8') as f:
 
 setuptools.setup(
     name='olivos',
-    version='0.11.48',
+    version='1.0.7',
     description='OlivOS - Witness Union',
     long_description=long_description,
     long_description_content_type='text/markdown',
