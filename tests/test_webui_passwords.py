@@ -458,7 +458,7 @@ def test_initialize_and_offline_reset_never_create_lock_files(tmp_path, monkeypa
     legacy = tmp_path / 'conf/webui_token.txt'
     legacy.parent.mkdir()
     legacy.write_text('legacy-lockless-password', encoding='utf-8')
-    monkeypatch.setattr(authAPI, 'display_password', lambda value, migrated=False: True)
+    monkeypatch.setattr(authAPI, 'display_password', lambda value, migrated=False, **kwargs: True)
 
     migrated = authAPI.initialize(tmp_path, serverAPI.DEFAULT_SERVER)
     assert authAPI.verify('legacy-lockless-password', migrated)
@@ -490,8 +490,8 @@ def test_concurrent_initialize_converges_without_lock_files(tmp_path, monkeypatc
         legacy.write_text('concurrent-legacy-password', encoding='utf-8')
     else:
         monkeypatch.setattr(authAPI, 'interactive_output', lambda: True)
-        monkeypatch.setattr(authAPI, 'windows_desktop_available', lambda: False)
-    monkeypatch.setattr(authAPI, 'display_password', lambda value, migrated=False: True)
+        monkeypatch.setattr(authAPI, 'windows_desktop_available', lambda: False, raising=False)
+    monkeypatch.setattr(authAPI, 'display_password', lambda value, migrated=False, **kwargs: True)
 
     barrier = threading.Barrier(6)
     records = []

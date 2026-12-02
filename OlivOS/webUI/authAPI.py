@@ -12,7 +12,6 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 @Desc      :   WebUI 本机密码存储与迁移
 '''
 
-import errno
 import gc
 import getpass
 import hashlib
@@ -20,7 +19,6 @@ import hmac
 import json
 import os
 import secrets
-import socket
 import stat
 import sys
 import tempfile
@@ -28,9 +26,12 @@ import threading
 import time
 from contextlib import contextmanager
 from pathlib import Path
+import errno
+import socket
+import threading as _threading
 
 PASSWORD_MIN_LENGTH = 8
-_INSTANCE_LOCKS_GUARD = threading.Lock()
+_INSTANCE_LOCKS_GUARD = _threading.Lock()
 _ACTIVE_INSTANCE_LOCKS = set()
 _LOCK_BUSY_MESSAGE = 'WebUI 正在进行其他本机操作或实例仍在运行，请稍后重试'
 _LINK_FALLBACK_ERRNOS = {
@@ -80,7 +81,7 @@ def _instance_lock_identity(root):
 
 
 @contextmanager
-def _windows_instance_lock(user, digest, timeout=5.0):
+def _windows_kernel_lock(scope, user, digest, timeout=5.0):
     import ctypes
     from ctypes import wintypes
 
@@ -94,7 +95,7 @@ def _windows_instance_lock(user, digest, timeout=5.0):
     kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
     kernel32.CloseHandle.restype = wintypes.BOOL
 
-    name = 'Local\\OlivOS-WebUI-Manager-%s-%s' % (user, digest)
+    name = 'Local\\OlivOS-WebUI-%s-%s-%s' % (scope, user, digest)
     handle = kernel32.CreateMutexW(None, False, name)
     if not handle:
         raise OSError(_LOCK_BUSY_MESSAGE) from None
@@ -126,7 +127,7 @@ def _windows_instance_lock(user, digest, timeout=5.0):
 
 
 @contextmanager
-def _posix_temp_instance_lock(user, digest, timeout=5.0):
+def _posix_temp_kernel_lock(scope, user, digest, timeout=5.0):
     import fcntl
 
     lock_dir = Path(tempfile.gettempdir()) / ('olivos-webui-%s-%s' % (user, digest))
@@ -135,7 +136,7 @@ def _posix_temp_instance_lock(user, digest, timeout=5.0):
     except FileExistsError:
         pass
     os.chmod(lock_dir, 0o700)
-    lock_path = lock_dir / 'manager.lock'
+    lock_path = lock_dir / ('%s.lock' % scope)
     descriptor = os.open(str(lock_path), os.O_RDWR | os.O_CREAT, 0o600)
     locked = False
     try:
@@ -157,8 +158,8 @@ def _posix_temp_instance_lock(user, digest, timeout=5.0):
 
 
 @contextmanager
-def _linux_instance_lock(user, digest, timeout=5.0):
-    address = '\0olivos-webui-manager-%s-%s' % (user, digest)
+def _linux_kernel_lock(scope, user, digest, timeout=5.0):
+    address = '\0olivos-webui-%s-%s-%s' % (scope, user, digest)
     deadline = time.monotonic() + timeout
     sock = None
     fallback = False
@@ -181,7 +182,7 @@ def _linux_instance_lock(user, digest, timeout=5.0):
                 raise OSError(_LOCK_BUSY_MESSAGE) from None
         if fallback:
             remaining = max(0.0, deadline - time.monotonic())
-            with _posix_temp_instance_lock(user, digest, timeout=remaining):
+            with _posix_temp_kernel_lock(scope, user, digest, timeout=remaining):
                 yield
         else:
             yield
@@ -191,18 +192,31 @@ def _linux_instance_lock(user, digest, timeout=5.0):
 
 
 @contextmanager
-def instance_lock(root, timeout=5.0):
-    """运行期实例互斥，不向实例目录写入任何 .lock 文件。"""
-    user, digest = _instance_lock_identity(root)
+def _kernel_lock(scope, target, timeout=5.0):
+    user, digest = _instance_lock_identity(target)
     if os.name == 'nt':
-        with _windows_instance_lock(user, digest, timeout=timeout):
+        with _windows_kernel_lock(scope, user, digest, timeout=timeout):
             yield
     elif sys.platform.startswith('linux'):
-        with _linux_instance_lock(user, digest, timeout=timeout):
+        with _linux_kernel_lock(scope, user, digest, timeout=timeout):
             yield
     else:
-        with _posix_temp_instance_lock(user, digest, timeout=timeout):
+        with _posix_temp_kernel_lock(scope, user, digest, timeout=timeout):
             yield
+
+
+@contextmanager
+def instance_lock(root, timeout=5.0):
+    """运行期实例互斥，不向实例目录写入任何 .lock 文件。"""
+    with _kernel_lock('manager', root, timeout=timeout):
+        yield
+
+
+@contextmanager
+def credential_lock(path, timeout=5.0):
+    """凭据读写互斥，使用内核级锁，不向实例目录写入任何 .lock 文件。"""
+    with _kernel_lock('credential', path, timeout=timeout):
+        yield
 
 
 def password_validation_error(password, confirmation):
@@ -503,70 +517,43 @@ def display_once(password, migrated=False):
         return False
 
 
-def _load_existing_record(path, legacy):
-    record = read_record(path)
-    # 恢复「新文件已落盘、旧文件尚未删除」之间被中断的迁移；新文件始终是认证真源。
-    if legacy.exists():
-        try:
-            password = legacy.read_text(encoding='utf-8').strip()
-        except FileNotFoundError:
-            return record
-        if verify(password, record) and display_once(password, migrated=True) is not False:
-            try:
-                legacy.unlink()
-            except FileNotFoundError:
-                pass
-    return record
-
-
 def initialize(root, config):
     path = auth_path(root, config)
     legacy = Path(root) / config.get('token_path', './conf/webui_token.txt')
     if path.resolve() == legacy.resolve():
         raise ValueError('WebUI 新认证文件不能与旧令牌文件使用同一路径')
-    if path.exists():
-        return _load_existing_record(path, legacy)
-    if legacy.exists():
-        try:
+    with credential_lock(path):
+        if path.exists():
+            record = read_record(path)
+            # 恢复「新文件已落盘、旧文件尚未删除」之间被中断的迁移；新文件始终是认证真源。
+            if legacy.exists():
+                password = legacy.read_text(encoding='utf-8').strip()
+                if verify(password, record) and display_once(password, migrated=True) is not False:
+                    legacy.unlink()
+            return record
+        if legacy.exists():
             password = legacy.read_text(encoding='utf-8').strip()
-        except FileNotFoundError:
-            if path.exists():
-                return _load_existing_record(path, legacy)
-            raise
-        # 历史令牌可能很短，迁移必须原样接受，强度只约束新设置的密码。
-        record = password_record(password, enforce_strength=False)
-        try:
-            write_record(path, record, False)
-        except FileExistsError:
-            return _load_existing_record(path, legacy)
-        if not verify(password, read_record(path)):
-            raise OSError('WebUI 密码迁移校验失败')
-        # 迁移后密码与原令牌一致：展示失败时保留旧令牌，它是该密码唯一可读的副本。
-        if display_once(password, migrated=True) is not False:
-            try:
+            # 历史令牌可能很短，迁移必须原样接受，强度只约束新设置的密码。
+            record = password_record(password, enforce_strength=False)
+            write_record(path, record)
+            if not verify(password, read_record(path)):
+                raise OSError('WebUI 密码迁移校验失败')
+            # 迁移后密码与原令牌一致：展示失败时保留旧令牌，它是该密码唯一可读的副本。
+            if display_once(password, migrated=True) is not False:
                 legacy.unlink()
-            except FileNotFoundError:
-                pass
+            return record
+        # 后台实例不能把新生成的密码写进服务日志。
+        can_display = windows_desktop_available() or interactive_output()
+        if not can_display:
+            raise ValueError('尚未设置 WebUI 密码，请在实例目录执行 --reset-webui-password 后再启用 WebUI')
+        password = secrets.token_urlsafe(24)
+        record = password_record(password)
+        write_record(path, record)
+        if display_once(password) is False:
+            # 没人看到的密码等于不可登录，撤销本次生成，下次启动重新生成。
+            path.unlink(missing_ok=True)
+            raise OSError('无法显示 WebUI 初始密码，已撤销本次生成的密码，请重启或从本机重置密码')
         return record
-    # 后台实例不能把新生成的密码写进服务日志。
-    can_display = windows_desktop_available() or interactive_output()
-    if not can_display:
-        raise ValueError('尚未设置 WebUI 密码，请在实例目录执行 --reset-webui-password 后再启用 WebUI')
-    password = secrets.token_urlsafe(24)
-    record = password_record(password)
-    try:
-        write_record(path, record, False)
-    except FileExistsError:
-        return _load_existing_record(path, legacy)
-    if display_once(password) is False:
-        # 没人看到的密码等于不可登录，仅当文件内容仍是本次写入时撤销，避免误删并发重置的新凭据。
-        try:
-            if read_record(path) == record:
-                path.unlink()
-        except (OSError, ValueError):
-            pass
-        raise OSError('无法显示 WebUI 初始密码，已撤销本次生成的密码，请重启或从本机重置密码')
-    return record
 
 
 def reset_offline(root, config, record):
@@ -574,13 +561,14 @@ def reset_offline(root, config, record):
     legacy = Path(root) / config.get('token_path', './conf/webui_token.txt')
     if path.resolve() == legacy.resolve():
         raise ValueError('WebUI 新认证文件不能与旧令牌文件使用同一路径')
-    write_record(path, record)
-    if legacy.exists():
-        try:
-            legacy.unlink()
-        except OSError:
-            # 旧令牌此时只是残留文件：认证以新文件为准，删除失败不影响本次重置。
-            pass
+    with credential_lock(path):
+        write_record(path, record)
+        if legacy.exists():
+            try:
+                legacy.unlink()
+            except OSError:
+                # 旧令牌此时只是残留文件：认证以新文件为准，删除失败不影响本次重置。
+                pass
 
 
 def set_local_password(root, record):
