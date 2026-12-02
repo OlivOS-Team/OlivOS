@@ -3515,6 +3515,15 @@ def test_mobile_sidebar_swipe_does_not_steal_horizontal_table_scroll(account_tra
     assert browser.attribute('#sidebar-toggle', 'aria-expanded') == 'false'
 
 
+def wait_sidebar_open_settled(browser):
+    browser.wait.until(lambda _: browser.driver.execute_script('''
+        const sidebar = document.getElementById('sidebar');
+        return document.getElementById('shell').dataset.sidebarOpen === 'true' &&
+            sidebar.getBoundingClientRect().left >= -1 &&
+            sidebar.getAnimations().every(animation => animation.playState === 'finished');
+    '''))
+
+
 @pytest.mark.browser
 def test_mobile_plugin_timezone_label_swipes_without_opening_select(browser, qr_device):
     script = browser.driver.execute_script
@@ -3532,6 +3541,7 @@ def test_mobile_plugin_timezone_label_swipes_without_opening_select(browser, qr_
     drawer_touch(browser, 'touchMove', x + 80, y)
     drawer_touch(browser, 'touchEnd')
     browser.wait.until(lambda _: browser.attribute('#sidebar-toggle', 'aria-expanded') == 'true')
+    wait_sidebar_open_settled(browser)
     assert not script('return !!document.querySelector(".select-menu")')
     browser.click('#sidebar-close')
     browser.wait.until(lambda _: script('return document.getElementById("sidebar").getBoundingClientRect().right <= 0'))
@@ -3612,6 +3622,7 @@ def test_mobile_plugin_page_sidebar_swipe_uses_header_not_frame(browser, qr_devi
         drawer_touch(browser, 'touchEnd')
     browser.wait.until(lambda _: browser.attribute('#sidebar-toggle', 'aria-expanded') == str(opened).lower())
     if opened:
+        wait_sidebar_open_settled(browser)
         browser.click('#sidebar-close')
     browser.driver.switch_to.frame(browser.find('#plugin-frame-container iframe').raw())
     assert browser.attribute('#draft', 'value') == 'plugin keeps its input'
