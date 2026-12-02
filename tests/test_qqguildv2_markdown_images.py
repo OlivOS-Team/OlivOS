@@ -861,7 +861,11 @@ def test_create_markdown_message_allows_empty_image_sizes_dict(monkeypatch):
         ({'cover': 'a.png'}, {'cover': (300.5, 200)}, 'image_sizes values must be (width, height) positive integers'),
         ({'cover': 'a.png'}, {'cover': ('300', '300')}, 'image_sizes values must be (width, height) positive integers'),
         ({'cover': 'a.png'}, {'cover': (300,)}, 'image_sizes values must be (width, height) positive integers'),
-        ({'cover': 'a.png'}, {'cover': (300, 200, 100)}, 'image_sizes values must be (width, height) positive integers'),
+        (
+            {'cover': 'a.png'},
+            {'cover': (300, 200, 100)},
+            'image_sizes values must be (width, height) positive integers'
+        ),
         ({'cover': 'a.png'}, {'cover': None}, 'image_sizes values must be (width, height) positive integers'),
     ]
 )
@@ -1011,7 +1015,11 @@ def test_delete_markdown_image_retries_and_validates(monkeypatch):
     monkeypatch.setattr(common.time, 'sleep', Mock())
     target = _target_event()
 
-    for bad_id in (None, '', True, [], {'image_id': 'x'}, 'a/b', 'a\\b', '../x', 'id?x=1', 'id#1', 'a%2fb', 'id\n1', 'bad id'):
+    bad_ids = (
+        None, '', True, [], {'image_id': 'x'},
+        'a/b', 'a\\b', '../x', 'id?x=1', 'id#1', 'a%2fb', 'id\n1', 'bad id'
+    )
+    for bad_id in bad_ids:
         bad = SDK.event_action.delete_markdown_image(target, bad_id)
         assert bad['active'] is False
         assert bad['data']['error'] in ('image_id is required', 'image_id is invalid')
