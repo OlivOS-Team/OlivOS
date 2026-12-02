@@ -30,6 +30,7 @@ from OlivOS.adapter.qqGuild import qqGuildv2SDKCommon as common
 
 SDK = OlivOS.qqGuildv2SDK
 BUTTON_DATA = '{"value":"&amp;[OP:at,id=42]"}'
+BUTTON_EVENT_ID = 'INTERACTION_CREATE:interaction-1'
 SCENES = [
     ('group', 1, {'group_openid': 'group', 'group_member_openid': 'member'},
      'qq_group', 'group', 'member', 'group', None),
@@ -63,9 +64,9 @@ def ack(monkeypatch):
     return callback, completed
 
 
-def interaction(bot, body):
+def interaction(bot, body, payload_id=BUTTON_EVENT_ID):
     return SDK.event(SDK.PAYLOAD.rxPacket({
-        'op': 0, 's': 7, 'id': 'INTERACTION_CREATE:interaction-1',
+        'op': 0, 's': 7, 'id': payload_id,
         't': 'INTERACTION_CREATE', 'd': body
     }), bot)
 
@@ -122,8 +123,8 @@ def test_button_click_reaches_plugin_with_original_data(
     assert event.data.extend['chat_type'] == target_type
     assert event.data.extend['chat_id'] == chat_id
     assert event.data.extend['interaction_id'] == 'interaction-1'
-    assert event.data.extend['event_id'] == 'interaction-1'
-    assert event.data.extend['qq_payload_id'] == 'INTERACTION_CREATE:interaction-1'
+    assert event.data.extend['event_id'] == (BUTTON_EVENT_ID if scene != 'guild' else 'interaction-1')
+    assert event.data.extend['qq_payload_id'] == BUTTON_EVENT_ID
     assert event.data.extend['qq_event_data'] == original
     assert body == original
     assert common.sdkUnhandledEventInfo == {}
@@ -331,15 +332,23 @@ def test_button_click_log_identifies_event_without_logging_button_data(bot, ack)
 
 
 @pytest.mark.parametrize('scene,chat_type,fields,target_type,chat_id,user_id,group_id,host_id', SCENES[:2])
-def test_button_click_can_use_interaction_id_for_passive_qq_message(
+def test_button_click_resolves_envelope_id_for_passive_qq_message(
     bot, ack, scene, chat_type, fields, target_type, chat_id, user_id, group_id, host_id
 ):
     event = OlivOS.API.Event(interaction(bot, button_body(scene, chat_type, fields)))
     assert event.active
     event.bot_info = bot
-    assert SDK.event_action._resolve_qq_passive_ids(event, target_type, chat_id) == (None, 'interaction-1')
+    assert SDK.event_action._resolve_qq_passive_ids(event, target_type, chat_id) == (None, BUTTON_EVENT_ID)
     assert SDK.event_action._resolve_qq_passive_ids(event, target_type, 'another-chat') == (None, None)
     assert ack[1].wait(1)
+
+
+def test_button_without_envelope_id_can_ack_but_has_no_passive_message_id(bot, ack):
+    event = OlivOS.API.Event(interaction(bot, button_body(), payload_id=None))
+    assert event.active and event.data.extend['event_id'] is None
+    assert SDK.event_action._resolve_qq_passive_ids(event, 'qq_group', 'group') == (None, None)
+    assert ack[1].wait(1)
+    assert ack[0].call_args.args[1:] == ('interaction-1', 0)
 
 
 def test_button_click_auto_ack_sends_one_success_response(bot, monkeypatch):
@@ -365,8 +374,9 @@ def test_button_click_auto_ack_sends_one_success_response(bot, monkeypatch):
 
 
 @pytest.mark.parametrize('scene,chat_type,fields,target_type,chat_id,user_id,group_id,host_id', SCENES[:2])
+@pytest.mark.parametrize('markdown', [False, True], ids=['text-auto', 'markdown-explicit'])
 def test_button_click_indeapi_message_sends_passive_event_id(
-    bot, ack, monkeypatch, scene, chat_type, fields, target_type, chat_id, user_id, group_id, host_id
+    bot, ack, monkeypatch, scene, chat_type, fields, target_type, chat_id, user_id, group_id, host_id, markdown
 ):
     event = OlivOS.API.Event(interaction(bot, button_body(scene, chat_type, fields)))
     assert event.active
@@ -376,7 +386,12 @@ def test_button_click_indeapi_message_sends_passive_event_id(
     monkeypatch.setattr(common, 'getTokenNow', lambda _: None)
     monkeypatch.setattr(common, 'sdkMsgidinfo', {})
 
-    result = event.indeAPI.send_message(target_type, chat_id, '收到', flag_log=False)
+    if markdown:
+        result = event.indeAPI.create_markdown_message(
+            target_type, chat_id, {'content': '收到'}, event_id=event.data.extend['event_id'], flag_log=False
+        )
+    else:
+        result = event.indeAPI.send_message(target_type, chat_id, '收到', flag_log=False)
 
     assert result['active']
     request.assert_called_once()
@@ -386,9 +401,9 @@ def test_button_click_indeapi_message_sends_passive_event_id(
         '/v2/groups/group/messages' if target_type == 'qq_group' else '/v2/users/user/messages'
     )
     body = json.loads(kwargs['data'])
-    assert body['event_id'] == 'interaction-1'
+    assert body['event_id'] == BUTTON_EVENT_ID
     assert 'msg_id' not in body
-    assert body['content'] == '收到'
+    assert (body['markdown']['content'] if markdown else body['content']) == '收到'
     assert ack[1].wait(1)
 
 
@@ -418,9 +433,9 @@ def test_rejected_button_event_does_not_borrow_message_pool(bot, monkeypatch):
 
     assert original['active'] and next_result['active']
     assert [(body.get('event_id'), body.get('msg_id')) for body in posts] == [
-        ('interaction-1', None), (None, None), (None, None),
+        (BUTTON_EVENT_ID, None), (None, None), (None, None),
     ]
     diagnostic = original['data']['passive_fallbacks'][0]['passive_result']['data']['interaction_delivery']
-    assert diagnostic['event_id_matches_body'] and not diagnostic['event_id_matches_envelope']
+    assert diagnostic['event_id_matches_envelope'] and not diagnostic['event_id_matches_body']
     assert diagnostic['ack_error_code'] is None
     assert 'untrusted-ack-detail' not in repr(diagnostic)

@@ -5145,14 +5145,15 @@ def get_Event_from_SDK(target_event):
                 host_id=host_id,
                 message_id=resolved.get('message_id', None)
             )
+            payload_id = target_event.sdk_event.payload.data.id
             target_event.data.extend = {
                 'flag_from_qq': scene in ['group', 'c2c'],
                 'flag_from_direct': scene == 'c2c',
                 'chat_type': chat_type,
                 'chat_id': chat_id,
                 'interaction_id': interaction_id,
-                # PUT 使用 d.id；POST 仍保留原值，待真实首包证据确认外层 ID 的行为。
-                'event_id': interaction_id,
+                # 应答使用 d.id；群聊、单聊被动发信使用平台下发的完整外层 id。
+                'event_id': (payload_id or None) if scene in ('group', 'c2c') else interaction_id,
                 'qq_auto_ack': ack_scheduled,
                 'qq_interaction_observation': observation
             }
@@ -5892,13 +5893,13 @@ class event_action_common(object):
                     'send_elapsed_ms': round((time.monotonic() - observation['received_at']) * 1000)
                 }
                 res_data['data']['interaction_delivery'] = diagnostic
-                if not flag_success:
-                    event_action._log_qq_send_retry(
-                        target_event, chat_type, chat_id,
-                        '按钮被动发信 HTTP=%s code=%s %s' % (
-                            api_obj.res_code, api_code if type(api_code) is int else None, diagnostic
-                        )
-                    )
+                event_action._log_qq_send_retry(
+                    target_event, chat_type, chat_id,
+                    '按钮被动发信 HTTP=%s code=%s %s' % (
+                        api_obj.res_code, api_code if type(api_code) is int else None, diagnostic
+                    ),
+                    level=2 if flag_success else 3
+                )
         if flag_success and operation == 'send' and message_id is not None:
             # 机器人自己发出的消息也进内容缓存:
             # 频道内用户引用机器人消息时,get_msg 凭该缓存取回内容。
