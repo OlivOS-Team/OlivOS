@@ -4059,61 +4059,122 @@ def _get_qq_interaction_info(event_data):
     return interaction_id, interaction_type, interaction_data.get('resolved', None)
 
 
-def _get_qq_event_dedupe_key(bot_id, event_type, event_data):
+def _get_qq_message_dedupe_scope(event_type):
+    if event_type in ('GROUP_AT_MESSAGE_CREATE', 'GROUP_MESSAGE_CREATE'):
+        return 'qq_group_message'
+    if event_type in ('AT_MESSAGE_CREATE', 'MESSAGE_CREATE'):
+        return 'guild_channel_message'
+    return str(event_type)
+
+
+def _get_qq_event_dedupe_keys(bot_id, event_type, event_data, payload_id=None):
     if not isinstance(event_data, dict):
-        return None
+        return []
+    bot_key = str(bot_id)
+    has_payload_id = payload_id is not None and str(payload_id) != ''
+    keys = []
     if event_type in qqMessageEventTypes:
+        scope = _get_qq_message_dedupe_scope(event_type)
+        if has_payload_id:
+            keys.append((bot_key, 'payload_id', str(payload_id)))
         event_data_id = event_data.get('id', None)
+        if event_data_id is not None and str(event_data_id) != '':
+            keys.append((bot_key, 'message_id', scope, str(event_data_id)))
         scene_ext = _parse_qq_message_scene_ext(
             event_data.get('message_scene', None)
         )
         event_data_index = scene_ext.get('msg_idx', '')
+        if event_data_index is not None and str(event_data_index) != '':
+            keys.append((bot_key, 'msg_idx', scope, str(event_data_index)))
     elif event_type == 'GROUP_JOIN_REQUEST':
         event_data_id = event_data.get('join_request_id', None)
-        event_data_index = event_data.get('group_openid', '')
+        if event_data_id is not None and str(event_data_id) != '':
+            if has_payload_id:
+                keys.append((bot_key, 'payload_id', str(payload_id)))
+            keys.append((
+                bot_key,
+                'GROUP_JOIN_REQUEST',
+                str(event_data_id),
+                str(event_data.get('group_openid', ''))
+            ))
     elif event_type == 'INTERACTION_CREATE':
         event_data_id, interaction_type, resolved = _get_qq_interaction_info(event_data)
-        if interaction_type not in [11, 12] or (interaction_type == 11 and not isinstance(resolved, dict)):
-            return None
-        event_data_index = ''
-    else:
-        return None
-    if event_data_id is None or str(event_data_id) == '':
-        return None
-    return (
-        str(bot_id),
-        str(event_type),
-        str(event_data_id),
-        str(event_data_index)
+        if (
+            event_data_id is not None
+            and str(event_data_id) != ''
+            and interaction_type in [11, 12]
+            and (interaction_type != 11 or isinstance(resolved, dict))
+        ):
+            keys.append((bot_key, 'INTERACTION_CREATE', str(event_data_id), ''))
+    elif has_payload_id:
+        keys.append((bot_key, 'payload_id', str(payload_id)))
+    return keys
+
+
+def _get_qq_event_dedupe_key(bot_id, event_type, event_data, payload_id=None):
+    keys = _get_qq_event_dedupe_keys(
+        bot_id,
+        event_type,
+        event_data,
+        payload_id=payload_id
     )
+    return keys[0] if len(keys) > 0 else None
 
 
-def _is_qq_event_duplicate(dedupe_key, now=None):
-    if dedupe_key is None:
+def _normalize_qq_dedupe_keys(dedupe_keys):
+    if dedupe_keys is None:
+        return []
+    if isinstance(dedupe_keys, tuple):
+        if len(dedupe_keys) > 0 and isinstance(dedupe_keys[0], tuple):
+            return [key for key in dedupe_keys if key is not None]
+        return [dedupe_keys]
+    if isinstance(dedupe_keys, (list, set)):
+        return [key for key in dedupe_keys if key is not None]
+    return [dedupe_keys]
+
+
+def _check_and_record_qq_event_dedupe(cache, lock, dedupe_keys, now=None):
+    key_list = _normalize_qq_dedupe_keys(dedupe_keys)
+    if len(key_list) == 0:
         return False
     if now is None:
         now = time.monotonic()
-    with qqEventDedupeLock:
+    with lock:
         expired_keys = [
             cache_key
-            for cache_key, expires_at in qqEventDedupeCache.items()
+            for cache_key, expires_at in cache.items()
             if expires_at <= now
         ]
         for cache_key in expired_keys:
-            qqEventDedupeCache.pop(cache_key, None)
-        expires_at = qqEventDedupeCache.get(dedupe_key, None)
-        if expires_at is not None and expires_at > now:
-            return True
-        qqEventDedupeCache[dedupe_key] = now + _policy.qqEventDedupeTTL
-        overflow_size = len(qqEventDedupeCache) - _policy.qqEventDedupeMaxSize
+            cache.pop(cache_key, None)
+        is_duplicate = False
+        for key in key_list:
+            expires_at = cache.get(key, None)
+            if expires_at is not None and expires_at > now:
+                is_duplicate = True
+                break
+        new_expires_at = now + _policy.qqEventDedupeTTL
+        for key in key_list:
+            if key not in cache:
+                cache[key] = new_expires_at
+        overflow_size = len(cache) - _policy.qqEventDedupeMaxSize
         if overflow_size > 0:
             oldest_items = sorted(
-                qqEventDedupeCache.items(),
+                cache.items(),
                 key=lambda cache_item: cache_item[1]
             )[:overflow_size]
             for cache_key, _ in oldest_items:
-                qqEventDedupeCache.pop(cache_key, None)
-    return False
+                cache.pop(cache_key, None)
+    return is_duplicate
+
+
+def _is_qq_event_duplicate(dedupe_keys, now=None):
+    return _check_and_record_qq_event_dedupe(
+        qqEventDedupeCache,
+        qqEventDedupeLock,
+        dedupe_keys,
+        now=now
+    )
 
 
 def _set_qq_group_member_event(
@@ -4398,17 +4459,19 @@ def get_Event_from_SDK(target_event):
         platform_platform=target_event.platform['platform'],
         platform_model=target_event.platform['model']
     )
+    payload_id = target_event.sdk_event.payload.data.id
     event_type = target_event.sdk_event.payload.data.t
     event_data = target_event.sdk_event.payload.data.d
-    _track_qq_pool_permission_event(plugin_event_bot_hash, event_type, event_data)
-    dedupe_key = _get_qq_event_dedupe_key(
+    dedupe_keys = _get_qq_event_dedupe_keys(
         plugin_event_bot_hash,
         event_type,
-        event_data
+        event_data,
+        payload_id=payload_id
     )
-    if _is_qq_event_duplicate(dedupe_key):
+    if _is_qq_event_duplicate(dedupe_keys):
         target_event.active = False
         return
+    _track_qq_pool_permission_event(plugin_event_bot_hash, event_type, event_data)
     if event_type == 'INTERACTION_CREATE':
         received_at = time.monotonic()
         interaction_id, interaction_type, resolved = _get_qq_interaction_info(event_data)
