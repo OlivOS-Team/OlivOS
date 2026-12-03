@@ -94,6 +94,15 @@ def apply_environment_config(config):
     return config
 
 
+def _runtime_password_display(runtime):
+    """从运行期组件中取原生 GUI 的密码展示入口；没有原生界面时返回 None。"""
+    for proc in (runtime or {}).values():
+        display = getattr(proc, 'request_webui_password', None)
+        if callable(display):
+            return display
+    return None
+
+
 class server(OlivOS.API.Proc_templet):
     def __init__(self, Proc_name='OlivOS_webUI', scan_interval=0.02, dead_interval=1,
                  rx_queue=None, tx_queue=None, control_queue=None, logger_proc=None,
@@ -151,10 +160,16 @@ class server(OlivOS.API.Proc_templet):
         self.sockets = set()
         self.local_manager = None
         self.credentials = None
+        password_display = _runtime_password_display(self.runtime)
         try:
-            self.credentials = authAPI.initialize(self.root, self.config)
+            if password_display is None:
+                self.credentials = authAPI.initialize(self.root, self.config)
+            else:
+                self.credentials = authAPI.initialize(
+                    self.root, self.config, password_display=password_display)
         except (OSError, ValueError):
             self.error = 'WebUI 认证初始化失败，请检查认证文件权限或执行 --reset-webui-password；其他组件继续运行'
+            authAPI.report_runtime_failure('webUI.auth')
         static_override = os.environ.get('OLIVOS_WEBUI_STATIC')
         if static_override:
             self.static_path = Path(static_override).resolve()

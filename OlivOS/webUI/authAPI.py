@@ -12,7 +12,6 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 @Desc      :   WebUI 本机密码存储与迁移
 '''
 
-import gc
 import getpass
 import hashlib
 import hmac
@@ -22,8 +21,8 @@ import secrets
 import stat
 import sys
 import tempfile
-import threading
 import time
+import traceback
 from contextlib import contextmanager
 from pathlib import Path
 import errno
@@ -339,185 +338,46 @@ def interactive_output():
     return bool(sys.stdin and sys.stdout and sys.stdin.isatty() and sys.stdout.isatty())
 
 
-def windows_desktop_available():
-    """只在可见的 Windows 窗口站显示本机密码，不向后台服务弹窗。"""
-    if os.name != 'nt':
-        return False
-    import ctypes
-    from ctypes import wintypes
-
-    class UserObjectFlags(ctypes.Structure):
-        _fields_ = [('inherit', wintypes.BOOL), ('reserved', wintypes.BOOL), ('flags', wintypes.DWORD)]
-
-    user32 = ctypes.windll.user32
-    user32.GetProcessWindowStation.restype = wintypes.HANDLE
-    user32.GetUserObjectInformationW.argtypes = [
-        wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD),
-    ]
-    flags = UserObjectFlags()
-    required = wintypes.DWORD()
-    station = user32.GetProcessWindowStation()
-    return bool(station and user32.GetUserObjectInformationW(
-        station, 1, ctypes.byref(flags), ctypes.sizeof(flags), ctypes.byref(required),
-    ) and flags.flags & 1)
-
-
-def password_dialog_icon():
-    """弹窗图标：优先当前工作目录，其次源码目录下的资源目录。"""
-    candidates = [
-        os.path.join('.', 'resource', 'tmp_favoricon.ico'),
-        str(Path(__file__).resolve().parents[2] / 'resource' / 'tmp_favoricon.ico'),
-    ]
-    for candidate in candidates:
-        if os.path.isfile(candidate):
-            return candidate
-    return None
-
-
-def show_password_dialog(password, migrated=False, on_ready=None):
-    """本机一次性窗口；密码可选中或点击复制，不经过日志和网页。"""
-    import tkinter
-
-    # 与原生终端共用一套色板，避免系统默认灰色控件与主界面割裂。
-    palette = {
-        'bg': '#00A0EA', 'text': '#FFFFFF', 'hint': '#BBE9FF', 'field': '#FFFFFF', 'ink': '#000000',
-        'primary': '#FFFFFF', 'primary_hover': '#BBE9FF',
-        'secondary': '#40C3FF', 'secondary_hover': '#80D7FF',
-    }
-    dialog_width, dialog_height = 480, 258
-    window = None
+def report_runtime_failure(source='webUI.auth'):
+    '''认证/密码显示失败写入 logfile；不记录密码内容。'''
+    details = traceback.format_exc()
     try:
-        window = tkinter.Tk()
-        window.title('OlivOS WebUI 密码（仅显示一次）')
-        window.resizable(False, False)
-        window.configure(bg=palette['bg'])
-        window.geometry('%dx%d+%d+%d' % (
-            dialog_width, dialog_height,
-            max(0, (window.winfo_screenwidth() - dialog_width) // 2),
-            max(0, (window.winfo_screenheight() - dialog_height) // 3),
-        ))
-        icon = password_dialog_icon()
-        if icon is not None:
-            try:
-                window.iconbitmap(icon)
-            except tkinter.TclError:
-                pass
-
-        def place_label(text, x, y, size=432, height=18, font=('TkDefaultFont 10'), fg=None, variable=None):
-            node = tkinter.Label(
-                window, text=text, textvariable=variable, bg=palette['bg'],
-                fg=fg or palette['text'], anchor='w', justify='left', font=font,
-            )
-            node.place(x=x, y=y, width=size, height=height)
-            return node
-
-        def place_button(text, command, x, y, size, primary):
-            base = palette['primary'] if primary else palette['secondary']
-            hover = palette['primary_hover'] if primary else palette['secondary_hover']
-            node = tkinter.Button(
-                window, text=text, command=command, bd=0, relief='flat', cursor='hand2',
-                bg=base, fg=palette['bg'] if primary else palette['text'],
-                activebackground=hover, activeforeground=palette['ink'],
-                font=('TkDefaultFont 10'),
-            )
-            node.bind('<Enter>', lambda event: node.configure(bg=hover))
-            node.bind('<Leave>', lambda event: node.configure(bg=base))
-            node.place(x=x, y=y, width=size, height=38)
-            return node
-
-        heading = 'WebUI 旧令牌已迁移' if migrated else 'WebUI 初始密码已生成'
-        subtitle = ('原令牌仍是登录密码，记录后可删除旧文件。' if migrated
-                    else '这是唯一一次显示，关闭后无法再次查看。')
-        place_label(heading, 24, 22, height=26, font=('TkDefaultFont 14 bold'))
-        place_label(subtitle, 24, 52, fg=palette['hint'])
-        place_label('当前 WebUI 密码', 24, 88, fg=palette['hint'])
-
-        value = tkinter.StringVar(window, value=password)
-        # 白色底框提供左右留白，输入框本身只读但仍可选中，方便手动复制或核对。
-        field = tkinter.Frame(window, bg=palette['field'], bd=0, highlightthickness=0)
-        field.place(x=24, y=108, width=432, height=44)
-        entry = tkinter.Entry(
-            field, textvariable=value, state='readonly', bd=0, highlightthickness=0,
-            readonlybackground=palette['field'], fg=palette['ink'], font=('TkFixedFont 12'),
-        )
-        entry.place(x=12, y=5, width=408, height=34)
-
-        status = tkinter.StringVar(window, value='请妥善保存；关闭后如忘记，可从本机托盘或终端重置。')
-        place_label('', 24, 162, variable=status, fg=palette['hint'])
-
-        def copy_password():
-            try:
-                window.clipboard_clear()
-                window.clipboard_append(password)
-                window.update_idletasks()
-                status.set('密码已复制，请勿粘贴到群聊、日志或其他公开位置。')
-            except tkinter.TclError:
-                status.set('复制失败，请在上方输入框中选中密码并手动复制。')
-            entry.selection_range(0, tkinter.END)
-            entry.focus_set()
-
-        place_button('复制密码', copy_password, 24, 194, 132, True)
-        place_button('关闭', window.destroy, 346, 194, 110, False)
-        window.bind('<Escape>', lambda event: window.destroy())
-        window.protocol('WM_DELETE_WINDOW', window.destroy)
-        window.update_idletasks()
-        if on_ready:
-            on_ready()
-        window.mainloop()
-        return True
-    except tkinter.TclError:
-        raise OSError('无法显示 WebUI 密码，请从本机重置密码') from None
-    finally:
-        if window is not None:
-            try:
-                window.destroy()
-            except tkinter.TclError:
-                pass
+        log_dir = Path('logfile').resolve()
+        log_dir.mkdir(parents=True, exist_ok=True)
+        log_path = log_dir / time.strftime('runtime-error-%Y%m%d-%H%M%S.log')
+        log_path.write_text('[%s]\n%s' % (source, details), encoding='utf-8')
+    except OSError:
+        pass
 
 
-def start_password_dialog(password, migrated=False):
-    """窗口在自己的线程创建和关闭；启动流程只等待窗口就绪，不等待用户操作。"""
-    ready = threading.Event()
-    failed = threading.Event()
-
-    def display():
-        try:
-            show_password_dialog(password, migrated=migrated, on_ready=ready.set)
-        except (OSError, RuntimeError):
-            failed.set()
-        finally:
-            # Tk 控件和回调包含循环引用，必须在创建解释器的线程内完成回收。
-            gc.collect()
-            ready.set()
-
-    worker = threading.Thread(target=display, name='WebUI-password-display', daemon=True)
-    worker.start()
-    if not ready.wait(5) or failed.is_set():
-        raise OSError('无法显示 WebUI 密码，请从本机重置密码')
-    return True
-
-
-def display_password(password, migrated=False):
+def display_password(password, migrated=False, password_display=None):
     # 只显示在本机交互界面，不进入日志队列、文件或重定向的 stdout。
     message = ('WebUI 旧令牌已迁移。' if migrated else 'WebUI 初始密码已生成。') + '\n当前 WebUI 密码：' + password
-    if windows_desktop_available():
-        # 源码和编译版均通过本机弹窗展示，托盘终端只显示普通日志。
-        return start_password_dialog(password, migrated=migrated)
+    if password_display is not None:
+        try:
+            return password_display(password, migrated=migrated)
+        except OSError:
+            # 原生窗口不可用时退回交互式终端，保持原有行为。
+            if not interactive_output():
+                raise
     if interactive_output():
         print(message, flush=True)
         return True
     return False
 
 
-def display_once(password, migrated=False):
+def display_once(password, migrated=False, password_display=None):
     """展示失败只返回 False，调用方据此决定旧令牌与本次生成的凭据能否删除。"""
     try:
-        return display_password(password, migrated=migrated)
+        if password_display is None:
+            return display_password(password, migrated=migrated)
+        return display_password(password, migrated=migrated, password_display=password_display)
     except OSError:
+        report_runtime_failure('webUI.password')
         return False
 
 
-def initialize(root, config):
+def initialize(root, config, password_display=None):
     path = auth_path(root, config)
     legacy = Path(root) / config.get('token_path', './conf/webui_token.txt')
     if path.resolve() == legacy.resolve():
@@ -528,7 +388,8 @@ def initialize(root, config):
             # 恢复「新文件已落盘、旧文件尚未删除」之间被中断的迁移；新文件始终是认证真源。
             if legacy.exists():
                 password = legacy.read_text(encoding='utf-8').strip()
-                if verify(password, record) and display_once(password, migrated=True) is not False:
+                if verify(password, record) and display_once(
+                        password, migrated=True, password_display=password_display) is not False:
                     legacy.unlink()
             return record
         if legacy.exists():
@@ -539,17 +400,17 @@ def initialize(root, config):
             if not verify(password, read_record(path)):
                 raise OSError('WebUI 密码迁移校验失败')
             # 迁移后密码与原令牌一致：展示失败时保留旧令牌，它是该密码唯一可读的副本。
-            if display_once(password, migrated=True) is not False:
+            if display_once(password, migrated=True, password_display=password_display) is not False:
                 legacy.unlink()
             return record
         # 后台实例不能把新生成的密码写进服务日志。
-        can_display = windows_desktop_available() or interactive_output()
+        can_display = interactive_output() or password_display is not None
         if not can_display:
             raise ValueError('尚未设置 WebUI 密码，请在实例目录执行 --reset-webui-password 后再启用 WebUI')
         password = secrets.token_urlsafe(24)
         record = password_record(password)
         write_record(path, record)
-        if display_once(password) is False:
+        if display_once(password, password_display=password_display) is False:
             # 没人看到的密码等于不可登录，撤销本次生成，下次启动重新生成。
             path.unlink(missing_ok=True)
             raise OSError('无法显示 WebUI 初始密码，已撤销本次生成的密码，请重启或从本机重置密码')

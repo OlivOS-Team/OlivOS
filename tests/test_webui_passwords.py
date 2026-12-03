@@ -96,7 +96,6 @@ def test_initial_password_is_displayed_once_and_never_written_as_plaintext(tmp_p
 
 def test_password_display_does_not_write_redirected_output(monkeypatch, capsys):
     monkeypatch.setattr(authAPI, 'interactive_output', lambda: False)
-    monkeypatch.setattr(authAPI, 'windows_desktop_available', lambda: False)
     monkeypatch.setattr(authAPI.sys, 'frozen', False, raising=False)
     assert authAPI.display_password('display-fixture-password', migrated=True) is False
     output = capsys.readouterr()
@@ -108,44 +107,62 @@ def test_password_display_does_not_write_redirected_output(monkeypatch, capsys):
 def test_source_windows_migration_displays_local_dialog_once_without_logging(
         tmp_path, monkeypatch, capsys, interactive):
     monkeypatch.setattr(authAPI, 'interactive_output', lambda: interactive)
-    monkeypatch.setattr(authAPI, 'windows_desktop_available', lambda: True)
     monkeypatch.setattr(authAPI.sys, 'frozen', False, raising=False)
     legacy = tmp_path / 'conf/webui_token.txt'
     legacy.parent.mkdir()
     legacy.write_text('dialog-fixture-password', encoding='utf-8')
     dialogs = []
-    monkeypatch.setattr(authAPI, 'show_password_dialog',
-                        lambda value, migrated=False, on_ready=None: dialogs.append((value, migrated)) or True)
-    record = authAPI.initialize(tmp_path, serverAPI.DEFAULT_SERVER)
+
+    def record_dialog(value, migrated=False):
+        dialogs.append((value, migrated))
+        return True
+    record = authAPI.initialize(
+        tmp_path, serverAPI.DEFAULT_SERVER, password_display=record_dialog)
     assert authAPI.verify('dialog-fixture-password', record)
     assert dialogs == [('dialog-fixture-password', True)]
-    assert not legacy.exists()
-    assert authAPI.initialize(tmp_path, serverAPI.DEFAULT_SERVER) == record
-    assert len(dialogs) == 1
     output = capsys.readouterr()
     assert output.out == output.err == ''
+    assert not legacy.exists()
+    assert authAPI.initialize(
+        tmp_path, serverAPI.DEFAULT_SERVER, password_display=record_dialog) == record
+    assert len(dialogs) == 1
 
 
-@pytest.mark.skipif(os.name != 'nt', reason='Windows local password dialog')
-def test_dialog_failure_preserves_legacy_password_for_retry(tmp_path, monkeypatch):
-    monkeypatch.setattr(authAPI, 'windows_desktop_available', lambda: True)
+def test_dialog_failure_falls_back_to_interactive_terminal(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(authAPI, 'interactive_output', lambda: True)
 
     def fail_dialog(*args, **kwargs):
         raise OSError('fixture display failure')
 
-    monkeypatch.setattr(authAPI, 'show_password_dialog', fail_dialog)
+    legacy = tmp_path / 'conf/webui_token.txt'
+    legacy.parent.mkdir()
+    legacy.write_text('dialog-fixture-password', encoding='utf-8')
+    record = authAPI.initialize(
+        tmp_path, serverAPI.DEFAULT_SERVER, password_display=fail_dialog)
+    assert authAPI.verify('dialog-fixture-password', record)
+    assert not legacy.exists()
+    output = capsys.readouterr()
+    assert 'dialog-fixture-password' in output.out
+    assert output.err == ''
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='Windows local password dialog')
+def test_dialog_failure_preserves_legacy_password_for_retry(tmp_path):
+    def fail_dialog(*args, **kwargs):
+        raise OSError('fixture display failure')
+
     legacy = tmp_path / 'conf/webui_token.txt'
     legacy.parent.mkdir()
     legacy.write_text('dialog-fixture-password', encoding='utf-8')
     # 弹窗失败不能拦下启动；旧令牌保留为密码的可读副本，下次启动会再试展示。
-    record = authAPI.initialize(tmp_path, serverAPI.DEFAULT_SERVER)
+    record = authAPI.initialize(
+        tmp_path, serverAPI.DEFAULT_SERVER, password_display=fail_dialog)
     assert authAPI.verify('dialog-fixture-password', record)
     assert legacy.exists()
 
 
 @pytest.mark.parametrize('migrated', [False, True])
 def test_password_window_can_stay_open_while_webui_and_following_components_start(tmp_path, monkeypatch, migrated):
-    monkeypatch.setattr(authAPI, 'windows_desktop_available', lambda: True)
     if migrated:
         legacy = tmp_path / 'conf/webui_token.txt'
         legacy.parent.mkdir()
@@ -158,12 +175,13 @@ def test_password_window_can_stay_open_while_webui_and_following_components_star
     services = []
     failures = []
 
-    def keep_dialog_open(password, migrated=False, on_ready=None):
+    def keep_dialog_open(password, migrated=False):
         visible.set()
-        if on_ready:
-            on_ready()
-        close.wait(10)
-        closed.set()
+
+        def wait_close():
+            close.wait(10)
+            closed.set()
+        threading.Thread(target=wait_close, daemon=True).start()
         return True
 
     def boot():
@@ -177,7 +195,7 @@ def test_password_window_can_stay_open_while_webui_and_following_components_star
             failures.append(type(error).__name__)
             constructed.set()
 
-    monkeypatch.setattr(authAPI, 'show_password_dialog', keep_dialog_open)
+    monkeypatch.setattr(serverAPI, '_runtime_password_display', lambda runtime: keep_dialog_open)
     worker = threading.Thread(target=boot, daemon=True)
     worker.start()
     try:
@@ -365,7 +383,6 @@ def test_offline_reset_does_not_guess_paths_when_instance_config_is_corrupt(tmp_
 
 def test_headless_fresh_install_does_not_generate_an_unavailable_password(tmp_path, monkeypatch):
     monkeypatch.setattr(authAPI, 'interactive_output', lambda: False)
-    monkeypatch.setattr(authAPI, 'windows_desktop_available', lambda: False)
     monkeypatch.setattr(authAPI.sys, 'stdout', SimpleNamespace(isatty=lambda: False))
     host = serverAPI.server(root_path=tmp_path)
     assert host.error is not None and host.credentials is None
@@ -391,7 +408,6 @@ def test_password_input_requires_length_and_matching_confirmation(password, conf
 
 def test_initial_password_display_failure_rolls_back_credentials(tmp_path, monkeypatch):
     monkeypatch.setattr(authAPI, 'interactive_output', lambda: True)
-    monkeypatch.setattr(authAPI, 'windows_desktop_available', lambda: False)
     monkeypatch.setattr(authAPI, 'display_password', lambda value, migrated=False: False)
     with pytest.raises(OSError):
         authAPI.initialize(tmp_path, serverAPI.DEFAULT_SERVER)

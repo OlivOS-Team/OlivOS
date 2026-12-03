@@ -26,7 +26,13 @@ from .core.info import infoAPI
 from .core.L10N import L10NAPI
 from .core.L10N import L10NDataAPI
 from .core.boot import bootAPI
+from .core.boot import bootCLIAPI
+from .core.boot import bootConfigAPI
+from .core.boot import bootControlAPI
 from .core.boot import bootDataAPI
+from .core.boot import bootEventAPI
+from .core.boot import bootModelAPI
+from .core.boot import bootRuntimeAPI
 from .core.inlineData import data
 from .core.core import contentAPI
 from .core.core import messageAPI

@@ -4,6 +4,9 @@ import base64
 import hashlib
 import os
 import queue
+import subprocess
+import sys
+import textwrap
 from types import SimpleNamespace
 
 import pytest
@@ -200,3 +203,76 @@ def test_dock_account_list_send_and_control_event():
     forwarded = rx_queue.get_nowait()
     assert forwarded.action == 'send'
     assert forwarded.key['data']['action'] == 'account_update'
+
+
+def test_login_window_root_survives_gc_from_other_threads(tmp_path):
+    """登录窗口根必须保留引用，否则其它线程的 GC 会跨线程析构 Tcl 解释器。"""
+
+    script = textwrap.dedent('''
+        import gc
+        import queue
+        import threading
+        import tkinter
+
+        from OlivOS.nativeGUI import multiLoginUIAPI
+
+        original_init = tkinter.Tk.__init__
+
+        def hidden_init(window, *args, **kwargs):
+            original_init(window, *args, **kwargs)
+            window.withdraw()
+
+        tkinter.Tk.__init__ = hidden_init
+        tkinter.Misc.mainloop = lambda window, n=0: None
+
+        host = multiLoginUIAPI.HostUI('test', {}, rootMode=True, control_queue=queue.Queue())
+        assert host.start() is False
+        root = host.UIObject['root']
+        assert any(item is root for item in multiLoginUIAPI.gHostUIRootKeepAlive)
+        root.destroy()
+        del root
+        del host
+
+        def pressure():
+            gc.collect(2)
+
+        worker = threading.Thread(target=pressure)
+        worker.start()
+        worker.join()
+        print('survived')
+    ''')
+    result = subprocess.run(
+        [sys.executable, '-c', script], cwd=tmp_path, capture_output=True, text=True, timeout=30,
+    )
+    assert result.returncode == 0, result.stderr
+    assert 'survived' in result.stdout
+
+
+def test_webui_password_request_is_a_native_control_event(monkeypatch):
+    """WebUI 密码展示必须通过 nativeGUI 的控制事件投递，而不是另起进程。"""
+
+    monkeypatch.setattr(nativeWinUIAPI, 'windows_desktop_available', lambda: True)
+    rx_queue = queue.Queue()
+    dock = nativeWinUIAPI.dock(rx_queue=rx_queue)
+    assert dock.request_webui_password('event-fixture', migrated=True) is True
+    packet = rx_queue.get_nowait()
+    assert packet.action == 'send'
+    assert packet.key['data'] == {
+        'action': 'webui_password', 'password': 'event-fixture', 'migrated': True,
+    }
+
+
+def test_webui_password_event_dispatches_to_native_window(monkeypatch):
+    """控制事件应在本组件的 Tk 主循环里交给密码窗口实现。"""
+
+    calls = []
+    monkeypatch.setattr(nativeWinUIAPI, 'show_password_dialog',
+                        lambda master, password, migrated=False: calls.append((password, migrated)))
+    dock = nativeWinUIAPI.dock(rx_queue=queue.Queue())
+    dock.UIObject['main_tk'] = object()
+    packet = OlivOS.API.Control.packet('send', {
+        'data': {'action': 'webui_password', 'password': 'event-fixture', 'migrated': False},
+    })
+    dock.Proc_info.rx_queue.put(packet)
+    dock.mainrun()
+    assert calls == [('event-fixture', False)]

@@ -20,7 +20,7 @@ with open('README.md', 'r', encoding='utf-8') as f:
 
 setuptools.setup(
     name='olivos',
-    version='1.0.6',
+    version='1.0.7',
     description='OlivOS - Witness Union',
     long_description=long_description,
     long_description_content_type='text/markdown',
@@ -61,6 +61,11 @@ setuptools.setup(
     packages=setuptools.find_packages(),
     include_package_data=True,
     package_data={'OlivOS.webUI': ['static/*']},
+    entry_points={
+        'console_scripts': [
+            'olivos = OlivOS.core.boot.bootCLIAPI:main',
+        ],
+    },
     classifiers=[
         'Operating System :: OS Independent',
         'License :: OSI Approved :: GNU Affero General Public License v3',

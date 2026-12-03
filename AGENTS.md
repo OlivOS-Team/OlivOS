@@ -28,9 +28,15 @@ OlivOS（Witness Union）是一个跨平台异步文本流交互栈：把即时�
 
 ```text
 main.py
-  → OlivOS.bootAPI.Entity(basic_conf='./conf/basic.json', patch_conf='./conf/config.json').start()
-  → 读取/合并配置 → 创建队列 → Control 主循环按 model 的 type 逐个初始化进程
+  → OlivOS.bootCLIAPI.run(argv)（--basic-conf / --patch-conf / --noblock / --help / --version；
+    --reset-webui-password 也在此处理）
+  → OlivOS.bootAPI.Entity(basic_conf=..., patch_conf=..., noblock=...).start()
+  → 读取/合并配置 → 创建队列 → Control 主循环：
+      init 包交 bootModelAPI.dispatch；其他控制包交 bootControlAPI.dispatch
 ```
+
+`main.py` 保留 stdlib-only 的 `report_startup_error`，用于 `import OlivOS` 失败时的冻结包兜底；
+pip 入口使用 `python -m OlivOS` 或 console script `olivos`，与 `main.py` 共享同一套参数。
 
 核心特征（均已验证）：
 
@@ -49,6 +55,9 @@ pip install .[dev]           # flake8 / black / ruff / pytest
 pip install .[test]          # pytest / pytest-cov / selenium（Windows 用 .[test,win]）
 
 python main.py               # 启动
+python main.py --help        # 启动参数（--basic-conf / --patch-conf / --noblock / --version）
+python main.py --reset-webui-password
+python -m OlivOS --help      # pip 入口，与 main.py 共用参数
 python -m pytest             # 全量功能测试（默认离线，不需要真实账号）
 python tools/lint/flake8_check.py        # CI 使用的风格检查，输出 flake8_output.log
 python tools/build/embed_webui.py        # 重新内嵌 WebUI 前端资源到 staticData.py
@@ -78,7 +87,16 @@ CI 顺序为 **Lint → Test → Build**（`.github/workflows/build.yml`），�
 
 | 路径 | 职责 |
 | --- | --- |
-| `main.py` | 启动入口，构造 `bootAPI.Entity`。 |
+| `main.py` | 启动引导：最外层错误兜底，委托 `bootCLIAPI.run`；PyInstaller/Nuitka/pack 入口。 |
+| `OlivOS/__main__.py` | `python -m OlivOS` 入口，调用 `bootCLIAPI.main`。 |
+| `OlivOS/core/boot/bootCLIAPI.py` | CLI 参数解析、`--reset-webui-password`、启动编排与 pip 入口错误上报。 |
+| `OlivOS/core/boot/bootAPI.py` | 启动门面：配置装载入口、`Control` 主循环、模型初始化 dispatch、生命周期工具与兼容导出。 |
+| `OlivOS/core/boot/bootConfigAPI.py` | 基础/补丁配置读取、补丁合并与旧配置统计模型补全。 |
+| `OlivOS/core/boot/bootRuntimeAPI.py` | `BootContext`：队列、组件注册、模式解析、启停与监控 seam。 |
+| `OlivOS/core/boot/bootModelAPI.py` | 45 个模型 type 的处理器注册表与按账号扇出 helper。 |
+| `OlivOS/core/boot/bootControlAPI.py` | 主控制循环 action 路由（restart/send/stop/init_type/webview/退出）。 |
+| `OlivOS/core/boot/bootEventAPI.py` | `system.event` / `system.type_event` 扇出与账号更新广播。 |
+| `OlivOS/core/boot/bootDataAPI.py` | `default_Conf`、默认模型/队列/事件配置。 |
 | `OlivOS/__init__.py` | 总装配：导入全部 core 模块与 adapter，并把 `OlivOS.xxxSDK` / `OlivOS.xxxLinkServerAPI` 等名字暴露到包命名空间。 |
 | `OlivOS/core/core/API.py` | 通用运行核心：`Control` / `Control.packet`、`bot_info_T`、`Event`、`Proc_templet`、`StoppableThread`。 |
 | `OlivOS/core/core/pluginAPI.py` | 插件加载与调度器 `shallow`、全局 `gProc`、`rx_packet`。 |
@@ -292,6 +310,9 @@ CI 顺序为 **Lint → Test → Build**（`.github/workflows/build.yml`），�
 
 - `conf/basic.json` 是基础配置；`conf/config.json` 是补丁配置，启动时由 `bootAPI.get_patch_config`
   深合并；两者不存在时退化为 `bootDataAPI.default_Conf`。
+- 启动时 `bootConfigAPI.load_boot_config` 会调用 `validate_boot_config` 校验 `system`/`models`/`queue`、
+  `system.init` 引用、`control_queue` 与 `event`/`type_event` 结构；缺字段会抛出包含模型名的 `ValueError`。
+  可选字段读取用 `bootConfigAPI.model_option`，必需字段用 `model_required`。未知模型 type 仍静默跳过。
 - 队列名、模型表、初始化顺序、账号更新时要通知哪些模型，全部由 `default_Conf` + `bootAPI` 的分支共同决定，
   两边必须保持一致。
 - `conf/account.json` 存账号（`id` / `enable` / `password` / `sdk_type` / `platform_type` /
