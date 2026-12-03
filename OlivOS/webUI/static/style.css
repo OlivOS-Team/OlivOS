@@ -403,11 +403,12 @@ aside {
   overflow: hidden;
 }
 .sidebar-scroll {
+  --sidebar-scroll-gap: 20px;
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: var(--sidebar-scroll-gap);
   padding: 16px;
   overflow-y: auto;
   overscroll-behavior-y: contain;
@@ -988,51 +989,91 @@ nav h2 {
   display: none;
 }
 @media (min-width: 801px) and (orientation: landscape) {
-  /* 折叠与展开沿用移动端抽屉的 180ms 节奏：面板宽度先收，文字同步淡出并收窄，
-     收起后不会出现「内容先消失、面板再跳一下」的观感。 */
+  /* 折叠与展开沿用移动端抽屉的 180ms 节奏：保持左对齐并通过 padding-inline 过渡到居中位置，
+     避免离散切换 justify-content 导致图标先往外跳再回缩；文字与插件页面同步淡出并平滑收起。 */
   aside,
   .sidebar-head,
   .sidebar-scroll,
   .sidebar-footer,
   .brand,
-  #navigation button,
-  .sidebar-footer > .sidebar-action {
+  #navigation button {
     /* 只补横向 padding / gap，避免竖向断点切换时延迟高度重排，同时保留按钮原有的配色反馈过渡。 */
     transition:
       padding-inline 180ms ease,
+      min-height 180ms ease,
       gap 180ms ease,
       background-color 120ms ease,
       border-color 120ms ease,
       color 120ms ease,
       box-shadow 120ms ease;
   }
+  .sidebar-footer > .sidebar-action {
+    min-height: 39px;
+    overflow: hidden;
+    transition:
+      padding-inline 180ms ease,
+      padding-block 180ms ease,
+      min-height 180ms ease,
+      gap 180ms ease,
+      background-color 120ms ease,
+      border-color 120ms ease,
+      color 120ms ease,
+      box-shadow 120ms ease;
+  }
+  .sidebar-head,
+  #navigation button {
+    overflow: hidden;
+  }
+  #navigation button {
+    min-height: 44px;
+  }
   .brand-text,
   .nav-label,
   .sidebar-action-label {
-    max-width: 220px;
+    max-width: 180px;
     min-width: 0;
     overflow: hidden;
     white-space: nowrap;
     transition: max-width 180ms ease, opacity 140ms ease;
   }
+  #plugin-navigation {
+    display: grid;
+    grid-template-rows: 1fr;
+    width: 100%;
+    overflow: hidden;
+    opacity: 1;
+    visibility: visible;
+    transition:
+      grid-template-rows 180ms ease,
+      margin-top 180ms ease,
+      opacity 140ms ease,
+      visibility 0s;
+  }
+  #plugin-navigation-group {
+    min-height: 0;
+    overflow: hidden;
+  }
+  #plugin-navigation-toggle,
+  #plugin-links :is(.plugin-link-entry, .plugin-link-external, p) {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   #shell[data-sidebar-collapsed='true'] {
     grid-template-columns: var(--sidebar-collapsed-width) minmax(0, 1fr);
   }
   #shell[data-sidebar-collapsed='true'] aside {
-    align-items: center;
     overflow-x: hidden;
   }
   #shell[data-sidebar-collapsed='true'] .sidebar-scroll {
     width: 100%;
-    align-items: center;
     padding-right: 8px;
     padding-left: 8px;
     overflow-x: hidden;
   }
   #shell[data-sidebar-collapsed='true'] .sidebar-head {
     width: 100%;
-    padding-inline: 8px;
-    justify-content: center;
+    padding-inline: calc((var(--sidebar-collapsed-width) - 1px - 44px) / 2);
   }
   #shell[data-sidebar-collapsed='true'] .brand {
     gap: 0;
@@ -1049,36 +1090,43 @@ nav h2 {
     opacity: 0;
   }
   #shell[data-sidebar-collapsed='true'] #plugin-navigation {
-    display: none;
+    grid-template-rows: 0fr;
+    margin-top: calc(-1 * var(--sidebar-scroll-gap, 20px));
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition:
+      grid-template-rows 180ms ease,
+      margin-top 180ms ease,
+      opacity 140ms ease,
+      visibility 0s linear 180ms;
   }
   #shell[data-sidebar-collapsed='true'] .sidebar-footer {
     width: 100%;
-    align-items: center;
     padding-right: 8px;
     padding-left: 8px;
     gap: 8px;
   }
-  /* 收起后按钮仍占满侧边栏宽度，图标在按钮内居中：
-     宽度跟着栅格一起动画，不会在点击瞬间横向跳位。 */
+  /* 收起后按钮仍占满侧边栏宽度，保持左对齐并用精确 padding-left 过渡到水平居中：
+     图标轨迹单调平滑，不会因 justify-content 离散切换而先跳向右侧再回缩。 */
   #shell[data-sidebar-collapsed='true'] .sidebar-footer > .sidebar-action {
     width: 100%;
     min-width: 0;
-    height: 44px;
     min-height: 44px;
-    padding: 0;
+    padding-block: 0;
+    padding-left: calc((var(--sidebar-collapsed-width) - 19px - 18px) / 2);
+    padding-right: 0;
     gap: 0;
-    justify-content: center;
   }
   #shell[data-sidebar-collapsed='true'] #navigation {
     width: 100%;
-    align-items: center;
   }
   #shell[data-sidebar-collapsed='true'] #navigation button {
     width: 100%;
     min-height: 44px;
-    padding: 0;
+    padding-left: min(calc((var(--sidebar-collapsed-width) - 19px - 20px) / 2), max(0px, calc(50% - 11px)));
+    padding-right: 0;
     gap: 0;
-    justify-content: center;
   }
 }
 .login-card .theme-control {
@@ -3194,7 +3242,10 @@ dialog::backdrop {
   .sidebar-footer,
   .brand,
   .brand-text,
+  #navigation button,
   .nav-label,
+  #plugin-navigation,
+  .sidebar-footer > .sidebar-action,
   .sidebar-action-label,
   #sidebar-backdrop,
   .metric-ring-progress,
@@ -3727,7 +3778,8 @@ dialog::backdrop {
     padding-bottom: 10px;
   }
   .sidebar-scroll {
-    gap: 12px;
+    --sidebar-scroll-gap: 12px;
+    gap: var(--sidebar-scroll-gap);
     padding-top: 12px;
     padding-bottom: 12px;
   }
@@ -3735,6 +3787,7 @@ dialog::backdrop {
     gap: 4px;
   }
   #navigation button {
+    min-height: 40px;
     padding: 7px 14px;
   }
   .sidebar-footer {
