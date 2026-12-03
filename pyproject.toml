@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "olivos"
-version = "1.0.6"
+version = "1.0.7"
 description = "OlivOS / Witness Union，一个强大的跨平台交互栈与机器人框架"
 readme = "README.md"
 requires-python = ">=3.7"
@@ -147,6 +147,9 @@ test = [
 Homepage = "https://doc.olivos.wiki/"
 Repository = "https://github.com/OlivOS-Team/OlivOS"
 Issues = "https://github.com/OlivOS-Team/OlivOS/issues"
+
+[project.scripts]
+olivos = "OlivOS.core.boot.bootCLIAPI:main"
 
 [tool.black]
 line-length = 120

@@ -15,8 +15,8 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 '''
 
 
-OlivOS_Version = '1.0.6'
-OlivOS_SVN = 300
+OlivOS_Version = '1.0.7'
+OlivOS_SVN = 307
 OlivOS_Version_Slogan = '妖刀村正'
 
 # Compatible    <= Plugin[compatible_svn]                 : Compatible

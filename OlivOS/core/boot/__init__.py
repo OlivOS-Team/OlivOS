@@ -16,5 +16,11 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 
 from . import (
     bootAPI,
+    bootCLIAPI,
+    bootConfigAPI,
+    bootControlAPI,
     bootDataAPI,
+    bootEventAPI,
+    bootModelAPI,
+    bootRuntimeAPI,
 )

@@ -3349,6 +3349,20 @@ def drawer_touch(browser, phase, x=None, y=None, *, timestamp=None):
     browser.driver.execute_cdp_cmd('Input.dispatchTouchEvent', params)
 
 
+def close_sidebar(browser):
+    # 触摸滑动会抑制紧随其后的合成 click；CDP 触摸序列不一定生成该 click，
+    # 因此按侧栏实际状态重试关闭，避免第一次点击被吞掉后一直等待。
+    script = browser.driver.execute_script
+
+    def closed(_):
+        if script('return document.getElementById("sidebar").getBoundingClientRect().right <= 0'):
+            return True
+        browser.click('#sidebar-close')
+        return script('return document.getElementById("sidebar").getBoundingClientRect().right <= 0')
+
+    browser.wait.until(closed)
+
+
 @pytest.mark.browser
 def test_mobile_sidebar_swipe_follows_and_settles_after_short_drag(browser, qr_device):
     script = browser.driver.execute_script
@@ -3548,8 +3562,7 @@ def test_mobile_plugin_timezone_label_swipes_without_opening_select(browser, qr_
     drawer_touch(browser, 'touchEnd')
     browser.wait.until(lambda _: browser.attribute('#sidebar-toggle', 'aria-expanded') == 'true')
     assert not script('return !!document.querySelector(".select-menu")')
-    browser.click('#sidebar-close')
-    browser.wait.until(lambda _: script('return document.getElementById("sidebar").getBoundingClientRect().right <= 0'))
+    close_sidebar(browser)
     browser.click('label[for="plugin-schedule-timezone"]')
     assert browser.attribute('#plugin-schedule-timezone', 'aria-expanded') == 'true'
 
@@ -3627,7 +3640,7 @@ def test_mobile_plugin_page_sidebar_swipe_uses_header_not_frame(browser, qr_devi
         drawer_touch(browser, 'touchEnd')
     browser.wait.until(lambda _: browser.attribute('#sidebar-toggle', 'aria-expanded') == str(opened).lower())
     if opened:
-        browser.click('#sidebar-close')
+        close_sidebar(browser)
     browser.driver.switch_to.frame(browser.find('#plugin-frame-container iframe').raw())
     assert browser.attribute('#draft', 'value') == 'plugin keeps its input'
 

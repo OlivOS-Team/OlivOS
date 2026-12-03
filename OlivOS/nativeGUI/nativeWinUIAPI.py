@@ -31,6 +31,7 @@ import logging.handlers
 import sys
 import time
 import traceback
+from pathlib import Path
 
 from PIL import Image
 from PIL import ImageTk
@@ -49,6 +50,8 @@ dictColorContext = {
 gTerminalDataMax = 128
 gTerminalDataStep = 8
 gPluginPriorityLimit = 2 ** 31
+# 密码窗口属于 Tk 主循环；保留窗口对象，避免控件环被其它线程回收。
+gPasswordDialogWindows = []
 
 
 class dock(OlivOS.API.Proc_templet):
@@ -146,6 +149,27 @@ class dock(OlivOS.API.Proc_templet):
                     if 'account_update' == packet.key['data']['action']:
                         self.sendRxEvent('send', packet.key)
 
+    def request_webui_password(self, password, migrated=False):
+        """把 WebUI 一次性密码投递到本组件的 Tk 主循环展示。"""
+        if not windows_desktop_available():
+            raise OSError('无法显示 WebUI 密码，请从本机重置密码')
+        rx_queue = getattr(self.Proc_info, 'rx_queue', None)
+        if rx_queue is None:
+            raise OSError('无法显示 WebUI 密码，请从本机重置密码')
+        packet = OlivOS.API.Control.packet('send', {
+            'target': {'type': 'nativeWinUI'},
+            'data': {
+                'action': 'webui_password',
+                'password': password,
+                'migrated': bool(migrated),
+            },
+        })
+        try:
+            rx_queue.put(packet, block=False)
+        except Exception:
+            raise OSError('无法显示 WebUI 密码，请从本机重置密码') from None
+        return True
+
     def process_msg(self):
         delay = 1 if self.busy else 20
         self.UIObject['main_tk'].after(delay, self.process_msg)
@@ -205,6 +229,17 @@ class dock(OlivOS.API.Proc_templet):
                         self.updateAccountList(flagInit=True)
                         self.mergeAccountList()
                         self.updateShallowMenuList()
+                    elif 'webui_password' == rx_packet_data.key['data']['action']:
+                        password_data = rx_packet_data.key['data']
+                        try:
+                            show_password_dialog(
+                                self.UIObject['main_tk'],
+                                password_data['password'],
+                                migrated=bool(password_data.get('migrated')),
+                            )
+                        except Exception:
+                            # 窗口失败不能阻断托盘主循环；密码可通过本机重置入口恢复。
+                            self.log(4, '显示 WebUI 密码窗口失败：' + traceback.format_exc())
                     elif 'webui_password_reset' == rx_packet_data.key['data']['action']:
                         self.showWebUIPasswordReset()
                     elif 'webui_local_result' == rx_packet_data.key['data']['action']:
@@ -3322,3 +3357,139 @@ def fix_Treeview_color(style):
         foreground=fixed_map('foreground', style),
         background=fixed_map('background', style)
     )
+
+
+# WebUI 一次性密码窗口：由 nativeGUI 的 Tk 主循环以 Toplevel 展示，不单独创建解释器。
+def password_dialog_icon():
+    """弹窗图标：优先当前工作目录，其次源码目录下的资源目录。"""
+    candidates = [
+        os.path.join('.', 'resource', 'tmp_favoricon.ico'),
+        str(Path(__file__).resolve().parents[2] / 'resource' / 'tmp_favoricon.ico'),
+    ]
+    for candidate in candidates:
+        if os.path.isfile(candidate):
+            return candidate
+    return None
+
+
+def windows_desktop_available():
+    """只在可见的 Windows 窗口站显示本机密码，不向后台服务弹窗。"""
+    if os.name != 'nt':
+        return False
+    import ctypes
+    from ctypes import wintypes
+
+    class UserObjectFlags(ctypes.Structure):
+        _fields_ = [('inherit', wintypes.BOOL), ('reserved', wintypes.BOOL), ('flags', wintypes.DWORD)]
+
+    user32 = ctypes.windll.user32
+    user32.GetProcessWindowStation.restype = wintypes.HANDLE
+    user32.GetUserObjectInformationW.argtypes = [
+        wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD),
+    ]
+    flags = UserObjectFlags()
+    required = wintypes.DWORD()
+    station = user32.GetProcessWindowStation()
+    return bool(station and user32.GetUserObjectInformationW(
+        station, 1, ctypes.byref(flags), ctypes.sizeof(flags), ctypes.byref(required),
+    ) and flags.flags & 1)
+
+
+def show_password_dialog(master, password, migrated=False, on_ready=None):
+    """本机一次性窗口；密码可选中或点击复制，不经过日志和网页。"""
+    import tkinter
+
+    # 与原生终端共用一套色板，避免系统默认灰色控件与主界面割裂。
+    palette = {
+        'bg': '#00A0EA', 'text': '#FFFFFF', 'hint': '#BBE9FF', 'field': '#FFFFFF', 'ink': '#000000',
+        'primary': '#FFFFFF', 'primary_hover': '#BBE9FF',
+        'secondary': '#40C3FF', 'secondary_hover': '#80D7FF',
+    }
+    dialog_width, dialog_height = 480, 258
+    window = None
+    try:
+        window = tkinter.Toplevel(master)
+        window.title('OlivOS WebUI 密码（仅显示一次）')
+        window.resizable(False, False)
+        window.configure(bg=palette['bg'])
+        window.geometry('%dx%d+%d+%d' % (
+            dialog_width, dialog_height,
+            max(0, (window.winfo_screenwidth() - dialog_width) // 2),
+            max(0, (window.winfo_screenheight() - dialog_height) // 3),
+        ))
+        icon = password_dialog_icon()
+        if icon is not None:
+            try:
+                window.iconbitmap(icon)
+            except tkinter.TclError:
+                pass
+
+        def place_label(text, x, y, size=432, height=18, font=('TkDefaultFont 10'), fg=None, variable=None):
+            node = tkinter.Label(
+                window, text=text, textvariable=variable, bg=palette['bg'],
+                fg=fg or palette['text'], anchor='w', justify='left', font=font,
+            )
+            node.place(x=x, y=y, width=size, height=height)
+            return node
+
+        def place_button(text, command, x, y, size, primary):
+            base = palette['primary'] if primary else palette['secondary']
+            hover = palette['primary_hover'] if primary else palette['secondary_hover']
+            node = tkinter.Button(
+                window, text=text, command=command, bd=0, relief='flat', cursor='hand2',
+                bg=base, fg=palette['bg'] if primary else palette['text'],
+                activebackground=hover, activeforeground=palette['ink'],
+                font=('TkDefaultFont 10'),
+            )
+            node.bind('<Enter>', lambda event: node.configure(bg=hover))
+            node.bind('<Leave>', lambda event: node.configure(bg=base))
+            node.place(x=x, y=y, width=size, height=38)
+            return node
+
+        heading = 'WebUI 旧令牌已迁移' if migrated else 'WebUI 初始密码已生成'
+        subtitle = ('原令牌仍是登录密码，记录后可删除旧文件。' if migrated
+                    else '这是唯一一次显示，关闭后无法再次查看。')
+        place_label(heading, 24, 22, height=26, font=('TkDefaultFont 14 bold'))
+        place_label(subtitle, 24, 52, fg=palette['hint'])
+        place_label('当前 WebUI 密码', 24, 88, fg=palette['hint'])
+
+        value = tkinter.StringVar(window, value=password)
+        # 白色底框提供左右留白，输入框本身只读但仍可选中，方便手动复制或核对。
+        field = tkinter.Frame(window, bg=palette['field'], bd=0, highlightthickness=0)
+        field.place(x=24, y=108, width=432, height=44)
+        entry = tkinter.Entry(
+            field, textvariable=value, state='readonly', bd=0, highlightthickness=0,
+            readonlybackground=palette['field'], fg=palette['ink'], font=('TkFixedFont 12'),
+        )
+        entry.place(x=12, y=5, width=408, height=34)
+
+        status = tkinter.StringVar(window, value='请妥善保存；关闭后如忘记，可从本机托盘或终端重置。')
+        place_label('', 24, 162, variable=status, fg=palette['hint'])
+
+        def copy_password():
+            try:
+                window.clipboard_clear()
+                window.clipboard_append(password)
+                window.update_idletasks()
+                status.set('密码已复制，请勿粘贴到群聊、日志或其他公开位置。')
+            except tkinter.TclError:
+                status.set('复制失败，请在上方输入框中选中密码并手动复制。')
+            entry.selection_range(0, tkinter.END)
+            entry.focus_set()
+
+        place_button('复制密码', copy_password, 24, 194, 132, True)
+        place_button('关闭', window.destroy, 346, 194, 110, False)
+        window.bind('<Escape>', lambda event: window.destroy())
+        window.protocol('WM_DELETE_WINDOW', window.destroy)
+        window.update_idletasks()
+        gPasswordDialogWindows.append(window)
+        if on_ready:
+            on_ready()
+        return True
+    except tkinter.TclError:
+        if window is not None:
+            try:
+                window.destroy()
+            except tkinter.TclError:
+                pass
+        raise OSError('无法显示 WebUI 密码，请从本机重置密码') from None
