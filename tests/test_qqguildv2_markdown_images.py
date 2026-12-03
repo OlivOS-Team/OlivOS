@@ -1,6 +1,7 @@
 """QQ API V2 Markdown local-image upload and cleanup behavior."""
 
 import json
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -758,3 +759,403 @@ def test_create_markdown_message_does_not_warn_without_qq_quote(monkeypatch, cha
 
     assert result['active'] is True
     assert logs == []
+
+
+def test_local_markdown_images_apply_image_sizes_override_and_deduplicate(monkeypatch):
+    image = {
+        'bytes': b'image', 'file_name': 'image.png', 'content_type': 'image/png',
+        'width': 800, 'height': 600, 'md5': 'a', 'sha1': 'b', 'sha256': 'same'
+    }
+    monkeypatch.setattr(SDK.event_action, '_read_markdown_image', Mock(return_value=(image, None, None)))
+    upload = Mock(return_value=({'image_id': 'id-1', 'url': 'qqbot-media://image/v1/t'}, None))
+    monkeypatch.setattr(SDK.event_action, '_upload_markdown_image', upload)
+
+    replacements, uploaded, error = SDK.event_action._upload_markdown_images(
+        _target_event(),
+        {'big': 'cover.png', 'thumb': 'cover.png'},
+        image_sizes={'thumb': [300, 200]}
+    )
+
+    assert error is None
+    assert upload.call_count == 1
+    assert len(uploaded) == 1
+    assert replacements['big'] == '![big #800px #600px](qqbot-media://image/v1/t)'
+    assert replacements['thumb'] == '![thumb #300px #200px](qqbot-media://image/v1/t)'
+
+
+def test_create_markdown_message_passes_image_sizes_and_cleans_up(monkeypatch):
+    target = _target_event()
+    image = {
+        'bytes': b'image', 'file_name': 'cover.png', 'content_type': 'image/png',
+        'width': 1200, 'height': 800, 'md5': 'a', 'sha1': 'b', 'sha256': 'sha-cover'
+    }
+    monkeypatch.setattr(SDK.event_action, '_read_markdown_image', Mock(return_value=(image, None, None)))
+    monkeypatch.setattr(
+        SDK.event_action,
+        '_upload_markdown_image',
+        Mock(return_value=({'image_id': 'id-cover', 'url': 'qqbot-media://image/v1/cover'}, None))
+    )
+    cleanup = Mock()
+    monkeypatch.setattr(SDK.event_action, '_delete_markdown_images', cleanup)
+    sent_payloads = []
+
+    def fake_send_qq_api(ev, api_obj, *args, **kwargs):
+        sent_payloads.append(api_obj.data.markdown['content'])
+        return {'active': True, 'data': {'http_status': 200, 'message_id': 'msg-1'}}
+
+    monkeypatch.setattr(SDK.event_action, '_send_qq_api', fake_send_qq_api)
+
+    iface = SDK.inde_interface(target, 'qqGuild')
+    result = iface.create_markdown_message(
+        chat_type='qq_group',
+        chat_id='group-1',
+        markdown={'content': '# 封面\n{{cover}}'},
+        local_images={'cover': 'reports/cover.png'},
+        image_sizes={'cover': (300, 300)}
+    )
+
+    assert result['active'] is True
+    assert sent_payloads == ['# 封面\n![cover #300px #300px](qqbot-media://image/v1/cover)']
+    cleanup.assert_called_once()
+    assert cleanup.call_args.args[1][0]['image_id'] == 'id-cover'
+
+
+def test_create_markdown_message_allows_empty_image_sizes_dict(monkeypatch):
+    target = _target_event()
+    upload = Mock(return_value=(
+        {'cover': '![cover #20px #10px](qqbot-media://image/v1/t)'},
+        [{'image_id': 'id-1', 'url': 'qqbot-media://image/v1/t'}],
+        None
+    ))
+    monkeypatch.setattr(SDK.event_action, '_upload_markdown_images', upload)
+    monkeypatch.setattr(SDK.event_action, '_delete_markdown_images', Mock())
+    monkeypatch.setattr(
+        SDK.event_action,
+        '_send_qq_api',
+        Mock(return_value={'active': True, 'data': {'http_status': 200}})
+    )
+
+    result = SDK.event_action.create_markdown_message(
+        target,
+        'qq_group',
+        'group-1',
+        {'content': '{{cover}}'},
+        local_images={'cover': 'cover.png'},
+        image_sizes={}
+    )
+
+    assert result['active'] is True
+    upload.assert_called_once_with(target, {'cover': 'cover.png'})
+
+
+@pytest.mark.parametrize(
+    'local_images,image_sizes,expected_error',
+    [
+        (None, {'cover': (300, 300)}, 'image_sizes requires local_images'),
+        ({'cover': 'a.png'}, [(300, 300)], 'image_sizes must be a dict'),
+        ({'cover': 'a.png'}, {'other': (300, 300)}, 'image_sizes keys must exist in local_images'),
+        ({'cover': 'a.png'}, {'cover': (0, 300)}, 'image_sizes values must be (width, height) positive integers'),
+        ({'cover': 'a.png'}, {'cover': (-10, 300)}, 'image_sizes values must be (width, height) positive integers'),
+        ({'cover': 'a.png'}, {'cover': (True, 300)}, 'image_sizes values must be (width, height) positive integers'),
+        ({'cover': 'a.png'}, {'cover': (300, False)}, 'image_sizes values must be (width, height) positive integers'),
+        ({'cover': 'a.png'}, {'cover': (300.5, 200)}, 'image_sizes values must be (width, height) positive integers'),
+        ({'cover': 'a.png'}, {'cover': ('300', '300')}, 'image_sizes values must be (width, height) positive integers'),
+        ({'cover': 'a.png'}, {'cover': (300,)}, 'image_sizes values must be (width, height) positive integers'),
+        (
+            {'cover': 'a.png'},
+            {'cover': (300, 200, 100)},
+            'image_sizes values must be (width, height) positive integers'
+        ),
+        ({'cover': 'a.png'}, {'cover': None}, 'image_sizes values must be (width, height) positive integers'),
+    ]
+)
+def test_create_markdown_message_rejects_invalid_image_sizes(
+    monkeypatch, local_images, image_sizes, expected_error
+):
+    upload = Mock(side_effect=AssertionError('should fail before upload'))
+    monkeypatch.setattr(SDK.event_action, '_upload_markdown_images', upload)
+
+    result = SDK.event_action.create_markdown_message(
+        _target_event(),
+        'qq_group',
+        'group-1',
+        {'content': '{{cover}}'},
+        local_images=local_images,
+        image_sizes=image_sizes
+    )
+
+    assert result['active'] is False
+    assert result['data']['error'] == expected_error
+    upload.assert_not_called()
+
+
+def test_upload_markdown_image_public_api_returns_media_contract(monkeypatch):
+    logs = []
+    target = _target_event_with_logger(logs)
+    target.plugin_info = {'name': 'test-plugin', 'func_type': 'group_message'}
+    image = {
+        'bytes': b'png-bytes', 'file_name': 'cover.png', 'content_type': 'image/png',
+        'width': 640, 'height': 360, 'md5': 'a' * 32, 'sha1': 'b' * 40, 'sha256': 'c' * 64
+    }
+    read = Mock(return_value=(image, None, None))
+    monkeypatch.setattr(SDK.event_action, '_read_markdown_image', read)
+
+    class FakePrepare:
+        def __init__(self, bot_info=None):
+            self.data = SimpleNamespace(
+                file_name=None, file_size=None, content_type=None, md5=None, sha1=None
+            )
+            self.res_code = 200
+            self.res = json.dumps({'upload_id': 'u1', 'presigned_url': 'https://cos.invalid/put'})
+
+        def do_api(self, req_type='POST'):
+            return self.res
+
+    class FakeUpload:
+        def __init__(self, *args, **kwargs):
+            self.res_code = 200
+            self.res = ''
+            self.res_headers = {'ETag': '"%s"' % ('a' * 32)}
+
+        def do_api(self, req_type='PUT'):
+            return self.res
+
+    class FakeComplete:
+        def __init__(self, bot_info=None):
+            self.data = SimpleNamespace(upload_id=None, md5=None)
+            self.res_code = 200
+            self.res = json.dumps({'image_id': 'img-1', 'url': 'qqbot-media://image/v1/ok'})
+
+        def do_api(self, req_type='POST'):
+            return self.res
+
+    monkeypatch.setattr(SDK.API, 'prepareMediaImage', FakePrepare)
+    monkeypatch.setattr(SDK.API, 'uploadMediaImage', FakeUpload)
+    monkeypatch.setattr(SDK.API, 'completeMediaImage', FakeComplete)
+
+    iface = SDK.inde_interface(target, 'qqGuild')
+    assert iface.hasAPI('upload_markdown_image') is True
+    assert iface.hasAPI('delete_markdown_image') is True
+    assert iface.hasAPI('get_markdown_images') is True
+    assert iface.hasAPI('_upload_markdown_image') is False
+    assert iface.upload_markdown_image('cover.png', remote=True) is None
+
+    result = iface.upload_markdown_image(Path('reports/cover.png'))
+
+    assert result['active'] is True
+    assert result['data'] == {
+        'image_id': 'img-1',
+        'url': 'qqbot-media://image/v1/ok',
+        'width': 640,
+        'height': 360,
+        'http_status': 200,
+        'error_code': None,
+        'error': None
+    }
+    read.assert_called_once_with(target, str(Path('reports/cover.png')))
+    assert any('image_id(img-1)' in msg and 'width(640)' in msg for _, msg, _ in logs)
+
+
+def test_upload_markdown_image_validation_and_quota_error(monkeypatch):
+    monkeypatch.setattr(common.time, 'sleep', Mock())
+    target = _target_event()
+
+    for bad_resource in (None, '', '   ', 123):
+        bad = SDK.event_action.upload_markdown_image(target, bad_resource)
+        assert bad['active'] is False
+        assert bad['data']['error'] == 'resource must be a non-empty string'
+
+    no_bot = SDK.event_action.upload_markdown_image(SimpleNamespace(bot_info=None), 'a.png')
+    assert no_bot['active'] is False
+    assert no_bot['data']['error'] == 'bot_info is required'
+
+    monkeypatch.setattr(
+        SDK.event_action,
+        '_read_markdown_image',
+        Mock(return_value=(None, None, '图片超过 10MB 素材上限'))
+    )
+    oversize = SDK.event_action.upload_markdown_image(target, 'huge.png')
+    assert oversize['active'] is False
+    assert oversize['data']['http_status'] is None
+    assert oversize['data']['error_code'] is None
+    assert '10MB' in oversize['data']['error']
+
+    image = {
+        'bytes': b'png-bytes', 'file_name': 'a.png', 'content_type': 'image/png',
+        'width': 20, 'height': 10, 'md5': 'a' * 32, 'sha1': 'b' * 40, 'sha256': 'c' * 64
+    }
+    monkeypatch.setattr(SDK.event_action, '_read_markdown_image', Mock(return_value=(image, None, None)))
+
+    class QuotaPrepare:
+        calls = 0
+
+        def __init__(self, bot_info=None):
+            self.data = SimpleNamespace(
+                file_name=None, file_size=None, content_type=None, md5=None, sha1=None
+            )
+            self.res_code = None
+            self.res = None
+
+        def do_api(self, req_type='POST'):
+            QuotaPrepare.calls += 1
+            self.res_code = 400
+            self.res = json.dumps({'code': 40035007, 'message': '图片数量超过上限'})
+            return self.res
+
+    monkeypatch.setattr(SDK.API, 'prepareMediaImage', QuotaPrepare)
+    quota_res = SDK.event_action.upload_markdown_image(target, 'a.png')
+    assert quota_res['active'] is False
+    assert quota_res['data']['http_status'] == 400
+    assert quota_res['data']['error_code'] == 40035007
+    assert '40035007' in quota_res['data']['error']
+    assert QuotaPrepare.calls == 1
+
+
+def test_delete_markdown_image_retries_and_validates(monkeypatch):
+    monkeypatch.setattr(common.time, 'sleep', Mock())
+    target = _target_event()
+
+    bad_ids = (
+        None, '', True, [], {'image_id': 'x'},
+        'a/b', 'a\\b', '../x', 'id?x=1', 'id#1', 'a%2fb', 'id\n1', 'bad id'
+    )
+    for bad_id in bad_ids:
+        bad = SDK.event_action.delete_markdown_image(target, bad_id)
+        assert bad['active'] is False
+        assert bad['data']['error'] in ('image_id is required', 'image_id is invalid')
+
+    no_bot = SDK.event_action.delete_markdown_image(SimpleNamespace(bot_info=None), 'img-1')
+    assert no_bot['active'] is False
+    assert no_bot['data']['error'] == 'bot_info is required'
+
+    class RetryingDelete:
+        calls = 0
+        seen_ids = []
+
+        def __init__(self, bot_info=None):
+            self.metadata = SimpleNamespace(image_id=None)
+            self.res_code = None
+            self.res = None
+
+        def do_api(self, req_type='DELETE'):
+            RetryingDelete.calls += 1
+            RetryingDelete.seen_ids.append(self.metadata.image_id)
+            if RetryingDelete.calls == 1:
+                self.res_code = 500
+                self.res = json.dumps({'code': 40035006, 'message': '服务端内部错误'})
+            else:
+                self.res_code = 200
+                self.res = ''
+            return self.res
+
+    monkeypatch.setattr(SDK.API, 'deleteMediaImage', RetryingDelete)
+    iface = SDK.inde_interface(target, 'qqGuild')
+    assert iface.delete_markdown_image('img-1', remote=True) is None
+    ok = iface.delete_markdown_image('img-1')
+    assert ok['active'] is True
+    assert ok['data']['image_id'] == 'img-1'
+    assert ok['data']['http_status'] == 200
+    assert ok['data']['error'] is None
+    assert RetryingDelete.calls == 2
+    assert RetryingDelete.seen_ids == ['img-1', 'img-1']
+
+    class NotFoundDelete:
+        calls = 0
+
+        def __init__(self, bot_info=None):
+            self.metadata = SimpleNamespace(image_id=None)
+            self.res_code = None
+            self.res = None
+
+        def do_api(self, req_type='DELETE'):
+            NotFoundDelete.calls += 1
+            self.res_code = 400
+            self.res = json.dumps({'code': 40035004, 'message': '图片不存在'})
+            return self.res
+
+    monkeypatch.setattr(SDK.API, 'deleteMediaImage', NotFoundDelete)
+    failed = SDK.event_action.delete_markdown_image(target, 'missing-id')
+    assert failed['active'] is False
+    assert failed['data']['http_status'] == 400
+    assert failed['data']['error_code'] == 40035004
+    assert '删除素材失败' in failed['data']['error']
+    assert NotFoundDelete.calls == 1
+
+
+def test_get_markdown_images_pagination_empty_and_errors(monkeypatch):
+    monkeypatch.setattr(common.time, 'sleep', Mock())
+    target = _target_event()
+
+    bad_cursor = SDK.event_action.get_markdown_images(target, cursor=123)
+    assert bad_cursor['active'] is False
+    assert bad_cursor['data']['error'] == 'cursor must be a string'
+
+    no_bot = SDK.event_action.get_markdown_images(SimpleNamespace(bot_info=None))
+    assert no_bot['active'] is False
+    assert no_bot['data']['error'] == 'bot_info is required'
+
+    queries = []
+
+    class FakeList:
+        responses = [
+            (500, json.dumps({'code': 40035006, 'message': 'temp'})),
+            (200, json.dumps({
+                'images': [{'image_id': 'img-1', 'url': 'qqbot-media://image/v1/1'}],
+                'next_cursor': 'cursor-2',
+                'total': 2
+            })),
+            (200, json.dumps({
+                'code': 0,
+                'data': {'images': None, 'next_cursor': '', 'total': 0}
+            })),
+            (200, 'not-json')
+        ]
+
+        def __init__(self, bot_info=None):
+            self.query = None
+            self.res_code = None
+            self.res = None
+
+        def do_api(self, req_type='GET'):
+            queries.append(self.query)
+            self.res_code, self.res = FakeList.responses.pop(0)
+            return self.res
+
+    monkeypatch.setattr(SDK.API, 'getMediaImages', FakeList)
+    iface = SDK.inde_interface(target, 'qqGuild')
+    assert iface.get_markdown_images(remote=True) is None
+
+    page1 = iface.get_markdown_images(cursor='')
+    assert page1['active'] is True
+    assert page1['data']['images'] == [{'image_id': 'img-1', 'url': 'qqbot-media://image/v1/1'}]
+    assert page1['data']['next_cursor'] == 'cursor-2'
+    assert page1['data']['total'] == 2
+    assert page1['data']['http_status'] == 200
+    assert queries[:2] == [None, None]
+
+    page2 = iface.get_markdown_images(cursor='cursor-2')
+    assert page2['active'] is True
+    assert page2['data']['images'] == []
+    assert page2['data']['next_cursor'] == ''
+    assert page2['data']['total'] == 0
+    assert queries[2] == {'cursor': 'cursor-2'}
+
+    broken = iface.get_markdown_images()
+    assert broken['active'] is False
+    assert '查询素材失败' in broken['data']['error']
+
+
+def test_delete_markdown_images_helper_logs_cleanup_failure(monkeypatch):
+    logs = []
+    target = _target_event_with_logger(logs)
+    monkeypatch.setattr(
+        SDK.event_action,
+        'delete_markdown_image',
+        Mock(return_value={'active': False, 'data': {'http_status': 400, 'error': 'failed'}})
+    )
+
+    SDK.event_action._delete_markdown_images(target, [{'image_id': 'img-stuck'}])
+
+    assert len(logs) == 1
+    assert 'img-stuck' in logs[0][1]
+    assert 'HTTP 400' in logs[0][1]

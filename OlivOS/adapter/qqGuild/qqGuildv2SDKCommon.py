@@ -243,7 +243,9 @@ qqLocalPassiveFallbackErrors = {
 qqMarkdownImageStageNames = {
     'prepare': '申请上传',
     'upload': '直传图片',
-    'complete': '完成上传'
+    'complete': '完成上传',
+    'list': '查询素材',
+    'delete': '删除素材'
 }
 # 富媒体（分片）上传各阶段的中文名，用于失败日志。
 qqUploadStageNames = {
@@ -4057,61 +4059,122 @@ def _get_qq_interaction_info(event_data):
     return interaction_id, interaction_type, interaction_data.get('resolved', None)
 
 
-def _get_qq_event_dedupe_key(bot_id, event_type, event_data):
+def _get_qq_message_dedupe_scope(event_type):
+    if event_type in ('GROUP_AT_MESSAGE_CREATE', 'GROUP_MESSAGE_CREATE'):
+        return 'qq_group_message'
+    if event_type in ('AT_MESSAGE_CREATE', 'MESSAGE_CREATE'):
+        return 'guild_channel_message'
+    return str(event_type)
+
+
+def _get_qq_event_dedupe_keys(bot_id, event_type, event_data, payload_id=None):
     if not isinstance(event_data, dict):
-        return None
+        return []
+    bot_key = str(bot_id)
+    has_payload_id = payload_id is not None and str(payload_id) != ''
+    keys = []
     if event_type in qqMessageEventTypes:
+        scope = _get_qq_message_dedupe_scope(event_type)
+        if has_payload_id:
+            keys.append((bot_key, 'payload_id', str(payload_id)))
         event_data_id = event_data.get('id', None)
+        if event_data_id is not None and str(event_data_id) != '':
+            keys.append((bot_key, 'message_id', scope, str(event_data_id)))
         scene_ext = _parse_qq_message_scene_ext(
             event_data.get('message_scene', None)
         )
         event_data_index = scene_ext.get('msg_idx', '')
+        if event_data_index is not None and str(event_data_index) != '':
+            keys.append((bot_key, 'msg_idx', scope, str(event_data_index)))
     elif event_type == 'GROUP_JOIN_REQUEST':
         event_data_id = event_data.get('join_request_id', None)
-        event_data_index = event_data.get('group_openid', '')
+        if event_data_id is not None and str(event_data_id) != '':
+            if has_payload_id:
+                keys.append((bot_key, 'payload_id', str(payload_id)))
+            keys.append((
+                bot_key,
+                'GROUP_JOIN_REQUEST',
+                str(event_data_id),
+                str(event_data.get('group_openid', ''))
+            ))
     elif event_type == 'INTERACTION_CREATE':
         event_data_id, interaction_type, resolved = _get_qq_interaction_info(event_data)
-        if interaction_type not in [11, 12] or (interaction_type == 11 and not isinstance(resolved, dict)):
-            return None
-        event_data_index = ''
-    else:
-        return None
-    if event_data_id is None or str(event_data_id) == '':
-        return None
-    return (
-        str(bot_id),
-        str(event_type),
-        str(event_data_id),
-        str(event_data_index)
+        if (
+            event_data_id is not None
+            and str(event_data_id) != ''
+            and interaction_type in [11, 12]
+            and (interaction_type != 11 or isinstance(resolved, dict))
+        ):
+            keys.append((bot_key, 'INTERACTION_CREATE', str(event_data_id), ''))
+    elif has_payload_id:
+        keys.append((bot_key, 'payload_id', str(payload_id)))
+    return keys
+
+
+def _get_qq_event_dedupe_key(bot_id, event_type, event_data, payload_id=None):
+    keys = _get_qq_event_dedupe_keys(
+        bot_id,
+        event_type,
+        event_data,
+        payload_id=payload_id
     )
+    return keys[0] if len(keys) > 0 else None
 
 
-def _is_qq_event_duplicate(dedupe_key, now=None):
-    if dedupe_key is None:
+def _normalize_qq_dedupe_keys(dedupe_keys):
+    if dedupe_keys is None:
+        return []
+    if isinstance(dedupe_keys, tuple):
+        if len(dedupe_keys) > 0 and isinstance(dedupe_keys[0], tuple):
+            return [key for key in dedupe_keys if key is not None]
+        return [dedupe_keys]
+    if isinstance(dedupe_keys, (list, set)):
+        return [key for key in dedupe_keys if key is not None]
+    return [dedupe_keys]
+
+
+def _check_and_record_qq_event_dedupe(cache, lock, dedupe_keys, now=None):
+    key_list = _normalize_qq_dedupe_keys(dedupe_keys)
+    if len(key_list) == 0:
         return False
     if now is None:
         now = time.monotonic()
-    with qqEventDedupeLock:
+    with lock:
         expired_keys = [
             cache_key
-            for cache_key, expires_at in qqEventDedupeCache.items()
+            for cache_key, expires_at in cache.items()
             if expires_at <= now
         ]
         for cache_key in expired_keys:
-            qqEventDedupeCache.pop(cache_key, None)
-        expires_at = qqEventDedupeCache.get(dedupe_key, None)
-        if expires_at is not None and expires_at > now:
-            return True
-        qqEventDedupeCache[dedupe_key] = now + _policy.qqEventDedupeTTL
-        overflow_size = len(qqEventDedupeCache) - _policy.qqEventDedupeMaxSize
+            cache.pop(cache_key, None)
+        is_duplicate = False
+        for key in key_list:
+            expires_at = cache.get(key, None)
+            if expires_at is not None and expires_at > now:
+                is_duplicate = True
+                break
+        new_expires_at = now + _policy.qqEventDedupeTTL
+        for key in key_list:
+            if key not in cache:
+                cache[key] = new_expires_at
+        overflow_size = len(cache) - _policy.qqEventDedupeMaxSize
         if overflow_size > 0:
             oldest_items = sorted(
-                qqEventDedupeCache.items(),
+                cache.items(),
                 key=lambda cache_item: cache_item[1]
             )[:overflow_size]
             for cache_key, _ in oldest_items:
-                qqEventDedupeCache.pop(cache_key, None)
-    return False
+                cache.pop(cache_key, None)
+    return is_duplicate
+
+
+def _is_qq_event_duplicate(dedupe_keys, now=None):
+    return _check_and_record_qq_event_dedupe(
+        qqEventDedupeCache,
+        qqEventDedupeLock,
+        dedupe_keys,
+        now=now
+    )
 
 
 def _set_qq_group_member_event(
@@ -4396,17 +4459,19 @@ def get_Event_from_SDK(target_event):
         platform_platform=target_event.platform['platform'],
         platform_model=target_event.platform['model']
     )
+    payload_id = target_event.sdk_event.payload.data.id
     event_type = target_event.sdk_event.payload.data.t
     event_data = target_event.sdk_event.payload.data.d
-    _track_qq_pool_permission_event(plugin_event_bot_hash, event_type, event_data)
-    dedupe_key = _get_qq_event_dedupe_key(
+    dedupe_keys = _get_qq_event_dedupe_keys(
         plugin_event_bot_hash,
         event_type,
-        event_data
+        event_data,
+        payload_id=payload_id
     )
-    if _is_qq_event_duplicate(dedupe_key):
+    if _is_qq_event_duplicate(dedupe_keys):
         target_event.active = False
         return
+    _track_qq_pool_permission_event(plugin_event_bot_hash, event_type, event_data)
     if event_type == 'INTERACTION_CREATE':
         received_at = time.monotonic()
         interaction_id, interaction_type, resolved = _get_qq_interaction_info(event_data)
@@ -5145,14 +5210,15 @@ def get_Event_from_SDK(target_event):
                 host_id=host_id,
                 message_id=resolved.get('message_id', None)
             )
+            payload_id = target_event.sdk_event.payload.data.id
             target_event.data.extend = {
                 'flag_from_qq': scene in ['group', 'c2c'],
                 'flag_from_direct': scene == 'c2c',
                 'chat_type': chat_type,
                 'chat_id': chat_id,
                 'interaction_id': interaction_id,
-                # PUT 使用 d.id；POST 仍保留原值，待真实首包证据确认外层 ID 的行为。
-                'event_id': interaction_id,
+                # 应答使用 d.id；群聊、单聊被动发信使用平台下发的完整外层 id。
+                'event_id': (payload_id or None) if scene in ('group', 'c2c') else interaction_id,
                 'qq_auto_ack': ack_scheduled,
                 'qq_interaction_observation': observation
             }
@@ -5892,13 +5958,13 @@ class event_action_common(object):
                     'send_elapsed_ms': round((time.monotonic() - observation['received_at']) * 1000)
                 }
                 res_data['data']['interaction_delivery'] = diagnostic
-                if not flag_success:
-                    event_action._log_qq_send_retry(
-                        target_event, chat_type, chat_id,
-                        '按钮被动发信 HTTP=%s code=%s %s' % (
-                            api_obj.res_code, api_code if type(api_code) is int else None, diagnostic
-                        )
-                    )
+                event_action._log_qq_send_retry(
+                    target_event, chat_type, chat_id,
+                    '按钮被动发信 HTTP=%s code=%s %s' % (
+                        api_obj.res_code, api_code if type(api_code) is int else None, diagnostic
+                    ),
+                    level=2 if flag_success else 3
+                )
         if flag_success and operation == 'send' and message_id is not None:
             # 机器人自己发出的消息也进内容缓存:
             # 频道内用户引用机器人消息时,get_msg 凭该缓存取回内容。
@@ -7068,7 +7134,39 @@ class event_action_common(object):
             response
         )
 
-    def _upload_markdown_image(target_event, image_data):
+    def _extract_markdown_image_api_meta(api_obj):
+        http_status = None if api_obj is None else api_obj.res_code
+        raw_obj = init_api_json(None if api_obj is None else api_obj.res)
+        error_code = event_action._get_api_error_code(raw_obj)
+        return http_status, error_code, raw_obj
+
+    def _validate_markdown_image_sizes(local_images, image_sizes):
+        if image_sizes is None:
+            return None, None
+        if local_images is None:
+            return None, 'image_sizes requires local_images'
+        if type(image_sizes) is not dict:
+            return None, 'image_sizes must be a dict'
+        normalized = {}
+        for name, size in image_sizes.items():
+            if name not in local_images:
+                return None, 'image_sizes keys must exist in local_images'
+            if not isinstance(size, (tuple, list)) or len(size) != 2:
+                return None, 'image_sizes values must be (width, height) positive integers'
+            width, height = size
+            if (
+                not isinstance(width, int)
+                or isinstance(width, bool)
+                or not isinstance(height, int)
+                or isinstance(height, bool)
+                or width <= 0
+                or height <= 0
+            ):
+                return None, 'image_sizes values must be (width, height) positive integers'
+            normalized[name] = (int(width), int(height))
+        return normalized, None
+
+    def _upload_markdown_image_pipeline(target_event, image_data):
         bot_info = get_SDK_bot_info_from_Event(target_event)
 
         # complete 的 md5 依赖直传阶段的 ETag；一旦 prepare 的 upload_id 被消耗，
@@ -7175,27 +7273,207 @@ class event_action_common(object):
                 break
             event_action._log_markdown_image(target_event, '%s；重新申请上传后整段重试' % error)
             uploaded, _, error, last_api = upload_pipeline()
+        return uploaded, error, last_api
+
+    def _upload_markdown_image(target_event, image_data):
+        uploaded, error, _ = event_action._upload_markdown_image_pipeline(target_event, image_data)
         return uploaded, error
 
-    def _delete_markdown_images(target_event, image_records):
+    def upload_markdown_image(target_event, resource):
+        res_data = OlivOS.contentAPI.api_result_data_template.universal_result()
+        res_data['data'].update({
+            'image_id': None,
+            'url': None,
+            'width': None,
+            'height': None,
+            'http_status': None,
+            'error_code': None,
+            'error': None
+        })
+        if isinstance(resource, os.PathLike):
+            resource = os.fspath(resource)
+        if not isinstance(resource, str) or resource.strip() == '':
+            res_data['data']['error'] = 'resource must be a non-empty string'
+            return res_data
+        if target_event is None or getattr(target_event, 'bot_info', None) is None:
+            res_data['data']['error'] = 'bot_info is required'
+            return res_data
+        image_data, _, read_error = event_action._read_markdown_image(target_event, resource)
+        if read_error is not None:
+            res_data['data']['error'] = read_error
+            return res_data
+        uploaded_image, upload_error, last_api = event_action._upload_markdown_image_pipeline(
+            target_event,
+            image_data
+        )
+        http_status, error_code, _ = event_action._extract_markdown_image_api_meta(last_api)
+        if upload_error is not None or uploaded_image is None:
+            res_data['data'].update({
+                'http_status': http_status,
+                'error_code': error_code,
+                'error': upload_error or '图片上传失败'
+            })
+            return res_data
+        res_data['active'] = True
+        res_data['data'].update({
+            'image_id': str(uploaded_image['image_id']),
+            'url': str(uploaded_image['url']),
+            'width': int(image_data['width']),
+            'height': int(image_data['height']),
+            'http_status': http_status,
+            'error_code': None,
+            'error': None
+        })
+        return res_data
+
+    def delete_markdown_image(target_event, image_id):
+        res_data = OlivOS.contentAPI.api_result_data_template.universal_result()
+        res_data['data'].update({
+            'image_id': None,
+            'http_status': None,
+            'error_code': None,
+            'error': None,
+            'response': None
+        })
+        if image_id is None or isinstance(image_id, bool) or not isinstance(image_id, (str, int)):
+            res_data['data']['error'] = 'image_id is required'
+            return res_data
+        image_id_str = str(image_id)
+        if image_id_str == '':
+            res_data['data']['error'] = 'image_id is required'
+            return res_data
+        res_data['data']['image_id'] = image_id_str
+        if (
+            image_id_str in ('.', '..')
+            or any(
+                ch.isspace() or ord(ch) < 32 or ch in ('/', '\\', '?', '#', '%')
+                for ch in image_id_str
+            )
+        ):
+            res_data['data']['error'] = 'image_id is invalid'
+            return res_data
+        if target_event is None or getattr(target_event, 'bot_info', None) is None:
+            res_data['data']['error'] = 'bot_info is required'
+            return res_data
+
         bot_info = get_SDK_bot_info_from_Event(target_event)
+
+        def delete_once():
+            delete = API.deleteMediaImage(bot_info)
+            delete.metadata.image_id = image_id_str
+            delete.do_api('DELETE')
+            return delete
+
+        def delete_ok(api_obj):
+            if not event_action._markdown_image_api_http_ok(api_obj):
+                return False, None
+            raw_obj = init_api_json(api_obj.res)
+            api_code = event_action._get_api_error_code(raw_obj)
+            return api_code in [None, 0], None
+
+        delete, _ = event_action._retry_markdown_image_api(delete_once, delete_ok)
+        http_status, error_code, parsed_raw = event_action._extract_markdown_image_api_meta(delete)
+        ok = (
+            event_action._markdown_image_api_http_ok(delete)
+            and error_code in [None, 0]
+        )
+        res_data['active'] = ok
+        res_data['data'].update({
+            'http_status': http_status,
+            'error_code': None if ok else error_code,
+            'error': None if ok else event_action._format_markdown_image_api_failure('delete', delete),
+            'response': (
+                parsed_raw if parsed_raw is not None
+                else (None if delete is None else delete.res)
+            )
+        })
+        return res_data
+
+    def get_markdown_images(target_event, cursor=None):
+        res_data = OlivOS.contentAPI.api_result_data_template.universal_result()
+        res_data['data'].update({
+            'images': [],
+            'next_cursor': '',
+            'total': None,
+            'http_status': None,
+            'error_code': None,
+            'error': None,
+            'response': None
+        })
+        if cursor is not None and not isinstance(cursor, str):
+            res_data['data']['error'] = 'cursor must be a string'
+            return res_data
+        if target_event is None or getattr(target_event, 'bot_info', None) is None:
+            res_data['data']['error'] = 'bot_info is required'
+            return res_data
+
+        bot_info = get_SDK_bot_info_from_Event(target_event)
+        query_cursor = cursor if (cursor is not None and cursor != '') else None
+
+        def list_once():
+            listing = API.getMediaImages(bot_info)
+            if query_cursor is not None:
+                listing.query = {'cursor': query_cursor}
+            listing.do_api('GET')
+            return listing
+
+        def list_ok(api_obj):
+            if not event_action._markdown_image_api_http_ok(api_obj):
+                return False, None
+            raw_obj = init_api_json(api_obj.res)
+            if not isinstance(raw_obj, dict):
+                return False, None
+            api_code = event_action._get_api_error_code(raw_obj)
+            if api_code not in [None, 0]:
+                return False, None
+            data = raw_obj.get('data', raw_obj)
+            if not isinstance(data, dict):
+                return False, None
+            raw_images = data.get('images', None)
+            if raw_images is not None and not isinstance(raw_images, list):
+                return False, None
+            return True, (raw_obj, data)
+
+        listing, payload = event_action._retry_markdown_image_api(list_once, list_ok)
+        http_status, error_code, parsed_raw = event_action._extract_markdown_image_api_meta(listing)
+        if payload is None:
+            res_data['data'].update({
+                'http_status': http_status,
+                'error_code': error_code,
+                'error': event_action._format_markdown_image_api_failure('list', listing),
+                'response': (
+                    parsed_raw if parsed_raw is not None
+                    else (None if listing is None else listing.res)
+                )
+            })
+            return res_data
+        raw_obj, data = payload
+        raw_images = data.get('images', None)
+        images = copy.deepcopy(raw_images) if isinstance(raw_images, list) else []
+        raw_next_cursor = data.get('next_cursor', '')
+        next_cursor = '' if raw_next_cursor is None else str(raw_next_cursor)
+        total = data.get('total', None)
+        res_data['active'] = True
+        res_data['data'].update({
+            'images': images,
+            'next_cursor': next_cursor,
+            'total': total,
+            'http_status': http_status,
+            'error_code': None,
+            'error': None,
+            'response': raw_obj
+        })
+        return res_data
+
+    def _delete_markdown_images(target_event, image_records):
         for image in image_records:
             try:
-                def delete_once(image_id=image['image_id']):
-                    delete = API.deleteMediaImage(bot_info)
-                    delete.metadata.image_id = image_id
-                    delete.do_api('DELETE')
-                    return delete
-
-                delete, _ = event_action._retry_markdown_image_api(
-                    delete_once,
-                    lambda api_obj: (event_action._markdown_image_api_http_ok(api_obj), None)
-                )
-                if not event_action._markdown_image_api_http_ok(delete):
+                result = event_action.delete_markdown_image(target_event, image['image_id'])
+                if not result.get('active', False):
                     event_action._log_markdown_image(
                         target_event,
                         '临时图片清理失败: image_id=%s，重试后仍失败 (HTTP %s)' % (
-                            image['image_id'], None if delete is None else delete.res_code
+                            image['image_id'], result.get('data', {}).get('http_status')
                         )
                     )
             except Exception as exc:
@@ -7204,7 +7482,7 @@ class event_action_common(object):
                     '临时图片清理失败: %s' % exc
                 )
 
-    def _upload_markdown_images(target_event, local_images):
+    def _upload_markdown_images(target_event, local_images, image_sizes=None):
         uploaded = {}
         replacements = {}
         for name, resource in local_images.items():
@@ -7224,9 +7502,14 @@ class event_action_common(object):
                     'height': image_data['height']
                 }
             image = uploaded[digest]
+            override_size = None if not image_sizes else image_sizes.get(name)
+            if override_size is not None:
+                width, height = override_size[0], override_size[1]
+            else:
+                width, height = image['width'], image['height']
             replacements[name] = '![%s #%spx #%spx](%s)' % (
                 name,
-                image['width'], image['height'], image['url']
+                width, height, image['url']
             )
         return replacements, list(uploaded.values()), None
 
@@ -7384,6 +7667,7 @@ class event_action_common(object):
         force_verify_image_resource=None,
         local_images=None,
         force_active=False,
+        image_sizes=None,
         *,
         ignore_event_passive=False,
         passive_route=None
@@ -7407,6 +7691,13 @@ class event_action_common(object):
             if type(local_images) is not dict or len(local_images) == 0:
                 res_data['data']['error'] = 'local_images must be a non-empty dict'
                 return res_data
+        normalized_image_sizes, image_sizes_error = event_action._validate_markdown_image_sizes(
+            local_images,
+            image_sizes
+        )
+        if image_sizes_error is not None:
+            res_data['data']['error'] = image_sizes_error
+            return res_data
         if chat_id is None or str(chat_id) == '':
             res_data['data']['error'] = 'chat_id is required'
             return res_data
@@ -7477,10 +7768,17 @@ class event_action_common(object):
             ):
                 res_data['data']['error'] = 'every local image needs a matching {{name}} marker'
                 return res_data
-            replacements, uploaded, upload_error = event_action._upload_markdown_images(
-                target_event,
-                local_images
-            )
+            if normalized_image_sizes:
+                replacements, uploaded, upload_error = event_action._upload_markdown_images(
+                    target_event,
+                    local_images,
+                    image_sizes=normalized_image_sizes
+                )
+            else:
+                replacements, uploaded, upload_error = event_action._upload_markdown_images(
+                    target_event,
+                    local_images
+                )
             if upload_error is not None:
                 event_action._delete_markdown_images(target_event, uploaded or [])
                 event_action._log_markdown_image(
@@ -9358,6 +9656,7 @@ class inde_interface(OlivOS.API.inde_interface_T):
         force_verify_image_resource=None,
         local_images=None,
         force_active=False,
+        image_sizes=None,
         flag_log=True
     ):
         return OlivOS.qqGuildv2SDK.event_action.create_markdown_message(
@@ -9371,7 +9670,8 @@ class inde_interface(OlivOS.API.inde_interface_T):
             quote_msg_id=quote_msg_id,
             force_verify_image_resource=force_verify_image_resource,
             local_images=local_images,
-            force_active=force_active
+            force_active=force_active,
+            image_sizes=image_sizes
         )
 
     def create_markdown_message(
@@ -9387,7 +9687,8 @@ class inde_interface(OlivOS.API.inde_interface_T):
         remote=False,
         force_verify_image_resource=None,
         local_images=None,
-        force_active=False
+        force_active=False,
+        image_sizes=None
     ):
         res_data = None
         if remote:
@@ -9405,9 +9706,94 @@ class inde_interface(OlivOS.API.inde_interface_T):
                 force_verify_image_resource=force_verify_image_resource,
                 local_images=local_images,
                 force_active=force_active,
+                image_sizes=image_sizes,
                 flag_log=flag_log
             )
         return res_data
+
+    @OlivOS.API.Event.callbackLogger(
+        'qqGuildv2:upload_markdown_image',
+        ['image_id', 'width', 'height', 'http_status']
+    )
+    def __upload_markdown_image(
+        target_event,
+        resource,
+        flag_log=True
+    ):
+        return OlivOS.qqGuildv2SDK.event_action.upload_markdown_image(
+            target_event=target_event,
+            resource=resource
+        )
+
+    def upload_markdown_image(
+        self,
+        resource,
+        flag_log=True,
+        remote=False
+    ):
+        if remote:
+            return None
+        return inde_interface.__upload_markdown_image(
+            self.event,
+            resource,
+            flag_log=flag_log
+        )
+
+    @OlivOS.API.Event.callbackLogger(
+        'qqGuildv2:delete_markdown_image',
+        ['image_id', 'http_status']
+    )
+    def __delete_markdown_image(
+        target_event,
+        image_id,
+        flag_log=True
+    ):
+        return OlivOS.qqGuildv2SDK.event_action.delete_markdown_image(
+            target_event=target_event,
+            image_id=image_id
+        )
+
+    def delete_markdown_image(
+        self,
+        image_id,
+        flag_log=True,
+        remote=False
+    ):
+        if remote:
+            return None
+        return inde_interface.__delete_markdown_image(
+            self.event,
+            image_id,
+            flag_log=flag_log
+        )
+
+    @OlivOS.API.Event.callbackLogger(
+        'qqGuildv2:get_markdown_images',
+        ['total', 'http_status']
+    )
+    def __get_markdown_images(
+        target_event,
+        cursor=None,
+        flag_log=True
+    ):
+        return OlivOS.qqGuildv2SDK.event_action.get_markdown_images(
+            target_event=target_event,
+            cursor=cursor
+        )
+
+    def get_markdown_images(
+        self,
+        cursor=None,
+        flag_log=True,
+        remote=False
+    ):
+        if remote:
+            return None
+        return inde_interface.__get_markdown_images(
+            self.event,
+            cursor=cursor,
+            flag_log=flag_log
+        )
 
     @OlivOS.API.Event.callbackLogger(
         'qqGuildv2:create_card_message',

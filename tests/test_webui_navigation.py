@@ -3219,12 +3219,32 @@ def test_desktop_sidebar_collapses_and_persists(browser):
     browser.click('#sidebar-toggle')
     browser.wait.until(lambda _: driver.execute_script(
         "return document.getElementById('shell').dataset.sidebarCollapsed === 'true'"))
-    browser.wait.until(lambda _: driver.execute_script(
-        "return document.getElementById('sidebar').getBoundingClientRect().width < 100"))
+    browser.wait.until(lambda _: driver.execute_script('''
+        const sidebar = document.getElementById('sidebar');
+        const pluginNav = document.getElementById('plugin-navigation');
+        return sidebar.getBoundingClientRect().width < 70 &&
+          pluginNav.getBoundingClientRect().height < 1 &&
+          getComputedStyle(pluginNav).visibility === 'hidden' &&
+          [...document.querySelectorAll('#sidebar .sidebar-footer > .sidebar-action')].every(
+            button => Math.abs(button.getBoundingClientRect().height - 44) < 0.5);
+    '''))
     assert browser.find('#sidebar-toggle').get_attribute('aria-expanded') == 'false'
     assert browser.find('#sidebar-toggle').get_attribute('aria-label') == '展开侧边栏'
-    assert driver.execute_script(
-        "return getComputedStyle(document.getElementById('plugin-navigation')).display") == 'none'
+    # 插件页面导航不能用 display: none 瞬间消失，而是跟着侧边栏折叠动画一起淡出并收起。
+    plugin_nav = driver.execute_script('''
+        const nav = document.getElementById('plugin-navigation');
+        const style = getComputedStyle(nav);
+        return {
+          display: style.display,
+          opacity: Number(style.opacity),
+          visibility: style.visibility,
+          height: nav.getBoundingClientRect().height,
+        };
+    ''')
+    assert plugin_nav['display'] != 'none', plugin_nav
+    assert plugin_nav['opacity'] < 0.05, plugin_nav
+    assert plugin_nav['visibility'] == 'hidden', plugin_nav
+    assert plugin_nav['height'] < 1, plugin_nav
     assert driver.execute_script(
         "return getComputedStyle(document.querySelector('.sidebar-footer')).display") == 'flex'
     theme_toggle = browser.find('#sidebar [data-theme-toggle]')
@@ -3281,27 +3301,68 @@ def test_desktop_sidebar_collapse_transitions_instead_of_jumping(browser):
         'features': [{'name': 'prefers-reduced-motion', 'value': 'no-preference'}]})
     expanded = driver.execute_script(
         "return document.getElementById('sidebar').getBoundingClientRect().width")
+    plugin_expanded = driver.execute_script(
+        "return document.getElementById('plugin-navigation').getBoundingClientRect().height")
     assert expanded > 150
-    samples = driver.execute_async_script("""
+    assert plugin_expanded > 40
+
+    sample_script = """
         const done = arguments[0];
         const aside = document.getElementById('sidebar');
-        const widths = [];
+        const logo = aside.querySelector('.brand-logo');
+        const navBtn = aside.querySelector('#navigation button[data-page="dashboard"]');
+        const navIcon = navBtn.querySelector('.nav-icon');
+        const pluginNav = document.getElementById('plugin-navigation');
+        const footerBtn = aside.querySelector('.sidebar-footer > .sidebar-action');
+        const footerIcon = footerBtn.querySelector('svg');
+        const snap = () => ({
+          asideW: aside.getBoundingClientRect().width,
+          logoX: logo.getBoundingClientRect().left,
+          navIconX: navIcon.getBoundingClientRect().left,
+          navBtnH: navBtn.getBoundingClientRect().height,
+          footerIconX: footerIcon.getBoundingClientRect().left,
+          footerBtnH: footerBtn.getBoundingClientRect().height,
+          pluginDisp: getComputedStyle(pluginNav).display,
+          pluginH: pluginNav.getBoundingClientRect().height,
+          pluginOp: Number(getComputedStyle(pluginNav).opacity),
+        });
+        const frames = [snap()];
         const start = performance.now();
         document.getElementById('sidebar-toggle').click();
+        frames.push(snap());
         function step() {
-          widths.push(aside.getBoundingClientRect().width);
-          if (performance.now() - start < 400) requestAnimationFrame(step);
-          else done(widths);
+          frames.push(snap());
+          if (performance.now() - start < 420) requestAnimationFrame(step);
+          else done(frames);
         }
         requestAnimationFrame(step);
-    """)
-    # 有过渡时能逐帧采到中间宽度；直接跳变则第一帧就是收起后的宽度。
-    assert any(expanded - 5 > width > 70 for width in samples), samples
-    assert samples[-1] < 100
+    """
 
-    browser.click('#sidebar-toggle')
+    collapse = driver.execute_async_script(sample_script)
+    # 收缩全程：宽度与插件页面平滑过渡，图标单调左移（不往外跳也不回弹），插件页面不瞬间消失。
+    assert any(expanded - 5 > frame['asideW'] > 70 for frame in collapse), collapse
+    assert collapse[-1]['asideW'] < 70, collapse[-1]
+    assert all(frame['pluginDisp'] != 'none' for frame in collapse), collapse
+    assert collapse[1]['pluginH'] > plugin_expanded * 0.5, collapse[:3]
+    assert any(5 < frame['pluginH'] < plugin_expanded - 5 for frame in collapse), collapse
+    assert collapse[-1]['pluginH'] < 1 and collapse[-1]['pluginOp'] < 0.05, collapse[-1]
+    for key in ('logoX', 'navIconX', 'footerIconX'):
+        assert all(b[key] <= a[key] + 0.6 for a, b in zip(collapse, collapse[1:])), (key, collapse)
+    assert all(b['footerBtnH'] >= a['footerBtnH'] - 0.6 for a, b in zip(collapse, collapse[1:])), collapse
+    assert all(abs(frame['navBtnH'] - collapse[0]['navBtnH']) < 0.6 for frame in collapse), collapse
+
+    expand = driver.execute_async_script(sample_script)
     browser.wait.until(lambda _: driver.execute_script(
         "return document.getElementById('shell').dataset.sidebarCollapsed === 'false'"))
+    # 展开全程：宽度与插件页面平滑恢复，图标单调右移，插件页面不在窄栏里撑高回流。
+    assert any(70 < frame['asideW'] < expanded - 5 for frame in expand), expand
+    assert abs(expand[-1]['asideW'] - expanded) < 1, expand[-1]
+    assert any(5 < frame['pluginH'] < plugin_expanded - 5 for frame in expand), expand
+    assert all(frame['pluginH'] <= plugin_expanded + 2 for frame in expand), expand
+    assert abs(expand[-1]['pluginH'] - plugin_expanded) < 2 and expand[-1]['pluginOp'] > 0.95, expand[-1]
+    for key in ('logoX', 'navIconX', 'footerIconX'):
+        assert all(b[key] >= a[key] - 0.6 for a, b in zip(expand, expand[1:])), (key, expand)
+    assert all(b['footerBtnH'] <= a['footerBtnH'] + 0.6 for a, b in zip(expand, expand[1:])), expand
 
 
 @pytest.mark.browser

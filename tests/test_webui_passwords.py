@@ -206,9 +206,10 @@ def test_password_window_can_stay_open_while_webui_and_following_components_star
         assert host.ready.wait(5) and host.error is None
         assert not closed.is_set()
         assert host.app.test_client().get('/api/health').status_code == 200
-        # 迁移文件锁也必须释放，不能等待用户关闭窗口。
-        with authAPI.credential_lock(authAPI.auth_path(tmp_path, host.config)):
-            assert authAPI.read_record(authAPI.auth_path(tmp_path, host.config)) == host.credentials
+        # 不再生成任何 .lock 文件，且弹窗尚未关闭时即可读取已落盘凭据。
+        assert not (tmp_path / 'conf/webui_auth.json.lock').exists()
+        assert not (tmp_path / 'data/webui/manager.lock').exists()
+        assert authAPI.read_record(authAPI.auth_path(tmp_path, host.config)) == host.credentials
         if migrated:
             assert not (tmp_path / 'conf/webui_token.txt').exists()
     finally:
@@ -332,6 +333,7 @@ def test_missing_local_manager_does_not_silently_reset_a_running_instance(live_h
     with pytest.raises(OSError):
         authAPI.set_local_password(host.root, authAPI.password_record('unapplied-fixture-password'))
     assert authAPI.read_record(authAPI.auth_path(host.root, host.config)) == original
+    assert list(host.root.rglob('*.lock')) == []
 
 
 def test_local_manager_rejects_unknown_operations_and_has_private_permissions(live_host):
@@ -466,3 +468,131 @@ def test_password_login_reports_errors_and_rejects_hash_as_a_credential(tmp_path
     assert client.get('/api/status', headers={'X-Auth-Token': host.test_password}).status_code == 401
     assert client.post('/api/login', data={'password': host.test_password}).status_code == 415
     assert client.post('/api/reset-password', json={'password': 'replacement'}).status_code == 401
+
+
+def test_initialize_and_offline_reset_never_create_lock_files(tmp_path, monkeypatch):
+    legacy = tmp_path / 'conf/webui_token.txt'
+    legacy.parent.mkdir()
+    legacy.write_text('legacy-lockless-password', encoding='utf-8')
+    monkeypatch.setattr(authAPI, 'display_password', lambda value, migrated=False, **kwargs: True)
+
+    migrated = authAPI.initialize(tmp_path, serverAPI.DEFAULT_SERVER)
+    assert authAPI.verify('legacy-lockless-password', migrated)
+    assert list(tmp_path.rglob('*.lock')) == []
+
+    replacement = authAPI.password_record('offline-lockless-password')
+    assert authAPI.set_local_password(tmp_path, replacement) is False
+    assert authAPI.read_record(tmp_path / 'conf/webui_auth.json') == replacement
+    assert list(tmp_path.rglob('*.lock')) == []
+
+
+def test_write_record_exclusive_raises_without_overwriting(tmp_path):
+    path = tmp_path / 'conf/webui_auth.json'
+    first = authAPI.password_record('first-exclusive-password')
+    second = authAPI.password_record('second-exclusive-password')
+
+    authAPI.write_record(path, first, False)
+    with pytest.raises(FileExistsError):
+        authAPI.write_record(path, second, False)
+    assert authAPI.read_record(path) == first
+    assert list(tmp_path.rglob('*.lock')) == []
+
+
+@pytest.mark.parametrize('migrated', [False, True])
+def test_concurrent_initialize_converges_without_lock_files(tmp_path, monkeypatch, migrated):
+    if migrated:
+        legacy = tmp_path / 'conf/webui_token.txt'
+        legacy.parent.mkdir()
+        legacy.write_text('concurrent-legacy-password', encoding='utf-8')
+    else:
+        monkeypatch.setattr(authAPI, 'interactive_output', lambda: True)
+        monkeypatch.setattr(authAPI, 'windows_desktop_available', lambda: False, raising=False)
+    monkeypatch.setattr(authAPI, 'display_password', lambda value, migrated=False, **kwargs: True)
+
+    barrier = threading.Barrier(6)
+    records = []
+    errors = []
+
+    def worker():
+        try:
+            barrier.wait(timeout=5)
+            records.append(authAPI.initialize(tmp_path, serverAPI.DEFAULT_SERVER))
+        except Exception as error:
+            errors.append(error)
+
+    threads = [threading.Thread(target=worker) for _ in range(6)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=10)
+
+    assert not errors
+    assert len(records) == 6
+    saved = authAPI.read_record(tmp_path / 'conf/webui_auth.json')
+    assert all(item == saved for item in records)
+    if migrated:
+        assert not (tmp_path / 'conf/webui_token.txt').exists()
+    assert list(tmp_path.rglob('*.lock')) == []
+
+
+def test_instance_lock_blocks_concurrent_holder_and_releases_on_exit(tmp_path):
+    entered = threading.Event()
+    release = threading.Event()
+    holder_errors = []
+
+    def holder():
+        try:
+            with authAPI.instance_lock(tmp_path, timeout=2.0):
+                entered.set()
+                release.wait(timeout=5)
+        except Exception as error:
+            holder_errors.append(error)
+            entered.set()
+
+    worker = threading.Thread(target=holder, daemon=True)
+    worker.start()
+    try:
+        assert entered.wait(timeout=3)
+        assert not holder_errors
+        with pytest.raises(OSError):
+            with authAPI.instance_lock(tmp_path, timeout=0.15):
+                pass
+    finally:
+        release.set()
+        worker.join(timeout=5)
+
+    assert not holder_errors
+    with authAPI.instance_lock(tmp_path, timeout=1.0):
+        pass
+    assert list(tmp_path.rglob('*.lock')) == []
+
+
+def test_instance_lock_blocks_across_processes_without_lock_files(tmp_path):
+    import subprocess
+    import sys
+
+    probe_code = (
+        'import sys; from OlivOS.webUI import authAPI\n'
+        'try:\n'
+        '    with authAPI.instance_lock(sys.argv[1], timeout=0.15):\n'
+        '        pass\n'
+        'except OSError:\n'
+        '    sys.exit(42)\n'
+    )
+    repo_root = str(tmp_path)
+    env = dict(os.environ)
+    env['PYTHONPATH'] = str(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+
+    with authAPI.instance_lock(tmp_path, timeout=2.0):
+        blocked = subprocess.run(
+            [sys.executable, '-c', probe_code, repo_root],
+            env=env, capture_output=True, text=True, timeout=15
+        )
+        assert blocked.returncode == 42
+
+    acquired = subprocess.run(
+        [sys.executable, '-c', probe_code, repo_root],
+        env=env, capture_output=True, text=True, timeout=15
+    )
+    assert acquired.returncode == 0
+    assert list(tmp_path.rglob('*.lock')) == []

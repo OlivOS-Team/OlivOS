@@ -25,8 +25,18 @@ import time
 import traceback
 from contextlib import contextmanager
 from pathlib import Path
+import errno
+import socket
+import threading as _threading
 
 PASSWORD_MIN_LENGTH = 8
+_INSTANCE_LOCKS_GUARD = _threading.Lock()
+_ACTIVE_INSTANCE_LOCKS = set()
+_LOCK_BUSY_MESSAGE = 'WebUI 正在进行其他本机操作或实例仍在运行，请稍后重试'
+_LINK_FALLBACK_ERRNOS = {
+    getattr(errno, name, None)
+    for name in ('EPERM', 'EXDEV', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EACCES')
+} - {None}
 
 
 def private_path(path):
@@ -56,43 +66,156 @@ def private_path(path):
         raise OSError('无法为 WebUI 认证文件设置当前用户专用权限') from None
 
 
+def _instance_lock_identity(root):
+    normalized = os.path.normcase(str(Path(root).resolve()))
+    digest = hashlib.sha256(normalized.encode('utf-8')).hexdigest()[:24]
+    if os.name == 'nt':
+        import win32security
+        from . import localAPI
+
+        user_sid = win32security.ConvertSidToStringSid(localAPI.current_sid())
+        user = hashlib.sha256(user_sid.encode('utf-8')).hexdigest()[:16]
+        return user, digest
+    return str(os.getuid()), digest
+
+
 @contextmanager
-def credential_lock(path):
-    """串行化启动迁移和离线重置，锁文件不保存凭据。"""
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    descriptor = os.open(str(path) + '.lock', os.O_RDWR | os.O_CREAT, 0o600)
+def _windows_kernel_lock(scope, user, digest, timeout=5.0):
+    import ctypes
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
+    kernel32.CreateMutexW.argtypes = [wintypes.LPVOID, wintypes.BOOL, wintypes.LPCWSTR]
+    kernel32.CreateMutexW.restype = wintypes.HANDLE
+    kernel32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    kernel32.WaitForSingleObject.restype = wintypes.DWORD
+    kernel32.ReleaseMutex.argtypes = [wintypes.HANDLE]
+    kernel32.ReleaseMutex.restype = wintypes.BOOL
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel32.CloseHandle.restype = wintypes.BOOL
+
+    name = 'Local\\OlivOS-WebUI-%s-%s-%s' % (scope, user, digest)
+    handle = kernel32.CreateMutexW(None, False, name)
+    if not handle:
+        raise OSError(_LOCK_BUSY_MESSAGE) from None
+    acquired = False
+    try:
+        deadline = time.monotonic() + timeout
+        while not acquired:
+            with _INSTANCE_LOCKS_GUARD:
+                if name not in _ACTIVE_INSTANCE_LOCKS:
+                    result = kernel32.WaitForSingleObject(handle, 0)
+                    if result in (0, 0x00000080):  # WAIT_OBJECT_0 / WAIT_ABANDONED
+                        _ACTIVE_INSTANCE_LOCKS.add(name)
+                        acquired = True
+                        break
+                    if result != 0x00000102:  # WAIT_TIMEOUT
+                        raise OSError(_LOCK_BUSY_MESSAGE) from None
+            if time.monotonic() >= deadline:
+                raise OSError(_LOCK_BUSY_MESSAGE) from None
+            time.sleep(0.05)
+        yield
+    finally:
+        if acquired:
+            try:
+                kernel32.ReleaseMutex(handle)
+            finally:
+                with _INSTANCE_LOCKS_GUARD:
+                    _ACTIVE_INSTANCE_LOCKS.discard(name)
+        kernel32.CloseHandle(handle)
+
+
+@contextmanager
+def _posix_temp_kernel_lock(scope, user, digest, timeout=5.0):
+    import fcntl
+
+    lock_dir = Path(tempfile.gettempdir()) / ('olivos-webui-%s-%s' % (user, digest))
+    try:
+        lock_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    except FileExistsError:
+        pass
+    os.chmod(lock_dir, 0o700)
+    lock_path = lock_dir / ('%s.lock' % scope)
+    descriptor = os.open(str(lock_path), os.O_RDWR | os.O_CREAT, 0o600)
     locked = False
     try:
-        private_path(str(path) + '.lock')
-        if os.fstat(descriptor).st_size == 0:
-            os.write(descriptor, b'\0')
-        deadline = time.monotonic() + 5
+        private_path(str(lock_path))
+        deadline = time.monotonic() + timeout
         while not locked:
             try:
-                if os.name == 'nt':
-                    import msvcrt
-                    os.lseek(descriptor, 0, os.SEEK_SET)
-                    msvcrt.locking(descriptor, msvcrt.LK_NBLCK, 1)
-                else:
-                    import fcntl
-                    fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 locked = True
             except OSError:
                 if time.monotonic() >= deadline:
-                    raise OSError('WebUI 正在进行其他本机操作或实例仍在运行，请稍后重试') from None
+                    raise OSError(_LOCK_BUSY_MESSAGE) from None
                 time.sleep(0.05)
         yield
     finally:
         if locked:
-            if os.name == 'nt':
-                import msvcrt
-                os.lseek(descriptor, 0, os.SEEK_SET)
-                msvcrt.locking(descriptor, msvcrt.LK_UNLCK, 1)
-            else:
-                import fcntl
-                fcntl.flock(descriptor, fcntl.LOCK_UN)
+            fcntl.flock(descriptor, fcntl.LOCK_UN)
         os.close(descriptor)
+
+
+@contextmanager
+def _linux_kernel_lock(scope, user, digest, timeout=5.0):
+    address = '\0olivos-webui-%s-%s-%s' % (scope, user, digest)
+    deadline = time.monotonic() + timeout
+    sock = None
+    fallback = False
+    try:
+        while sock is None:
+            candidate = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            try:
+                candidate.bind(address)
+                sock = candidate
+            except OSError as error:
+                candidate.close()
+                if error.errno == errno.EADDRINUSE:
+                    if time.monotonic() >= deadline:
+                        raise OSError(_LOCK_BUSY_MESSAGE) from None
+                    time.sleep(0.05)
+                    continue
+                if error.errno in (errno.EPERM, errno.EACCES, errno.EAFNOSUPPORT, errno.EINVAL):
+                    fallback = True
+                    break
+                raise OSError(_LOCK_BUSY_MESSAGE) from None
+        if fallback:
+            remaining = max(0.0, deadline - time.monotonic())
+            with _posix_temp_kernel_lock(scope, user, digest, timeout=remaining):
+                yield
+        else:
+            yield
+    finally:
+        if sock is not None:
+            sock.close()
+
+
+@contextmanager
+def _kernel_lock(scope, target, timeout=5.0):
+    user, digest = _instance_lock_identity(target)
+    if os.name == 'nt':
+        with _windows_kernel_lock(scope, user, digest, timeout=timeout):
+            yield
+    elif sys.platform.startswith('linux'):
+        with _linux_kernel_lock(scope, user, digest, timeout=timeout):
+            yield
+    else:
+        with _posix_temp_kernel_lock(scope, user, digest, timeout=timeout):
+            yield
+
+
+@contextmanager
+def instance_lock(root, timeout=5.0):
+    """运行期实例互斥，不向实例目录写入任何 .lock 文件。"""
+    with _kernel_lock('manager', root, timeout=timeout):
+        yield
+
+
+@contextmanager
+def credential_lock(path, timeout=5.0):
+    """凭据读写互斥，使用内核级锁，不向实例目录写入任何 .lock 文件。"""
+    with _kernel_lock('credential', path, timeout=timeout):
+        yield
 
 
 def password_validation_error(password, confirmation):
@@ -163,7 +286,29 @@ def read_record(path):
         raise ValueError('WebUI 认证文件损坏，请从本机重置密码') from None
 
 
-def write_record(path, record):
+def _publish_record(temporary, path, overwrite=True):
+    if overwrite:
+        os.replace(temporary, path)
+        return
+    if os.name == 'nt':
+        # Windows 上 os.rename 不覆盖已存在目标，遇并发落盘由内核原子拒绝并抛 FileExistsError。
+        os.rename(temporary, path)
+        return
+    try:
+        os.link(temporary, path)
+    except OSError as error:
+        if error.errno == errno.EEXIST:
+            raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), str(path)) from None
+        if error.errno not in _LINK_FALLBACK_ERRNOS:
+            raise
+        if path.exists():
+            raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), str(path)) from None
+        os.replace(temporary, path)
+    else:
+        os.unlink(temporary)
+
+
+def write_record(path, record, overwrite=True):
     validate_record(record)
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -177,7 +322,7 @@ def write_record(path, record):
             os.fsync(output.fileno())
         if read_record(temporary) != record:
             raise OSError('WebUI 认证文件写入校验失败')
-        os.replace(temporary, path)
+        _publish_record(temporary, path, overwrite=overwrite)
         if os.name != 'nt':
             directory = os.open(str(path.parent), os.O_RDONLY)
             try:
@@ -295,8 +440,8 @@ def set_local_password(root, record):
     try:
         localAPI.request(root, {'action': 'reset', 'record': record})
     except FileNotFoundError:
-        # 运行期锁覆盖整个服务生命周期，不能因管理入口/监听元数据缺失而误判为离线。
-        with credential_lock(root / 'data/webui/manager'):
+        # 运行期互斥覆盖整个服务生命周期，不能因管理入口/监听元数据缺失而误判为离线。
+        with instance_lock(root):
             if serverAPI.active_listener(root) is not None:
                 raise OSError('WebUI 正在运行但无法连接本机管理入口，未修改密码') from None
             reset_offline(root, config, record)

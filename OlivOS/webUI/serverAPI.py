@@ -813,7 +813,7 @@ class server(OlivOS.API.Proc_templet):
 
     async def serve(self):
         self.loop = asyncio.get_running_loop()
-        with authAPI.credential_lock(self.root / 'data/webui/manager'):
+        with authAPI.instance_lock(self.root):
             await self._serve_locked()
 
     async def _serve_locked(self):

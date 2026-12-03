@@ -33,6 +33,7 @@ import traceback
 import OlivOS
 
 from . import qqGuildv2Policy as _policy
+from . import qqGuildv2SDKCommon as _sdk_common
 
 modelName = 'qqGuildv2WebhookServerAPI'
 
@@ -385,6 +386,16 @@ class server(OlivOS.API.Proc_templet):
         # 异步抛 SystemExit，线程卡在 epoll_wait 时收不到，端口会一直占着，
         # 随后重建的新组件 bind 失败——表现就是「热重载不生效、重启进程才正常」。
         self._webhook_server = None
+        self._event_dedupe_cache = {}
+        # 子进程 spawn 模式下实例会被 pickle，threading.Lock 在运行期惰性创建。
+        self._event_dedupe_lock = None
+
+    def _ensure_event_dedupe(self):
+        if self._event_dedupe_cache is None:
+            self._event_dedupe_cache = {}
+        if self._event_dedupe_lock is None:
+            self._event_dedupe_lock = threading.Lock()
+        return self._event_dedupe_cache, self._event_dedupe_lock
 
     @property
     def webhook_online(self):
@@ -687,6 +698,33 @@ class server(OlivOS.API.Proc_templet):
             )
         )
         if tmp_op == 0:
+            tmp_payload_id = payload_obj.get('id', None)
+            tmp_event_type = payload_obj.get('t', None)
+            if (
+                isinstance(tmp_event_type, str)
+                and tmp_event_type in OlivOS.qqGuildv2SDK.qqDispatchEventTypes
+                and (tmp_payload_id is None or isinstance(tmp_payload_id, str))
+            ):
+                tmp_dedupe_keys = _sdk_common._get_qq_event_dedupe_keys(
+                    tmp_bot_info.id,
+                    tmp_event_type,
+                    payload_obj.get('d', None),
+                    payload_id=tmp_payload_id
+                )
+                tmp_dedupe_cache, tmp_dedupe_lock = self._ensure_event_dedupe()
+                if _sdk_common._check_and_record_qq_event_dedupe(
+                    tmp_dedupe_cache,
+                    tmp_dedupe_lock,
+                    tmp_dedupe_keys
+                ):
+                    self.log(
+                        0,
+                        'OlivOS qqGuildv2 webhook server [%s] duplicate event ignored [%s]' % (
+                            self.Proc_config['Flask_name'],
+                            str(tmp_payload_id or tmp_event_type)
+                        )
+                    )
+                    return self._ack_response()
             # 开放平台要求 3 秒内 ACK,否则判定超时并延迟重推。而事件构造
             # (qqGuildv2SDK.event -> API.Event.get_Event_from_SDK)会同步发起出站
             # API 请求(自 openid 解析、换取 token),这些请求未设置超时;本进程用
@@ -754,6 +792,7 @@ class server(OlivOS.API.Proc_templet):
     def run(self):
         self._webhook_stopped.clear()
         self._webhook_last_ready.value = 0.0
+        self._ensure_event_dedupe()
         self.app()
         self.set_config()
         self.Proc_config['Flask_app'].config.from_object(self.Proc_config['config'])
