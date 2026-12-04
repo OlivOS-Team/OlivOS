@@ -132,6 +132,14 @@ def test_account_schema_exposes_display_labels():
     assert any(field['label'] == 'QQ number' for field in preset['fields'])
 
 
+def test_account_schema_translates_extended_field_labels():
+    L10NAPI.set_language('en-US')
+    schema = OlivOS.webUI.pageAPI.account_schema()
+    preset = next(item for item in schema['presets'] if item['title'] == 'Hack.Chat/私有')
+    field = next(item for item in preset['extends'] if item['name'] == 'ws_path')
+    assert field['label'] == 'WS address'
+
+
 def test_config_validation_uses_configured_language(tmp_path):
     basic = tmp_path / 'basic.json'
     patch = tmp_path / 'patch.json'
