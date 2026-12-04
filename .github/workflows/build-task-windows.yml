@@ -91,7 +91,7 @@ jobs:
         cp ./OlivOS/hook.py ./OlivOS/hook_bak.py
         if (${{ inputs.build-type == 'pyinstaller' && '1' || '0' }}) {
           if (${{ inputs.debug && '1' || '0' }}) {
-            cp ./OlivOS/hook_pack_debug.py ./OlivOS/hook.py
+            cp ./OlivOS/hook_pack_cli.py ./OlivOS/hook.py
             $env:OLIVOS_DEBUG = "1"
           } else {
             cp ./OlivOS/hook_pack.py ./OlivOS/hook.py
@@ -99,14 +99,17 @@ jobs:
           & $PYTHON -m PyInstaller ./OlivOS.spec
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         } elseif (${{ inputs.build-type == 'pyinstaller-cli' && '1' || '0' }}) {
-          & $PYTHON -m PyInstaller ./OlivOS_cli.spec
+          cp ./OlivOS/hook_pack_cli.py ./OlivOS/hook.py
+          $env:OLIVOS_CLI = "1"
+          & $PYTHON -m PyInstaller ./OlivOS.spec
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         } elseif (${{ inputs.build-type == 'nuitka' && '1' || '0' }}) {
-          cp ./OlivOS/hook_pack_debug.py ./OlivOS/hook.py
+          cp ./OlivOS/hook_pack_cli.py ./OlivOS/hook.py
           $env:OLIVOS_NUITKA_JOBS = $env:NUMBER_OF_PROCESSORS
           & $PYTHON ./tools/build/nuitka_build.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         } elseif (${{ inputs.build-type == 'nuitka-cli' && '1' || '0' }}) {
+          cp ./OlivOS/hook_pack_cli.py ./OlivOS/hook.py
           $env:OLIVOS_NUITKA_JOBS = $env:NUMBER_OF_PROCESSORS
           & $PYTHON ./tools/build/nuitka_build.py --cli
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

@@ -9,16 +9,20 @@ is_windows = sys.platform.startswith('win')
 is_linux = sys.platform.startswith('linux')
 is_mac = sys.platform.startswith('darwin')
 is_debug = os.getenv('OLIVOS_DEBUG') == '1'
+is_cli = os.getenv('OLIVOS_CLI') == '1'
 
 print(
     f"is_windows: {is_windows}\n"
     f"is_linux: {is_linux}\n"
     f"is_mac: {is_mac}\n"
     f"is_debug: {is_debug}\n"
+    f"is_cli: {is_cli}\n"
 )
 
+entry_script = 'cli_main.py' if is_cli else 'main.py'
+
 a = Analysis(
-    ['main.py'],
+    [entry_script],
     pathex=['./'],
     binaries=[],
     datas=[],
@@ -42,7 +46,7 @@ pyz = PYZ(
     a.zipped_data,
     cipher=block_cipher
 )
-if is_windows:
+if is_windows and not is_cli:
     splash = Splash(
         './resource/intro.jpg',
         binaries=a.binaries,
