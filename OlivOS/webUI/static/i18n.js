@@ -727,8 +727,12 @@
     root.querySelectorAll('[data-i18n-alt]').forEach((node) => {
       node.setAttribute('alt', t(node.dataset.i18nAlt));
     });
+    root.querySelectorAll('[data-i18n-only]').forEach((node) => {
+      node.hidden = node.dataset.i18nOnly !== language;
+    });
     root.querySelectorAll('[data-language-label]').forEach((node) => {
-      node.textContent = language === 'zh-CN' ? 'English' : '简体中文';
+      // 按钮显示当前语言，切换目标只放在 aria-label/title 中。
+      node.textContent = language === 'zh-CN' ? '简体中文' : 'English';
     });
     const toggleLabel = languageToggleLabel();
     root.querySelectorAll('[data-language-toggle]').forEach((node) => {
