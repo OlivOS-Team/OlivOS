@@ -138,3 +138,12 @@ def test_config_validation_uses_configured_language(tmp_path):
         bootConfigAPI.load_boot_config(str(basic), str(patch))
 
     assert 'Configuration error' in str(error.value)
+
+
+def test_patch_can_add_optional_language():
+    basic = {'system': {}, 'models': {}, 'queue': []}
+    patch = {'system': {'language': 'en-US'}}
+
+    merged = bootConfigAPI.get_patch_config(basic, patch)
+
+    assert merged['system']['language'] == 'en-US'

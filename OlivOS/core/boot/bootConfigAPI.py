@@ -253,3 +253,5 @@ def patch_config_by_path(basic_conf, patch_conf, path):
                     basic_conf_this[conf_key].update(patch_conf_this[conf_key])
                 else:
                     basic_conf_this[conf_key] = patch_conf_this[conf_key]
+        elif path == ['system', 'language'] and conf_key in patch_conf_this:
+            basic_conf_this[conf_key] = patch_conf_this[conf_key]
