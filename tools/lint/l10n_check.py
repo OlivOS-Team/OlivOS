@@ -28,6 +28,7 @@ PLACEHOLDER = re.compile(r'\{(\d+)\}')
 
 # 这些包装函数/转发接口的源文本在运行时才确定，检查器无法静态解析。
 DYNAMIC_SOURCE_ALLOWLIST = {
+    ('OlivOS/core/boot/bootCLIAPI.py', '_localize_builtin'),
     ('OlivOS/core/boot/bootCLIAPI.py', '_message'),
     ('OlivOS/core/core/accountAPI.py', 'error'),
     ('OlivOS/core/L10N/L10NAPI.py', 't'),

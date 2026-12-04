@@ -61,6 +61,18 @@ def test_parser_help_follows_explicit_language():
     assert 'Interface language' in english
 
 
+def test_parser_help_localizes_argparse_builtins():
+    chinese = bootCLIAPI.build_parser(version='1.0', language='zh-CN').format_help()
+    english = bootCLIAPI.build_parser(version='1.0', language='en-US').format_help()
+    for english_text in ('usage:', 'options:', 'show this help message and exit',
+                         "show program's version number and exit"):
+        assert english_text not in chinese
+    for chinese_text in ('用法：', '选项：', '显示此帮助信息并退出', '显示程序版本号并退出'):
+        assert chinese_text in chinese
+    assert 'usage:' in english and 'options:' in english
+    assert 'show this help message and exit' in english
+
+
 def test_parse_startup_args_reads_language():
     options = bootCLIAPI.parse_startup_args(['--lang', 'en-US'])
     assert options.language == 'en-US'

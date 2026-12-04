@@ -37,6 +37,19 @@ class StartupArgumentError(ValueError):
 
 
 class StartupArgumentParser(argparse.ArgumentParser):
+    def _localize_builtin(self, text):
+        language = getattr(self, '_olivos_language', None)
+        for source in ('usage: ', 'options:', 'positional arguments:'):
+            translated = L10NAPI.t(source, language=language)
+            text = text.replace(source, translated, 1)
+        return text
+
+    def format_help(self):
+        return self._localize_builtin(super().format_help())
+
+    def format_usage(self):
+        return self._localize_builtin(super().format_usage())
+
     def error(self, message):
         self.print_usage(sys.stderr)
         raise StartupArgumentError(message)
@@ -96,6 +109,12 @@ def build_parser(version=None, language=None):
         prog='OlivOS',
         description='OlivOS - Witness Union',
         allow_abbrev=False,
+        add_help=False,
+    )
+    parser._olivos_language = language
+    parser.add_argument(
+        '-h', '--help', action='help',
+        help=message('show this help message and exit'),
     )
     parser.add_argument(
         '--basic-conf', metavar='PATH', default=DEFAULT_BASIC_CONF,
@@ -123,7 +142,10 @@ def build_parser(version=None, language=None):
         help=message('Reset the WebUI password (must be used alone)'),
     )
     if version:
-        parser.add_argument('--version', action='version', version=version)
+        parser.add_argument(
+            '--version', action='version', version=version,
+            help=message("show program's version number and exit"),
+        )
     return parser
 
 
