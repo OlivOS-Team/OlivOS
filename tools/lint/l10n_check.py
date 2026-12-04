@@ -15,6 +15,7 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 '''
 
 import ast
+import html
 import re
 import sys
 from pathlib import Path
@@ -88,6 +89,74 @@ def hardcoded_candidates():
                 continue
             candidates.append((relative, node.lineno, node.value[:100]))
     return candidates
+
+
+def frontend_errors():
+    '''检查 WebUI 静态页面的 data-i18n 引用都有前端词典项。'''
+    index_path = ROOT / 'OlivOS' / 'webUI' / 'static' / 'index.html'
+    dictionary_path = ROOT / 'OlivOS' / 'webUI' / 'static' / 'i18n.js'
+    try:
+        index_text = index_path.read_text(encoding='utf-8')
+        dictionary_text = dictionary_path.read_text(encoding='utf-8')
+    except OSError as error:
+        return ['无法读取 WebUI 静态资源: %s' % error]
+    keys = set(re.findall(r"^\s*'([^']+)'\s*:", dictionary_text, re.M))
+    references = {
+        html.unescape(value)
+        for value in re.findall(
+            r'data-i18n(?:-aria-label|-title|-placeholder|-alt)?="([^"]*)"',
+            index_text,
+        )
+    }
+    missing = sorted(references - keys)
+    return ['WebUI 静态文本未在前端词典中: %s' % value for value in missing]
+
+
+def frontend_hardcoded_candidates():
+    '''警告级扫描：列出 index.html 中未标注 data-i18n 的中文文本或属性。'''
+    from html.parser import HTMLParser
+
+    class Scanner(HTMLParser):
+        def __init__(self):
+            super().__init__(convert_charrefs=True)
+            self.stack = []
+            self.candidates = []
+
+        def handle_starttag(self, tag, attrs):
+            values = dict(attrs)
+            self.stack.append(values)
+            if tag in ('script', 'style'):
+                return
+            if ('data-theme-toggle' in values or 'data-theme-label' in values
+                    or 'data-language-label' in values):
+                return
+            for name in ('aria-label', 'title', 'placeholder', 'alt'):
+                value = values.get(name)
+                if value and re.search(r'[㐀-鿿]', value):
+                    if 'data-i18n-' + name not in values:
+                        self.candidates.append((self.getpos()[0], '%s=%s' % (name, value)))
+
+        def handle_endtag(self, _tag):
+            if self.stack:
+                self.stack.pop()
+
+        def handle_data(self, data):
+            text = data.strip()
+            if not text or not re.search(r'[㐀-鿿]', text):
+                return
+            if any('data-i18n' in attrs or 'data-theme-label' in attrs
+                   or 'data-language-label' in attrs for attrs in self.stack):
+                return
+            self.candidates.append((self.getpos()[0], text))
+
+    path = ROOT / 'OlivOS' / 'webUI' / 'static' / 'index.html'
+    try:
+        text = path.read_text(encoding='utf-8')
+    except OSError:
+        return []
+    scanner = Scanner()
+    scanner.feed(text)
+    return scanner.candidates
 
 
 def catalog_errors():
@@ -174,6 +243,7 @@ def source_errors():
 
 def main():
     errors = catalog_errors()
+    errors.extend(frontend_errors())
     source_errors_list, warnings = source_errors()
     errors.extend(source_errors_list)
     if warnings:
@@ -195,6 +265,12 @@ def main():
             print(' - %s:%s %r' % (relative, lineno, value))
         if len(candidates) > 50:
             print(' - ... 其余 %d 处省略' % (len(candidates) - 50))
+        frontend = frontend_hardcoded_candidates()
+        print('WebUI 硬编码扫描（警告）：%d 处未标注 data-i18n 的文本' % len(frontend))
+        for lineno, value in frontend[:50]:
+            print(' - OlivOS/webUI/static/index.html:%s %r' % (lineno, value))
+        if len(frontend) > 50:
+            print(' - ... 其余 %d 处省略' % (len(frontend) - 50))
     return 0
 
 

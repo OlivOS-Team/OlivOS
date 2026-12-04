@@ -138,6 +138,7 @@ def test_l10n_check_reports_hardcoded_candidates():
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert '硬编码扫描（警告）' in result.stdout
+    assert 'WebUI 硬编码扫描（警告）' in result.stdout
 
 
 def test_account_metadata_keeps_ids_and_adds_labels():
