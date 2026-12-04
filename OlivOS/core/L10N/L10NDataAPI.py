@@ -214,6 +214,8 @@ dictL10NSTR = {
         'bootConfigAPI_0012': 'Configuration error: system.{0} must be an object',
         'bootConfigAPI_0013': 'Configuration error: system.{0}[{1}] must be a list of strings',
         'bootConfigAPI_0014': 'Configuration error: model [{0}] is missing field {1}',
+        'statisticsAPI_0001': 'OlivOS statistics monitor is running',
+        'statisticsAPI_0002': 'statistics sample failed: {0}',
     },
     'zh-CN': {
         'diagnoseAPI_0001': '欢迎使用 青果核心交互栈 OlivOS {0}',
@@ -400,6 +402,8 @@ dictL10NSTR = {
         'bootConfigAPI_0012': '配置错误：system.{0} 必须是对象',
         'bootConfigAPI_0013': '配置错误：system.{0}[{1}] 必须是字符串列表',
         'bootConfigAPI_0014': '配置错误：模型 [{0}] 缺少字段 {1}',
+        'statisticsAPI_0001': 'OlivOS 统计监视组件正在运作',
+        'statisticsAPI_0002': '统计采样失败：{0}',
     }
 }
 

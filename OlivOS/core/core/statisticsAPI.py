@@ -28,6 +28,7 @@ from collections import deque
 import psutil
 
 from OlivOS.core.core import API
+from OlivOS.core.L10N import L10NAPI
 
 modelName = 'statisticsAPI'
 MESSAGE_EVENT_TYPES = ('private_message', 'group_message')
@@ -2006,12 +2007,12 @@ class server(API.Proc_templet):
             return unavailable_snapshot()
 
     def run(self):
-        self.log(2, 'OlivOS statistics monitor is running')
+        self.log(2, L10NAPI.t('OlivOS statistics monitor is running'))
         while not self.stop_event.is_set():
             try:
                 self.sample()
             except Exception:
-                self.log(4, 'statistics sample failed: %s' % traceback.format_exc())
+                self.log(4, L10NAPI.t('statistics sample failed: {0}', traceback.format_exc()))
             self.stop_event.wait(self.Proc_info.scan_interval)
         self._memory_io.close()
 
