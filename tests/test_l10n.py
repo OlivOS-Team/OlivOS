@@ -1,6 +1,7 @@
 """L10N 目录、语言选择与启动参数测试。"""
 
 import os
+import json
 import re
 import subprocess
 import sys
@@ -121,3 +122,19 @@ def test_account_schema_exposes_display_labels():
     preset = next(item for item in schema['presets'] if item['title'] == 'QQ/NapCat/默认')
     assert preset['label'] == 'QQ/NapCat/Default'
     assert any(field['label'] == 'QQ number' for field in preset['fields'])
+
+
+def test_config_validation_uses_configured_language(tmp_path):
+    basic = tmp_path / 'basic.json'
+    patch = tmp_path / 'patch.json'
+    basic.write_text(json.dumps({
+        'system': {'language': 'en-US', 'init': ['broken']},
+        'models': {'broken': {'name': 'broken'}},
+        'queue': [],
+    }), encoding='utf-8')
+    patch.write_text('{}', encoding='utf-8')
+
+    with pytest.raises(ValueError) as error:
+        bootConfigAPI.load_boot_config(str(basic), str(patch))
+
+    assert 'Configuration error' in str(error.value)

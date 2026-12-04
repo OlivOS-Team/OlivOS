@@ -98,7 +98,8 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
         print('･ﾟ( ﾉヮ´ )(`ヮ´ )σ`∀´) ﾟ∀ﾟ)σ' + ' [OlivOS - Witness Union]\n')
 
         basic_conf = bootConfigAPI.load_boot_config(
-            basic_conf_path, patch_conf_path, preload_print=preLoadPrint)
+            basic_conf_path, patch_conf_path, preload_print=preLoadPrint,
+            language=self.language)
 
         preLoadPrint('init models from config ... ')
         if basic_conf is not None:

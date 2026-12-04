@@ -83,6 +83,17 @@ def model_required(model_conf, key, model_name=None):
         model_name, key))
 
 
+def apply_config_language(config, language=None):
+    system = config.get('system') if isinstance(config, dict) else None
+    candidates = [language, os.environ.get(L10NAPI.LANGUAGE_ENV)]
+    if isinstance(system, dict):
+        candidates.append(system.get('language'))
+    for candidate in candidates:
+        if candidate and L10NAPI.set_language(candidate):
+            return candidate
+    return L10NAPI.get_language()
+
+
 def validate_boot_config(config):
     '''启动前校验配置骨架；只校验结构，不改变字段语义。'''
     if not isinstance(config, dict):
@@ -141,7 +152,7 @@ def validate_boot_config(config):
     return config
 
 
-def load_boot_config(basic_conf_path, patch_conf_path, preload_print=None):
+def load_boot_config(basic_conf_path, patch_conf_path, preload_print=None, language=None):
     '''按现有顺序读取基础/补丁配置；日志文案与默认配置引用语义保持不变。'''
     print_fn = preload_print or print
     basic_conf = None
@@ -186,6 +197,7 @@ def load_boot_config(basic_conf_path, patch_conf_path, preload_print=None):
         print_fn('patch config from [%s] ... done' % patch_conf_path)
 
     ensure_statistics_model(basic_conf)
+    apply_config_language(basic_conf, language)
     validate_boot_config(basic_conf)
     return basic_conf
 
