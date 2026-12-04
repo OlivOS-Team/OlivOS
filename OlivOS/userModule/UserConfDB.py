@@ -33,6 +33,7 @@ import traceback
 import gc
 import pickle
 from concurrent.futures import ThreadPoolExecutor as PoolExecutor
+from OlivOS.core.L10N import L10NAPI
 
 
 DATABASE_SVN = 1
@@ -137,7 +138,7 @@ class DataBaseAPI:
                 err_str = traceback.format_exc()
                 self.cur.close()
                 self.conn.rollback()
-                self.log(4, f"配置数据库发生错误： {err_str}")
+                self.log(4, L10NAPI.t('Configuration database error: {0}', err_str))
                 return False
             self.cur.close()
             self.conn.commit()
@@ -194,7 +195,7 @@ class DataBaseAPI:
                 # svn 不存在，为新建的sqlite数据库
                 self._exec(DATABASE_SQL["pragma.set.version"].format(ver=DATABASE_SVN))
             else:
-                self.proc_log(3, "用户自定义数据库版本不符合，数据库版本为{0}，OlivOS中所需版本为{1}".format(svn, DATABASE_SVN))
+                self.proc_log(3, L10NAPI.t('User database version mismatch: database {0}, OlivOS requires {1}', svn, DATABASE_SVN))  # noqa: E501
         for i in namespace_sql:
             self.namespace_list.append(i[0])
         self._init_namespace()

@@ -337,7 +337,7 @@ class shallow(API.Proc_templet):
                 threading.Thread(target=OlivOS.qqGuildv2SDK.init_qq_bot_self,
                                  args=(self.Proc_data['bot_info_dict'],), daemon=True).start()
             except Exception:
-                self.log(4, 'QQ 群成员缓存初始化失败: %s' % traceback.format_exc())
+                self.log(4, OlivOS.L10NAPI.t('Failed to initialize QQ group member cache: {0}', traceback.format_exc()))
         self.Proc_data['webui_load_started'] = time.time()
         self.sendPluginList()
         releaseDir('./plugin')
@@ -486,7 +486,7 @@ class shallow(API.Proc_templet):
             bridge.stop()
             self._send_tk_bridge({'action': 'tk_bridge_status', 'data': bridge.metadata()})
             if not bridge.cleaned.wait(self.Proc_info.dead_interval):
-                self.log(3, 'Tk 桥接清理尚未确认，即将关闭插件加载器')
+                self.log(3, OlivOS.L10NAPI.t('Tk bridge cleanup is not confirmed yet; closing the plugin loader'))
         self.run_plugin_func(None, 'save')
         self.database.stop()
         action = 'restart_do' if request['operation'] == 'restart' else 'plugin_lifecycle_complete'

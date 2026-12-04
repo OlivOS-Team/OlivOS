@@ -28,29 +28,30 @@ from queue import Full
 from flask import g, jsonify, request
 
 from OlivOS.core.core.tkBridgeAPI import LEASE, MAX_SESSIONS, REQUEST_TIMEOUT, opaque_id
+from OlivOS.core.L10N import L10NAPI
 
 CONFIG = 'conf/plugin_tk_bridge.json'
 MAX_CONFIG = 64 * 1024
 MAX_REQUEST = 4096
 MESSAGES = {
-    'auth': (401, 'WebUI 登录已失效，请重新登录'),
-    'invalid': (400, 'Tk 兼容请求格式错误'),
-    'unsupported_environment': (409, 'Tk 兼容仅支持本机 Windows 桌面和直接回环访问'),
-    'tk_unavailable': (409, '宿主 Tk 尚未就绪'),
-    'unsupported_panel': (409, '当前插件版本或菜单未通过 Tk 兼容审核'),
-    'disabled': (409, '此面板的 Tk 兼容已关闭'),
-    'applying': (409, 'Tk 兼容设置正在应用，请稍后重试'),
-    'occupied': (409, '此面板已在另一处打开或正在关闭'),
-    'desktop_open': (409, '请先关闭桌面面板，再打开兼容页'),
-    'panel_closed': (410, '面板已关闭或租约已过期，请重新打开'),
-    'data_changed': (409, '面板数据已变化，请重新读取首页'),
-    'stale_config': (409, '设置已被其他窗口修改，请刷新后重试'),
-    'stale_generation': (409, '插件已重载，请重新打开面板'),
-    'busy': (503, 'Tk 兼容繁忙，请稍后重试'),
-    'timeout': (503, '等待 Tk 面板超时，请稍后重试'),
-    'panel_failed': (409, '无法读取已审核的 Tk 面板'),
+    'auth': (401, L10NAPI.t('The WebUI login has expired; please sign in again')),
+    'invalid': (400, L10NAPI.t('The Tk compatibility request format is invalid')),
+    'unsupported_environment': (409, L10NAPI.t('Tk compatibility only supports the local Windows desktop and direct loopback access')),  # noqa: E501
+    'tk_unavailable': (409, L10NAPI.t('The host Tk is not ready')),
+    'unsupported_panel': (409, L10NAPI.t('The current plugin version or menu has not passed Tk compatibility review')),
+    'disabled': (409, L10NAPI.t('Tk compatibility is disabled for this panel')),
+    'applying': (409, L10NAPI.t('Tk compatibility settings are being applied; try again later')),
+    'occupied': (409, L10NAPI.t('This panel is already open elsewhere or is closing')),
+    'desktop_open': (409, L10NAPI.t('Close the desktop panel before opening the compatibility page')),
+    'panel_closed': (410, L10NAPI.t('The panel was closed or the lease expired; open it again')),
+    'data_changed': (409, L10NAPI.t('The panel data changed; reload the home page')),
+    'stale_config': (409, L10NAPI.t('Settings were changed by another window; refresh and retry')),
+    'stale_generation': (409, L10NAPI.t('The plugin was reloaded; open the panel again')),
+    'busy': (503, L10NAPI.t('Tk compatibility is busy; try again later')),
+    'timeout': (503, L10NAPI.t('Timed out waiting for the Tk panel; try again later')),
+    'panel_failed': (409, L10NAPI.t('Unable to read the reviewed Tk panel')),
 }
-CONFIG_ERROR = 'Tk 兼容配置无法读取，请先修复 conf/plugin_tk_bridge.json'
+CONFIG_ERROR = L10NAPI.t('Unable to read the Tk compatibility config; repair conf/plugin_tk_bridge.json first')
 
 
 def _name(value):
@@ -100,7 +101,7 @@ def _save(root, document):
     path.parent.mkdir(parents=True, exist_ok=True)
     raw = (json.dumps(document, ensure_ascii=False, indent=4) + '\n').encode('utf-8')
     if len(raw) > MAX_CONFIG:
-        raise ValueError('Tk 兼容配置已达到容量上限')
+        raise ValueError(L10NAPI.t('The Tk compatibility config reached its capacity limit'))
     temporary = None
     try:
         with tempfile.NamedTemporaryFile('wb', dir=path.parent, prefix='.tk-bridge-', delete=False) as stream:
@@ -352,7 +353,7 @@ class WebBridge:
             except ValueError as exc:
                 return {'code': 'invalid_config', 'error': str(exc)}, 409
             except OSError:
-                return {'code': 'config_write_failed', 'error': '无法保存 Tk 兼容配置，请检查 conf 目录权限'}, 500
+                return {'code': 'config_write_failed', 'error': L10NAPI.t('Unable to save the Tk compatibility config; check conf directory permissions')}, 500  # noqa: E501
             self._sync(document)
             self.host.publish('events', {'type': 'tk_bridge_status'})
             return self._status(document, is_local), 200

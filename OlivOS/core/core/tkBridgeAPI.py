@@ -24,6 +24,7 @@ from collections import OrderedDict
 from dataclasses import dataclass, field
 from pathlib import Path
 from queue import Empty, Full, Queue
+from OlivOS.core.L10N import L10NAPI
 
 try:
     from tkinter import TclError
@@ -153,7 +154,7 @@ def load_panels(root):
     except FileNotFoundError:
         return ()
     except (OSError, ValueError, RecursionError):
-        raise ValueError(f'Tk 兼容描述无效，请检查 {PROFILES_PATH.as_posix()}') from None
+        raise ValueError(f'{L10NAPI.t("Invalid Tk compatibility description; check ")}{PROFILES_PATH.as_posix()}') from None  # noqa: E501
 
 
 class BridgeError(Exception):

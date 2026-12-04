@@ -21,6 +21,7 @@ import tempfile
 import threading
 import time
 from pathlib import Path
+from OlivOS.core.L10N import L10NAPI
 
 MAX_MESSAGE = 16384
 
@@ -57,13 +58,13 @@ def unix_directory(address):
         pass
     info = directory.lstat()
     if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o700:
-        raise PermissionError('WebUI 本机通信目录的所有者或权限不正确')
+        raise PermissionError(L10NAPI.t('The WebUI local communication directory owner or permissions are invalid'))
 
 
 def encode(message):
     data = json.dumps(message, ensure_ascii=False).encode('utf-8')
     if len(data) > MAX_MESSAGE:
-        raise ValueError('本机管理消息过长')
+        raise ValueError(L10NAPI.t('The local management message is too long'))
     return data
 
 
@@ -77,7 +78,7 @@ def receive_unix(connection):
         if b'\n' in part:
             break
     if len(chunks) > MAX_MESSAGE:
-        raise ValueError('本机管理消息过长')
+        raise ValueError(L10NAPI.t('The local management message is too long'))
     return json.loads(chunks)
 
 
@@ -85,14 +86,14 @@ def request(root, message):
     address = endpoint(root)
     if os.name != 'nt':
         if not Path(address).exists():
-            raise FileNotFoundError('WebUI 本机管理入口未运行')
+            raise FileNotFoundError(L10NAPI.t('The WebUI local management endpoint is not running'))
         unix_directory(address)
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
             connection.settimeout(8)
             try:
                 connection.connect(address)
             except ConnectionRefusedError:
-                raise FileNotFoundError('WebUI 本机管理入口未运行') from None
+                raise FileNotFoundError(L10NAPI.t('The WebUI local management endpoint is not running')) from None
             connection.sendall(encode(message) + b'\n')
             result = receive_unix(connection)
     else:
@@ -107,8 +108,8 @@ def request(root, message):
                                           0, None, win32con.OPEN_EXISTING, 0, None)
         except pywintypes.error as error:
             if error.winerror == 2:
-                raise FileNotFoundError('WebUI 本机管理入口未运行') from None
-            raise OSError('无法连接 WebUI 本机管理入口') from None
+                raise FileNotFoundError(L10NAPI.t('The WebUI local management endpoint is not running')) from None
+            raise OSError(L10NAPI.t('Unable to connect to the WebUI local management endpoint')) from None
         try:
             win32pipe.SetNamedPipeHandleState(handle, win32pipe.PIPE_READMODE_MESSAGE | win32pipe.PIPE_NOWAIT,
                                               None, None)
@@ -117,7 +118,7 @@ def request(root, message):
         finally:
             handle.Close()
     if not isinstance(result, dict) or result.get('ok') is not True:
-        raise OSError('WebUI 本机管理操作失败，请检查本机日志及认证文件权限')
+        raise OSError(L10NAPI.t('WebUI local management failed; check the local logs and auth file permissions'))
     return result
 
 
@@ -129,13 +130,13 @@ def read_pipe(handle, deadline):
         try:
             code, data = win32file.ReadFile(handle, MAX_MESSAGE)
             if code != 0:
-                raise ValueError('本机管理消息过长')
+                raise ValueError(L10NAPI.t('The local management message is too long'))
             return data
         except pywintypes.error as error:
             if error.winerror not in (232, 536):
-                raise OSError('本机管理连接已断开') from None
+                raise OSError(L10NAPI.t('The local management connection was closed')) from None
             if time.monotonic() >= deadline:
-                raise TimeoutError('WebUI 本机管理请求超时') from None
+                raise TimeoutError(L10NAPI.t('The WebUI local management request timed out')) from None
             time.sleep(0.02)
 
 
@@ -152,7 +153,7 @@ class LocalServer:
         self.worker.start()
         if not self.ready.wait(5) or self.error is not None:
             self.stopped.set()
-            raise OSError('WebUI 本机管理入口启动失败，请检查是否已运行相同实例')
+            raise OSError(L10NAPI.t('Failed to start the WebUI local management endpoint; check whether the same instance is already running'))  # noqa: E501
 
     def close(self):
         self.stopped.set()
@@ -187,7 +188,7 @@ class LocalServer:
             if Path(self.address).exists():
                 # 仅回收已确认没有监听者的旧 socket，不碰普通文件/链接。
                 if not stat.S_ISSOCK(Path(self.address).lstat().st_mode):
-                    raise OSError('本机管理路径已被占用')
+                    raise OSError(L10NAPI.t('The local management path is already in use'))
                 with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as probe:
                     probe.settimeout(0.5)
                     try:
@@ -195,7 +196,7 @@ class LocalServer:
                     except ConnectionRefusedError:
                         Path(self.address).unlink()
                     else:
-                        raise OSError('本机管理入口已运行')
+                        raise OSError(L10NAPI.t('The local management endpoint is already running'))
             listener.bind(self.address)
             os.chmod(self.address, 0o600)
             listener.listen(4)
@@ -248,7 +249,7 @@ class LocalServer:
                         win32pipe.DisconnectNamedPipe(handle)
                         continue
                     if error.winerror != 535:
-                        raise OSError('本机管理管道连接失败') from None
+                        raise OSError(L10NAPI.t('Failed to connect to the local management pipe')) from None
                 try:
                     message = json.loads(read_pipe(handle, time.monotonic() + 3))
                     win32file.WriteFile(handle, encode(self.dispatch(message)))
