@@ -121,7 +121,7 @@ jobs:
     
     - name: Upload Publish Artifact
       uses: actions/upload-artifact@v6
-      if: inputs.name == 'OlivOS-MacOS64-release' || inputs.name == 'OlivOS-MacOS-arm64-release'
+      if: inputs.name == 'OlivOS-MacOS64-cpy-3-11-release' || inputs.name == 'OlivOS-MacOS-arm64-cpy-3-11-release'
       with:
         name: ${{ inputs.arch == 'arm64' && 'OlivOS-MacOS-arm64' || 'OlivOS-MacOS' }}
         path: ./OlivOS-PKG

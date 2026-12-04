@@ -130,7 +130,7 @@ jobs:
     
     - name: Upload Publish Artifact
       uses: actions/upload-artifact@v6
-      if: inputs.name == 'OlivOS-Linux64-release' || inputs.name == 'OlivOS-Linux64-arm64-release'
+      if: inputs.name == 'OlivOS-Linux64-cpy-3-11-release' || inputs.name == 'OlivOS-Linux64-arm64-cpy-3-11-release'
       with:
         # arm64 用单独的 artifact 名，release-draft 那边按名字分别下载
         name: ${{ inputs.arch == 'arm64' && 'OlivOS-Linux-arm64' || 'OlivOS-Linux' }}

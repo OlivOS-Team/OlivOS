@@ -4,6 +4,8 @@ import sys
 import site
 from pathlib import Path
 
+cli_mode = '--cli' in sys.argv[1:]
+
 excludeList = [
     'pip',
     'setuptools',
@@ -56,7 +58,7 @@ def build_with_site_packages():
         "--output-dir=./dist",
         "--output-filename=OlivOS",
         "--windows-icon-from-ico=./resource/favoricon.ico",
-        "--windows-console-mode=attach",
+        "--windows-console-mode=%s" % ("force" if cli_mode else "attach"),
         "--assume-yes-for-downloads",
         "--follow-imports",
         "--follow-stdlib",
@@ -87,7 +89,7 @@ def build_with_site_packages():
         else:
             print(f"Skip {pkg}")
     cmd.extend([
-        "main.py"
+        "cli_main.py" if cli_mode else "main.py"
     ])
     print("\nbuild...")
     subprocess.run(cmd, check=True)
