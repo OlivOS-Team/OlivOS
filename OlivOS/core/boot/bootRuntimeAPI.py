@@ -42,7 +42,7 @@ class BootContext(object):
     sync_runtime 保持同步，后续阶段再迁移到处理器直接读写。
     '''
 
-    def __init__(self, config, control, queues, flag_noblock=False, webui_only=False):
+    def __init__(self, config, control, queues, flag_noblock=False, flag_no_gui=False, webui_only=False):
         self.config = config
         self.models = config['models']
         self.control = control
@@ -55,6 +55,7 @@ class BootContext(object):
         self.logger_proc = None
         self.schedule_status_packet = None
         self.flag_noblock = flag_noblock
+        self.flag_no_gui = flag_no_gui
         self.webui_only = webui_only
 
     def model(self, name):

@@ -157,7 +157,7 @@ def handle_open_webview_page(ctx, packet):
                 web_proc.consume(ctx.control.packet('send', {
                     'data': dict(page_data, action='webui_open_page')
                 }))
-    if platform.system() == 'Windows':
+    if not getattr(ctx, 'flag_no_gui', False) and platform.system() == 'Windows':
         if (
             type(packet.key) is dict
             and 'target' in packet.key
@@ -195,7 +195,7 @@ def handle_open_webview_page(ctx, packet):
 
 
 def handle_open_tx_turing_page(ctx, packet):
-    if platform.system() == 'Windows':
+    if not getattr(ctx, 'flag_no_gui', False) and platform.system() == 'Windows':
         if (
             type(packet.key) is dict
             and 'target' in packet.key

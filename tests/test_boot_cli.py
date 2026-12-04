@@ -22,6 +22,7 @@ def test_parse_startup_args_defaults():
     assert options.basic_conf == bootCLIAPI.DEFAULT_BASIC_CONF
     assert options.patch_conf == bootCLIAPI.DEFAULT_PATCH_CONF
     assert options.noblock is False
+    assert options.no_gui is False
 
 
 def test_parse_startup_args_reads_paths_and_noblock():
@@ -33,6 +34,11 @@ def test_parse_startup_args_reads_paths_and_noblock():
     assert options.basic_conf == './custom/basic.json'
     assert options.patch_conf == './custom/patch.json'
     assert options.noblock is True
+
+
+def test_parse_startup_args_reads_no_gui():
+    options = bootCLIAPI.parse_startup_args(['--no-gui'])
+    assert options.no_gui is True
 
 
 def test_parse_startup_args_ignores_unknown_and_abbreviations():
@@ -89,6 +95,7 @@ def test_run_uses_default_paths_and_starts_entity(monkeypatch, tmp_path):
         'basic_conf': './conf/basic.json',
         'patch_conf': './conf/config.json',
         'noblock': False,
+        'no_gui': False,
     }
     assert records['started'] is True
 
@@ -103,7 +110,18 @@ def test_run_forwards_noblock_and_custom_paths(monkeypatch, tmp_path):
         'basic_conf': './a.json',
         'patch_conf': './b.json',
         'noblock': True,
+        'no_gui': False,
     }
+
+
+def test_run_forwards_no_gui(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    records = _install_fake_entity(monkeypatch)
+
+    bootCLIAPI.run(['--no-gui'])
+
+    assert records['kwargs']['no_gui'] is True
+    assert records['started'] is True
 
 
 def test_run_argument_error_exits_2_without_starting(monkeypatch, tmp_path, capsys):
@@ -222,6 +240,7 @@ def test_main_help_subprocess_does_not_start_bots(tmp_path):
     assert '--basic-conf' in result.stdout
     assert '--patch-conf' in result.stdout
     assert '--noblock' in result.stdout
+    assert '--no-gui' in result.stdout
     assert '--reset-webui-password' in result.stdout
     assert not (tmp_path / 'logfile').exists()
 

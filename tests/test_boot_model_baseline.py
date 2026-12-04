@@ -256,7 +256,7 @@ def _install_harness(monkeypatch, records, accounts, model_type):
     return control_queue
 
 
-def _run_model(monkeypatch, tmp_path, model_type, argv=None):
+def _run_model(monkeypatch, tmp_path, model_type, argv=None, no_gui=False):
     if argv is not None:
         monkeypatch.setattr(sys, 'argv', argv)
     records = {
@@ -285,7 +285,7 @@ def _run_model(monkeypatch, tmp_path, model_type, argv=None):
 
     with pytest.raises(KeyboardInterrupt):
         OlivOS.bootAPI.Entity(
-            basic_conf=str(basic_path), patch_conf=str(patch_path)).start()
+            basic_conf=str(basic_path), patch_conf=str(patch_path), no_gui=no_gui).start()
 
     return records, bot, control_queue
 
@@ -360,3 +360,15 @@ def test_multi_login_ui_is_skipped_with_noblock(monkeypatch, tmp_path):
     records, _bot, _queue = _run_model(
         monkeypatch, tmp_path, 'multiLoginUI', argv=['main.py', '--noblock'])
     assert records['host_ui'] == []
+
+
+def test_multi_login_ui_is_skipped_with_no_gui(monkeypatch, tmp_path):
+    records, _bot, _queue = _run_model(
+        monkeypatch, tmp_path, 'multiLoginUI', no_gui=True)
+    assert records['host_ui'] == []
+
+
+def test_native_win_ui_is_skipped_with_no_gui(monkeypatch, tmp_path):
+    records, _bot, _queue = _run_model(
+        monkeypatch, tmp_path, 'nativeWinUI', no_gui=True)
+    assert _target_starts(records, 'target') == []

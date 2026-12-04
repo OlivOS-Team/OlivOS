@@ -58,7 +58,7 @@ def resolve_noblock(noblock=None, argv=None):
 
 
 class Entity(object):
-    def __init__(self, basic_conf=None, patch_conf=None, *, noblock=None):
+    def __init__(self, basic_conf=None, patch_conf=None, *, noblock=None, no_gui=None):
         self.Config = {
             'basic_conf_path': './conf/basic.json',
             'patch_conf_path': './conf/config.json'
@@ -68,6 +68,7 @@ class Entity(object):
         if patch_conf is not None:
             self.Config['patch_conf_path'] = patch_conf
         self.noblock = noblock
+        self.no_gui = no_gui
 
     def start(self):
         # 兼容Win平台多进程，避免形成fork-bomb
@@ -125,6 +126,7 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 
         preLoadPrint('get init args ...')
         flag_noblock = resolve_noblock(self.noblock)
+        flag_no_gui = bool(self.no_gui)
         preLoadPrint('get init args ... done')
 
         preLoadPrint('basic init done!')
@@ -135,6 +137,7 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
             control=main_control,
             queues=multiprocessing_dict,
             flag_noblock=flag_noblock,
+            flag_no_gui=flag_no_gui,
             webui_only=webui_only,
         )
 
