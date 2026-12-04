@@ -115,7 +115,7 @@ def test_l10n_check_passes():
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert 'L10N 检查通过' in result.stdout
-    assert '动态翻译源无法校验' in result.stdout
+    assert '动态翻译源已登记' in result.stdout
 
 
 def test_account_metadata_keeps_ids_and_adds_labels():

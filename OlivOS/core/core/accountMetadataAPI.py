@@ -864,7 +864,7 @@ def getAccountEditorMetadata(language=None):
         type_name: accountMetadataL10N.get_label(type_name, language)
         for type_name in accountTypeList
     }
-    metadata['type_note_label_list'] = accountMetadataL10N.label_map(
+    metadata['type_note_label_list'] = accountMetadataL10N.value_label_map(
         metadata['type_note_list'], language)
     metadata['type_mapping_list_Entry_slot_label'] = {
         type_name: {
@@ -874,17 +874,11 @@ def getAccountEditorMetadata(language=None):
         for type_name, slots in metadata['type_mapping_list_Entry_slot'].items()
     }
     metadata['type_extends_note_label_list'] = {
-        type_name: {
-            label: accountMetadataL10N.get_label(label, language)
-            for label in labels
-        }
+        type_name: accountMetadataL10N.label_translation_map(labels, language)
         for type_name, labels in metadata['type_extends_note_list'].items()
     }
     metadata['type_qsign_array_note_label_list'] = {
-        type_name: {
-            label: accountMetadataL10N.get_label(label, language)
-            for label in labels
-        }
+        type_name: accountMetadataL10N.label_translation_map(labels, language)
         for type_name, labels in metadata['type_qsign_array_note_list'].items()
     }
     metadata['qsign_protocol_label_list'] = {

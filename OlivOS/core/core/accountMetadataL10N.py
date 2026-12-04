@@ -134,5 +134,9 @@ def get_label(source, language=None):
     return source
 
 
-def label_map(source_map, language=None):
+def value_label_map(source_map, language=None):
     return {key: get_label(value, language) for key, value in source_map.items()}
+
+
+def label_translation_map(source_map, language=None):
+    return {key: get_label(key, language) for key in source_map}

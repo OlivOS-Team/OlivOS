@@ -26,6 +26,16 @@ from OlivOS.core.L10N import L10NAPI, L10NDataAPI  # noqa: E402
 
 PLACEHOLDER = re.compile(r'\{(\d+)\}')
 
+# 这些包装函数/转发接口的源文本在运行时才确定，检查器无法静态解析。
+DYNAMIC_SOURCE_ALLOWLIST = {
+    ('OlivOS/core/boot/bootCLIAPI.py', '_message'),
+    ('OlivOS/core/core/accountAPI.py', 'error'),
+    ('OlivOS/core/L10N/L10NAPI.py', 't'),
+    ('OlivOS/core/L10N/L10NAPI.py', 'getTrans'),
+    ('OlivOS/libBooter/libAstralQsignEXEModelAPI.py', 'sendLog'),
+    ('OlivOS/libBooter/libAstralQsignEXEModelAPI.py', 'sendLogSim'),
+}
+
 
 def slots(value):
     return frozenset(PLACEHOLDER.findall(value))
@@ -74,6 +84,22 @@ def source_errors():
         except SyntaxError as error:
             errors.append('%s: 无法解析: %s' % (path, error))
             continue
+        functions = [
+            (node.lineno, node.end_lineno, node.name)
+            for node in ast.walk(tree)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        ]
+
+        def enclosing_function(lineno):
+            candidates = [
+                item for item in functions
+                if item[0] <= lineno <= item[1]
+            ]
+            if not candidates:
+                return '<module>'
+            return min(candidates, key=lambda item: item[1] - item[0])[2]
+
+        relative = path.relative_to(ROOT).as_posix()
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call):
                 continue
@@ -83,12 +109,17 @@ def source_errors():
             if name not in ('getTrans', 'getTransByL10N', 't'):
                 continue
             if not node.args or not isinstance(node.args[0], ast.Constant) or not isinstance(node.args[0].value, str):
-                warnings.append('%s:%s 动态翻译源无法校验' % (
-                    path.relative_to(ROOT), node.lineno))
+                function_name = enclosing_function(node.lineno)
+                if (relative, function_name) in DYNAMIC_SOURCE_ALLOWLIST:
+                    warnings.append('%s:%s 动态翻译源已登记: %s' % (
+                        relative, node.lineno, function_name))
+                else:
+                    errors.append('%s:%s 动态翻译源未登记，无法校验: %s' % (
+                        relative, node.lineno, function_name))
                 continue
             if node.args[0].value not in values:
                 errors.append('%s:%s 未在目录中: %s' % (
-                    path.relative_to(ROOT), node.lineno, node.args[0].value))
+                    relative, node.lineno, node.args[0].value))
     return errors, warnings
 
 
