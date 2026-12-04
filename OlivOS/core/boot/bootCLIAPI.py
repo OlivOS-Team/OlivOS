@@ -24,6 +24,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+from ..L10N import L10NAPI
+
 modelName = 'bootCLIAPI'
 
 DEFAULT_BASIC_CONF = './conf/basic.json'
@@ -57,9 +59,39 @@ class StartupOptions(object):
     patch_conf: str = DEFAULT_PATCH_CONF
     noblock: bool = False
     no_gui: bool = False
+    language: str = None
 
 
-def build_parser(version=None):
+def _language_from_argv(argv):
+    for index, argument in enumerate(argv):
+        if argument == '--lang' and index + 1 < len(argv):
+            return argv[index + 1]
+        if argument.startswith('--lang='):
+            return argument.split('=', 1)[1]
+    return None
+
+
+def _message(source, *spec, language=None):
+    return L10NAPI.getTransByL10N(
+        source, list(spec), language or L10NAPI.get_language())
+
+
+def apply_language(argv):
+    requested = _language_from_argv(argv)
+    if requested is not None:
+        return L10NAPI.set_language(requested)
+    environment = os.environ.get(L10NAPI.LANGUAGE_ENV)
+    if environment is not None:
+        return L10NAPI.set_language(environment)
+    return True
+
+
+def build_parser(version=None, language=None):
+    language = language or L10NAPI.get_language()
+
+    def message(source, *spec):
+        return _message(source, *spec, language=language)
+
     parser = StartupArgumentParser(
         prog='OlivOS',
         description='OlivOS - Witness Union',
@@ -67,23 +99,28 @@ def build_parser(version=None):
     )
     parser.add_argument(
         '--basic-conf', metavar='PATH', default=DEFAULT_BASIC_CONF,
-        help='基础配置路径（默认 %(default)s）',
+        help=message('Base config path (default: {0})', DEFAULT_BASIC_CONF),
     )
     parser.add_argument(
         '--patch-conf', metavar='PATH', default=DEFAULT_PATCH_CONF,
-        help='补丁配置路径（默认 %(default)s）',
+        help=message('Patch config path (default: {0})', DEFAULT_PATCH_CONF),
     )
     parser.add_argument(
         '--noblock', action='store_true',
-        help='跳过启动时的多账号登录界面',
+        help=message('Skip the multi-account login window'),
     )
     parser.add_argument(
         '--no-gui', action='store_true',
-        help='跳过登录界面、原生托盘/终端和所有原生窗口，保留 WebUI 与命令行输出',
+        help=message('Skip the login window, native tray/terminal and all native windows; '
+                     'keep WebUI and console output'),
+    )
+    parser.add_argument(
+        '--lang', metavar='LANGUAGE', choices=L10NAPI.available_languages(),
+        help=message('Interface language (supported: {0})', ', '.join(L10NAPI.available_languages())),
     )
     parser.add_argument(
         '--reset-webui-password', action='store_true',
-        help='重置 WebUI 密码（仅支持单独使用）',
+        help=message('Reset the WebUI password (must be used alone)'),
     )
     if version:
         parser.add_argument('--version', action='version', version=version)
@@ -93,12 +130,15 @@ def build_parser(version=None):
 def parse_startup_args(argv=None, version=None):
     if argv is None:
         argv = sys.argv[1:]
-    namespace, _unknown = build_parser(version).parse_known_args(list(argv))
+    argv = list(argv)
+    language = _language_from_argv(argv) or L10NAPI.get_language()
+    namespace, _unknown = build_parser(version, language=language).parse_known_args(argv)
     return StartupOptions(
         basic_conf=namespace.basic_conf,
         patch_conf=namespace.patch_conf,
         noblock=bool(namespace.noblock),
         no_gui=bool(namespace.no_gui),
+        language=namespace.lang,
     )
 
 
@@ -116,14 +156,16 @@ def _cli_exit(code):
 
 def _reset_password(argv):
     if argv != ['--reset-webui-password']:
-        print('用法：在对应实例目录执行 main.py --reset-webui-password', file=sys.stderr)
+        print(_message('Usage: run main.py --reset-webui-password in the instance directory'),
+              file=sys.stderr)
         _cli_exit(2)
     try:
         from OlivOS.webUI import authAPI
         authAPI.reset_command()
     except (OSError, ValueError, EOFError, KeyboardInterrupt) as error:
         # 交互重置不启动机器人，不生成可能包含输入上下文的异常日志。
-        message = '密码重置已取消。' if isinstance(error, (EOFError, KeyboardInterrupt)) else str(error)
+        message = (_message('Password reset cancelled.')
+                   if isinstance(error, (EOFError, KeyboardInterrupt)) else str(error))
         print(message, file=sys.stderr)
         _cli_exit(2)
     _cli_exit(0)
@@ -132,14 +174,15 @@ def _reset_password(argv):
 def run(argv=None):
     '''纯编排：reset → 参数解析 → Entity.start()；异常向上抛出。'''
     argv = list(sys.argv[1:] if argv is None else argv)
+    apply_language(argv)
     if '--reset-webui-password' in argv:
         _reset_password(argv)
 
     try:
         options = parse_startup_args(argv, version=_version_text())
     except StartupArgumentError as error:
-        print('参数错误：%s' % error, file=sys.stderr)
-        print('使用 main.py --help 查看可用参数。', file=sys.stderr)
+        print(_message('Argument error: {0}', error), file=sys.stderr)
+        print(_message('Use main.py --help to list available arguments.'), file=sys.stderr)
         _cli_exit(2)
 
     if not os.path.exists('./conf'):
@@ -157,15 +200,16 @@ def report_startup_error():
     '''启动失败兜底；与 main.py 的 stdlib-only 版本保持一致。'''
     # 启动阶段日志组件可能尚未可用，直接保存异常，不依赖消息队列。
     details = traceback.format_exc()
-    message = 'OlivOS 启动或运行失败，请查看错误日志。'
+    message = _message('OlivOS failed to start or run. Check the error log.')
     try:
         log_dir = Path('logfile').resolve()
         log_dir.mkdir(parents=True, exist_ok=True)
         log_path = log_dir / datetime.now().strftime('startup-error-%Y%m%d-%H%M%S-%f.log')
         log_path.write_text(details, encoding='utf-8')
-        message += '\n\n错误日志：%s' % log_path
+        message += '\n\n' + _message('Error log: {0}', log_path)
     except OSError:
-        message += '\n\n错误日志保存失败，请检查目录写入权限。'
+        message += '\n\n' + _message(
+            'Failed to save the error log; check directory write permissions.')
     error = sys.exc_info()[1]
     message += '\n\n%s: %s' % (type(error).__name__, error)
     if sys.stderr is not None:
@@ -175,7 +219,8 @@ def report_startup_error():
             pass
     if sys.platform == 'win32' and getattr(sys, 'frozen', False):
         import ctypes
-        ctypes.windll.user32.MessageBoxW(None, message, 'OlivOS 启动错误', 0x10)
+        ctypes.windll.user32.MessageBoxW(
+            None, message, _message('OlivOS startup error'), 0x10)
 
 
 def _should_report_startup_error(error, argv):

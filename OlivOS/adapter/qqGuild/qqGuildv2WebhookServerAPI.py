@@ -907,7 +907,7 @@ class server(OlivOS.API.Proc_templet):
                 self.log(
                     3,
                     OlivOS.L10NAPI.getTrans(
-                        'OlivOS qqGuildv2 webhook server [{0}] 无法监听 [{1}]: {2}',
+                        'OlivOS qqGuildv2 webhook server [{0}] failed to listen on [{1}]: {2}',
                         [
                             self.Proc_config['Flask_name'],
                             tmp_listen_text,

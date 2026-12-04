@@ -14,6 +14,8 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 @Desc      :   None
 '''
 
+import os
+
 formatOffsetLimit = 10
 flagL10NSelection = 'zh-CN'
 flagL10NSelectionDefault = 'en-US'
@@ -147,7 +149,6 @@ dictL10NSTR = {
         'libAstralQsignEXEModelAPI_0004': 'OlivOS libAstralQsignEXEModel failed: {0}\n{1}',
         'libAstralQsignEXEModelAPI_0005': 'OlivOS libAstralQsignEXEModel server [{0}] is running',
         'libAstralQsignEXEModelAPI_0006': 'OlivOS libAstralQsignEXEModel server [{0}] exited',
-        'libAstralQsignEXEModelAPI_0007': 'OlivOS libAstralQsignEXEModel server [{0}] is running',
         'bootAPI_0001': 'OlivOS model [{0}] will init',
         'bootAPI_0002': 'OlivOS model [{0}] init',
         'bootAPI_0003': 'OlivOS model [{0}] will try init',
@@ -167,6 +168,35 @@ dictL10NSTR = {
             'OlivOS qqGuildv2 webhook server [{0}] self check failed [{1}] time(s), '
             'the service may be stuck'
         ),
+        'bootCLIAPI_0001': 'Base config path (default: {0})',
+        'bootCLIAPI_0002': 'Patch config path (default: {0})',
+        'bootCLIAPI_0003': 'Skip the multi-account login window',
+        'bootCLIAPI_0004': (
+            'Skip the login window, native tray/terminal and all native windows; '
+            'keep WebUI and console output'
+        ),
+        'bootCLIAPI_0005': 'Reset the WebUI password (must be used alone)',
+        'bootCLIAPI_0006': 'Interface language (supported: {0})',
+        'bootCLIAPI_0007': 'Usage: run main.py --reset-webui-password in the instance directory',
+        'bootCLIAPI_0008': 'Password reset cancelled.',
+        'bootCLIAPI_0009': 'Argument error: {0}',
+        'bootCLIAPI_0010': 'Use main.py --help to list available arguments.',
+        'bootCLIAPI_0012': 'OlivOS failed to start or run. Check the error log.',
+        'bootCLIAPI_0013': 'Error log: {0}',
+        'bootCLIAPI_0014': 'Failed to save the error log; check directory write permissions.',
+        'bootCLIAPI_0015': 'OlivOS startup error',
+        'qqRedLinkServerAPI_0001': 'OlivOS qqRed link server [{0}] is running',
+        'qqRedLinkServerAPI_0002': 'OlivOS qqRed link server [{0}] websocket link error',
+        'qqRedLinkServerAPI_0003': 'OlivOS qqRed link server [{0}] websocket link close',
+        'qqRedLinkServerAPI_0004': 'OlivOS qqRed link server [{0}] websocket link start',
+        'qqRedLinkServerAPI_0005': 'OlivOS qqRed link server [{0}] websocket link lost',
+        'onebotV11HostServerAPI_0009': 'OlivOS onebotV11 host server [{0}] websocket link unauthorized token: [{1}]',
+        'qqGuildv2SDK_0002': 'OlivOS qqGuildv2SDK interaction ACK skipped: queue full or worker start failed',
+        'qqGuildv2WebhookServerAPI_0010': 'OlivOS qqGuildv2 webhook server [{0}] failed to listen on [{1}]: {2}',
+        'bootAPI_0007': 'OlivOS main control loop failed to handle packet [{0}], skipped: {1}',
+        'bootAPI_0008': 'Unknown language [{0}], fallback to {1}',
+        'bootControlAPI_0001': 'Component [{0}] is restarting; duplicate restart request ignored',
+        'pluginAPI_0019': 'Failed to list directory [{0}]: {1}',
     },
     'zh-CN': {
         'diagnoseAPI_0001': '欢迎使用 青果核心交互栈 OlivOS {0}',
@@ -294,7 +324,6 @@ dictL10NSTR = {
         'libAstralQsignEXEModelAPI_0004': 'OlivOS libAstralQsignEXEModelAPI进程托管服务组件 错误: {0}\n{1}',
         'libAstralQsignEXEModelAPI_0005': 'OlivOS libAstralQsignEXEModelAPI进程托管服务组件 [{0}] 正在运作',
         'libAstralQsignEXEModelAPI_0006': 'OlivOS libAstralQsignEXEModelAPI进程托管服务组件 [{0}] 已经存在',
-        'libAstralQsignEXEModelAPI_0007': 'OlivOS libAstralQsignEXEModelAPI进程托管服务组件 [{0}] 正在运作',
         'bootAPI_0001': 'OlivOS 组件 [{0}] 即将初始化',
         'bootAPI_0002': 'OlivOS 组件 [{0}] 初始化',
         'bootAPI_0003': 'OlivOS 组件 [{0}] 即将尝试初始化',
@@ -311,5 +340,35 @@ dictL10NSTR = {
         'qqGuildv2WebhookServerAPI_0007': 'OlivOS QQ官方开放平台 Webhook 服务组件 [{0}] 已加载 HTTPS 证书 [{1}]',
         'qqGuildv2WebhookServerAPI_0008': 'OlivOS QQ官方开放平台 Webhook 服务组件 [{0}] 存活检测: 已运行 [{1}] 秒, 累计处理 [{2}] 次回调',
         'qqGuildv2WebhookServerAPI_0009': 'OlivOS QQ官方开放平台 Webhook 服务组件 [{0}] 自检失败 [{1}] 次, 服务可能已无响应(假死)',
+        'bootCLIAPI_0001': '基础配置路径（默认：{0}）',
+        'bootCLIAPI_0002': '补丁配置路径（默认：{0}）',
+        'bootCLIAPI_0003': '跳过启动时的多账号登录界面',
+        'bootCLIAPI_0004': '跳过登录界面、原生托盘/终端和所有原生窗口，保留 WebUI 与命令行输出',
+        'bootCLIAPI_0005': '重置 WebUI 密码（仅支持单独使用）',
+        'bootCLIAPI_0006': '界面语言（支持：{0}）',
+        'bootCLIAPI_0007': '用法：在对应实例目录执行 main.py --reset-webui-password',
+        'bootCLIAPI_0008': '密码重置已取消。',
+        'bootCLIAPI_0009': '参数错误：{0}',
+        'bootCLIAPI_0010': '使用 main.py --help 查看可用参数。',
+        'bootCLIAPI_0012': 'OlivOS 启动或运行失败，请查看错误日志。',
+        'bootCLIAPI_0013': '错误日志：{0}',
+        'bootCLIAPI_0014': '错误日志保存失败，请检查目录写入权限。',
+        'bootCLIAPI_0015': 'OlivOS 启动错误',
+        'qqRedLinkServerAPI_0001': 'OlivOS qqRed 连接服务组件 [{0}] 正在运作',
+        'qqRedLinkServerAPI_0002': 'OlivOS qqRed 连接服务组件 [{0}] WebSocket 连接 发生错误',
+        'qqRedLinkServerAPI_0003': 'OlivOS qqRed 连接服务组件 [{0}] WebSocket 连接 已经关闭',
+        'qqRedLinkServerAPI_0004': 'OlivOS qqRed 连接服务组件 [{0}] WebSocket 连接 已经启动',
+        'qqRedLinkServerAPI_0005': 'OlivOS qqRed 连接服务组件 [{0}] WebSocket 连接 已经丢失',
+        'onebotV11HostServerAPI_0009': 'OlivOS onebotV11 主机服务组件 [{0}] WebSocket 连接 未授权令牌: [{1}]',
+        'qqGuildv2SDK_0002': 'OlivOS qqGuildv2SDK 交互 ACK 已跳过：队列已满或工作线程启动失败',
+        'qqGuildv2WebhookServerAPI_0010': 'OlivOS QQ官方开放平台 Webhook 服务组件 [{0}] 无法监听 [{1}]: {2}',
+        'bootAPI_0007': 'OlivOS 主控制循环处理 [{0}] 包时出错，已跳过：{1}',
+        'bootAPI_0008': '未知语言 [{0}]，回退到 {1}',
+        'bootControlAPI_0001': '组件 [{0}] 正在重载，已忽略重复的重载请求',
+        'pluginAPI_0019': '无法列出目录 [{0}]: {1}',
     }
 }
+
+_initial_language = os.environ.get('OLIVOS_LANGUAGE')
+if _initial_language in dictL10NSTR:
+    flagL10NSelection = _initial_language

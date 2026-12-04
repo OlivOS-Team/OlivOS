@@ -43,19 +43,42 @@ def cli_argv(argv=None):
     return argv
 
 
+def _startup_message(zh_cn, en_us):
+    return en_us if os.getenv('OLIVOS_LANGUAGE', '').lower().startswith('en') else zh_cn
+
+
+def _preselect_language(argv):
+    '''在主程序导入前处理 --lang；import 失败时启动错误也能选择语言。'''
+    for index, argument in enumerate(argv):
+        language = None
+        if argument == '--lang' and index + 1 < len(argv):
+            language = argv[index + 1]
+        elif argument.startswith('--lang='):
+            language = argument.split('=', 1)[1]
+        if language in ('zh-CN', 'en-US'):
+            os.environ['OLIVOS_LANGUAGE'] = language
+            return
+
+
 def report_startup_error():
     '''不依赖 OlivOS 的兜底上报：import 失败时仍然可用，与 bootCLIAPI 的同名实现保持一致。'''
     # 启动阶段日志组件可能尚未可用，直接保存异常，不依赖消息队列。
     details = traceback.format_exc()
-    message = 'OlivOS 启动或运行失败，请查看错误日志。'
+    message = _startup_message(
+        'OlivOS 启动或运行失败，请查看错误日志。',
+        'OlivOS failed to start or run. Check the error log.',
+    )
     try:
         log_dir = Path('logfile').resolve()
         log_dir.mkdir(parents=True, exist_ok=True)
         log_path = log_dir / datetime.now().strftime('startup-error-%Y%m%d-%H%M%S-%f.log')
         log_path.write_text(details, encoding='utf-8')
-        message += f'\n\n错误日志：{log_path}'
+        message += '\n\n' + _startup_message('错误日志：{0}', 'Error log: {0}').format(log_path)
     except OSError:
-        message += '\n\n错误日志保存失败，请检查目录写入权限。'
+        message += '\n\n' + _startup_message(
+            '错误日志保存失败，请检查目录写入权限。',
+            'Failed to save the error log; check directory write permissions.',
+        )
     error = sys.exc_info()[1]
     message += f'\n\n{type(error).__name__}: {error}'
     if sys.stderr is not None:
@@ -65,12 +88,14 @@ def report_startup_error():
             pass
     if sys.platform == 'win32' and getattr(sys, 'frozen', False):
         import ctypes
-        ctypes.windll.user32.MessageBoxW(None, message, 'OlivOS 启动错误', 0x10)
+        ctypes.windll.user32.MessageBoxW(
+            None, message, _startup_message('OlivOS 启动错误', 'OlivOS startup error'), 0x10)
 
 
 def main(argv=None):
     '''最外层引导：保留 import 失败兜底；CLI 编排在 OlivOS.bootCLIAPI。'''
     argv = cli_argv(argv)
+    _preselect_language(argv)
     try:
         import OlivOS
 

@@ -9,6 +9,7 @@
 """
 
 import json
+import os
 import platform
 import sys
 import time
@@ -135,18 +136,21 @@ def _model_conf(model_type, name='target'):
     return conf
 
 
-def _config(model_type):
+def _config(model_type, language=None):
     target = _model_conf(model_type)
+    system = {
+        'name': 'OlivOS-fixture',
+        'interval': 0.001,
+        'proc_mode': 'auto',
+        'control_queue': 'control',
+        'init': ['logger', 'accounts', 'target'],
+        'event': {},
+        'type_event': {},
+    }
+    if language is not None:
+        system['language'] = language
     return {
-        'system': {
-            'name': 'OlivOS-fixture',
-            'interval': 0.001,
-            'proc_mode': 'auto',
-            'control_queue': 'control',
-            'init': ['logger', 'accounts', 'target'],
-            'event': {},
-            'type_event': {},
-        },
+        'system': system,
         'queue': ['control', 'logger_rx', 'target_rx', 'target_tx'],
         'models': {
             'logger': {
@@ -256,7 +260,7 @@ def _install_harness(monkeypatch, records, accounts, model_type):
     return control_queue
 
 
-def _run_model(monkeypatch, tmp_path, model_type, argv=None, no_gui=False):
+def _run_model(monkeypatch, tmp_path, model_type, argv=None, no_gui=False, language=None):
     if argv is not None:
         monkeypatch.setattr(sys, 'argv', argv)
     records = {
@@ -277,7 +281,7 @@ def _run_model(monkeypatch, tmp_path, model_type, argv=None, no_gui=False):
     bot = _bot_for(model_type)
     accounts = {bot.hash: bot} if bot is not None else {}
     control_queue = _install_harness(monkeypatch, records, accounts, model_type)
-    config = _config(model_type)
+    config = _config(model_type, language=language)
     basic_path = tmp_path / 'basic.json'
     patch_path = tmp_path / 'patch.json'
     basic_path.write_text(json.dumps(config), encoding='utf-8')
@@ -374,3 +378,9 @@ def test_native_win_ui_is_skipped_with_no_gui(monkeypatch, tmp_path):
     records, _bot, _queue = _run_model(
         monkeypatch, tmp_path, 'nativeWinUI', no_gui=True)
     assert _target_starts(records, 'target') == []
+
+
+def test_entity_applies_configured_language(monkeypatch, tmp_path):
+    _run_model(monkeypatch, tmp_path, 'logger', language='en-US')
+    assert OlivOS.L10NAPI.get_language() == 'en-US'
+    assert os.environ[OlivOS.L10NAPI.LANGUAGE_ENV] == 'en-US'

@@ -19,8 +19,11 @@ def isolated_installation(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     repo = str(Path(__file__).resolve().parents[1])
     monkeypatch.setenv('PYTHONPATH', repo + os.pathsep + os.environ.get('PYTHONPATH', ''))
-    for name in ('OLIVOS_WEBUI_HOST', 'OLIVOS_WEBUI_PORT'):
+    for name in ('OLIVOS_WEBUI_HOST', 'OLIVOS_WEBUI_PORT', 'OLIVOS_LANGUAGE'):
         monkeypatch.delenv(name, raising=False)
+
+    import OlivOS
+    monkeypatch.setattr(OlivOS.L10NDataAPI, 'flagL10NSelection', 'zh-CN')
 
     # 限流窗口是进程级状态；同一测试进程里每个用例模拟独立启动。
     qq_sdk = sys.modules.get('OlivOS.adapter.qqGuild.qqGuildv2SDKCommon')

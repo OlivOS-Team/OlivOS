@@ -58,7 +58,7 @@ def resolve_noblock(noblock=None, argv=None):
 
 
 class Entity(object):
-    def __init__(self, basic_conf=None, patch_conf=None, *, noblock=None, no_gui=None):
+    def __init__(self, basic_conf=None, patch_conf=None, *, noblock=None, no_gui=None, language=None):
         self.Config = {
             'basic_conf_path': './conf/basic.json',
             'patch_conf_path': './conf/config.json'
@@ -69,6 +69,7 @@ class Entity(object):
             self.Config['patch_conf_path'] = patch_conf
         self.noblock = noblock
         self.no_gui = no_gui
+        self.language = language
 
     def start(self):
         # 兼容Win平台多进程，避免形成fork-bomb
@@ -106,6 +107,22 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
         else:
             preLoadPrint('init models from config ... failed')
             raise ValueError('基础配置为空，无法初始化组件，请检查 conf/basic.json')
+
+        language_candidates = [
+            self.language,
+            os.environ.get(OlivOS.L10NAPI.LANGUAGE_ENV),
+            basic_conf['system'].get('language'),
+        ]
+        for language_candidate in language_candidates:
+            if not language_candidate:
+                continue
+            if OlivOS.L10NAPI.set_language(language_candidate):
+                break
+            preLoadPrint(OlivOS.L10NAPI.t(
+                'Unknown language [{0}], fallback to {1}',
+                language_candidate,
+                OlivOS.L10NAPI.get_language(),
+            ))
 
         multiprocessing_dict = bootRuntimeAPI.create_queues(basic_conf, preLoadPrint)
 
@@ -177,7 +194,7 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
                 # 单个异常包不能终结主控制循环：记录一次后继续处理后续包，
                 # 否则之后所有重载、优先级更新、插件事件都会投进没人消费的死队列。
                 logG(4, OlivOS.L10NAPI.getTrans(
-                    'OlivOS 主控制循环处理 [{0}] 包时出错，已跳过：{1}',
+                    'OlivOS main control loop failed to handle packet [{0}], skipped: {1}',
                     [getattr(rx_packet_data, 'action', 'N/A'), traceback.format_exc()],
                     modelName
                 ))

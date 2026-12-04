@@ -89,6 +89,8 @@ def validate_boot_config(config):
     queues = config.get('queue')
     if not isinstance(system, dict):
         raise ValueError('配置错误：system 必须是对象')
+    if 'language' in system and not isinstance(system['language'], str):
+        raise ValueError('配置错误：system.language 必须是字符串')
     if not isinstance(models, dict):
         raise ValueError('配置错误：models 必须是对象')
     if not isinstance(queues, list) or not all(isinstance(item, str) for item in queues):
@@ -188,6 +190,7 @@ def get_patch_config(basic_conf, patch_conf):
         ['system', 'control_queue'],
         ['system', 'interval'],
         ['system', 'proc_mode'],
+        ['system', 'language'],
         ['queue']
     ]
     for i in list_patch:

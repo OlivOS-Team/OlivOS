@@ -15,8 +15,38 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 '''
 
 import copy
+import os
 
 import OlivOS
+
+LANGUAGE_ENV = 'OLIVOS_LANGUAGE'
+
+
+def available_languages():
+    return list(OlivOS.L10NDataAPI.dictL10NSTR.keys())
+
+
+def get_language():
+    return OlivOS.L10NDataAPI.flagL10NSelection
+
+
+def set_language(language, persist_env=True):
+    '''切换当前进程语言；返回是否接受该语言。'''
+    if language not in OlivOS.L10NDataAPI.dictL10NSTR:
+        return False
+    OlivOS.L10NDataAPI.flagL10NSelection = language
+    if persist_env:
+        os.environ[LANGUAGE_ENV] = language
+    return True
+
+
+def t(srcWord: str, *spec, **kwargs):
+    '''按源文本翻译；调用点保持可读，不暴露内部翻译键。'''
+    language = kwargs.pop('language', None)
+    prefix = kwargs.pop('prefix', None)
+    if kwargs:
+        raise TypeError('unexpected keyword argument: %s' % next(iter(kwargs)))
+    return getTransByL10N(srcWord, list(spec), language or get_language(), prefix)
 
 
 def getTrans(srcWord: str, spec: list, prefix: 'str|None' = None):

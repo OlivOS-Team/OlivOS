@@ -89,7 +89,7 @@ def handle_restart_send(ctx, packet):
                 # WebUI 按钮与原生托盘菜单发同一个包，连点两下就会打在
                 # dead_interval 真空期里：此时忽略请求，不能让核心崩掉。
                 boot.logG(4, OlivOS.L10NAPI.getTrans(
-                    '组件 [{0}] 正在重载，已忽略重复的重载请求',
+                    'Component [{0}] is restarting; duplicate restart request ignored',
                     [model_conf['name']],
                     modelName,
                 ))

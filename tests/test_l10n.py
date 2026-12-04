@@ -1,0 +1,106 @@
+"""L10N 目录、语言选择与启动参数测试。"""
+
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+import main as main_module
+from OlivOS.core.L10N import L10NAPI, L10NDataAPI
+from OlivOS.core.boot import bootCLIAPI, bootConfigAPI
+
+
+ROOT = Path(__file__).resolve().parents[1]
+PLACEHOLDER = re.compile(r'\{(\d+)\}')
+
+
+def test_catalog_keys_and_placeholders_match():
+    languages = L10NAPI.available_languages()
+    assert 'zh-CN' in languages
+    assert 'en-US' in languages
+    base = L10NDataAPI.dictL10NSTR[languages[0]]
+    for language in languages:
+        assert set(L10NDataAPI.dictL10NSTR[language]) == set(base)
+        for key, value in L10NDataAPI.dictL10NSTR[language].items():
+            assert set(PLACEHOLDER.findall(value)) == set(PLACEHOLDER.findall(base[key]))
+
+
+def test_catalog_has_no_duplicate_default_source():
+    values = list(L10NDataAPI.dictL10NSTR[L10NDataAPI.flagL10NSelectionDefault].values())
+    assert len(values) == len(set(values))
+
+
+def test_language_api_switches_and_validates(monkeypatch):
+    assert L10NAPI.set_language('en-US') is True
+    assert L10NAPI.get_language() == 'en-US'
+    assert os.environ[L10NAPI.LANGUAGE_ENV] == 'en-US'
+    assert L10NAPI.set_language('not-a-language') is False
+    assert L10NAPI.get_language() == 'en-US'
+    assert L10NAPI.set_language('zh-CN') is True
+    assert L10NAPI.get_language() == 'zh-CN'
+
+
+def test_t_uses_readable_source_text_and_falls_back():
+    L10NAPI.set_language('zh-CN')
+    assert L10NAPI.t('Welcome to OlivOS {0}', '1.0') == '欢迎使用 青果核心交互栈 OlivOS 1.0'
+    L10NAPI.set_language('en-US')
+    assert L10NAPI.t('Welcome to OlivOS {0}', '1.0') == 'Welcome to OlivOS 1.0'
+    assert L10NAPI.t('Not in the catalog {0}', 'value') == 'Not in the catalog value'
+
+
+def test_parser_help_follows_explicit_language():
+    english = bootCLIAPI.build_parser(language='en-US').format_help()
+    chinese = bootCLIAPI.build_parser(language='zh-CN').format_help()
+    assert 'Base config path' in english
+    assert '基础配置路径' in chinese
+    assert 'Interface language' in english
+
+
+def test_parse_startup_args_reads_language():
+    options = bootCLIAPI.parse_startup_args(['--lang', 'en-US'])
+    assert options.language == 'en-US'
+
+
+def test_apply_language_sets_environment(monkeypatch):
+    monkeypatch.delenv(L10NAPI.LANGUAGE_ENV, raising=False)
+    assert bootCLIAPI.apply_language(['--lang=en-US']) is True
+    assert L10NAPI.get_language() == 'en-US'
+    assert os.environ[L10NAPI.LANGUAGE_ENV] == 'en-US'
+
+
+def test_main_preselects_language_before_import(monkeypatch):
+    monkeypatch.delenv(L10NAPI.LANGUAGE_ENV, raising=False)
+    main_module._preselect_language(['--lang', 'en-US'])
+    assert os.environ[L10NAPI.LANGUAGE_ENV] == 'en-US'
+
+
+def test_config_language_must_be_string():
+    with pytest.raises(ValueError, match='system.language'):
+        bootConfigAPI.validate_boot_config({
+            'system': {'language': 1},
+            'models': {},
+            'queue': [],
+        })
+
+
+def test_language_environment_is_read_at_import(tmp_path):
+    env = dict(os.environ)
+    env['OLIVOS_LANGUAGE'] = 'en-US'
+    result = subprocess.run(
+        [sys.executable, '-c', 'from OlivOS.core.L10N import L10NAPI; print(L10NAPI.get_language())'],
+        cwd=tmp_path, env=env, capture_output=True, text=True, timeout=30,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == 'en-US'
+
+
+def test_l10n_check_passes():
+    result = subprocess.run(
+        [sys.executable, str(ROOT / 'tools' / 'lint' / 'l10n_check.py')],
+        cwd=ROOT, capture_output=True, text=True, timeout=30,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert 'L10N 检查通过' in result.stdout
