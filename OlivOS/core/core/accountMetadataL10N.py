@@ -110,6 +110,20 @@ ACCOUNT_METADATA_EN = {
     '需要已经安装不低于9.9.22版本QQ': 'Requires QQ 9.9.22 or later',
     '需要已经安装不高于9.9.11版本QQ': 'Requires QQ 9.9.11 or earlier',
     '黑盒语音': 'HeyBox Voice',
+    'QQ/NapCat/9.9.19': 'QQ/NapCat/9.9.19',
+    'QQ/NapCat/9.9.11': 'QQ/NapCat/9.9.11',
+    'KOOK': 'KOOK',
+    'Discord': 'Discord',
+    'Telegram': 'Telegram',
+    'Fanbook': 'Fanbook',
+    'Hack.Chat': 'Hack.Chat',
+    'onebotV11/Http': 'onebotV11/HTTP',
+    'onebotV11/Http/NapCat': 'onebotV11/HTTP/NapCat',
+    'onebotV11/Http/LLOneBot': 'onebotV11/HTTP/LLOneBot',
+    'onebotV11/Http/Lagrange': 'onebotV11/HTTP/Lagrange',
+    'onebotV11/Http/Shamrock': 'onebotV11/HTTP/Shamrock',
+    'QQ/GoCq/iPad': 'QQ/GoCq/iPad',
+    'QQ/GoCq/iMac': 'QQ/GoCq/iMac',
 }
 
 

@@ -116,6 +116,14 @@ def test_account_metadata_keeps_ids_and_adds_labels():
     assert metadata['type_note_label_list']['QQ/NapCat/默认'] == 'Requires QQ 9.9.22 or later'
 
 
+def test_all_account_presets_have_english_labels():
+    labels = OlivOS.accountMetadataAPI.getAccountEditorMetadata('en-US')['type_label_list']
+    missing = [name for name in OlivOS.accountMetadataAPI.accountTypeList if not labels.get(name)]
+    assert missing == []
+    assert all(not re.search(r'[\u4e00-\u9fff]', labels[name])
+               for name in OlivOS.accountMetadataAPI.accountTypeList)
+
+
 def test_account_schema_exposes_display_labels():
     L10NAPI.set_language('en-US')
     schema = OlivOS.webUI.pageAPI.account_schema()
