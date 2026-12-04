@@ -83,7 +83,9 @@ class StageStore:
     def save(self, stream):
         self.expire()
         if len(self.items) >= MAX_STAGE_ITEMS:
-            raise ValueError(f'同时暂存的上传文件过多（上限 {MAX_STAGE_ITEMS} 个），请先提交或清空草稿')
+            raise ValueError(L10NAPI.t(
+                'Too many upload files are staged at once (limit {0}); submit or clear the draft first',
+                MAX_STAGE_ITEMS))
         remaining = MAX_STAGE_BYTES - self._staged_bytes()
         if remaining <= 0:
             raise ValueError(L10NAPI.t('Upload staging space is full; submit or clear the draft first'))
@@ -294,15 +296,20 @@ def _placement(files, namespace, target):
             path = item['path'] or 'plugin/app'
             clashes = dict.fromkeys(name for name in identities if name.casefold() == folded and name != namespace)
             if clashes:
-                errors.append(f'{namespace} 与现有插件 {" / ".join(clashes)}（{path}）大小写冲突；'
-                              'namespace 和文件名必须与现有插件大小写完全一致')
+                errors.append(L10NAPI.t(
+                    '"{0}" conflicts with existing plugin "{1}" ({2}) case-insensitively; '
+                    'namespace and filename must match the existing plugin exactly',
+                    namespace, ' / '.join(clashes), path))
             if not packed and item['namespace'] == namespace:
-                errors.append(f'已存在同 namespace 的源码插件：{path}')
+                errors.append(L10NAPI.t(
+                    'A source plugin with the same namespace already exists: {0}', path))
             if packed and item['namespace'] == namespace:
                 existing.append(item)
             elif (packed and isinstance(target, str) and item['parent_dir'] == target
                   and item['filename'].casefold() == f'{namespace}.opk'.casefold()):
-                errors.append(f'目标位置已被不同 namespace 的 OPK 占用：{path}（{item["namespace"]}）')
+                errors.append(L10NAPI.t(
+                    'The target is occupied by an OPK with a different namespace: {0} ({1})',
+                    path, item['namespace']))
     options = []
     if isinstance(target, str) and any(item['parent_dir'] != target for item in existing):
         options = list(dict.fromkeys([target, *(item['parent_dir'] for item in existing)]))
@@ -384,7 +391,7 @@ def _validate(host, body, files, stamps):
     names = {}
     for index, upload in enumerate(uploads, 1):
         if not isinstance(upload, dict) or not isinstance(upload.get('upload_id'), str):
-            errors.append(f'第 {index} 个上传项目缺少 upload_id')
+            errors.append(L10NAPI.t('Upload item {0} is missing upload_id', index))
             continue
         upload_id = upload['upload_id']
         if upload_id not in active:
@@ -401,8 +408,10 @@ def _validate(host, body, files, stamps):
         key = namespace.casefold()
         if key in names:
             previous, old_name = names[key]
-            message = (f'同批次不能重复上传 {namespace}' if old_name == namespace else
-                       f'同批次上传存在大小写冲突：{old_name} / {namespace}')
+            message = (L10NAPI.t('The same batch cannot upload {0} twice', namespace)
+                       if old_name == namespace else
+                       L10NAPI.t('The same batch has a case-insensitive upload conflict: {0} / {1}',
+                                 old_name, namespace))
             failures.append(message)
             if previous != upload_id:
                 item_errors.setdefault(previous, []).append(message)
@@ -426,7 +435,9 @@ def _validate(host, body, files, stamps):
             # 在不区分后缀大小写的文件系统上，显式识别同一个文件，而不是写入后将其再删除。
             actual = _stamp(_stat(host.root / 'plugin/app' / destination))
             if actual is not None and other not in matching:
-                raise ValueError(f'目标文件已被其他插件、目录或链接占用：{other or destination}')
+                raise ValueError(L10NAPI.t(
+                    'The target file is occupied by another plugin, directory, or link: {0}',
+                    other or destination))
             same_file = other if other and actual == stamps[other] else destination
             pending_dedup = matching - {same_file}
             host.plugin_stage.source(item)
@@ -439,7 +450,9 @@ def _validate(host, body, files, stamps):
         writes[same_file] = item
         plan['will_overwrite' if same_file in stamps else 'will_write'].append(same_file)
         plan['warnings'].extend(f'{summary["filename"]}：{warning}' for warning in summary['warnings'])
-        plan['warnings'].extend(f'{summary["filename"]} 含敏感文件：{name}' for name in summary['binary_warnings'])
+        plan['warnings'].extend(L10NAPI.t(
+            '{0} contains sensitive files: {1}', summary['filename'], name)
+            for name in summary['binary_warnings'])
         for path in pending_dedup:
             dedup[path] = upload_id
     for path in removals:

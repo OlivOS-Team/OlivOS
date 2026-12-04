@@ -96,14 +96,15 @@ def open_directory(path):
     try:
         process = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except OSError as error:
-        raise OSError(f'无法调用系统文件管理器：{error}') from error
+        raise OSError(OlivOS.L10NAPI.t('Unable to open the system file manager: {0}', error)) from error
     try:
         # 失败时 opener 会立刻返回非 0；成功时它可能驻留为文件管理器本身，故超时即视为已交付
         code = process.wait(timeout=1)
     except subprocess.TimeoutExpired:
         return
     if code != 0:
-        raise OSError(f'系统文件管理器返回 {code}，可能没有可用的桌面环境')
+        raise OSError(OlivOS.L10NAPI.t(
+            'The system file manager returned {0}; a desktop environment may be unavailable', code))
 
 
 def safe_url(value):
@@ -709,10 +710,16 @@ def register_routes(host):
             if not host.session_valid(request.cookies.get(cookie_name())):
                 if request.headers.get('Sec-Fetch-Dest') in ('iframe', 'document'):
                     # 沙箱页不能读 Cookie，由父页面验证身份并最多重试一次。
-                    return ('''<!doctype html><html lang="zh-CN"><meta charset="utf-8">
-<p>插件页面登录已失效，正在尝试恢复；若未恢复，请关闭此插件页后重新打开。</p>
-<script>window.parent.postMessage({type: 'olivos:plugin_auth_required'}, '*');</script>
-</html>''', 401, {'Content-Type': 'text/html; charset=utf-8'})
+                    message = OlivOS.L10NAPI.t(
+                        'The plugin page login has expired; attempting to restore it. '
+                        'If it does not recover, close this plugin page and open it again')
+                    return ((
+                        '<!doctype html><html lang="%s"><meta charset="utf-8">\n'
+                        '<p>%s</p>\n'
+                        "<script>window.parent.postMessage({type: 'olivos:plugin_auth_required'}, '*');</script>\n"
+                        '</html>'
+                    ) % (OlivOS.L10NAPI.get_language(), message), 401,
+                        {'Content-Type': 'text/html; charset=utf-8'})
                 return jsonify(error=OlivOS.L10NAPI.t('Please sign in to WebUI')), 401
             return None
         if request.path.startswith('/api/'):

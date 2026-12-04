@@ -32,6 +32,7 @@ DYNAMIC_SOURCE_ALLOWLIST = {
     ('OlivOS/core/core/accountAPI.py', 'error'),
     ('OlivOS/core/L10N/L10NAPI.py', 't'),
     ('OlivOS/core/L10N/L10NAPI.py', 'getTrans'),
+    ('OlivOS/adapter/qqGuild/qqGuildv2QrBindAPI.py', '_status_text'),
     ('OlivOS/libBooter/libAstralQsignEXEModelAPI.py', 'sendLog'),
     ('OlivOS/libBooter/libAstralQsignEXEModelAPI.py', 'sendLogSim'),
 }

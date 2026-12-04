@@ -6945,14 +6945,14 @@ class event_action_common(object):
                 content_length = response.headers.get('Content-Length')
                 if content_length is not None and int(content_length) > max_size:
                     response.close()
-                    return None, None, _policy.MARKDOWN_IMAGE_OVERSIZE_ERROR
+                    return None, None, _policy.markdown_image_oversize_error()
                 chunks = []
                 total_size = 0
                 for chunk in response.iter_content(_policy.MARKDOWN_IMAGE_READ_CHUNK_BYTES):
                     total_size += len(chunk)
                     if total_size > max_size:
                         response.close()
-                        return None, None, _policy.MARKDOWN_IMAGE_OVERSIZE_ERROR
+                        return None, None, _policy.markdown_image_oversize_error()
                     chunks.append(chunk)
                 file_data = b''.join(chunks)
                 file_name = os.path.basename(parse.unquote(parse.urlparse(request_url).path))
@@ -6966,7 +6966,7 @@ class event_action_common(object):
             except Exception as exc:
                 return None, None, '图片读取失败: %s' % exc
         if len(file_data) > _policy.MARKDOWN_IMAGE_MAX_BYTES:
-            return None, None, _policy.MARKDOWN_IMAGE_OVERSIZE_ERROR
+            return None, None, _policy.markdown_image_oversize_error()
         try:
             with Image.open(io.BytesIO(file_data)) as image:
                 width, height = image.size
@@ -7010,21 +7010,21 @@ class event_action_common(object):
         if resource.startswith('base64://'):
             encoded = resource[9:]
             if len(encoded) > max_size * 2:
-                raise ValueError(_policy.MARKDOWN_IMAGE_OVERSIZE_ERROR)
+                raise ValueError(_policy.markdown_image_oversize_error())
             data = base64.b64decode(encoded.encode('utf-8'))
             if len(data) > max_size:
-                raise ValueError(_policy.MARKDOWN_IMAGE_OVERSIZE_ERROR)
+                raise ValueError(_policy.markdown_image_oversize_error())
             return data
         if resource.startswith('data:') and ',' in resource:
             data_meta, data_raw = resource.split(',', 1)
             if data_meta.endswith(';base64'):
                 if len(data_raw) > max_size * 2:
-                    raise ValueError(_policy.MARKDOWN_IMAGE_OVERSIZE_ERROR)
+                    raise ValueError(_policy.markdown_image_oversize_error())
                 data = base64.b64decode(data_raw.encode('utf-8'))
             else:
                 data = parse.unquote_to_bytes(data_raw)
             if len(data) > max_size:
-                raise ValueError(_policy.MARKDOWN_IMAGE_OVERSIZE_ERROR)
+                raise ValueError(_policy.markdown_image_oversize_error())
             return data
         parsed = parse.urlparse(resource)
         if parsed.scheme == 'file':
@@ -7045,7 +7045,7 @@ class event_action_common(object):
                     break
                 total_size += len(chunk)
                 if total_size > max_size:
-                    raise ValueError(_policy.MARKDOWN_IMAGE_OVERSIZE_ERROR)
+                    raise ValueError(_policy.markdown_image_oversize_error())
                 chunks.append(chunk)
         return b''.join(chunks)
 
