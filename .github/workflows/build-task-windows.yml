@@ -65,7 +65,7 @@ jobs:
         freethreaded: ${{ inputs.freethreaded && true || false }}
 
     - name: Cache Nuitka build cache
-      if: inputs.build-type == 'nuitka'
+      if: inputs.build-type == 'nuitka' || inputs.build-type == 'nuitka-cli'
       uses: actions/cache@v6
       with:
         path: .nuitka-cache
@@ -85,22 +85,34 @@ jobs:
         echo "PYTHON=$PYTHON" >> $GITHUB_OUTPUT
         & $PYTHON -m pip install --upgrade pip
         & $PYTHON ./tools/build/embed_webui.py
-        & $PYTHON -m pip install .[${{ inputs.python-version == '3.7.5' && 'py37,' || '' }}${{ inputs.python-version == 'pypy3.11' && 'pypy,pypywin' || 'win' }},extend,${{ inputs.build-type }}]
+        $BUILD_EXTRA = if ('${{ inputs.build-type }}' -like 'pyinstaller*') { 'pyinstaller' } elseif ('${{ inputs.build-type }}' -like 'nuitka*') { 'nuitka' } else { '${{ inputs.build-type }}' }
+        $PIP_EXTRAS = "${{ inputs.python-version == '3.7.5' && 'py37,' || '' }}${{ inputs.python-version == 'pypy3.11' && 'pypy,pypywin' || 'win' }},extend,${BUILD_EXTRA}"
+        & $PYTHON -m pip install ".[$PIP_EXTRAS]"
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         cp ./OlivOS/hook.py ./OlivOS/hook_bak.py
         if (${{ inputs.build-type == 'pyinstaller' && '1' || '0' }}) {
           if (${{ inputs.debug && '1' || '0' }}) {
-            cp ./OlivOS/hook_pack_debug.py ./OlivOS/hook.py
+            cp ./OlivOS/hook_pack_cli.py ./OlivOS/hook.py
             $env:OLIVOS_DEBUG = "1"
           } else {
             cp ./OlivOS/hook_pack.py ./OlivOS/hook.py
           }
           & $PYTHON -m PyInstaller ./OlivOS.spec
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        } elseif (${{ inputs.build-type == 'pyinstaller-cli' && '1' || '0' }}) {
+          cp ./OlivOS/hook_pack_cli.py ./OlivOS/hook.py
+          $env:OLIVOS_CLI = "1"
+          & $PYTHON -m PyInstaller ./OlivOS.spec
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         } elseif (${{ inputs.build-type == 'nuitka' && '1' || '0' }}) {
-          cp ./OlivOS/hook_pack_debug.py ./OlivOS/hook.py
+          cp ./OlivOS/hook_pack_cli.py ./OlivOS/hook.py
           $env:OLIVOS_NUITKA_JOBS = $env:NUMBER_OF_PROCESSORS
           & $PYTHON ./tools/build/nuitka_build.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        } elseif (${{ inputs.build-type == 'nuitka-cli' && '1' || '0' }}) {
+          cp ./OlivOS/hook_pack_cli.py ./OlivOS/hook.py
+          $env:OLIVOS_NUITKA_JOBS = $env:NUMBER_OF_PROCESSORS
+          & $PYTHON ./tools/build/nuitka_build.py --cli
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         }
         mkdir OlivOS-PKG
@@ -119,7 +131,7 @@ jobs:
         & $PYTHON ./tests/test_release_ca.py "$env:OLIVOS_BUILD_TYPE"
     
     - name: Upload Nuitka compilation report
-      if: always() && inputs.build-type == 'nuitka'
+      if: always() && (inputs.build-type == 'nuitka' || inputs.build-type == 'nuitka-cli')
       uses: actions/upload-artifact@v6
       with:
         name: nuitka-report-${{ inputs.name }}
@@ -134,7 +146,14 @@ jobs:
 
     - name: Upload Publish Artifact
       uses: actions/upload-artifact@v6
-      if: inputs.name == 'OlivOS-Win64-release' || inputs.name == 'OlivOS-Win-arm64-release'
+      if: inputs.name == 'OlivOS-Win64-cpy-3-11-release' || inputs.name == 'OlivOS-Win-arm64-cpy-3-11-release'
       with:
         name: ${{ inputs.arch == 'arm64' && 'OlivOS-Win-arm64' || 'OlivOS-Win' }}
+        path: ./OlivOS-PKG
+
+    - name: Upload CLI Publish Artifact (PyInstaller)
+      uses: actions/upload-artifact@v6
+      if: inputs.name == 'OlivOS-Win64-cpy-3-11-cli-release' || inputs.name == 'OlivOS-Win-arm64-cpy-3-11-cli-release'
+      with:
+        name: ${{ inputs.arch == 'arm64' && 'OlivOS-Win-CLI-arm64' || 'OlivOS-Win-CLI' }}
         path: ./OlivOS-PKG

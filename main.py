@@ -16,10 +16,31 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 
 # here put the import lib
 
+import os
 import sys
 import traceback
 from datetime import datetime
 from pathlib import Path
+
+# Windows CLI 控制台可能使用 GBK；启动 banner 含 Unicode 字符，必须避免编码异常。
+if os.getenv('OLIVOS_CLI') == '1':
+    for _stream in (sys.stdout, sys.stderr):
+        try:
+            _stream.reconfigure(errors='replace')
+        except (AttributeError, ValueError):
+            pass
+
+
+def cli_argv(argv=None):
+    '''CLI 产物通过 OLIVOS_CLI 标记默认跳过本地 GUI。'''
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if (
+        os.getenv('OLIVOS_CLI') == '1'
+        and '--reset-webui-password' not in argv
+        and '--no-gui' not in argv
+    ):
+        return argv + ['--no-gui']
+    return argv
 
 
 def report_startup_error():
@@ -49,7 +70,7 @@ def report_startup_error():
 
 def main(argv=None):
     '''最外层引导：保留 import 失败兜底；CLI 编排在 OlivOS.bootCLIAPI。'''
-    argv = list(sys.argv[1:] if argv is None else argv)
+    argv = cli_argv(argv)
     try:
         import OlivOS
 

@@ -149,3 +149,48 @@ def test_per_account_name_and_queue_helpers():
     assert bootModelAPI.per_account_name(model_conf, 'hash') == 'link=hash'
     queue_obj = bootModelAPI.ensure_per_account_queue(ctx, model_conf, 'hash')
     assert ctx.queues['link_rx=hash'] is queue_obj
+
+
+def test_no_gui_skips_windows_gui_handlers(monkeypatch):
+    monkeypatch.setattr(bootModelAPI.platform, 'system', lambda: 'Windows')
+    ctx = _ctx()
+    ctx.flag_no_gui = True
+    for handler, model_type in (
+            (bootModelAPI.handle_multi_login_ui, 'multiLoginUI'),
+            (bootModelAPI.handle_multi_login_ui_asayc, 'multiLoginUI_asayc'),
+            (bootModelAPI.handle_native_win_ui, 'nativeWinUI')):
+        assert handler(
+            ctx, {'name': model_type, 'type': model_type}, 'threading'
+        ) is bootModelAPI.ModelResult.HANDLED
+    assert ctx.procs == {}
+
+
+def test_plugin_handler_disables_gui_when_no_gui(monkeypatch):
+    ctx = _ctx()
+    ctx.flag_no_gui = True
+    ctx.queues.update({'plugin_rx': object(), 'plugin_tx': object(), 'control': object()})
+    ctx.procs['logger'] = object()
+    captured = {}
+
+    def shallow(**kwargs):
+        captured.update(kwargs)
+        return object()
+
+    monkeypatch.setattr(OlivOS.pluginAPI, 'shallow', shallow)
+    monkeypatch.setattr(ctx, 'start_component', lambda *args, **kwargs: None)
+    result = bootModelAPI.handle_plugin(ctx, {
+        'name': 'plugin',
+        'type': 'plugin',
+        'interval': 0.01,
+        'dead_interval': 1,
+        'rx_queue': 'plugin_rx',
+        'tx_queue': ['plugin_tx'],
+        'control_queue': 'control',
+        'logger_proc': 'logger',
+        'debug': False,
+        'treading_mode': 'full',
+        'restart_gate': 1000,
+        'enable_auto_restart': False,
+    }, 'processing')
+    assert result is bootModelAPI.ModelResult.HANDLED
+    assert captured['enable_gui'] is False

@@ -107,7 +107,7 @@ def handle_plugin(ctx, model_conf, mode):
         restart_at=bootConfigAPI.model_option(model_conf, 'restart_at', []),
         restart_interval_minutes=bootConfigAPI.model_option(
             model_conf, 'restart_interval_minutes', 0),
-        enable_gui=not ctx.webui_only,
+        enable_gui=not (ctx.webui_only or getattr(ctx, 'flag_no_gui', False)),
     )
     ctx.start_component(model_conf['name'], plugin_proc, model_conf=model_conf)
     return ModelResult.HANDLED
@@ -560,7 +560,7 @@ def handle_update_replace(ctx, model_conf, mode):
 
 
 def handle_multi_login_ui(ctx, model_conf, mode):
-    if ctx.flag_noblock or ctx.webui_only:
+    if ctx.flag_noblock or ctx.webui_only or getattr(ctx, 'flag_no_gui', False):
         return ModelResult.HANDLED
     if platform.system() != 'Windows':
         return ModelResult.HANDLED
@@ -583,7 +583,7 @@ def handle_multi_login_ui(ctx, model_conf, mode):
 
 
 def handle_multi_login_ui_asayc(ctx, model_conf, mode):
-    if ctx.webui_only:
+    if ctx.webui_only or getattr(ctx, 'flag_no_gui', False):
         return ModelResult.HANDLED
     if platform.system() == 'Windows':
         ctx.control.control_queue.put(
@@ -605,7 +605,7 @@ def handle_multi_login_ui_asayc(ctx, model_conf, mode):
 
 
 def handle_native_win_ui(ctx, model_conf, mode):
-    if ctx.webui_only or platform.system() != 'Windows':
+    if ctx.webui_only or getattr(ctx, 'flag_no_gui', False) or platform.system() != 'Windows':
         return ModelResult.HANDLED
     name = model_conf['name']
     if name not in ctx.procs:

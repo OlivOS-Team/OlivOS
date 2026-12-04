@@ -30,14 +30,14 @@ def _write_config(harness, tmp_path):
     return str(basic), str(patch)
 
 
-def _run_with_extras(harness, tmp_path, extras):
+def _run_with_extras(harness, tmp_path, extras, no_gui=False):
     # 控制循环按 type 遍历模型；共享夹具里的 OlivOS_account_config 是精简 stub。
     # 只在需要遍历全部模型的控制分支测试中补齐 type，避免改变共享夹具行为。
     harness.config['models']['OlivOS_account_config'].setdefault('type', 'account_config')
     basic, patch = _write_config(harness, tmp_path)
     harness.control_queue.after_gets[len(harness.config['system']['init'])] = extras
     with pytest.raises(KeyboardInterrupt):
-        OlivOS.bootAPI.Entity(basic_conf=basic, patch_conf=patch).start()
+        OlivOS.bootAPI.Entity(basic_conf=basic, patch_conf=patch, no_gui=no_gui).start()
 
 
 def test_restart_do_plugin_requests_lifecycle_and_reinitializes(monkeypatch, tmp_path):
@@ -159,3 +159,52 @@ def test_complete_plugin_lifecycle_uses_context_stop_seam():
     assert 'plugin' not in ctx.procs
     assert 'plugin' not in ctx.components
     assert records['terminated'] == ['plugin']
+
+
+def test_init_type_open_webview_page_is_skipped_with_no_gui(monkeypatch, tmp_path):
+    harness = install_boot_harness(monkeypatch)
+    harness.config['models']['page'] = {
+        'enable': True,
+        'name': 'page',
+        'type': 'webview_page',
+        'interval': 0.001,
+        'dead_interval': 0.01,
+        'logger_proc': 'logger',
+        'control_queue': 'control',
+    }
+    _patch_optional_module(
+        monkeypatch, 'webviewUIAPI', 'page', make_proc_factory('webview_page', harness.records))
+    monkeypatch.setattr(OlivOS.bootControlAPI.platform, 'system', lambda: 'Windows')
+    _run_with_extras(harness, tmp_path, [
+        harness.packet('init_type_open_webview_page', {
+            'target': {'action': 'init', 'name': 'page1'},
+            'data': {'title': 'Fixture', 'url': 'http://127.0.0.1/'},
+        }),
+    ], no_gui=True)
+
+    assert not any(name.startswith('page+') for _kind, name in harness.records['constructed'])
+
+
+def test_init_type_open_tx_turing_page_is_skipped_with_no_gui(monkeypatch, tmp_path):
+    harness = install_boot_harness(monkeypatch)
+    harness.config['models']['txpage'] = {
+        'enable': True,
+        'name': 'txpage',
+        'type': 'tx_turingTest_webview_page',
+        'interval': 0.001,
+        'dead_interval': 0.01,
+        'logger_proc': 'logger',
+        'control_queue': 'control',
+    }
+    _patch_optional_module(
+        monkeypatch, 'libEXEModelAPI', 'txTuringTestPage',
+        make_proc_factory('tx_turingTest_webview_page', harness.records))
+    monkeypatch.setattr(OlivOS.bootControlAPI.platform, 'system', lambda: 'Windows')
+    _run_with_extras(harness, tmp_path, [
+        harness.packet('init_type_open_tx_turingTest_webview_page', {
+            'target': {'action': 'init', 'name': 'page2'},
+            'data': {'title': 'Fixture', 'url': 'http://127.0.0.1/'},
+        }),
+    ], no_gui=True)
+
+    assert not any(name.startswith('txpage+') for _kind, name in harness.records['constructed'])

@@ -56,6 +56,7 @@ class StartupOptions(object):
     basic_conf: str = DEFAULT_BASIC_CONF
     patch_conf: str = DEFAULT_PATCH_CONF
     noblock: bool = False
+    no_gui: bool = False
 
 
 def build_parser(version=None):
@@ -77,6 +78,10 @@ def build_parser(version=None):
         help='跳过启动时的多账号登录界面',
     )
     parser.add_argument(
+        '--no-gui', action='store_true',
+        help='跳过登录界面、原生托盘/终端和所有原生窗口，保留 WebUI 与命令行输出',
+    )
+    parser.add_argument(
         '--reset-webui-password', action='store_true',
         help='重置 WebUI 密码（仅支持单独使用）',
     )
@@ -93,6 +98,7 @@ def parse_startup_args(argv=None, version=None):
         basic_conf=namespace.basic_conf,
         patch_conf=namespace.patch_conf,
         noblock=bool(namespace.noblock),
+        no_gui=bool(namespace.no_gui),
     )
 
 
@@ -143,6 +149,7 @@ def run(argv=None):
         basic_conf=options.basic_conf,
         patch_conf=options.patch_conf,
         noblock=options.noblock,
+        no_gui=options.no_gui,
     ).start()
 
 

@@ -27,16 +27,34 @@ jobs:
       fail-fast: false 
       matrix:
         include:
-          - name: OlivOS-Win64-release
+          - name: OlivOS-Win64-cpy-3-11-release
             enable: true
             runs-on: windows-latest
-            python-version: '3.11.0'
+            python-version: '3.11'
             arch: amd64
             python-arch: x64
             freethreaded: false
             build-type: pyinstaller
             debug: false
-          - name: OlivOS-Win-arm64-release
+          - name: OlivOS-Win64-cpy-3-11-cli-release
+            enable: true
+            runs-on: windows-latest
+            python-version: '3.11'
+            arch: amd64
+            python-arch: x64
+            freethreaded: false
+            build-type: pyinstaller-cli
+            debug: false
+          - name: OlivOS-Win-arm64-cpy-3-11-cli-release
+            enable: true
+            runs-on: windows-11-arm
+            python-version: '3.11'
+            arch: arm64
+            python-arch: arm64
+            freethreaded: false
+            build-type: pyinstaller-cli
+            debug: false
+          - name: OlivOS-Win-arm64-cpy-3-11-release
             enable: true
             runs-on: windows-11-arm
             python-version: '3.11'
@@ -63,7 +81,17 @@ jobs:
       fail-fast: false 
       matrix:
         include:
-          - name: OlivOS-Win64-debug
+          - name: OlivOS-Win64-cpy-3-11-0-release
+            enable: true
+            runs-on: windows-latest
+            python-version: '3.11.0'
+            arch: amd64
+            python-arch: x64
+            freethreaded: false
+            build-type: pyinstaller
+            debug: false
+
+          - name: OlivOS-Win64-cpy-3-11-0-debug
             enable: true
             runs-on: windows-latest
             python-version: '3.11.0'
@@ -73,17 +101,7 @@ jobs:
             build-type: pyinstaller
             debug: true
 
-          - name: OlivOS-Win64-cpy311-release
-            enable: true
-            runs-on: windows-latest
-            python-version: '3.11'
-            arch: amd64
-            python-arch: x64
-            freethreaded: false
-            build-type: pyinstaller
-            debug: false
-
-          - name: OlivOS-Win64-cpy311-debug
+          - name: OlivOS-Win64-cpy-3-11-debug
             enable: true
             runs-on: windows-latest
             python-version: '3.11'
@@ -93,7 +111,7 @@ jobs:
             build-type: pyinstaller
             debug: true
           
-          - name: OlivOS-Win64-cpy314-release
+          - name: OlivOS-Win64-cpy-3-14-release
             enable: false
             runs-on: windows-latest
             python-version: '3.14'
@@ -103,7 +121,7 @@ jobs:
             build-type: pyinstaller
             debug: false
 
-          - name: OlivOS-Win64-cpy314-debug
+          - name: OlivOS-Win64-cpy-3-14-debug
             enable: false
             runs-on: windows-latest
             python-version: '3.14'
@@ -113,7 +131,7 @@ jobs:
             build-type: pyinstaller
             debug: true
 
-          - name: OlivOS-Win64-nuitka
+          - name: OlivOS-Win64-cpy-3-11-0-nuitka
             enable: true
             runs-on: windows-latest
             python-version: '3.11.0'
@@ -123,7 +141,7 @@ jobs:
             build-type: nuitka
             debug: false
 
-          - name: OlivOS-Win64-cpy311-nuitka
+          - name: OlivOS-Win64-cpy-3-11-nuitka
             enable: true
             runs-on: windows-latest
             python-version: '3.11'
@@ -133,7 +151,17 @@ jobs:
             build-type: nuitka
             debug: false
 
-          - name: OlivOS-Win64-cpy314-nuitka
+          - name: OlivOS-Win64-cpy-3-11-cli-nuitka
+            enable: true
+            runs-on: windows-latest
+            python-version: '3.11'
+            arch: amd64
+            python-arch: x64
+            freethreaded: false
+            build-type: nuitka-cli
+            debug: false
+
+          - name: OlivOS-Win64-cpy-3-14-nuitka
             enable: false
             runs-on: windows-latest
             python-version: '3.14'
@@ -143,7 +171,7 @@ jobs:
             build-type: nuitka
             debug: false
 
-          - name: OlivOS-Win64-pack
+          - name: OlivOS-Win64-cpy-3-11-0-pack
             enable: true
             runs-on: windows-latest
             python-version: '3.11.0'
@@ -153,7 +181,7 @@ jobs:
             build-type: pack
             debug: false
 
-          - name: OlivOS-Win64-cpy311-pack
+          - name: OlivOS-Win64-cpy-3-11-pack
             enable: true
             runs-on: windows-latest
             python-version: '3.11'
@@ -163,7 +191,7 @@ jobs:
             build-type: pack
             debug: false
 
-          - name: OlivOS-Win64-pypy311-pack
+          - name: OlivOS-Win64-pypy-3-11-pack
             enable: false
             runs-on: windows-latest
             python-version: 'pypy3.11'
@@ -173,7 +201,7 @@ jobs:
             build-type: pack
             debug: false
           
-          - name: OlivOS-Win64-old-release
+          - name: OlivOS-Win64-cpy-3-7-5-release
             enable: true
             runs-on: windows-latest
             python-version: '3.7.5'
@@ -183,7 +211,7 @@ jobs:
             build-type: pyinstaller
             debug: false
           
-          - name: OlivOS-Win64-old-debug
+          - name: OlivOS-Win64-cpy-3-7-5-debug
             enable: true
             runs-on: windows-latest
             python-version: '3.7.5'
@@ -193,7 +221,7 @@ jobs:
             build-type: pyinstaller
             debug: true
           
-          - name: OlivOS-Win32-old-release
+          - name: OlivOS-Win32-cpy-3-7-5-release
             enable: true
             runs-on: windows-latest
             python-version: '3.7.5'
@@ -203,7 +231,7 @@ jobs:
             build-type: pyinstaller
             debug: false
           
-          - name: OlivOS-Win32-old-debug
+          - name: OlivOS-Win32-cpy-3-7-5-debug
             enable: true
             runs-on: windows-latest
             python-version: '3.7.5'
@@ -213,7 +241,7 @@ jobs:
             build-type: pyinstaller
             debug: true
           
-          - name: OlivOS-Win32-old-pack
+          - name: OlivOS-Win32-cpy-3-7-5-pack
             enable: true
             runs-on: windows-latest
             python-version: '3.7.5'
@@ -240,7 +268,7 @@ jobs:
       fail-fast: false 
       matrix:
         include:
-          - name: OlivOS-Linux64-release
+          - name: OlivOS-Linux64-cpy-3-11-release
             enable: true
             runs-on: ubuntu-latest
             python-version: '3.11'
@@ -258,7 +286,7 @@ jobs:
           # 9.3.0，而它只发到 cp311 的轮子，再往上（3.12/3.13）就得源码编译 Pillow。
           # 不写死补丁号，让 setup-python 取最新的 3.11.x：ubuntu-latest 已升到
           # 26.04，3.10.8 / 3.11.0 这类老补丁版在这上面没有预编译包。
-          - name: OlivOS-Linux64-arm64-release
+          - name: OlivOS-Linux64-arm64-cpy-3-11-release
             enable: true
             runs-on: ubuntu-24.04-arm
             python-version: '3.11'
@@ -285,7 +313,7 @@ jobs:
       fail-fast: false 
       matrix:
         include:
-          - name: OlivOS-Linux64-nuitka
+          - name: OlivOS-Linux64-cpy-3-11-nuitka
             enable: true
             runs-on: ubuntu-latest
             python-version: '3.11'
@@ -295,7 +323,7 @@ jobs:
             build-type: nuitka
             debug: false
 
-          - name: OlivOS-Linux64-pack
+          - name: OlivOS-Linux64-cpy-3-11-pack
             enable: true
             runs-on: ubuntu-latest
             python-version: '3.11'
@@ -308,7 +336,7 @@ jobs:
           # 下面两条 arm64 的常驻任务保持关闭，arm64 的正式产物由
           # build-linux-publish 负责，开着会重复构建一遍。
           # runner 与 Python 版本都已经改成 arm64 那套，要手动跑直接开 enable。
-          - name: OlivOS-Linux64-ARM64-release
+          - name: OlivOS-Linux64-ARM64-cpy-3-11-release
             enable: false
             runs-on: ubuntu-24.04-arm
             python-version: '3.11'
@@ -318,7 +346,7 @@ jobs:
             build-type: pyinstaller
             debug: false
 
-          - name: OlivOS-Linux64-ARM64-nuitka
+          - name: OlivOS-Linux64-ARM64-cpy-3-11-nuitka
             enable: false
             runs-on: ubuntu-24.04-arm
             python-version: '3.11'
@@ -345,19 +373,19 @@ jobs:
       fail-fast: false 
       matrix:
         include:
-          - name: OlivOS-MacOS64-release
+          - name: OlivOS-MacOS64-cpy-3-11-release
             enable: true
             runs-on: macos-26-intel
-            python-version: '3.11.0'
+            python-version: '3.11'
             arch: amd64
             python-arch: x64
             freethreaded: false
             build-type: pyinstaller
             debug: false
-          - name: OlivOS-MacOS-arm64-release
+          - name: OlivOS-MacOS-arm64-cpy-3-11-release
             enable: true
             runs-on: macos-latest
-            python-version: '3.11.0'
+            python-version: '3.11'
             arch: arm64
             python-arch: arm64
             freethreaded: false
@@ -381,7 +409,26 @@ jobs:
       fail-fast: false 
       matrix:
         include:
-          - name: OlivOS-MacOS64-nuitka
+          - name: OlivOS-MacOS64-cpy-3-11-0-release
+            enable: true
+            runs-on: macos-26-intel
+            python-version: '3.11.0'
+            arch: amd64
+            python-arch: x64
+            freethreaded: false
+            build-type: pyinstaller
+            debug: false
+          - name: OlivOS-MacOS-arm64-cpy-3-11-0-release
+            enable: true
+            runs-on: macos-latest
+            python-version: '3.11.0'
+            arch: arm64
+            python-arch: arm64
+            freethreaded: false
+            build-type: pyinstaller
+            debug: false
+
+          - name: OlivOS-MacOS64-cpy-3-11-0-nuitka
             enable: false
             runs-on: macos-26-intel
             python-version: '3.11.0'
@@ -391,7 +438,7 @@ jobs:
             build-type: nuitka
             debug: false
 
-          - name: OlivOS-MacOS64-pack
+          - name: OlivOS-MacOS64-cpy-3-11-0-pack
             enable: true
             runs-on: macos-26-intel
             python-version: '3.11.0'
@@ -400,7 +447,7 @@ jobs:
             freethreaded: false
             build-type: pack
             debug: false
-          - name: OlivOS-MacOS-arm64-pack
+          - name: OlivOS-MacOS-arm64-cpy-3-11-0-pack
             enable: true
             runs-on: macos-latest
             python-version: '3.11.0'
@@ -528,6 +575,18 @@ jobs:
         with:
           name: OlivOS-Win-arm64
           path: OlivOS-Win-arm64/
+
+      - name: Download Windows CLI Artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: OlivOS-Win-CLI
+          path: OlivOS-Win-CLI/
+
+      - name: Download Windows arm64 CLI Artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: OlivOS-Win-CLI-arm64
+          path: OlivOS-Win-CLI-arm64/
       
       - name: Download Linux Artifact
         uses: actions/download-artifact@v7
@@ -555,35 +614,46 @@ jobs:
       
       - name: Packing Release
         run: |
+          # 只通过环境变量引用 tag，避免标签名被 shell 当作源码解析。
           cd ./OlivOS-Win
           zip -r ../OlivOS-Win.zip ./
           cd ../
-          cp ./OlivOS-Win.zip ./OlivOS-Win-${{ github.ref_name }}.zip
+          cp ./OlivOS-Win.zip "./OlivOS-Win-${GITHUB_REF_NAME}.zip"
 
           cd ./OlivOS-Win-arm64
           zip -r ../OlivOS-Win-arm64.zip ./
           cd ../
-          cp ./OlivOS-Win-arm64.zip ./OlivOS-Win-arm64-${{ github.ref_name }}.zip
+          cp ./OlivOS-Win-arm64.zip "./OlivOS-Win-arm64-${GITHUB_REF_NAME}.zip"
+
+          cd ./OlivOS-Win-CLI
+          zip -r ../OlivOS-Win-CLI.zip ./
+          cd ../
+          cp ./OlivOS-Win-CLI.zip "./OlivOS-Win-CLI-${GITHUB_REF_NAME}.zip"
+
+          cd ./OlivOS-Win-CLI-arm64
+          zip -r ../OlivOS-Win-CLI-arm64.zip ./
+          cd ../
+          cp ./OlivOS-Win-CLI-arm64.zip "./OlivOS-Win-CLI-arm64-${GITHUB_REF_NAME}.zip"
           
           cd ./OlivOS-Linux
           zip -r ../OlivOS-Linux.zip ./
           cd ../
-          cp ./OlivOS-Linux.zip ./OlivOS-Linux-${{ github.ref_name }}.zip
+          cp ./OlivOS-Linux.zip "./OlivOS-Linux-${GITHUB_REF_NAME}.zip"
           
           cd ./OlivOS-Linux-arm64
           zip -r ../OlivOS-Linux-arm64.zip ./
           cd ../
-          cp ./OlivOS-Linux-arm64.zip ./OlivOS-Linux-arm64-${{ github.ref_name }}.zip
+          cp ./OlivOS-Linux-arm64.zip "./OlivOS-Linux-arm64-${GITHUB_REF_NAME}.zip"
 
           cd ./OlivOS-MacOS
           zip -r ../OlivOS-MacOS.zip ./
           cd ../
-          cp ./OlivOS-MacOS.zip ./OlivOS-MacOS-${{ github.ref_name }}.zip
+          cp ./OlivOS-MacOS.zip "./OlivOS-MacOS-${GITHUB_REF_NAME}.zip"
 
           cd ./OlivOS-MacOS-arm64
           zip -r ../OlivOS-MacOS-arm64.zip ./
           cd ../
-          cp ./OlivOS-MacOS-arm64.zip ./OlivOS-MacOS-arm64-${{ github.ref_name }}.zip
+          cp ./OlivOS-MacOS-arm64.zip "./OlivOS-MacOS-arm64-${GITHUB_REF_NAME}.zip"
           
           ls -R
       
@@ -600,6 +670,10 @@ jobs:
             ./OlivOS-Win-${{ github.ref_name }}.zip
             ./OlivOS-Win-arm64.zip
             ./OlivOS-Win-arm64-${{ github.ref_name }}.zip
+            ./OlivOS-Win-CLI.zip
+            ./OlivOS-Win-CLI-${{ github.ref_name }}.zip
+            ./OlivOS-Win-CLI-arm64.zip
+            ./OlivOS-Win-CLI-arm64-${{ github.ref_name }}.zip
             ./OlivOS-Linux.zip
             ./OlivOS-Linux-${{ github.ref_name }}.zip
             ./OlivOS-Linux-arm64.zip

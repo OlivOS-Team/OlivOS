@@ -45,6 +45,8 @@ def test_host_dependency_rejects_stale_certifi(monkeypatch):
 
 
 def packaged_ca(build_type):
+    # CLI 构建复用相同的 PyInstaller/Nuitka 产物布局。
+    build_type = build_type.split('-', 1)[0]
     package = Path('OlivOS-PKG')
     if build_type == 'pack':
         relative = Path(sysconfig.get_path('purelib')).relative_to(sys.prefix)

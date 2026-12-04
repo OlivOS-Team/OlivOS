@@ -6,7 +6,7 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 / /_/ /_  /____/ /  __ |/ / / /_/ /____/ /
 \____/ /_____/___/  _____/  \____/ /____/
 
-@File      :   OlivOS/hook.py
+@File      :   OlivOS/hook_pack_cli.py
 @Author    :   lunzhiPenxil仑质
 @Contact   :   lunzhipenxil@gmail.com
 @License   :   AGPL
@@ -14,7 +14,13 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 @Desc      :   None
 '''
 
+import os
 import platform
+
+# PyInstaller 将本文件作为 CLI 产物的 runtime hook 执行时，__name__ 为 __main__；
+# 作为 OlivOS.hook 导入时则不设置标记，避免影响 GUI、调试和 Linux/macOS 构建。
+if __name__ == '__main__':
+    os.environ['OLIVOS_CLI'] = '1'
 
 # pillow
 from PIL import Image
