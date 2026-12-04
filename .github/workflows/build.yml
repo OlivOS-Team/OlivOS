@@ -604,45 +604,46 @@ jobs:
       
       - name: Packing Release
         run: |
+          # 只通过环境变量引用 tag，避免标签名被 shell 当作源码解析。
           cd ./OlivOS-Win
           zip -r ../OlivOS-Win.zip ./
           cd ../
-          cp ./OlivOS-Win.zip ./OlivOS-Win-${{ github.ref_name }}.zip
+          cp ./OlivOS-Win.zip "./OlivOS-Win-${GITHUB_REF_NAME}.zip"
 
           cd ./OlivOS-Win-arm64
           zip -r ../OlivOS-Win-arm64.zip ./
           cd ../
-          cp ./OlivOS-Win-arm64.zip ./OlivOS-Win-arm64-${{ github.ref_name }}.zip
+          cp ./OlivOS-Win-arm64.zip "./OlivOS-Win-arm64-${GITHUB_REF_NAME}.zip"
 
           cd ./OlivOS-Win-CLI
           zip -r ../OlivOS-Win-CLI.zip ./
           cd ../
-          cp ./OlivOS-Win-CLI.zip ./OlivOS-Win-CLI-${{ github.ref_name }}.zip
+          cp ./OlivOS-Win-CLI.zip "./OlivOS-Win-CLI-${GITHUB_REF_NAME}.zip"
 
           cd ./OlivOS-Win-CLI-nuitka
           zip -r ../OlivOS-Win-CLI-nuitka.zip ./
           cd ../
-          cp ./OlivOS-Win-CLI-nuitka.zip ./OlivOS-Win-CLI-nuitka-${{ github.ref_name }}.zip
+          cp ./OlivOS-Win-CLI-nuitka.zip "./OlivOS-Win-CLI-nuitka-${GITHUB_REF_NAME}.zip"
           
           cd ./OlivOS-Linux
           zip -r ../OlivOS-Linux.zip ./
           cd ../
-          cp ./OlivOS-Linux.zip ./OlivOS-Linux-${{ github.ref_name }}.zip
+          cp ./OlivOS-Linux.zip "./OlivOS-Linux-${GITHUB_REF_NAME}.zip"
           
           cd ./OlivOS-Linux-arm64
           zip -r ../OlivOS-Linux-arm64.zip ./
           cd ../
-          cp ./OlivOS-Linux-arm64.zip ./OlivOS-Linux-arm64-${{ github.ref_name }}.zip
+          cp ./OlivOS-Linux-arm64.zip "./OlivOS-Linux-arm64-${GITHUB_REF_NAME}.zip"
 
           cd ./OlivOS-MacOS
           zip -r ../OlivOS-MacOS.zip ./
           cd ../
-          cp ./OlivOS-MacOS.zip ./OlivOS-MacOS-${{ github.ref_name }}.zip
+          cp ./OlivOS-MacOS.zip "./OlivOS-MacOS-${GITHUB_REF_NAME}.zip"
 
           cd ./OlivOS-MacOS-arm64
           zip -r ../OlivOS-MacOS-arm64.zip ./
           cd ../
-          cp ./OlivOS-MacOS-arm64.zip ./OlivOS-MacOS-arm64-${{ github.ref_name }}.zip
+          cp ./OlivOS-MacOS-arm64.zip "./OlivOS-MacOS-arm64-${GITHUB_REF_NAME}.zip"
           
           ls -R
       
