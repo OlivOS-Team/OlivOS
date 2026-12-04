@@ -156,10 +156,3 @@ jobs:
       with:
         name: OlivOS-Win-CLI
         path: ./OlivOS-PKG
-
-    - name: Upload CLI Publish Artifact (Nuitka)
-      uses: actions/upload-artifact@v6
-      if: inputs.name == 'OlivOS-Win64-cpy-3-11-cli-nuitka-release'
-      with:
-        name: OlivOS-Win-CLI-nuitka
-        path: ./OlivOS-PKG

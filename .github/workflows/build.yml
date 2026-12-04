@@ -45,15 +45,6 @@ jobs:
             freethreaded: false
             build-type: pyinstaller-cli
             debug: false
-          - name: OlivOS-Win64-cpy-3-11-cli-nuitka-release
-            enable: true
-            runs-on: windows-latest
-            python-version: '3.11'
-            arch: amd64
-            python-arch: x64
-            freethreaded: false
-            build-type: nuitka-cli
-            debug: false
           - name: OlivOS-Win-arm64-cpy-3-11-release
             enable: true
             runs-on: windows-11-arm
@@ -149,6 +140,16 @@ jobs:
             python-arch: x64
             freethreaded: false
             build-type: nuitka
+            debug: false
+
+          - name: OlivOS-Win64-cpy-3-11-cli-nuitka
+            enable: true
+            runs-on: windows-latest
+            python-version: '3.11'
+            arch: amd64
+            python-arch: x64
+            freethreaded: false
+            build-type: nuitka-cli
             debug: false
 
           - name: OlivOS-Win64-cpy-3-14-nuitka
@@ -571,12 +572,6 @@ jobs:
         with:
           name: OlivOS-Win-CLI
           path: OlivOS-Win-CLI/
-
-      - name: Download Windows CLI Nuitka Artifact
-        uses: actions/download-artifact@v7
-        with:
-          name: OlivOS-Win-CLI-nuitka
-          path: OlivOS-Win-CLI-nuitka/
       
       - name: Download Linux Artifact
         uses: actions/download-artifact@v7
@@ -619,11 +614,6 @@ jobs:
           zip -r ../OlivOS-Win-CLI.zip ./
           cd ../
           cp ./OlivOS-Win-CLI.zip "./OlivOS-Win-CLI-${GITHUB_REF_NAME}.zip"
-
-          cd ./OlivOS-Win-CLI-nuitka
-          zip -r ../OlivOS-Win-CLI-nuitka.zip ./
-          cd ../
-          cp ./OlivOS-Win-CLI-nuitka.zip "./OlivOS-Win-CLI-nuitka-${GITHUB_REF_NAME}.zip"
           
           cd ./OlivOS-Linux
           zip -r ../OlivOS-Linux.zip ./
@@ -662,8 +652,6 @@ jobs:
             ./OlivOS-Win-arm64-${{ github.ref_name }}.zip
             ./OlivOS-Win-CLI.zip
             ./OlivOS-Win-CLI-${{ github.ref_name }}.zip
-            ./OlivOS-Win-CLI-nuitka.zip
-            ./OlivOS-Win-CLI-nuitka-${{ github.ref_name }}.zip
             ./OlivOS-Linux.zip
             ./OlivOS-Linux-${{ github.ref_name }}.zip
             ./OlivOS-Linux-arm64.zip
