@@ -137,8 +137,12 @@ MEDIA_PART_DEFAULT_CONCURRENCY = 1  # 预上传未提供并发数时默认顺序
 MEDIA_PART_DEFAULT_RETRY_TIMEOUT = 300.0  # 未提供重试时间预算时的单分片默认值。
 MEDIA_PART_DEFAULT_RETRY_DELAY = 1.0  # 未提供重试间隔时的单分片默认值。
 MARKDOWN_IMAGE_MAX_BYTES = 10 * 1024 * 1024  # 平台 Markdown 素材上限；本地和远程图片均检查。
+
+
 def markdown_image_oversize_error():
     return L10NAPI.t('Image exceeds the {0} MB media limit', '%g' % (MARKDOWN_IMAGE_MAX_BYTES / (1024 * 1024)))
+
+
 MARKDOWN_IMAGE_DOWNLOAD_ATTEMPTS = 3  # 远程图片最多请求次数（包含重定向）。
 MARKDOWN_IMAGE_READ_CHUNK_BYTES = 64 * 1024  # 图片流式读取的单块字节数。
 MARKDOWN_IMAGE_UPLOAD_ATTEMPTS = 2  # 素材阶段遇到可重试错误时整套上传的总尝试数。
