@@ -209,13 +209,19 @@ def account_schema():
         if model not in models:
             models.append(model)
         slots = metadata['type_mapping_list_Entry_slot'].get(title, {})
+        slot_labels = metadata['type_mapping_list_Entry_slot_label'].get(title, {})
         presets.append({
-            'title': title, 'platform_type': platform, 'sdk_type': sdk, 'model_type': model,
+            'title': title,
+            'label': metadata['type_label_list'].get(title, title),
+            'platform_type': platform, 'sdk_type': sdk, 'model_type': model,
             'server': {'auto': auto == 'True', 'type': connection},
-            'fields': [{'name': ENTRY_FIELDS[value], 'title': label} for label, value in slots.items()],
-            'extends': [{'name': name, 'title': label} for label, name in
-                        metadata['type_extends_note_list'].get(title, {}).items()],
+            'fields': [{'name': ENTRY_FIELDS[value], 'title': label,
+                        'label': slot_labels.get(label, label)} for label, value in slots.items()],
+            'extends': [{'name': name, 'title': label,
+                         'label': metadata['type_extends_note_label_list'].get(title, {}).get(label, label)}
+                        for label, name in metadata['type_extends_note_list'].get(title, {}).items()],
             'note': metadata['type_note_list'].get(title, ''),
+            'note_label': metadata['type_note_label_list'].get(title, ''),
             'qsign': title in metadata['type_qsign_array_note_list'],
             'webhook': sdk == 'qqGuildv2_link' and connection == 'post',
         })
@@ -223,6 +229,8 @@ def account_schema():
             'qqguild_qr_account': OlivOS.qqGuildv2QrBindAPI.build_qqguild_v2_ws_account('', ''),
             'server_types': OlivOS.accountMetadataAPI.accountTypeDataList_server_type,
             'qsign_protocols': OlivOS.accountMetadataAPI.accountQsignProtocols,
+            'qsign_protocol_labels': metadata['qsign_protocol_label_list'],
+            'custom_label': metadata['type_label_list'].get('自定义', '自定义'),
             'qsign_limit': 10,
             'fields': [{'name': 'id', 'title': 'ID'}, {'name': 'password', 'title': 'PASSWORD'},
                        {'name': 'server.host', 'title': 'HOST'}, {'name': 'server.port', 'title': 'PORT'},

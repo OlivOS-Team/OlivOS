@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+import OlivOS
 import main as main_module
 from OlivOS.core.L10N import L10NAPI, L10NDataAPI
 from OlivOS.core.boot import bootCLIAPI, bootConfigAPI
@@ -104,3 +105,19 @@ def test_l10n_check_passes():
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert 'L10N 检查通过' in result.stdout
+
+
+def test_account_metadata_keeps_ids_and_adds_labels():
+    metadata = OlivOS.accountMetadataAPI.getAccountEditorMetadata('en-US')
+    assert 'QQ/NapCat/默认' in metadata['type_list']
+    assert metadata['type_label_list']['QQ/NapCat/默认'] == 'QQ/NapCat/Default'
+    assert metadata['type_mapping_list_Entry_slot_label']['onebotV11/正向WS']['账号'] == 'Account'
+    assert metadata['type_note_label_list']['QQ/NapCat/默认'] == 'Requires QQ 9.9.22 or later'
+
+
+def test_account_schema_exposes_display_labels():
+    L10NAPI.set_language('en-US')
+    schema = OlivOS.webUI.pageAPI.account_schema()
+    preset = next(item for item in schema['presets'] if item['title'] == 'QQ/NapCat/默认')
+    assert preset['label'] == 'QQ/NapCat/Default'
+    assert any(field['label'] == 'QQ number' for field in preset['fields'])

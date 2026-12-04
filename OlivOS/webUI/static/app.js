@@ -2884,7 +2884,8 @@ function replaceAccount(index, account) {
 }
 
 function accountCategory(account) {
-  return presetFor(account)?.title || `${account.platform_type} / ${account.sdk_type} / ${account.model_type}`;
+  return presetLabel(presetFor(account)) ||
+    `${account.platform_type} / ${account.sdk_type} / ${account.model_type}`;
 }
 
 function accountNickname(account, saved) {
@@ -3639,7 +3640,7 @@ async function viewAccount(index) {
   details.replaceChildren();
   for (const [label, value] of [
     ['账号 ID', account.id],
-    ['账号类型', presetFor(account)?.title || '自定义'],
+    ['账号类型', presetLabel(presetFor(account)) || '自定义'],
     ['启用状态', account.enable ? '已启用' : '已停用'],
     ['连接状态', sameIdentity ? '正在读取…' : '待应用'],
     ['平台', account.platform_type],
@@ -4104,8 +4105,18 @@ function initializeSelectMenus() {
 
 function options(select, values, selected) {
   select.replaceChildren();
-  for (const value of values) select.append(element('option', value, { value }));
-  if (selected !== undefined && values.includes(selected)) select.value = selected;
+  for (const item of values) {
+    const value = item && typeof item === 'object' ? item.value : item;
+    const label = item && typeof item === 'object' ? item.label : item;
+    select.append(element('option', label, { value }));
+  }
+  const selectedValue = selected && typeof selected === 'object' ? selected.value : selected;
+  if (selectedValue !== undefined && values.some((item) => (
+    item && typeof item === 'object' ? item.value : item
+  ) === selectedValue)) select.value = selectedValue;
+}
+function presetLabel(preset) {
+  return preset ? (preset.label || preset.title) : '';
 }
 function presetFor(row) {
   return state.schema.presets.find(
@@ -4170,7 +4181,10 @@ function editAccount(index) {
   $('account-status').textContent = '';
   options(
     $('account-preset'),
-    [...state.schema.presets.map((p) => p.title), '自定义'],
+    [
+      ...state.schema.presets.map((p) => ({ value: p.title, label: p.label || p.title })),
+      { value: '自定义', label: state.schema.custom_label || '自定义' },
+    ],
     presetFor(row)?.title || '自定义',
   );
   options($('account-server-type'), state.schema.server_types, row.server.type);
@@ -4222,7 +4236,7 @@ function collectFields() {
   }
 }
 function fieldInput(field, parent, attribute = 'data-field') {
-  const label = element('label', field.title);
+  const label = element('label', field.label || field.title);
   const input = element('input', null, { [attribute]: field.name, autocomplete: 'off' });
   const secret = /password|token|secret|key$|cookie|authorization/i.test(field.name);
   input.type = secret ? 'password' : 'text';
@@ -4293,7 +4307,7 @@ function renderAccountFields() {
   ))
     fieldInput(field, $('account-extra-fields'));
   (preset?.extends || []).forEach((field) => fieldInput(field, $('account-fields'), 'data-extend'));
-  $('account-note').textContent = preset?.note || '';
+  $('account-note').textContent = preset?.note_label || preset?.note || '';
   $('account-qr-bind-bar').hidden = !(
     state.draft.sdk_type === 'qqGuildv2_link' && state.draft.platform_type === 'qqGuild'
   );
@@ -4311,7 +4325,10 @@ function renderAccountFields() {
   $('qsign-fields').hidden = !preset?.qsign;
   options(
     $('qsign-protocol'),
-    state.schema.qsign_protocols,
+    state.schema.qsign_protocols.map((protocol) => ({
+      value: protocol,
+      label: state.schema.qsign_protocol_labels?.[protocol] || protocol,
+    })),
     state.draft.extends['qsign-server-protocal'] || 'AstralQsign',
   );
   renderQsign();
