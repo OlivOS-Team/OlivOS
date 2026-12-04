@@ -241,20 +241,20 @@ qqLocalPassiveFallbackErrors = {
 }
 
 qqMarkdownImageStageNames = {
-    'prepare': '申请上传',
-    'upload': '直传图片',
-    'complete': '完成上传',
-    'list': '查询素材',
-    'delete': '删除素材'
+    'prepare': 'Request upload',
+    'upload': 'Upload image',
+    'complete': 'Complete upload',
+    'list': 'Query media',
+    'delete': 'Delete media'
 }
 # 富媒体（分片）上传各阶段的中文名，用于失败日志。
 qqUploadStageNames = {
-    'direct': '直传',
-    'upload_prepare': '预上传',
-    'upload_part': '分片上传',
-    'upload_part_put': '分片直传',
-    'upload_part_finish': '分片确认',
-    'chunk_merge': '分片合并'
+    'direct': 'Direct upload',
+    'upload_prepare': 'Pre-upload',
+    'upload_part': 'Part upload',
+    'upload_part_put': 'Part direct upload',
+    'upload_part_finish': 'Part confirm',
+    'chunk_merge': 'Part merge'
 }
 qqEventDedupeCache = {}
 qqEventDedupeLock = threading.Lock()
@@ -1926,7 +1926,7 @@ def _mark_qq_group_api_denied(bot_hash, op_key):
     if callable(log_func):
         log_func(
             3,
-            'QQ 群接口 %s 返回 11253，当前 bot(%s) 停止请求该接口' % (op_key, bot_hash),
+            OlivOS.L10NAPI.t('QQ group API %s returned 11253; bot %s stops requesting this API') % (op_key, bot_hash),
             [(modelName, 'default')]
         )
 
@@ -2230,7 +2230,9 @@ def _verify_qq_group_suspect(
     if callable(log_func):
         log_func(
             2,
-            'QQ 群 %s suspect 复核未完成，保持 suspect 状态（error_code=%s, error=%s）' % (
+            OlivOS.L10NAPI.t(
+                'QQ group %s suspect review not completed; keeping suspect state (error_code=%s, error=%s)'
+            ) % (
                 gid,
                 api_res.get('error_code', None),
                 api_res.get('error', None)
@@ -3042,7 +3044,10 @@ def _qq_group_warm_step_with_wait():
         if callable(log_func):
             log_func(
                 2,
-                'QQ 群 %s 成员后台续翻达到轮次上限(%d)，恢复为增量缓存' % (
+                OlivOS.L10NAPI.t(
+                    'QQ group %s member background paging reached the round limit (%d); '
+                    'falling back to incremental cache'
+                ) % (
                     gid,
                     _policy.sdkQQGroupWarmMaxRounds
                 ),
@@ -3082,10 +3087,9 @@ def _qq_group_warm_step_with_wait():
     if callable(log_func):
         log_func(
             2,
-            (
-                'QQ 群 %s 成员后台续翻中止，恢复为增量缓存'
-                '（denied=%s, rate_limited=%s, backed_off=%s, '
-                'http_status=%s, error_code=%s, error=%s）'
+            OlivOS.L10NAPI.t(
+                'QQ group %s member background paging stopped; falling back to incremental cache '
+                '(denied=%s, rate_limited=%s, backed_off=%s, http_status=%s, error_code=%s, error=%s)'
             ) % (
                 gid,
                 fetch_result.get('denied', False),
@@ -4320,11 +4324,11 @@ def _qq_user_fallback_name(user_id):
     # 占位名只用于展示,不写进用户缓存,真正昵称一到就会被覆盖。
     text = '' if user_id is None else str(user_id).strip()
     if text == '':
-        return 'QQ用户'
+        return OlivOS.L10NAPI.t('QQ user')
     tail = ''.join(char for char in text if char.isalnum())[-6:]
     if tail == '':
-        return 'QQ用户'
-    return 'QQ用户%s' % tail
+        return OlivOS.L10NAPI.t('QQ user')
+    return OlivOS.L10NAPI.t('QQ user%s') % tail
 
 
 def _apply_incoming_sender(target_event, user_id, nickname, role='member', card=None):
@@ -5336,7 +5340,7 @@ def _log_qq_user_info_minor_mode(openid):
     proc = getattr(OlivOS.pluginAPI, 'gProc', None)
     log_func = getattr(proc, 'log', None)
     if callable(log_func):
-        log_func(1, '获取用户基本信息返回 40011033(未成年人模式),已按缺少资料处理',
+        log_func(1, OlivOS.L10NAPI.t('Get user basic info returned 40011033 (minor mode); treated as missing data'),
                  [(modelName, 'default')])
 
 
@@ -5931,7 +5935,7 @@ class event_action_common(object):
             if blocked is not None:
                 scope, retry_after = blocked
                 res_data['data'].update({
-                    'error': 'QQ 主动消息达到本地发送限额',
+                    'error': OlivOS.L10NAPI.t('QQ active message reached local send limit'),
                     'rate_limited': True,
                     'rate_limit_scope': scope,
                     'retry_after': retry_after,
@@ -5958,7 +5962,7 @@ class event_action_common(object):
                 res_data['data']['interaction_delivery'] = diagnostic
                 event_action._log_qq_send_retry(
                     target_event, chat_type, chat_id,
-                    '按钮被动发信 HTTP=%s code=%s %s' % (
+                    OlivOS.L10NAPI.t('Button passive send HTTP=%s code=%s %s') % (
                         api_obj.res_code, api_code if type(api_code) is int else None, diagnostic
                     ),
                     level=2 if flag_success else 3
@@ -6083,7 +6087,7 @@ class event_action_common(object):
             target_event.log_func(
                 level,
                 'OlivOS qqGuildv2SDK %s：%s' % (
-                    '私聊' if chat_type == 'qq_private' else '群聊',
+                    OlivOS.L10NAPI.t('private chat') if chat_type == 'qq_private' else OlivOS.L10NAPI.t('group chat'),
                     text
                 ),
                 [
@@ -6134,7 +6138,9 @@ class event_action_common(object):
                 if reserve_error is not None:
                     event_action._log_qq_send_retry(
                         target_event, chat_type, chat_id,
-                        '消息发送失败 (错误码 %s)，被动回复额度不足，停止重试' % first_code
+                        OlivOS.L10NAPI.t(
+                            'Message send failed (error code %s); passive reply quota exhausted, stop retrying'
+                        ) % first_code
                     )
                     return current
                 api_obj.do_api()
@@ -6148,7 +6154,9 @@ class event_action_common(object):
             if current.get('active', False):
                 event_action._log_qq_send_retry(
                     target_event, chat_type, chat_id,
-                    '消息发送失败 (错误码 %s)，第 %d 次重试后成功' % (first_code, attempt),
+                    OlivOS.L10NAPI.t(
+                        'Message send failed (error code %s), retry succeeded on attempt %d'
+                    ) % (first_code, attempt),
                     level=2
                 )
                 return current
@@ -6392,19 +6400,25 @@ class event_action_common(object):
                 'error_code': result.get('data', {}).get('error_code', None)
             }
         }
-        detail = '成功' if fallback_result.get('active', False) else '仍有失败'
+        detail = (
+            OlivOS.L10NAPI.t('success') if fallback_result.get('active', False)
+            else OlivOS.L10NAPI.t('still failing')
+        )
         if active_parts > 0:
-            detail += '，其中 %d 段因被动额度用尽改发主动消息' % active_parts
+            detail += OlivOS.L10NAPI.t(
+                '; %d parts were sent as active messages because the passive quota was exhausted'
+            ) % active_parts
         if keyboard_dropped:
-            detail += '，键盘按钮已丢弃'
+            detail += OlivOS.L10NAPI.t('; keyboard buttons were dropped')
         if dropped_bytes > 0:
-            detail += '，超出可发送上限 %d 字节未发出' % dropped_bytes
+            detail += OlivOS.L10NAPI.t('; %d bytes exceeded the send limit and were not sent') % dropped_bytes
         event_action._log_qq_send_retry(
             target_event,
             chat_type,
             chat_id,
-            '消息长度超限，重试仍失败，已%s重发 %d 段（%s）' % (
-                '转纯文本' if degrade_reason == 'markdown_to_text' else '分段',
+            OlivOS.L10NAPI.t('Message length exceeded; retry still failed; %s resent %d parts (%s)') % (
+                OlivOS.L10NAPI.t('converted to plain text')
+                if degrade_reason == 'markdown_to_text' else OlivOS.L10NAPI.t('split'),
                 len(parts),
                 detail
             ),
@@ -6787,7 +6801,7 @@ class event_action_common(object):
             if target_event.log_func is not None:
                 target_event.log_func(
                     3,
-                    'OlivOS qqGuildv2SDK Markdown 图片: %s' % message,
+                    OlivOS.L10NAPI.t('OlivOS qqGuildv2SDK Markdown image: %s') % message,
                     [
                         (target_event.getBotIDStr(), 'default'),
                         (modelName, 'default'),
@@ -6804,8 +6818,11 @@ class event_action_common(object):
             if target_event.log_func is not None:
                 target_event.log_func(
                     3,
-                    '带引用的 Markdown 消息：接收方 QQ 版本较低时会丢失全部 Markdown 格式与图片，'
-                    '并可能让被引用的内容再重复显示一次；建议改用自行构建的引用块（正文以 > 开头）。',
+                    OlivOS.L10NAPI.t(
+                        'A quoted Markdown message: on older QQ clients, all Markdown formatting and images '
+                        'may be lost and the quoted content may appear again; consider building a quote '
+                        'block with lines starting with > instead.'
+                    ),
                     [
                         (target_event.getBotIDStr(), 'default'),
                         (modelName, 'default'),
@@ -6822,7 +6839,7 @@ class event_action_common(object):
         """
         parsed = parse.urlparse(url)
         if parsed.scheme not in ['http', 'https'] or not parsed.hostname:
-            raise ValueError('图片 URL 必须是带主机名的 HTTP(S) 地址')
+            raise ValueError(OlivOS.L10NAPI.t('Image URL must be an HTTP(S) URL with a hostname'))
         try:
             addresses = {
                 item[4][0]
@@ -6831,14 +6848,14 @@ class event_action_common(object):
                 )
             }
         except OSError as exc:
-            raise ValueError('图片 URL 域名无法解析') from exc
+            raise ValueError(OlivOS.L10NAPI.t('Image URL domain cannot be resolved')) from exc
         for address in addresses:
             ip = ipaddress.ip_address(address)
             if (
                 ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved
                 or ip.is_multicast or ip.is_unspecified
             ):
-                raise ValueError('图片 URL 必须解析到公网地址')
+                raise ValueError(OlivOS.L10NAPI.t('Image URL must resolve to a public address'))
         return sorted(addresses)
 
     def _validate_public_image_url(url):
@@ -6929,7 +6946,7 @@ class event_action_common(object):
                     # "解析校验通过 → 实际连接"之间把域名换到内网地址。
                     addresses = event_action._resolve_public_image_addresses(request_url)
                     if not addresses:
-                        raise ValueError('图片 URL 必须解析到公网地址')
+                        raise ValueError(OlivOS.L10NAPI.t('Image URL must resolve to a public address'))
                     response = event_action._fetch_markdown_image_with_addresses(
                         request_url, addresses
                     )
@@ -6941,7 +6958,7 @@ class event_action_common(object):
                     status = None if response is None else response.status_code
                     if response is not None:
                         response.close()
-                    return None, None, '图片下载失败: HTTP %s' % status
+                    return None, None, OlivOS.L10NAPI.t('Image download failed: HTTP %s') % status
                 content_length = response.headers.get('Content-Length')
                 if content_length is not None and int(content_length) > max_size:
                     response.close()
@@ -6958,13 +6975,13 @@ class event_action_common(object):
                 file_name = os.path.basename(parse.unquote(parse.urlparse(request_url).path))
                 response.close()
             except Exception as exc:
-                return None, None, '图片下载失败: %s' % exc
+                return None, None, OlivOS.L10NAPI.t('Image download failed: %s') % exc
         else:
             try:
                 file_data = event_action._read_markdown_resource_data(resource, _policy.MARKDOWN_IMAGE_MAX_BYTES)
                 file_name = os.path.basename(parse.unquote(parsed.path or resource))
             except Exception as exc:
-                return None, None, '图片读取失败: %s' % exc
+                return None, None, OlivOS.L10NAPI.t('Image read failed: %s') % exc
         if len(file_data) > _policy.MARKDOWN_IMAGE_MAX_BYTES:
             return None, None, _policy.markdown_image_oversize_error()
         try:
@@ -6972,9 +6989,9 @@ class event_action_common(object):
                 width, height = image.size
                 image_format = image.format
             if image_format is None:
-                return None, None, '图片格式不受支持'
+                return None, None, OlivOS.L10NAPI.t('Image format is not supported')
         except Exception as exc:
-            return None, None, '图片解码失败: %s' % exc
+            return None, None, OlivOS.L10NAPI.t('Image decode failed: %s') % exc
         extension = os.path.splitext(file_name)[1].lower()
         extension_mime = {
             '.png': ('PNG', 'image/png'),
@@ -6988,10 +7005,10 @@ class event_action_common(object):
                 'PNG': '.png', 'JPEG': '.jpg', 'GIF': '.gif', 'WEBP': '.webp'
             }.get(image_format)
         if extension not in extension_mime:
-            return None, None, '图片格式必须是 png/jpeg/gif/webp'
+            return None, None, OlivOS.L10NAPI.t('Image format must be png/jpeg/gif/webp')
         expected_format, content_type = extension_mime[extension]
         if image_format != expected_format:
-            return None, None, '图片扩展名与内容格式不一致'
+            return None, None, OlivOS.L10NAPI.t('Image extension does not match content format')
         if file_name == '' or os.path.splitext(file_name)[1].lower() != extension:
             file_name = 'image' + extension
         return {
@@ -7113,7 +7130,7 @@ class event_action_common(object):
 
     def _format_markdown_image_api_failure(stage, api_obj):
         status = 'n/a' if api_obj is None or api_obj.res_code is None else str(api_obj.res_code)
-        response = '无响应'
+        response = OlivOS.L10NAPI.t('No response')
         if api_obj is not None and api_obj.res is not None:
             response = str(api_obj.res)
         if len(response) > _policy.API_ERROR_PREVIEW_LENGTH:
@@ -7126,10 +7143,10 @@ class event_action_common(object):
                 response = '%s (error_code=%s)' % (response, error_code)
             if error_message is not None:
                 response = '%s (message=%s)' % (response, str(error_message)[:_policy.API_ERROR_MESSAGE_LENGTH])
-        return '图片%s失败: HTTP %s 响应: %s' % (
-            qqMarkdownImageStageNames.get(stage, stage),
+        return OlivOS.L10NAPI.t('Image {0} failed: HTTP {1} response: {2}').format(
+            OlivOS.L10NAPI.t(qqMarkdownImageStageNames.get(stage, stage)),
             status,
-            response
+            response,
         )
 
     def _extract_markdown_image_api_meta(api_obj):
@@ -7269,7 +7286,10 @@ class event_action_common(object):
         for _ in range(1, _policy.MARKDOWN_IMAGE_UPLOAD_ATTEMPTS):
             if error is None or not event_action._should_retry_markdown_image_api(last_api):
                 break
-            event_action._log_markdown_image(target_event, '%s；重新申请上传后整段重试' % error)
+            event_action._log_markdown_image(
+                target_event,
+                OlivOS.L10NAPI.t('{0}; retrying the whole segment after requesting upload again', error),
+            )
             uploaded, _, error, last_api = upload_pipeline()
         return uploaded, error, last_api
 
@@ -7309,7 +7329,7 @@ class event_action_common(object):
             res_data['data'].update({
                 'http_status': http_status,
                 'error_code': error_code,
-                'error': upload_error or '图片上传失败'
+                'error': upload_error or OlivOS.L10NAPI.t('Image upload failed')
             })
             return res_data
         res_data['active'] = True
@@ -7470,14 +7490,17 @@ class event_action_common(object):
                 if not result.get('active', False):
                     event_action._log_markdown_image(
                         target_event,
-                        '临时图片清理失败: image_id=%s，重试后仍失败 (HTTP %s)' % (
+                        OlivOS.L10NAPI.t(
+                            'Temporary image cleanup failed: image_id=%s, '
+                            'still failed after retry (HTTP %s)'
+                        ) % (
                             image['image_id'], result.get('data', {}).get('http_status')
                         )
                     )
             except Exception as exc:
                 event_action._log_markdown_image(
                     target_event,
-                    '临时图片清理失败: %s' % exc
+                    OlivOS.L10NAPI.t('Temporary image cleanup failed: %s') % exc
                 )
 
     def _upload_markdown_images(target_event, local_images, image_sizes=None):
@@ -7485,7 +7508,7 @@ class event_action_common(object):
         replacements = {}
         for name, resource in local_images.items():
             if not isinstance(name, str) or name == '':
-                return None, None, '本地图片名不能为空字符串'
+                return None, None, OlivOS.L10NAPI.t('Local image name cannot be empty')
             image_data, _, error = event_action._read_markdown_image(target_event, resource)
             if error is not None:
                 return None, list(uploaded.values()), '%s: %s' % (name, error)
@@ -7572,17 +7595,17 @@ class event_action_common(object):
             elif isinstance(segment, OlivOS.messageAPI.PARA.image):
                 resource = event_action._get_message_resource(segment)
                 if resource is None:
-                    return None, '图片资源为空'
+                    return None, OlivOS.L10NAPI.t('Image resource is empty')
                 name = 'image_%s' % len(image_segments)
                 image_sources[name] = resource
                 image_segments.append(name)
                 content_parts.append(('image', name))
             else:
-                return None, '混发 Markdown 含不支持的媒体段: %s' % (
+                return None, OlivOS.L10NAPI.t('Mixed Markdown contains unsupported media segments: %s') % (
                     type(segment).__name__
                 )
         if not image_segments or not has_text_content:
-            return None, '消息不是图文混排'
+            return None, OlivOS.L10NAPI.t('Message is not mixed text and images')
         replacements, uploaded, error = event_action._upload_markdown_images(
             target_event,
             image_sources
@@ -7617,11 +7640,12 @@ class event_action_common(object):
             # 素材会占用 100 张配额，需人工确认后用查询/删除接口清理。
             event_action._log_markdown_image(
                 target_event,
-                'Markdown 发送结果不确定 (HTTP %s)，已保留临时图片；'
-                '如确认未发出，请用素材查询/删除接口 (GET /v2/media-images、'
-                'DELETE /v2/media-images/{image_id}/delete) 释放 image_id: %s' % (
+                OlivOS.L10NAPI.t(
+                    'Markdown send result uncertain (HTTP %s); temporary image retained; '
+                    'if not sent, release image_id via the media query/delete API: %s'
+                ) % (
                     'n/a' if status is None else status,
-                    ', '.join(str(image.get('image_id', '?')) for image in (uploaded or [])) or '无'
+                    ', '.join(str(image.get('image_id', '?')) for image in (uploaded or [])) or OlivOS.L10NAPI.t('None')
                 )
             )
         elif 400 <= status < 500:
@@ -7630,7 +7654,9 @@ class event_action_common(object):
                 return result, None
             event_action._log_markdown_image(
                 target_event,
-                'Markdown 发送被拒绝 (HTTP %s)，回退到原有图文发送流程' % status
+                OlivOS.L10NAPI.t(
+                    'Markdown send rejected (HTTP %s); falling back to the original text/image flow'
+                ) % status
             )
             if event_id is not None and result['data'].get('passive_fallback'):
                 event_id, force_active = None, True
@@ -7648,7 +7674,7 @@ class event_action_common(object):
                 passive_route=passive_route
             )
             fallback_result.setdefault('data', {})['markdown_fallback'] = (
-                'Markdown 发送被拒绝 (HTTP %s)' % status
+                OlivOS.L10NAPI.t('Markdown send rejected (HTTP %s)') % status
             )
             return fallback_result, None
         return result, None
@@ -7781,7 +7807,7 @@ class event_action_common(object):
                 event_action._delete_markdown_images(target_event, uploaded or [])
                 event_action._log_markdown_image(
                     target_event,
-                    '%s；回退到原有图文发送流程' % upload_error
+                    OlivOS.L10NAPI.t('{0}; falling back to the original text/image send flow', upload_error)
                 )
                 fallback_message = event_action._markdown_image_fallback_message(
                     markdown_content,
@@ -7900,11 +7926,13 @@ class event_action_common(object):
                 # 素材会占用 100 张配额，需人工确认后用查询/删除接口清理。
                 event_action._log_markdown_image(
                     target_event,
-                    'Markdown 发送结果不确定 (HTTP %s)，已保留临时图片；'
-                    '如确认未发出，请用素材查询/删除接口 (GET /v2/media-images、'
-                    'DELETE /v2/media-images/{image_id}/delete) 释放 image_id: %s' % (
+                    OlivOS.L10NAPI.t(
+                        'Markdown send result uncertain (HTTP %s); temporary image retained; '
+                        'if not sent, release image_id via the media query/delete API: %s'
+                    ) % (
                         'n/a' if result_status is None else result_status,
-                        ', '.join(str(image.get('image_id', '?')) for image in (uploaded or [])) or '无'
+                        ', '.join(str(image.get('image_id', '?')) for image in (uploaded or []))
+                        or OlivOS.L10NAPI.t('None')
                     )
                 )
             elif 400 <= result_status < 500:
@@ -7913,7 +7941,7 @@ class event_action_common(object):
                     return res_data
                 event_action._log_markdown_image(
                     target_event,
-                    'Markdown 发送被拒绝 (HTTP %s)，回退到原有图文发送流程'
+                    OlivOS.L10NAPI.t('Markdown send rejected (HTTP %s); falling back to the original text/image flow')
                     % result_status
                 )
                 fallback_message = event_action._markdown_image_fallback_message(
@@ -7937,7 +7965,7 @@ class event_action_common(object):
                         passive_route=passive_route
                     )
                     fallback_result.setdefault('data', {})['markdown_fallback'] = (
-                        'Markdown 发送被拒绝 (HTTP %s)' % result_status
+                        OlivOS.L10NAPI.t('Markdown send rejected (HTTP %s)') % result_status
                     )
                     return fallback_result
 
@@ -7949,9 +7977,8 @@ class event_action_common(object):
             try:
                 target_event.log_func(
                     3,
-                    (
-                        'OlivOS qqGuildv2SDK Markdown 消息响应: '
-                        f'HTTP {response_code} {response_text}'
+                    OlivOS.L10NAPI.t('OlivOS qqGuildv2SDK Markdown message response: HTTP ') + (
+                        f'{response_code} {response_text}'
                     ),
                     [
                         (target_event.getBotIDStr(), 'default'),
@@ -8098,9 +8125,8 @@ class event_action_common(object):
             try:
                 target_event.log_func(
                     3,
-                    (
-                        'OlivOS qqGuildv2SDK 图文卡片消息响应: '
-                        f'HTTP {response_code} {response_text}'
+                    OlivOS.L10NAPI.t('OlivOS qqGuildv2SDK card message response: HTTP ') + (
+                        f'{response_code} {response_text}'
                     ),
                     [
                         (target_event.getBotIDStr(), 'default'),
@@ -9441,8 +9467,8 @@ class event_action_common(object):
         try:
             target_event.log_func(
                 3,
-                'OlivOS qqGuildv2SDK 富媒体上传 [%s] 失败: %s' % (
-                    qqUploadStageNames.get(str(stage), str(stage)),
+                OlivOS.L10NAPI.t('OlivOS qqGuildv2SDK rich media upload [%s] failed: %s') % (
+                    OlivOS.L10NAPI.t(qqUploadStageNames.get(str(stage), str(stage))),
                     ' | '.join(detail_parts)
                 ),
                 [

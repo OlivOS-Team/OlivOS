@@ -112,7 +112,7 @@ def get_send_result(api_obj):
     })
     if not isinstance(raw_obj, dict):
         # 请求异常、超时或回包无法解析时，协议端没有确认收到，按发送失败处理
-        res_data['data']['error'] = '协议端无有效响应'
+        res_data['data']['error'] = OlivOS.L10NAPI.t('No valid response from the protocol endpoint')
         return res_data
     status = raw_obj.get('status', None)
     retcode = raw_obj.get('retcode', None)
@@ -126,7 +126,7 @@ def get_send_result(api_obj):
     else:
         error = raw_obj.get('wording', None) or raw_obj.get('message', None) or raw_obj.get('msg', None)
         if not error:
-            error = '协议端返回失败（retcode=%s）' % str(retcode)
+            error = OlivOS.L10NAPI.t('Protocol endpoint returned an error (retcode=%s)') % str(retcode)
         res_data['data']['error'] = str(error)
     return res_data
 

@@ -346,8 +346,12 @@ class server(OlivOS.API.Proc_templet):
             except Exception as error:
                 self.log(
                     3,
-                    f"OlivOS flask server [{self.Proc_config['Flask_name']}] 无法监听 "
-                    f"[{tmp_listen[0]}:{tmp_listen[1]}]: {type(error).__name__}: {error}"
+                    OlivOS.L10NAPI.t(
+                        'OlivOS flask server [{0}] cannot listen on [{1}:{2}]: {3}: {4}'
+                    ).format(
+                        self.Proc_config['Flask_name'], tmp_listen[0], tmp_listen[1],
+                        type(error).__name__, error,
+                    )
                 )
                 self.on_terminate()
                 raise

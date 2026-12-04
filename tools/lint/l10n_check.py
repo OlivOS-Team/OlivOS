@@ -33,6 +33,8 @@ DYNAMIC_SOURCE_ALLOWLIST = {
     ('OlivOS/core/L10N/L10NAPI.py', 't'),
     ('OlivOS/core/L10N/L10NAPI.py', 'getTrans'),
     ('OlivOS/adapter/qqGuild/qqGuildv2QrBindAPI.py', '_status_text'),
+    ('OlivOS/adapter/qqGuild/qqGuildv2SDKCommon.py', '_format_markdown_image_api_failure'),
+    ('OlivOS/adapter/qqGuild/qqGuildv2SDKCommon.py', '_log_qq_upload'),
     ('OlivOS/nativeGUI/nativeWinUIAPI.py', 'menu_label'),
     ('OlivOS/nativeGUI/nativeWinUIAPI.py', 'getMenu'),
     ('OlivOS/nativeGUI/nativeWinUIAPI.py', 'get_window_title'),
