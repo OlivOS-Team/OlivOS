@@ -64,6 +64,7 @@ def catalog_errors():
 
 def source_errors():
     errors = []
+    warnings = []
     values = set(L10NDataAPI.dictL10NSTR[L10NDataAPI.flagL10NSelectionDefault].values())
     for path in sorted((ROOT / 'OlivOS').rglob('*.py')):
         if '__pycache__' in path.parts or 'thirdPartyModule' in path.parts or 'inlineData' in path.parts:
@@ -82,15 +83,23 @@ def source_errors():
             if name not in ('getTrans', 'getTransByL10N', 't'):
                 continue
             if not node.args or not isinstance(node.args[0], ast.Constant) or not isinstance(node.args[0].value, str):
+                warnings.append('%s:%s 动态翻译源无法校验' % (
+                    path.relative_to(ROOT), node.lineno))
                 continue
             if node.args[0].value not in values:
                 errors.append('%s:%s 未在目录中: %s' % (
                     path.relative_to(ROOT), node.lineno, node.args[0].value))
-    return errors
+    return errors, warnings
 
 
 def main():
-    errors = catalog_errors() + source_errors()
+    errors = catalog_errors()
+    source_errors_list, warnings = source_errors()
+    errors.extend(source_errors_list)
+    if warnings:
+        print('L10N 检查警告：')
+        for warning in warnings:
+            print(' -', warning)
     if errors:
         print('L10N 检查失败：')
         for error in errors:
