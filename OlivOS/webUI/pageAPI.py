@@ -36,6 +36,12 @@ import OlivOS
 from . import pluginFileAPI, resourceAPI, tkBridgeAPI
 
 MASK = '********'
+# WebUI 前端与 PWA manifest 支持的语言；默认仍为简体中文。
+WEBUI_LANGUAGES = ('zh-CN', 'en-US')
+WEBUI_MANIFEST_DESCRIPTIONS = {
+    'zh-CN': 'OlivOS 青果核心交互栈 WebUI',
+    'en-US': 'OlivOS Core Interaction Stack WebUI',
+}
 # 轮询与上报类协议没有长连接，超过该时间未收到活动即视为离线。
 ACTIVITY_ONLINE_WINDOW = 180
 SECRET_KEY = re.compile(r'password|token|secret|(?:^|_)key$|cookie|authorization', re.I)
@@ -784,8 +790,32 @@ def register_routes(host):
     def index():
         return send_from_directory(str(host.static_path), host.static_assets['entry'])
 
+    def manifest_language():
+        # 前端会把当前语言写进查询参数；直接访问时按浏览器 Accept-Language 协商。
+        requested = request.args.get('lang')
+        if requested in WEBUI_LANGUAGES:
+            return requested
+        negotiated = request.accept_languages.best_match(list(WEBUI_LANGUAGES))
+        return negotiated or WEBUI_LANGUAGES[0]
+
+    def manifest_response(name, config):
+        path = Path(host.static_path) / name
+        manifest = json.loads(path.read_text(encoding='utf-8'))
+        language = manifest_language()
+        manifest['lang'] = language
+        manifest['description'] = WEBUI_MANIFEST_DESCRIPTIONS[language]
+        response = app.response_class(
+            json.dumps(manifest, ensure_ascii=False),
+            mimetype=config['mimetype'],
+        )
+        response.headers['Content-Language'] = language
+        response.headers['Vary'] = 'Accept-Language'
+        return response
+
     def root_asset(name):
         config = host.static_assets['root'][name]
+        if name == 'manifest.webmanifest':
+            return manifest_response(name, config)
         response = send_from_directory(str(host.static_path), name, mimetype=config['mimetype'])
         response.headers.update(config.get('headers', {}))
         return response
@@ -804,7 +834,8 @@ def register_routes(host):
     def health():
         # 登录页需要在认证前展示版本，因此公开接口只增量暴露静态版本信息。
         return jsonify(status='OK', version=OlivOS.infoAPI.OlivOS_Version_Short,
-                       version_slogan=OlivOS.infoAPI.OlivOS_Version_Slogan)
+                       version_slogan=OlivOS.infoAPI.OlivOS_Version_Slogan,
+                       language=OlivOS.L10NDataAPI.flagL10NSelection)
 
     @app.post('/api/login')
     def login():

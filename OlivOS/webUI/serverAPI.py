@@ -33,7 +33,7 @@ from pathlib import Path
 
 from aiohttp import WSMsgType, web
 import psutil
-from flask import Flask
+from flask import Flask, g, request
 from werkzeug.test import EnvironBuilder
 from werkzeug.wrappers import Response
 
@@ -198,6 +198,19 @@ class server(OlivOS.API.Proc_templet):
             raise ValueError(prefix + '：' + ', '.join(incomplete))
         self.app = Flask(__name__, static_folder=None)
         self.app.config['MAX_CONTENT_LENGTH'] = UPLOAD_BODY_LIMIT
+
+        @self.app.before_request
+        def select_request_language():
+            # 浏览器语言只影响本次 HTTP 请求的提示文本，不改变进程级配置。
+            requested = request.headers.get('X-OlivOS-Language')
+            if requested not in L10NAPI.available_languages():
+                requested = request.accept_languages.best_match(L10NAPI.available_languages())
+            g.olivos_language_token = L10NAPI.use_request_language(requested)
+
+        @self.app.teardown_request
+        def restore_process_language(_error):
+            L10NAPI.reset_request_language(g.pop('olivos_language_token', None))
+
         pageAPI.register_routes(self)
 
     def authenticate(self, token, address, origin=None, host=None, password=None, ticket=None):

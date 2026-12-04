@@ -15,12 +15,13 @@
     <link rel="apple-touch-icon" href="/static/apple-touch-icon.png" />
     <script src="/static/theme.js"></script>
     <link rel="stylesheet" href="/static/style.css" />
+    <script src="/static/i18n.js" defer></script>
     <script src="/static/timezone-cities-zh.js" defer></script>
     <script src="/static/app.js" defer></script>
   </head>
   <body>
     <section id="loading" class="loading" role="status">
-      <p>正在加载…</p>
+      <p data-i18n="正在加载…">正在加载…</p>
     </section>
     <section id="login" class="login" hidden>
       <form id="login-form" class="panel login-card">
@@ -28,15 +29,15 @@
           <img class="brand-logo" src="/static/logo.png" alt="" width="64" height="64" />
           <div class="brand-text">
             <strong>OlivOS</strong>
-            <span>青果核心交互栈</span>
+            <span data-i18n="青果核心交互栈">青果核心交互栈</span>
           </div>
         </div>
-        <h1>登录 WebUI</h1>
+        <h1 data-i18n="登录 WebUI">登录 WebUI</h1>
         <p>
-          请输入 WebUI 密码。忘记密码可在本机托盘或终端重置。
+          <span data-i18n="请输入 WebUI 密码。忘记密码可在本机托盘或终端重置。">请输入 WebUI 密码。忘记密码可在本机托盘或终端重置。</span>
         </p>
         <label>
-          WebUI 密码
+          <span data-i18n="WebUI 密码">WebUI 密码</span>
           <input
             id="token"
             type="password"
@@ -44,7 +45,7 @@
             required
           />
         </label>
-        <button type="submit" class="primary">登录</button>
+        <button type="submit" class="primary" data-i18n="登录">登录</button>
         <p id="login-error" role="alert"></p>
         <div class="theme-control login-theme-control">
           <span id="login-version" class="login-version" hidden>
@@ -52,6 +53,11 @@
             <span class="login-version-separator" data-version-separator aria-hidden="true">·</span>
             <span class="login-version-slogan" data-version-slogan></span>
           </span>
+          <button class="theme-toggle" type="button" data-language-toggle
+                  aria-label="切换到英文" data-i18n-aria-label="切换到英文"
+                  title="切换到英文" data-i18n-title="切换到英文">
+            <span data-language-label>English</span>
+          </button>
           <button
             class="theme-toggle theme-toggle-icon-only"
             type="button"
@@ -73,69 +79,69 @@
       </form>
     </section>
     <div id="shell" data-sidebar-collapsed="false" data-sidebar-open="false" hidden>
-      <aside id="sidebar" aria-label="侧边栏">
+      <aside id="sidebar" aria-label="侧边栏" data-i18n-aria-label="侧边栏">
         <div class="sidebar-head">
           <div class="brand">
             <img class="brand-logo" src="/static/logo.png" alt="" width="44" height="44" />
             <div class="brand-text">
               <strong>OlivOS</strong>
-              <span>青果核心交互栈</span>
+              <span data-i18n="青果核心交互栈">青果核心交互栈</span>
             </div>
           </div>
           <button
             id="sidebar-close"
             class="sidebar-close"
             type="button"
-            aria-label="关闭侧边栏"
+            aria-label="关闭侧边栏" data-i18n-aria-label="关闭侧边栏" data-i18n-title="关闭侧边栏"
             title="关闭侧边栏"
           >×</button>
         </div>
         <div class="sidebar-scroll">
-        <nav id="navigation" aria-label="主导航">
-          <button data-page="dashboard" aria-label="仪表盘" title="仪表盘">
+        <nav id="navigation" aria-label="主导航" data-i18n-aria-label="主导航">
+          <button data-page="dashboard" aria-label="仪表盘" title="仪表盘" data-i18n-aria-label="仪表盘" data-i18n-title="仪表盘">
             <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
               <rect x="3" y="3" width="7" height="7" rx="1"></rect>
               <rect x="14" y="3" width="7" height="7" rx="1"></rect>
               <rect x="3" y="14" width="7" height="7" rx="1"></rect>
               <rect x="14" y="14" width="7" height="7" rx="1"></rect>
             </svg>
-            <span class="nav-label">仪表盘</span>
+            <span class="nav-label" data-i18n="仪表盘">仪表盘</span>
           </button>
-          <button data-page="accounts" aria-label="账号" title="账号">
+          <button data-page="accounts" aria-label="账号" title="账号" data-i18n-aria-label="账号" data-i18n-title="账号">
             <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
               <circle cx="12" cy="8" r="4"></circle>
               <path d="M4 21a8 8 0 0 1 16 0"></path>
             </svg>
-            <span class="nav-label">账号</span>
+            <span class="nav-label" data-i18n="账号">账号</span>
           </button>
-          <button data-page="logs" aria-label="日志" title="日志">
+          <button data-page="logs" aria-label="日志" title="日志" data-i18n-aria-label="日志" data-i18n-title="日志">
             <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
               <path d="M5 4h14v16H5z"></path>
               <path d="M8 8h8M8 12h8M8 16h5"></path>
             </svg>
-            <span class="nav-label">日志</span>
+            <span class="nav-label" data-i18n="日志">日志</span>
           </button>
-          <button data-page="performance" aria-label="性能" title="性能">
+          <button data-page="performance" aria-label="性能" title="性能" data-i18n-aria-label="性能" data-i18n-title="性能">
             <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
               <path d="M4 18h16M6 15l4-5 3 3 5-8"></path>
             </svg>
-            <span class="nav-label">性能</span>
+            <span class="nav-label" data-i18n="性能">性能</span>
           </button>
-          <button data-page="terminals" aria-label="终端" title="终端">
+          <button data-page="terminals" aria-label="终端" title="终端" data-i18n-aria-label="终端" data-i18n-title="终端">
             <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
               <rect x="3" y="4" width="18" height="16" rx="2"></rect>
               <path d="m7 9 3 3-3 3M13 15h4"></path>
             </svg>
-            <span class="nav-label">终端</span>
+            <span class="nav-label" data-i18n="终端">终端</span>
           </button>
-          <button data-page="plugins" aria-label="插件" title="插件">
+          <button data-page="plugins" aria-label="插件" title="插件" data-i18n-aria-label="插件" data-i18n-title="插件">
             <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
               <path d="M9 3v3M15 3v3M7 6h10v5a5 5 0 0 1-10 0V6ZM12 16v5"></path>
             </svg>
-            <span class="nav-label">插件</span>
+            <span class="nav-label" data-i18n="插件">插件</span>
           </button>
         </nav>
-        <nav id="plugin-navigation" aria-label="插件页面">
+        <nav id="plugin-navigation" aria-label="插件页面" data-i18n-aria-label="插件页面">
           <div id="plugin-navigation-group">
             <div id="plugin-navigation-head">
               <button
@@ -144,13 +150,13 @@
                 aria-expanded="true"
                 aria-controls="plugin-links"
               >
-                <span class="disclosure-arrow" aria-hidden="true">▾</span>插件页面
+                <span class="disclosure-arrow" aria-hidden="true">▾</span><span data-i18n="插件页面">插件页面</span>
               </button>
               <button
                 id="plugin-pages-close"
                 type="button"
-                title="关闭全部插件页面"
-                aria-label="关闭全部插件页面"
+                title="关闭全部插件页面" data-i18n-title="关闭全部插件页面"
+                aria-label="关闭全部插件页面" data-i18n-aria-label="关闭全部插件页面"
                 hidden
               >×</button>
             </div>
@@ -176,12 +182,21 @@
             </svg>
             <span class="sidebar-action-label" data-theme-label>浅色模式</span>
           </button>
-          <button id="logout" class="sidebar-action" type="button" aria-label="退出登录" title="退出登录">
+          <button class="theme-toggle sidebar-action" type="button" data-language-toggle
+                  aria-label="切换到英文" data-i18n-aria-label="切换到英文"
+                  title="切换到英文" data-i18n-title="切换到英文">
+            <svg class="sidebar-action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <circle cx="12" cy="12" r="9"></circle>
+              <path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"></path>
+            </svg>
+            <span class="sidebar-action-label" data-language-label>English</span>
+          </button>
+          <button id="logout" class="sidebar-action" type="button" aria-label="退出登录" data-i18n-aria-label="退出登录" title="退出登录" data-i18n-title="退出登录">
             <svg class="sidebar-action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
               <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
               <path d="m16 17 5-5-5-5M21 12H9"></path>
             </svg>
-            <span class="sidebar-action-label">退出登录</span>
+            <span class="sidebar-action-label" data-i18n="退出登录">退出登录</span>
           </button>
         </div>
       </aside>
@@ -196,27 +211,27 @@
               data-sidebar-toggle
               aria-controls="sidebar"
               aria-expanded="true"
-              aria-label="收起侧边栏"
-              title="收起侧边栏"
+              aria-label="收起侧边栏" data-i18n-aria-label="收起侧边栏"
+              title="收起侧边栏" data-i18n-title="收起侧边栏"
             >
               <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                 <path d="M4 7h16M4 12h16M4 17h16"></path>
               </svg>
             </button>
-            <h1 id="page-title">仪表盘</h1>
+            <h1 id="page-title" data-i18n="仪表盘">仪表盘</h1>
           </div>
-          <span id="connection" role="status">正在连接…</span>
+          <span id="connection" role="status" data-i18n="正在连接…">正在连接…</span>
         </header>
         <div id="notice" hidden>
           <span id="notice-message" role="status"></span>
-          <button id="notice-close" type="button" aria-label="关闭提示" title="关闭提示">×</button>
+          <button id="notice-close" type="button" aria-label="关闭提示" data-i18n-aria-label="关闭提示" title="关闭提示" data-i18n-title="关闭提示">×</button>
         </div>
         <section id="dashboard" class="page">
           <div id="status-cards" class="cards"></div>
           <section class="runtime-summary" aria-labelledby="runtime-title">
             <div class="toolbar">
-              <button id="check-update">检查更新</button>
-              <button id="dashboard-reload-plugins">重载插件</button>
+              <button id="check-update" data-i18n="检查更新">检查更新</button>
+              <button id="dashboard-reload-plugins" data-i18n="重载插件">重载插件</button>
               <a
                 id="community-forum"
                 class="button-link"
@@ -224,25 +239,25 @@
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                社区论坛
+                <span data-i18n="社区论坛">社区论坛</span>
               </a>
-              <button id="exit" class="danger">退出 OlivOS</button>
+              <button id="exit" class="danger" data-i18n="退出 OlivOS">退出 OlivOS</button>
             </div>
             <p id="update-status"></p>
             <div id="runtime-details" class="runtime-details">
               <div class="section-heading">
-                <h2 id="runtime-title">运行状态</h2>
+                <h2 id="runtime-title" data-i18n="运行状态">运行状态</h2>
               </div>
               <p id="runtime"></p>
               <div id="unknown-status" hidden>
                 <p id="online-note"></p>
                 <ul id="unknown-accounts" class="account-status-list"></ul>
               </div>
-              <p id="statistics-note" class="statistics-note" role="status">正在读取监测数据…</p>
+              <p id="statistics-note" class="statistics-note" role="status" data-i18n="正在读取监测数据…">正在读取监测数据…</p>
               <div id="statistics-content" class="dashboard-statistics" hidden>
                 <section class="panel dashboard-panel" aria-labelledby="performance-title">
                   <div class="panel-heading">
-                    <h3 id="performance-title">性能</h3>
+                    <h3 id="performance-title" data-i18n="性能">性能</h3>
                     <span id="statistics-sampled" class="statistics-sampled"></span>
                   </div>
                   <div id="performance-metrics" class="metric-grid"></div>
@@ -253,36 +268,36 @@
         </section>
         <section id="performance" class="page" hidden>
           <div class="section-heading">
-            <h2>性能监测</h2>
+            <h2 data-i18n="性能监测">性能监测</h2>
             <button id="performance-nav-toggle" class="performance-nav-toggle" type="button"
                     aria-expanded="false" aria-controls="performance-categories">
-              <span class="performance-nav-toggle-label">性能分类</span>
-              <span id="performance-nav-current" class="performance-nav-toggle-current">概览</span>
+              <span class="performance-nav-toggle-label" data-i18n="性能分类">性能分类</span>
+              <span id="performance-nav-current" class="performance-nav-toggle-current" data-i18n="概览">概览</span>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 10l4 4 4-4"></path></svg>
             </button>
             <div id="performance-window-switch" class="performance-window-switch"
-                 role="group" aria-label="趋势时间窗口">
-              <button type="button" class="active" data-performance-window="1m">1 分钟</button>
-              <button type="button" data-performance-window="5m">5 分钟</button>
-              <button type="button" data-performance-window="15m">15 分钟</button>
-              <button type="button" data-performance-window="1h">1 小时</button>
-              <button type="button" data-performance-window="6h">6 小时</button>
-              <button type="button" data-performance-window="24h">24 小时</button>
+                 role="group" aria-label="趋势时间窗口" data-i18n-aria-label="趋势时间窗口">
+              <button type="button" class="active" data-performance-window="1m" data-i18n="1 分钟">1 分钟</button>
+              <button type="button" data-performance-window="5m" data-i18n="5 分钟">5 分钟</button>
+              <button type="button" data-performance-window="15m" data-i18n="15 分钟">15 分钟</button>
+              <button type="button" data-performance-window="1h" data-i18n="1 小时">1 小时</button>
+              <button type="button" data-performance-window="6h" data-i18n="6 小时">6 小时</button>
+              <button type="button" data-performance-window="24h" data-i18n="24 小时">24 小时</button>
             </div>
             <span id="performance-sampled" class="statistics-sampled"></span>
           </div>
-          <p id="performance-statistics-note" class="statistics-note" role="status">正在读取监测数据…</p>
+          <p id="performance-statistics-note" class="statistics-note" role="status" data-i18n="正在读取监测数据…">正在读取监测数据…</p>
           <div id="performance-content" class="performance-workbench" hidden>
             <div id="performance-nav-backdrop" class="performance-nav-backdrop" aria-hidden="true"></div>
             <div id="performance-nav-drawer" class="performance-nav-drawer">
               <div class="performance-nav-head">
-                <span id="performance-nav-title">性能分类</span>
+                <span id="performance-nav-title" data-i18n="性能分类">性能分类</span>
                 <button id="performance-nav-close" class="performance-nav-close" type="button"
-                        aria-label="关闭性能分类">
+                        aria-label="关闭性能分类" data-i18n-aria-label="关闭性能分类">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg>
                 </button>
               </div>
-            <div id="performance-categories" class="performance-categories" role="tablist" aria-label="性能分类">
+            <div id="performance-categories" class="performance-categories" role="tablist" aria-label="性能分类" data-i18n-aria-label="性能分类">
               <button class="performance-category active" id="performance-category-overview" type="button"
                       role="tab" data-performance-category="overview" aria-selected="true"
                       aria-controls="performance-view-overview">
@@ -295,7 +310,7 @@
                   </svg>
                 </span>
                 <span class="performance-category-copy">
-                  <span class="performance-category-name">概览</span>
+                  <span class="performance-category-name" data-i18n="概览">概览</span>
                   <span class="performance-category-value" data-performance-summary="overview"></span>
                 </span>
               </button>
@@ -324,7 +339,7 @@
                   </svg>
                 </span>
                 <span class="performance-category-copy">
-                  <span class="performance-category-name">内存</span>
+                  <span class="performance-category-name" data-i18n="内存">内存</span>
                   <span class="performance-category-value" data-performance-summary="memory"></span>
                 </span>
                 <span class="performance-category-spark" data-performance-mini="memory" aria-hidden="true"></span>
@@ -341,7 +356,7 @@
                   </svg>
                 </span>
                 <span class="performance-category-copy">
-                  <span class="performance-category-name">磁盘</span>
+                  <span class="performance-category-name" data-i18n="磁盘">磁盘</span>
                   <span class="performance-category-value" data-performance-summary="disk"></span>
                 </span>
                 <span class="performance-category-spark" data-performance-mini="disk" aria-hidden="true"></span>
@@ -355,7 +370,7 @@
                   </svg>
                 </span>
                 <span class="performance-category-copy">
-                  <span class="performance-category-name">网络</span>
+                  <span class="performance-category-name" data-i18n="网络">网络</span>
                   <span class="performance-category-value" data-performance-summary="network"></span>
                 </span>
                 <span class="performance-category-spark" data-performance-mini="network" aria-hidden="true"></span>
@@ -370,7 +385,7 @@
                   </svg>
                 </span>
                 <span class="performance-category-copy">
-                  <span class="performance-category-name">消息</span>
+                  <span class="performance-category-name" data-i18n="消息">消息</span>
                   <span class="performance-category-value" data-performance-summary="traffic"></span>
                 </span>
                 <span class="performance-category-spark" data-performance-mini="traffic" aria-hidden="true"></span>
@@ -387,7 +402,7 @@
                   </svg>
                 </span>
                 <span class="performance-category-copy">
-                  <span class="performance-category-name">进程</span>
+                  <span class="performance-category-name" data-i18n="进程">进程</span>
                   <span class="performance-category-value" data-performance-summary="processes"></span>
                 </span>
                 <span class="performance-category-spark" data-performance-mini="processes" aria-hidden="true"></span>
@@ -400,36 +415,36 @@
                        aria-labelledby="performance-category-overview">
                 <div class="performance-view-heading">
                   <div>
-                    <h3>概览</h3>
+                    <h3 data-i18n="概览">概览</h3>
                     <p id="performance-overview-readout" class="performance-readout"></p>
                   </div>
                 </div>
                 <section class="panel performance-panel"
                          aria-labelledby="performance-overview-system-title">
                   <div class="panel-heading">
-                    <h3 id="performance-overview-system-title">系统</h3>
+                    <h3 id="performance-overview-system-title" data-i18n="系统">系统</h3>
                   </div>
-                  <dl class="performance-fact-grid" aria-label="系统配置">
-                    <div class="performance-fact"><dt>CPU 型号</dt><dd data-performance-stat="system-cpu-model"></dd></div>
-                    <div class="performance-fact"><dt>操作系统</dt><dd data-performance-stat="system-os"></dd></div>
-                    <div class="performance-fact"><dt>内核版本</dt><dd data-performance-stat="system-os-release"></dd></div>
-                    <div class="performance-fact"><dt>系统版本</dt><dd data-performance-stat="system-os-version"></dd></div>
-                    <div class="performance-fact"><dt>系统架构</dt><dd data-performance-stat="system-architecture"></dd></div>
-                    <div class="performance-fact"><dt>主机名</dt><dd data-performance-stat="system-hostname"></dd></div>
+                  <dl class="performance-fact-grid" aria-label="系统配置" data-i18n-aria-label="系统配置">
+                    <div class="performance-fact"><dt data-i18n="CPU 型号">CPU 型号</dt><dd data-performance-stat="system-cpu-model"></dd></div>
+                    <div class="performance-fact"><dt data-i18n="操作系统">操作系统</dt><dd data-performance-stat="system-os"></dd></div>
+                    <div class="performance-fact"><dt data-i18n="内核版本">内核版本</dt><dd data-performance-stat="system-os-release"></dd></div>
+                    <div class="performance-fact"><dt data-i18n="系统版本">系统版本</dt><dd data-performance-stat="system-os-version"></dd></div>
+                    <div class="performance-fact"><dt data-i18n="系统架构">系统架构</dt><dd data-performance-stat="system-architecture"></dd></div>
+                    <div class="performance-fact"><dt data-i18n="主机名">主机名</dt><dd data-performance-stat="system-hostname"></dd></div>
                   </dl>
                 </section>
                 <section class="panel performance-panel"
                          aria-labelledby="performance-overview-runtime-title">
                   <div class="panel-heading">
-                    <h3 id="performance-overview-runtime-title">运行环境</h3>
+                    <h3 id="performance-overview-runtime-title" data-i18n="运行环境">运行环境</h3>
                   </div>
-                  <dl class="performance-fact-grid" aria-label="运行环境配置">
-                    <div class="performance-fact"><dt>Python 版本</dt><dd data-performance-stat="system-python-version"></dd></div>
-                    <div class="performance-fact"><dt>Python 实现</dt><dd data-performance-stat="system-python-implementation"></dd></div>
-                    <div class="performance-fact"><dt>逻辑处理器</dt><dd data-performance-stat="system-cpu-logical"></dd></div>
-                    <div class="performance-fact"><dt>物理核心</dt><dd data-performance-stat="system-cpu-physical"></dd></div>
-                    <div class="performance-fact"><dt>内存总量</dt><dd data-performance-stat="system-memory-total"></dd></div>
-                    <div class="performance-fact"><dt>工作目录</dt><dd data-performance-stat="system-working-directory"></dd></div>
+                  <dl class="performance-fact-grid" aria-label="运行环境配置" data-i18n-aria-label="运行环境配置">
+                    <div class="performance-fact"><dt data-i18n="Python 版本">Python 版本</dt><dd data-performance-stat="system-python-version"></dd></div>
+                    <div class="performance-fact"><dt data-i18n="Python 实现">Python 实现</dt><dd data-performance-stat="system-python-implementation"></dd></div>
+                    <div class="performance-fact"><dt data-i18n="逻辑处理器">逻辑处理器</dt><dd data-performance-stat="system-cpu-logical"></dd></div>
+                    <div class="performance-fact"><dt data-i18n="物理核心">物理核心</dt><dd data-performance-stat="system-cpu-physical"></dd></div>
+                    <div class="performance-fact"><dt data-i18n="内存总量">内存总量</dt><dd data-performance-stat="system-memory-total"></dd></div>
+                    <div class="performance-fact"><dt data-i18n="工作目录">工作目录</dt><dd data-performance-stat="system-working-directory"></dd></div>
                   </dl>
                 </section>
               </section>
@@ -448,49 +463,49 @@
                     <h3 id="performance-cpu-chart-title">CPU</h3>
                   </div>
                   <div id="performance-cpu-chart" class="statistics-chart performance-chart-hero" role="img"
-                       aria-label="CPU 使用率与负载趋势"></div>
+                       aria-label="CPU 使用率与负载趋势" data-i18n-aria-label="CPU 使用率与负载趋势"></div>
                   <div class="chart-legend">
-                    <span><i class="legend-dot legend-cpu"></i>CPU 使用率</span>
-                    <span><i class="legend-dot legend-machine-load"></i>负载</span>
+                    <span><i class="legend-dot legend-cpu"></i><span data-i18n="CPU 使用率">CPU 使用率</span></span>
+                    <span><i class="legend-dot legend-machine-load"></i><span data-i18n="负载">负载</span></span>
                   </div>
                 </section>
                 <section class="panel performance-panel performance-panel-compact"
                          aria-labelledby="performance-load-chart-title">
                   <div class="panel-heading">
-                    <h3 id="performance-load-chart-title">OlivOS 负载</h3>
+                    <h3 id="performance-load-chart-title" data-i18n="OlivOS 负载">OlivOS 负载</h3>
                   </div>
                   <div id="performance-load-chart" class="statistics-chart performance-chart-compact"
-                       role="img" aria-label="OlivOS 负载趋势"></div>
+                       role="img" aria-label="OlivOS 负载趋势" data-i18n-aria-label="OlivOS 负载趋势"></div>
                   <p id="performance-load-readout" class="performance-readout"></p>
                   <div class="chart-legend">
-                    <span><i class="legend-dot legend-load"></i>OlivOS 负载</span>
+                    <span><i class="legend-dot legend-load"></i><span data-i18n="OlivOS 负载">OlivOS 负载</span></span>
                   </div>
                 </section>
                 <section class="panel performance-panel performance-panel-compact"
                          aria-labelledby="performance-cpu-cores-title">
                   <div class="panel-heading">
-                    <h3 id="performance-cpu-cores-title">核心使用率</h3>
+                    <h3 id="performance-cpu-cores-title" data-i18n="核心使用率">核心使用率</h3>
                   </div>
                   <div id="performance-cpu-cores" class="performance-core-grid" role="list"
-                       aria-label="每个逻辑核心的使用率"></div>
+                       aria-label="每个逻辑核心的使用率" data-i18n-aria-label="每个逻辑核心的使用率"></div>
                 </section>
-                <dl class="performance-fact-grid" aria-label="CPU 详细信息">
-                  <div class="performance-fact"><dt>CPU 型号</dt><dd data-performance-stat="cpu-model"></dd></div>
-                  <div class="performance-fact"><dt>负载（1/5/15 分钟）</dt><dd data-performance-stat="cpu-machine-load"></dd></div>
-                  <div class="performance-fact"><dt>逻辑处理器</dt><dd data-performance-stat="cpu-logical"></dd></div>
-                  <div class="performance-fact"><dt>物理核心</dt><dd data-performance-stat="cpu-physical"></dd></div>
-                  <div class="performance-fact"><dt>当前频率</dt><dd data-performance-stat="cpu-frequency"></dd></div>
-                  <div class="performance-fact"><dt>OlivOS 负载</dt><dd data-performance-stat="cpu-load"></dd></div>
-                  <div class="performance-fact"><dt>OlivOS 进程</dt><dd data-performance-stat="cpu-processes"></dd></div>
-                  <div class="performance-fact"><dt>线程</dt><dd data-performance-stat="cpu-threads"></dd></div>
-                  <div id="performance-fact-handles" class="performance-fact"><dt>句柄</dt><dd data-performance-stat="cpu-handles"></dd></div>
+                <dl class="performance-fact-grid" aria-label="CPU 详细信息" data-i18n-aria-label="CPU 详细信息">
+                  <div class="performance-fact"><dt data-i18n="CPU 型号">CPU 型号</dt><dd data-performance-stat="cpu-model"></dd></div>
+                  <div class="performance-fact"><dt data-i18n="负载（1/5/15 分钟）">负载（1/5/15 分钟）</dt><dd data-performance-stat="cpu-machine-load"></dd></div>
+                  <div class="performance-fact"><dt data-i18n="逻辑处理器">逻辑处理器</dt><dd data-performance-stat="cpu-logical"></dd></div>
+                  <div class="performance-fact"><dt data-i18n="物理核心">物理核心</dt><dd data-performance-stat="cpu-physical"></dd></div>
+                  <div class="performance-fact"><dt data-i18n="当前频率">当前频率</dt><dd data-performance-stat="cpu-frequency"></dd></div>
+                  <div class="performance-fact"><dt data-i18n="OlivOS 负载">OlivOS 负载</dt><dd data-performance-stat="cpu-load"></dd></div>
+                  <div class="performance-fact"><dt data-i18n="OlivOS 进程">OlivOS 进程</dt><dd data-performance-stat="cpu-processes"></dd></div>
+                  <div class="performance-fact"><dt data-i18n="线程">线程</dt><dd data-performance-stat="cpu-threads"></dd></div>
+                  <div id="performance-fact-handles" class="performance-fact"><dt data-i18n="句柄">句柄</dt><dd data-performance-stat="cpu-handles"></dd></div>
                 </dl>
               </section>
               <section id="performance-view-memory" class="performance-view" data-performance-view="memory"
                        role="tabpanel" aria-labelledby="performance-category-memory" hidden>
                 <div class="performance-view-heading">
                   <div>
-                    <h3>内存</h3>
+                    <h3 data-i18n="内存">内存</h3>
                     <p id="performance-memory-readout" class="performance-readout"></p>
                   </div>
                   <strong class="performance-view-value" data-performance-summary="memory"></strong>
@@ -498,50 +513,50 @@
                 <section class="panel performance-panel performance-panel-hero"
                          aria-labelledby="performance-memory-chart-title">
                   <div class="panel-heading">
-                    <h3 id="performance-memory-chart-title">内存</h3>
+                    <h3 id="performance-memory-chart-title" data-i18n="内存">内存</h3>
                   </div>
                   <div id="performance-memory-chart" class="statistics-chart performance-chart-hero" role="img"
-                       aria-label="内存、Swap 与换入换出趋势"></div>
+                       aria-label="内存、Swap 与换入换出趋势" data-i18n-aria-label="内存、Swap 与换入换出趋势"></div>
                   <div class="chart-legend">
-                    <span><i class="legend-dot legend-memory"></i>内存使用率</span>
-                    <span><i class="legend-dot legend-swap"></i>Swap 使用率</span>
-                    <span><i class="legend-dot legend-swap-in"></i>换入</span>
-                    <span><i class="legend-dot legend-swap-out"></i>换出</span>
+                    <span><i class="legend-dot legend-memory"></i><span data-i18n="内存使用率">内存使用率</span></span>
+                    <span><i class="legend-dot legend-swap"></i><span data-i18n="Swap 使用率">Swap 使用率</span></span>
+                    <span><i class="legend-dot legend-swap-in"></i><span data-i18n="换入">换入</span></span>
+                    <span><i class="legend-dot legend-swap-out"></i><span data-i18n="换出">换出</span></span>
                   </div>
                 </section>
                 <section class="panel performance-panel performance-panel-compact"
                          aria-labelledby="performance-process-memory-chart-title">
                   <div class="panel-heading">
-                    <h3 id="performance-process-memory-chart-title">OlivOS 进程内存</h3>
+                    <h3 id="performance-process-memory-chart-title" data-i18n="OlivOS 进程内存">OlivOS 进程内存</h3>
                   </div>
                   <div id="performance-process-memory-chart" class="statistics-chart performance-chart-compact"
-                       role="img" aria-label="OlivOS 进程内存趋势"></div>
+                       role="img" aria-label="OlivOS 进程内存趋势" data-i18n-aria-label="OlivOS 进程内存趋势"></div>
                   <p id="performance-process-memory-readout" class="performance-readout"></p>
                   <div class="chart-legend">
-                    <span><i class="legend-dot legend-process-memory"></i>进程内存</span>
+                    <span><i class="legend-dot legend-process-memory"></i><span data-i18n="OlivOS 进程内存">OlivOS 进程内存</span></span>
                   </div>
                 </section>
-                <dl class="performance-fact-grid" aria-label="内存详细信息">
-                  <div class="performance-fact"><dt>使用中</dt><dd data-performance-stat="memory-used"></dd></div>
-                  <div class="performance-fact"><dt>可用</dt><dd data-performance-stat="memory-available"></dd></div>
-                  <div class="performance-fact"><dt>总计</dt><dd data-performance-stat="memory-total"></dd></div>
-                  <div class="performance-fact"><dt>空闲</dt><dd data-performance-stat="memory-free"></dd></div>
-                  <div class="performance-fact"><dt>缓存</dt><dd data-performance-stat="memory-cached"></dd></div>
+                <dl class="performance-fact-grid" aria-label="内存详细信息" data-i18n-aria-label="内存详细信息">
+                  <div class="performance-fact"><dt data-i18n="使用中">使用中</dt><dd data-performance-stat="memory-used"></dd></div>
+                  <div class="performance-fact"><dt data-i18n="可用">可用</dt><dd data-performance-stat="memory-available"></dd></div>
+                  <div class="performance-fact"><dt data-i18n="总计">总计</dt><dd data-performance-stat="memory-total"></dd></div>
+                  <div class="performance-fact"><dt data-i18n="空闲">空闲</dt><dd data-performance-stat="memory-free"></dd></div>
+                  <div class="performance-fact"><dt data-i18n="缓存">缓存</dt><dd data-performance-stat="memory-cached"></dd></div>
                   <div class="performance-fact"><dt>Buffers</dt><dd data-performance-stat="memory-buffers"></dd></div>
-                  <div class="performance-fact"><dt>共享内存</dt><dd data-performance-stat="memory-shared"></dd></div>
-                  <div class="performance-fact"><dt>Swap 使用率</dt><dd data-performance-stat="memory-swap"></dd></div>
-                  <div class="performance-fact"><dt>Swap 总计</dt><dd data-performance-stat="memory-swap-total"></dd></div>
-                  <div class="performance-fact"><dt>Swap 已用</dt><dd data-performance-stat="memory-swap-used"></dd></div>
-                  <div class="performance-fact"><dt>Swap 可用</dt><dd data-performance-stat="memory-swap-free"></dd></div>
-                  <div class="performance-fact"><dt>换入</dt><dd data-performance-stat="memory-swap-in"></dd></div>
-                  <div class="performance-fact"><dt>换出</dt><dd data-performance-stat="memory-swap-out"></dd></div>
+                  <div class="performance-fact"><dt data-i18n="共享内存">共享内存</dt><dd data-performance-stat="memory-shared"></dd></div>
+                  <div class="performance-fact"><dt data-i18n="Swap 使用率">Swap 使用率</dt><dd data-performance-stat="memory-swap"></dd></div>
+                  <div class="performance-fact"><dt data-i18n="Swap 总计">Swap 总计</dt><dd data-performance-stat="memory-swap-total"></dd></div>
+                  <div class="performance-fact"><dt data-i18n="Swap 已用">Swap 已用</dt><dd data-performance-stat="memory-swap-used"></dd></div>
+                  <div class="performance-fact"><dt data-i18n="Swap 可用">Swap 可用</dt><dd data-performance-stat="memory-swap-free"></dd></div>
+                  <div class="performance-fact"><dt data-i18n="换入">换入</dt><dd data-performance-stat="memory-swap-in"></dd></div>
+                  <div class="performance-fact"><dt data-i18n="换出">换出</dt><dd data-performance-stat="memory-swap-out"></dd></div>
                 </dl>
               </section>
               <section id="performance-view-disk" class="performance-view" data-performance-view="disk"
                        role="tabpanel" aria-labelledby="performance-category-disk" hidden>
                 <div class="performance-view-heading">
                   <div>
-                    <h3>磁盘</h3>
+                    <h3 data-i18n="磁盘">磁盘</h3>
                     <p id="performance-disk-usage-readout" class="performance-readout"></p>
                   </div>
                   <strong class="performance-view-value" data-performance-summary="disk"></strong>
@@ -549,42 +564,42 @@
                 <section class="panel performance-panel performance-panel-hero"
                          aria-labelledby="performance-disk-usage-chart-title">
                   <div class="panel-heading">
-                    <h3 id="performance-disk-usage-chart-title">磁盘</h3>
+                    <h3 id="performance-disk-usage-chart-title" data-i18n="磁盘">磁盘</h3>
                   </div>
                   <div id="performance-disk-usage-chart" class="statistics-chart performance-chart-hero" role="img"
-                       aria-label="磁盘占用率趋势"></div>
+                       aria-label="磁盘占用率趋势" data-i18n-aria-label="磁盘占用率趋势"></div>
                   <div class="chart-legend">
-                    <span><i class="legend-dot legend-disk"></i>磁盘占用率</span>
+                    <span><i class="legend-dot legend-disk"></i><span data-i18n="磁盘占用率">磁盘占用率</span></span>
                   </div>
                 </section>
                 <section class="panel performance-panel performance-panel-compact"
                          aria-labelledby="performance-disk-io-chart-title">
                   <div class="panel-heading">
-                    <h3 id="performance-disk-io-chart-title">磁盘 IO</h3>
+                    <h3 id="performance-disk-io-chart-title" data-i18n="磁盘 IO">磁盘 IO</h3>
                   </div>
                   <div id="performance-disk-io-chart" class="statistics-chart performance-chart-compact" role="img"
-                       aria-label="磁盘读取与写入速率趋势"></div>
+                       aria-label="磁盘读取与写入速率趋势" data-i18n-aria-label="磁盘读取与写入速率趋势"></div>
                   <p id="performance-disk-io-readout" class="performance-readout"></p>
                   <div class="chart-legend">
-                    <span><i class="legend-dot legend-disk-read"></i>读取</span>
-                    <span><i class="legend-dot legend-disk-write"></i>写入</span>
+                    <span><i class="legend-dot legend-disk-read"></i><span data-i18n="读取">读取</span></span>
+                    <span><i class="legend-dot legend-disk-write"></i><span data-i18n="写入">写入</span></span>
                   </div>
                 </section>
-                <dl class="performance-fact-grid" aria-label="磁盘详细信息">
-                  <div class="performance-fact"><dt>占用率</dt><dd data-performance-stat="disk-percent"></dd></div>
-                  <div class="performance-fact"><dt>已用</dt><dd data-performance-stat="disk-used"></dd></div>
-                  <div class="performance-fact"><dt>容量</dt><dd data-performance-stat="disk-total"></dd></div>
-                  <div class="performance-fact"><dt>卷</dt><dd data-performance-stat="disk-volumes"></dd></div>
-                  <div class="performance-fact"><dt>读取</dt><dd data-performance-stat="disk-read"></dd></div>
-                  <div class="performance-fact"><dt>写入</dt><dd data-performance-stat="disk-write"></dd></div>
-                  <div class="performance-fact"><dt>读 IOPS</dt><dd data-performance-stat="disk-read-iops"></dd></div>
-                  <div class="performance-fact"><dt>写 IOPS</dt><dd data-performance-stat="disk-write-iops"></dd></div>
-                  <div class="performance-fact"><dt>读延迟</dt><dd data-performance-stat="disk-read-latency"></dd></div>
-                  <div class="performance-fact"><dt>写延迟</dt><dd data-performance-stat="disk-write-latency"></dd></div>
+                <dl class="performance-fact-grid" aria-label="磁盘详细信息" data-i18n-aria-label="磁盘详细信息">
+                  <div class="performance-fact"><dt data-i18n="占用率">占用率</dt><dd data-performance-stat="disk-percent"></dd></div>
+                  <div class="performance-fact"><dt data-i18n="已用">已用</dt><dd data-performance-stat="disk-used"></dd></div>
+                  <div class="performance-fact"><dt data-i18n="容量">容量</dt><dd data-performance-stat="disk-total"></dd></div>
+                  <div class="performance-fact"><dt data-i18n="卷">卷</dt><dd data-performance-stat="disk-volumes"></dd></div>
+                  <div class="performance-fact"><dt data-i18n="读取">读取</dt><dd data-performance-stat="disk-read"></dd></div>
+                  <div class="performance-fact"><dt data-i18n="写入">写入</dt><dd data-performance-stat="disk-write"></dd></div>
+                  <div class="performance-fact"><dt data-i18n="读 IOPS">读 IOPS</dt><dd data-performance-stat="disk-read-iops"></dd></div>
+                  <div class="performance-fact"><dt data-i18n="写 IOPS">写 IOPS</dt><dd data-performance-stat="disk-write-iops"></dd></div>
+                  <div class="performance-fact"><dt data-i18n="读延迟">读延迟</dt><dd data-performance-stat="disk-read-latency"></dd></div>
+                  <div class="performance-fact"><dt data-i18n="写延迟">写延迟</dt><dd data-performance-stat="disk-write-latency"></dd></div>
                 </dl>
                 <section class="panel performance-panel" aria-labelledby="performance-disk-volumes-title">
                   <div class="panel-heading">
-                    <h3 id="performance-disk-volumes-title">卷明细</h3>
+                    <h3 id="performance-disk-volumes-title" data-i18n="卷明细">卷明细</h3>
                   </div>
                   <div id="performance-disk-volumes" class="performance-volume-list"></div>
                 </section>
@@ -593,7 +608,7 @@
                        role="tabpanel" aria-labelledby="performance-category-network" hidden>
                 <div class="performance-view-heading">
                   <div>
-                    <h3>网络</h3>
+                    <h3 data-i18n="网络">网络</h3>
                     <p id="performance-network-readout" class="performance-readout"></p>
                   </div>
                   <strong id="performance-network-value"
@@ -602,28 +617,28 @@
                 <section class="panel performance-panel performance-panel-hero"
                          aria-labelledby="performance-network-chart-title">
                   <div class="panel-heading">
-                    <h3 id="performance-network-chart-title">网络</h3>
+                    <h3 id="performance-network-chart-title" data-i18n="网络">网络</h3>
                   </div>
                   <div id="performance-network-chart" class="statistics-chart performance-chart-hero" role="img"
-                       aria-label="网络下行与上行速率趋势"></div>
+                       aria-label="网络下行与上行速率趋势" data-i18n-aria-label="网络下行与上行速率趋势"></div>
                   <div class="chart-legend">
-                    <span><i class="legend-dot legend-network-down"></i>网络下行</span>
-                    <span><i class="legend-dot legend-network-up"></i>网络上行</span>
+                    <span><i class="legend-dot legend-network-down"></i><span data-i18n="网络下行">网络下行</span></span>
+                    <span><i class="legend-dot legend-network-up"></i><span data-i18n="网络上行">网络上行</span></span>
                   </div>
                 </section>
-                <dl class="performance-fact-grid" aria-label="网络详细信息">
-                  <div class="performance-fact"><dt>下行</dt><dd data-performance-stat="network-recv"></dd></div>
-                  <div class="performance-fact"><dt>上行</dt><dd data-performance-stat="network-sent"></dd></div>
-                  <div class="performance-fact"><dt>接收包/秒</dt><dd data-performance-stat="network-packets-recv"></dd></div>
-                  <div class="performance-fact"><dt>发送包/秒</dt><dd data-performance-stat="network-packets-sent"></dd></div>
-                  <div class="performance-fact"><dt>错误收/发</dt><dd data-performance-stat="network-errors"></dd></div>
-                  <div class="performance-fact"><dt>丢包收/发</dt><dd data-performance-stat="network-drops"></dd></div>
-                  <div class="performance-fact"><dt>连接数</dt><dd data-performance-stat="network-connections"></dd></div>
-                  <div class="performance-fact"><dt>TCP 状态</dt><dd data-performance-stat="network-tcp-states"></dd></div>
+                <dl class="performance-fact-grid" aria-label="网络详细信息" data-i18n-aria-label="网络详细信息">
+                  <div class="performance-fact"><dt data-i18n="下行">下行</dt><dd data-performance-stat="network-recv"></dd></div>
+                  <div class="performance-fact"><dt data-i18n="上行">上行</dt><dd data-performance-stat="network-sent"></dd></div>
+                  <div class="performance-fact"><dt data-i18n="接收包/秒">接收包/秒</dt><dd data-performance-stat="network-packets-recv"></dd></div>
+                  <div class="performance-fact"><dt data-i18n="发送包/秒">发送包/秒</dt><dd data-performance-stat="network-packets-sent"></dd></div>
+                  <div class="performance-fact"><dt data-i18n="错误收/发">错误收/发</dt><dd data-performance-stat="network-errors"></dd></div>
+                  <div class="performance-fact"><dt data-i18n="丢包收/发">丢包收/发</dt><dd data-performance-stat="network-drops"></dd></div>
+                  <div class="performance-fact"><dt data-i18n="连接数">连接数</dt><dd data-performance-stat="network-connections"></dd></div>
+                  <div class="performance-fact"><dt data-i18n="TCP 状态">TCP 状态</dt><dd data-performance-stat="network-tcp-states"></dd></div>
                 </dl>
                 <section class="panel performance-panel" aria-labelledby="performance-network-interfaces-title">
                   <div class="panel-heading">
-                    <h3 id="performance-network-interfaces-title">网卡吞吐</h3>
+                    <h3 id="performance-network-interfaces-title" data-i18n="网卡吞吐">网卡吞吐</h3>
                   </div>
                   <div id="performance-network-interfaces" class="performance-interface-list"></div>
                 </section>
@@ -632,7 +647,7 @@
                        role="tabpanel" aria-labelledby="performance-category-traffic" hidden>
                 <div class="performance-view-heading">
                   <div>
-                    <h3>消息</h3>
+                    <h3 data-i18n="消息">消息</h3>
                     <p id="performance-traffic-readout" class="performance-readout"></p>
                   </div>
                   <strong class="performance-view-value" data-performance-summary="traffic"></strong>
@@ -640,42 +655,42 @@
                 <section class="panel performance-panel performance-panel-hero"
                          aria-labelledby="performance-traffic-chart-title">
                   <div class="panel-heading">
-                    <h3 id="performance-traffic-chart-title">消息</h3>
+                    <h3 id="performance-traffic-chart-title" data-i18n="消息">消息</h3>
                   </div>
                   <div id="performance-traffic-chart" class="statistics-chart performance-chart-hero" role="img"
-                       aria-label="入站与出站消息流量趋势"></div>
+                       aria-label="入站与出站消息流量趋势" data-i18n-aria-label="入站与出站消息流量趋势"></div>
                   <div class="chart-legend">
-                    <span><i class="legend-dot legend-inbound"></i>入站</span>
-                    <span><i class="legend-dot legend-outbound"></i>出站</span>
+                    <span><i class="legend-dot legend-inbound"></i><span data-i18n="入站">入站</span></span>
+                    <span><i class="legend-dot legend-outbound"></i><span data-i18n="出站">出站</span></span>
                   </div>
                 </section>
                 <section class="panel performance-panel performance-panel-compact"
                          aria-labelledby="performance-failure-chart-title">
                   <div class="panel-heading">
-                    <h3 id="performance-failure-chart-title">失败事件</h3>
+                    <h3 id="performance-failure-chart-title" data-i18n="失败事件">失败事件</h3>
                   </div>
                   <div id="performance-failure-chart" class="statistics-chart performance-chart-compact"
-                       role="img" aria-label="失败事件趋势"></div>
+                       role="img" aria-label="失败事件趋势" data-i18n-aria-label="失败事件趋势"></div>
                   <div class="chart-legend">
-                    <span><i class="legend-dot legend-failed"></i>失败事件</span>
+                    <span><i class="legend-dot legend-failed"></i><span data-i18n="失败事件">失败事件</span></span>
                   </div>
                 </section>
-                <dl class="performance-fact-grid" aria-label="消息详细信息">
-                  <div class="performance-fact"><dt>入站/分钟</dt><dd data-performance-stat="traffic-in"></dd></div>
-                  <div class="performance-fact"><dt>出站/分钟</dt><dd data-performance-stat="traffic-out"></dd></div>
-                  <div class="performance-fact"><dt>累计入站</dt><dd data-performance-stat="traffic-in-total"></dd></div>
-                  <div class="performance-fact"><dt>累计出站</dt><dd data-performance-stat="traffic-out-total"></dd></div>
-                  <div class="performance-fact"><dt>事件/分钟</dt><dd data-performance-stat="traffic-events"></dd></div>
-                  <div class="performance-fact"><dt>失败/分钟</dt><dd data-performance-stat="traffic-failed"></dd></div>
-                  <div class="performance-fact"><dt>失败率</dt><dd data-performance-stat="traffic-failed-rate"></dd></div>
-                  <div class="performance-fact"><dt>累计失败</dt><dd data-performance-stat="traffic-failed-total"></dd></div>
+                <dl class="performance-fact-grid" aria-label="消息详细信息" data-i18n-aria-label="消息详细信息">
+                  <div class="performance-fact"><dt data-i18n="入站/分钟">入站/分钟</dt><dd data-performance-stat="traffic-in"></dd></div>
+                  <div class="performance-fact"><dt data-i18n="出站/分钟">出站/分钟</dt><dd data-performance-stat="traffic-out"></dd></div>
+                  <div class="performance-fact"><dt data-i18n="累计入站">累计入站</dt><dd data-performance-stat="traffic-in-total"></dd></div>
+                  <div class="performance-fact"><dt data-i18n="累计出站">累计出站</dt><dd data-performance-stat="traffic-out-total"></dd></div>
+                  <div class="performance-fact"><dt data-i18n="事件/分钟">事件/分钟</dt><dd data-performance-stat="traffic-events"></dd></div>
+                  <div class="performance-fact"><dt data-i18n="失败/分钟">失败/分钟</dt><dd data-performance-stat="traffic-failed"></dd></div>
+                  <div class="performance-fact"><dt data-i18n="失败率">失败率</dt><dd data-performance-stat="traffic-failed-rate"></dd></div>
+                  <div class="performance-fact"><dt data-i18n="累计失败">累计失败</dt><dd data-performance-stat="traffic-failed-total"></dd></div>
                 </dl>
               </section>
               <section id="performance-view-processes" class="performance-view" data-performance-view="processes"
                        role="tabpanel" aria-labelledby="performance-category-processes" hidden>
                 <div class="performance-view-heading performance-view-heading-processes">
                   <div>
-                    <h3>进程</h3>
+                    <h3 data-i18n="进程">进程</h3>
                     <p id="performance-processes-readout" class="performance-readout"></p>
                   </div>
                   <strong class="performance-view-value performance-view-value-processes"
@@ -684,26 +699,26 @@
                 <section class="panel performance-panel performance-panel-compact"
                          aria-labelledby="performance-process-count-chart-title">
                   <div class="panel-heading">
-                    <h3 id="performance-process-count-chart-title">进程数与线程数</h3>
+                    <h3 id="performance-process-count-chart-title" data-i18n="进程数与线程数">进程数与线程数</h3>
                   </div>
                   <div id="performance-process-count-chart" class="statistics-chart performance-chart-compact"
-                       role="img" aria-label="OlivOS 进程数与线程数趋势"></div>
+                       role="img" aria-label="OlivOS 进程数与线程数趋势" data-i18n-aria-label="OlivOS 进程数与线程数趋势"></div>
                   <p id="performance-process-count-readout" class="performance-readout"></p>
                   <div class="chart-legend">
-                    <span><i class="legend-dot legend-process-count"></i>进程数</span>
-                    <span><i class="legend-dot legend-process-thread-count"></i>线程数</span>
+                    <span><i class="legend-dot legend-process-count"></i><span data-i18n="进程数">进程数</span></span>
+                    <span><i class="legend-dot legend-process-thread-count"></i><span data-i18n="线程数">线程数</span></span>
                   </div>
                 </section>
                 <section class="panel performance-panel performance-process-panel"
                          aria-labelledby="performance-processes-title">
                   <div class="panel-heading">
-                    <h3 id="performance-processes-title">OlivOS 进程与线程</h3>
+                    <h3 id="performance-processes-title" data-i18n="OlivOS 进程与线程">OlivOS 进程与线程</h3>
                     <button id="performance-processes-refresh" class="process-refresh-button"
-                            type="button">刷新</button>
+                            type="button" data-i18n="刷新">刷新</button>
                   </div>
                   <p id="performance-processes-note" class="process-empty" role="status"></p>
                   <div id="performance-process-tree" class="process-tree" role="tree"
-                       aria-label="OlivOS 进程与线程树"></div>
+                       aria-label="OlivOS 进程与线程树" data-i18n-aria-label="OlivOS 进程与线程树"></div>
                 </section>
               </section>
             </div>
@@ -712,60 +727,60 @@
         <section id="accounts" class="page" hidden>
           <div class="toolbar">
             <div id="account-add-split" class="account-split">
-              <button id="add-account" class="account-split-primary" type="button">新增账号</button>
+              <button id="add-account" class="account-split-primary" type="button" data-i18n="新增账号">新增账号</button>
               <button id="add-account-menu-toggle" class="account-split-toggle" type="button"
-                      aria-label="更多新增账号方式" aria-haspopup="menu" aria-controls="account-add-menu"
+                      aria-label="更多新增账号方式" data-i18n-aria-label="更多新增账号方式" aria-haspopup="menu" aria-controls="account-add-menu"
                       aria-expanded="false">
                 <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
                   <path d="M4 6l4 4 4-4" />
                 </svg>
               </button>
-              <div id="account-add-menu" class="account-split-menu" role="menu" aria-label="新增账号方式" hidden>
-                <button id="account-add-general" type="button" role="menuitem">新增账号（通用）</button>
-                <button id="account-add-qr" type="button" role="menuitem">QQ 官方扫码创建</button>
-                <button id="account-import-clipboard" type="button" role="menuitem">从剪贴板导入</button>
-                <button id="account-import-file-trigger" type="button" role="menuitem">从 JSON 文件导入</button>
+              <div id="account-add-menu" class="account-split-menu" role="menu" aria-label="新增账号方式" data-i18n-aria-label="新增账号方式" hidden>
+                <button id="account-add-general" type="button" role="menuitem" data-i18n="新增账号（通用）">新增账号（通用）</button>
+                <button id="account-add-qr" type="button" role="menuitem" data-i18n="QQ 官方扫码创建">QQ 官方扫码创建</button>
+                <button id="account-import-clipboard" type="button" role="menuitem" data-i18n="从剪贴板导入">从剪贴板导入</button>
+                <button id="account-import-file-trigger" type="button" role="menuitem" data-i18n="从 JSON 文件导入">从 JSON 文件导入</button>
               </div>
             </div>
             <input id="account-import-file" type="file" accept=".json,application/json" hidden />
             <div id="account-export-split" class="account-split">
-              <button id="export-accounts-copy" class="account-split-primary" type="button" disabled>复制所选</button>
+              <button id="export-accounts-copy" class="account-split-primary" type="button" disabled data-i18n="复制所选">复制所选</button>
               <button id="export-accounts-menu-toggle" class="account-split-toggle" type="button"
-                      aria-label="更多导出方式" aria-haspopup="menu" aria-controls="account-export-menu"
+                      aria-label="更多导出方式" data-i18n-aria-label="更多导出方式" aria-haspopup="menu" aria-controls="account-export-menu"
                       aria-expanded="false" disabled>
                 <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
                   <path d="M4 6l4 4 4-4" />
                 </svg>
               </button>
-              <div id="account-export-menu" class="account-split-menu" role="menu" aria-label="导出账号方式" hidden>
-                <button id="account-export-clipboard" type="button" role="menuitem">复制所选到剪贴板</button>
-                <button id="account-export-file" type="button" role="menuitem">导出所选为 JSON 文件</button>
+              <div id="account-export-menu" class="account-split-menu" role="menu" aria-label="导出账号方式" data-i18n-aria-label="导出账号方式" hidden>
+                <button id="account-export-clipboard" type="button" role="menuitem" data-i18n="复制所选到剪贴板">复制所选到剪贴板</button>
+                <button id="account-export-file" type="button" role="menuitem" data-i18n="导出所选为 JSON 文件">导出所选为 JSON 文件</button>
               </div>
             </div>
-            <button id="refresh-accounts">刷新</button>
-            <button id="save-accounts" class="primary">保存并应用</button>
+            <button id="refresh-accounts" data-i18n="刷新">刷新</button>
+            <button id="save-accounts" class="primary" data-i18n="保存并应用">保存并应用</button>
             <span id="accounts-dirty"></span>
           </div>
           <div class="toolbar account-filters">
             <button id="account-search-toggle" type="button" aria-expanded="false"
-                    aria-controls="account-search">搜索账号</button>
-            <input id="account-search" type="search" aria-label="搜索账号"
-                   placeholder="ID / AppID、昵称或分类" hidden />
-            <label>分类 <select id="account-category"><option value="">全部分类</option></select></label>
-            <span id="account-filter-note" class="muted" hidden>筛选时不能调整顺序</span>
+                    aria-controls="account-search" data-i18n="搜索账号">搜索账号</button>
+            <input id="account-search" type="search" aria-label="搜索账号" data-i18n-aria-label="搜索账号"
+                   placeholder="ID / AppID、昵称或分类" data-i18n-placeholder="ID / AppID、昵称或分类" hidden />
+            <label><span data-i18n="分类">分类</span> <select id="account-category"><option value="" data-i18n="全部分类">全部分类</option></select></label>
+            <span id="account-filter-note" class="muted" hidden data-i18n="筛选时不能调整顺序">筛选时不能调整顺序</span>
           </div>
           <div class="panel table-wrap">
             <table>
               <thead>
                 <tr>
                   <th class="account-controls-cell">
-                    <input id="accounts-select-all" type="checkbox" aria-label="全选当前列表账号" disabled />
+                    <input id="accounts-select-all" type="checkbox" aria-label="全选当前列表账号" data-i18n-aria-label="全选当前列表账号" disabled />
                   </th>
-                  <th>启用</th>
-                  <th>账号 / 昵称</th>
-                  <th>平台</th>
-                  <th>协议 / 分类</th>
-                  <th>操作</th>
+                  <th data-i18n="启用">启用</th>
+                  <th data-i18n="账号 / 昵称">账号 / 昵称</th>
+                  <th data-i18n="平台">平台</th>
+                  <th data-i18n="协议 / 分类">协议 / 分类</th>
+                  <th data-i18n="操作">操作</th>
                 </tr>
               </thead>
               <tbody id="account-rows"></tbody>
@@ -775,13 +790,13 @@
         <section id="logs" class="page" hidden>
           <div class="toolbar">
             <div class="log-filter-control">
-              <span>日志级别</span>
+              <span data-i18n="日志级别">日志级别</span>
               <details id="log-filter">
-                <summary id="log-level" aria-label="日志级别：INFO、WARN、ERROR、FATAL">
+                <summary id="log-level" aria-label="日志级别：INFO、WARN、ERROR、FATAL" data-i18n-aria-label="日志级别：INFO、WARN、ERROR、FATAL">
                   INFO、WARN、ERROR、FATAL
                 </summary>
-                <div id="log-level-options" role="group" aria-label="选择日志级别">
-                  <label class="check"><input id="log-all" type="checkbox" />全部</label>
+                <div id="log-level-options" role="group" aria-label="选择日志级别" data-i18n-aria-label="选择日志级别">
+                  <label class="check"><input id="log-all" type="checkbox" /><span data-i18n="全部">全部</span></label>
                   <label class="check"><input type="checkbox" value="-1" />TRACE</label>
                   <label class="check"><input type="checkbox" value="0" />DEBUG</label>
                   <label class="check"><input type="checkbox" value="1" />NOTE</label>
@@ -792,109 +807,109 @@
                 </div>
               </details>
             </div>
-            <label for="log-message-mode">消息格式
-              <select id="log-message-mode" aria-label="日志消息格式">
+            <label for="log-message-mode"><span data-i18n="消息格式">消息格式</span>
+              <select id="log-message-mode" aria-label="日志消息格式" data-i18n-aria-label="日志消息格式">
                 <option value="op">OP</option>
                 <option value="cq">CQ</option>
               </select>
             </label>
-            <label class="check"><input id="log-scroll" type="checkbox" checked />自动滚动</label>
+            <label class="check"><input id="log-scroll" type="checkbox" checked /><span data-i18n="自动滚动">自动滚动</span></label>
             <span id="log-count"></span>
           </div>
-          <div id="log-output" class="output panel" role="log" aria-label="OlivOS 日志"></div>
+          <div id="log-output" class="output panel" role="log" aria-label="OlivOS 日志" data-i18n-aria-label="OlivOS 日志"></div>
         </section>
         <section id="terminals" class="page" hidden>
-          <div id="terminal-tabs" class="tabs" role="tablist" aria-label="账号终端"></div>
-          <p id="terminal-empty">暂无已启动的终端。</p>
+          <div id="terminal-tabs" class="tabs" role="tablist" aria-label="账号终端" data-i18n-aria-label="账号终端"></div>
+          <p id="terminal-empty" data-i18n="暂无已启动的终端。">暂无已启动的终端。</p>
           <div id="terminal-content" hidden>
             <div class="toolbar">
               <label class="check">
-                <input id="terminal-scroll" type="checkbox" checked />自动滚动
+                <input id="terminal-scroll" type="checkbox" checked /><span data-i18n="自动滚动">自动滚动</span>
               </label>
-              <button id="terminal-qr" hidden>登录二维码</button>
+              <button id="terminal-qr" hidden data-i18n="登录二维码">登录二维码</button>
               <span id="terminal-state"></span>
             </div>
             <div
               id="terminal-output"
               class="output terminal panel"
               role="log"
-              aria-label="终端输出"
+              aria-label="终端输出" data-i18n-aria-label="终端输出"
             ></div>
             <details id="virtual-options" hidden>
-              <summary>虚拟终端用户配置</summary>
+              <summary data-i18n="虚拟终端用户配置">虚拟终端用户配置</summary>
               <div class="form-grid">
-                <label>用户 ID<input id="virtual-user" value="88888888" /></label>
-                <label>用户名<input id="virtual-name" value="用户" /></label>
+                <label><span data-i18n="用户 ID">用户 ID</span><input id="virtual-user" value="88888888" /></label>
+                <label><span data-i18n="用户名">用户名</span><input id="virtual-name" value="用户" /></label>
                 <label>
-                  消息类型
+                  <span data-i18n="消息类型">消息类型</span>
                   <select id="virtual-type">
-                    <option value="private">私聊</option>
-                    <option value="group">群聊</option>
+                    <option value="private" data-i18n="私聊">私聊</option>
+                    <option value="group" data-i18n="群聊">群聊</option>
                   </select>
                 </label>
-                <label>群 ID<input id="virtual-group" value="88888888" /></label>
+                <label><span data-i18n="群 ID">群 ID</span><input id="virtual-group" value="88888888" /></label>
               </div>
             </details>
             <form id="terminal-form" class="toolbar terminal-input">
               <input
                 id="terminal-input"
-                aria-label="终端输入"
+                aria-label="终端输入" data-i18n-aria-label="终端输入"
                 autocomplete="off"
                 maxlength="8192"
                 required
               />
-              <button type="submit" class="primary">发送</button>
+              <button type="submit" class="primary" data-i18n="发送">发送</button>
             </form>
           </div>
         </section>
         <section id="plugins" class="page" hidden>
           <div class="toolbar plugin-toolbar">
-            <button id="upload-plugin" class="primary">上传插件 (.opk)</button>
-            <button id="manage-plugin-files" aria-expanded="false" aria-controls="plugin-files">插件文件管理</button>
-            <button id="toggle-path">显示路径</button>
-            <button id="open-plugin-folder">打开插件文件夹</button>
-            <button id="reload-plugins" class="primary">重载插件</button>
+            <button id="upload-plugin" class="primary" data-i18n="上传插件 (.opk)">上传插件 (.opk)</button>
+            <button id="manage-plugin-files" aria-expanded="false" aria-controls="plugin-files" data-i18n="插件文件管理">插件文件管理</button>
+            <button id="toggle-path" data-i18n="显示路径">显示路径</button>
+            <button id="open-plugin-folder" data-i18n="打开插件文件夹">打开插件文件夹</button>
+            <button id="reload-plugins" class="primary" data-i18n="重载插件">重载插件</button>
             <form id="plugin-schedule-form" class="plugin-schedule-form">
-              <label for="plugin-schedule-timezone">定时任务时区</label>
+              <label for="plugin-schedule-timezone" data-i18n="定时任务时区">定时任务时区</label>
               <select id="plugin-schedule-timezone" data-searchable aria-describedby="plugin-schedule-status" disabled>
-                <option>正在读取…</option>
+                <option data-i18n="正在读取…">正在读取…</option>
               </select>
-              <button id="plugin-schedule-save" type="submit" disabled>保存时区</button>
+              <button id="plugin-schedule-save" type="submit" disabled data-i18n="保存时区">保存时区</button>
             </form>
           </div>
           <div id="plugin-files-pending" class="opk-callout opk-pending" hidden>
-            <strong role="status">插件文件已变更，点击重载插件以生效</strong>
-            <button id="reload-plugin-files" class="primary">立即重载插件</button>
+            <strong role="status" data-i18n="插件文件已变更，点击重载插件以生效">插件文件已变更，点击重载插件以生效</strong>
+            <button id="reload-plugin-files" class="primary" data-i18n="立即重载插件">立即重载插件</button>
           </div>
           <section id="plugin-file-duplicates" class="opk-callout" aria-labelledby="opk-duplicates-title" hidden>
-            <h2 id="opk-duplicates-title">检测到重复插件</h2>
-            <p>同一命名空间的多份文件可能互相覆盖。选择「保留此份」只会将其它 OPK 加入删除草稿，源码目录不可删除。</p>
+            <h2 id="opk-duplicates-title" data-i18n="检测到重复插件">检测到重复插件</h2>
+            <p data-i18n="同一命名空间的多份文件可能互相覆盖。选择「保留此份」只会将其它 OPK 加入删除草稿，源码目录不可删除。">同一命名空间的多份文件可能互相覆盖。选择「保留此份」只会将其它 OPK 加入删除草稿，源码目录不可删除。</p>
             <div id="opk-duplicate-groups"></div>
           </section>
           <section id="plugin-files" class="panel opk-management" aria-labelledby="plugin-files-title" hidden>
-            <h2 id="plugin-files-title">插件文件管理</h2>
+            <h2 id="plugin-files-title" data-i18n="插件文件管理">插件文件管理</h2>
             <div class="toolbar opk-toolbar">
-              <label for="plugin-files-filter">目录</label>
+              <label for="plugin-files-filter" data-i18n="目录">目录</label>
               <select id="plugin-files-filter"></select>
-              <button id="plugin-files-delete-selected" type="button" disabled>删除所选 OPK</button>
-              <button id="plugin-files-review" type="button" class="primary">查看待执行变更 (0)</button>
+              <button id="plugin-files-delete-selected" type="button" disabled data-i18n="删除所选 OPK">删除所选 OPK</button>
+              <button id="plugin-files-review" type="button" class="primary" data-i18n="查看待执行变更 (0)">查看待执行变更 (0)</button>
             </div>
             <p id="plugin-files-status" class="hint" role="status"></p>
             <div class="table-wrap" id="plugin-files-table" hidden>
               <table>
-                <thead><tr><th scope="col">选择</th><th scope="col">路径 / 名称</th><th scope="col">命名空间</th><th scope="col">版本 / SVN</th><th scope="col">状态</th><th scope="col">操作</th></tr></thead>
+                <thead><tr><th scope="col" data-i18n="选择">选择</th><th scope="col" data-i18n="路径 / 名称">路径 / 名称</th><th scope="col" data-i18n="命名空间">命名空间</th><th scope="col" data-i18n="版本 / SVN">版本 / SVN</th><th scope="col" data-i18n="状态">状态</th><th scope="col" data-i18n="操作">操作</th></tr></thead>
                 <tbody id="plugin-file-rows"></tbody>
               </table>
             </div>
             <div id="plugin-files-sources" class="opk-sources" hidden></div>
           </section>
-          <p class="hint plugin-schedule-status" id="plugin-schedule-status" role="status">正在读取时区设置…</p>
+          <p class="hint plugin-schedule-status" id="plugin-schedule-status" role="status" data-i18n="正在读取时区设置…">正在读取时区设置…</p>
           <section id="tk-bridge-panel" aria-labelledby="tk-bridge-heading" hidden>
-            <h2 id="tk-bridge-heading">可转换为 WebUI 的 GUI 面板</h2>
+            <h2 id="tk-bridge-heading" data-i18n="可转换为 WebUI 的 GUI 面板">可转换为 WebUI 的 GUI 面板</h2>
             <div id="tk-bridge-panels"></div>
           </section>
-          <p class="hint" id="tk-bridge-empty" hidden>当前没有可转换成 WebUI 的 GUI 面板</p>
-          <p class="hint">优先级数字越小越优先；仅影响事件分发顺序，不会改变插件加载顺序。</p>
+          <p class="hint" id="tk-bridge-empty" hidden data-i18n="当前没有可转换成 WebUI 的 GUI 面板">当前没有可转换成 WebUI 的 GUI 面板</p>
+          <p class="hint" data-i18n="优先级数字越小越优先；仅影响事件分发顺序，不会改变插件加载顺序。">优先级数字越小越优先；仅影响事件分发顺序，不会改变插件加载顺序。</p>
           <p id="plugin-priority-error" class="hint danger" hidden></p>
           <div id="plugin-list-table" class="panel table-wrap">
             <table>
@@ -902,7 +917,7 @@
               <tbody id="plugin-rows"></tbody>
             </table>
           </div>
-          <p>双击插件或点击菜单按钮执行插件菜单事件。</p>
+          <p data-i18n="双击插件或点击菜单按钮执行插件菜单事件。">双击插件或点击菜单按钮执行插件菜单事件。</p>
         </section>
         <section id="plugin-page" class="page" hidden>
           <div id="plugin-frame-container"></div>
@@ -911,134 +926,134 @@
     </div>
     <dialog id="tk-bridge-dialog" aria-labelledby="tk-bridge-title" aria-describedby="tk-bridge-status">
       <div class="dialog-title">
-        <h2 id="tk-bridge-title">可转换为 WebUI 的 GUI 面板</h2>
-        <button type="button" data-close="tk-bridge-dialog" aria-label="关闭">×</button>
+        <h2 id="tk-bridge-title" data-i18n="可转换为 WebUI 的 GUI 面板">可转换为 WebUI 的 GUI 面板</h2>
+        <button type="button" data-close="tk-bridge-dialog" aria-label="关闭" data-i18n-aria-label="关闭">×</button>
       </div>
       <p class="hint" id="tk-bridge-status" role="status"></p>
       <div id="tk-bridge-content"></div>
     </dialog>
     <dialog id="account-info-dialog" aria-labelledby="account-info-title">
       <div class="dialog-title">
-        <h2 id="account-info-title">账号信息</h2>
-        <button type="button" data-close="account-info-dialog" aria-label="关闭">×</button>
+        <h2 id="account-info-title" data-i18n="账号信息">账号信息</h2>
+        <button type="button" data-close="account-info-dialog" aria-label="关闭" data-i18n-aria-label="关闭">×</button>
       </div>
       <dl id="account-details" class="account-details"></dl>
-      <p id="account-info-note" hidden>有未应用的修改</p>
+      <p id="account-info-note" hidden data-i18n="有未应用的修改">有未应用的修改</p>
       <div class="dialog-actions">
-        <button type="button" data-close="account-info-dialog">关闭</button>
+        <button type="button" data-close="account-info-dialog" data-i18n="关闭">关闭</button>
       </div>
     </dialog>
     <dialog id="account-delete-dialog" aria-labelledby="account-delete-title" aria-describedby="account-delete-message">
       <div class="dialog-title">
-        <h2 id="account-delete-title">删除账号</h2>
+        <h2 id="account-delete-title" data-i18n="删除账号">删除账号</h2>
       </div>
       <p id="account-delete-message"></p>
       <div class="dialog-actions">
-        <button id="account-delete-cancel" type="button" autofocus>取消</button>
-        <button id="account-delete-confirm" type="button" class="danger">确认删除</button>
+        <button id="account-delete-cancel" type="button" autofocus data-i18n="取消">取消</button>
+        <button id="account-delete-confirm" type="button" class="danger" data-i18n="确认删除">确认删除</button>
       </div>
     </dialog>
     <dialog id="account-import-dialog" aria-labelledby="account-import-title">
       <div class="dialog-title">
-        <h2 id="account-import-title">导入账号</h2>
-        <button type="button" data-close="account-import-dialog" aria-label="关闭">×</button>
+        <h2 id="account-import-title" data-i18n="导入账号">导入账号</h2>
+        <button type="button" data-close="account-import-dialog" aria-label="关闭" data-i18n-aria-label="关闭">×</button>
       </div>
       <details id="account-import-source">
-        <summary>手动粘贴 JSON</summary>
-        <label for="account-import-text">账号 JSON</label>
+        <summary data-i18n="手动粘贴 JSON">手动粘贴 JSON</summary>
+        <label for="account-import-text" data-i18n="账号 JSON">账号 JSON</label>
         <textarea id="account-import-text" rows="6" spellcheck="false" autocomplete="off"></textarea>
-        <button id="account-import-parse" type="button">解析 JSON</button>
+        <button id="account-import-parse" type="button" data-i18n="解析 JSON">解析 JSON</button>
       </details>
       <p id="account-import-error" role="status" hidden></p>
       <div id="account-import-summary" hidden>
         <p id="account-import-counts" role="status"></p>
         <div id="account-import-conflict-actions" class="toolbar" hidden>
-          <button id="account-import-check-conflicts" type="button">全部覆盖重复</button>
-          <button id="account-import-uncheck-conflicts" type="button">跳过全部重复</button>
+          <button id="account-import-check-conflicts" type="button" data-i18n="全部覆盖重复">全部覆盖重复</button>
+          <button id="account-import-uncheck-conflicts" type="button" data-i18n="跳过全部重复">跳过全部重复</button>
         </div>
       </div>
-      <ul id="account-import-list" aria-label="账号导入预览"></ul>
-      <p class="hint">确认只更新草稿，点击「保存并应用」后才会写入配置。</p>
+      <ul id="account-import-list" aria-label="账号导入预览" data-i18n-aria-label="账号导入预览"></ul>
+      <p class="hint" data-i18n="确认只更新草稿，点击「保存并应用」后才会写入配置。">确认只更新草稿，点击「保存并应用」后才会写入配置。</p>
       <div class="dialog-actions">
-        <button type="button" data-close="account-import-dialog">取消</button>
-        <button id="account-import-confirm" class="primary" type="button" disabled>确认导入（新增 0，覆盖 0）</button>
+        <button type="button" data-close="account-import-dialog" data-i18n="取消">取消</button>
+        <button id="account-import-confirm" class="primary" type="button" disabled data-i18n="确认导入（新增 0，覆盖 0）">确认导入（新增 0，覆盖 0）</button>
       </div>
     </dialog>
     <dialog id="account-copy-fallback-dialog" aria-labelledby="account-copy-fallback-title">
       <div class="dialog-title">
-        <h2 id="account-copy-fallback-title">手动复制账号</h2>
-        <button type="button" data-close="account-copy-fallback-dialog" aria-label="关闭">×</button>
+        <h2 id="account-copy-fallback-title" data-i18n="手动复制账号">手动复制账号</h2>
+        <button type="button" data-close="account-copy-fallback-dialog" aria-label="关闭" data-i18n-aria-label="关闭">×</button>
       </div>
-      <p class="hint">浏览器未能写入剪贴板。请复制下方已选中的 JSON，内容含账号凭据。</p>
-      <textarea id="account-copy-fallback-text" aria-label="待复制的账号 JSON" rows="8" readonly></textarea>
+      <p class="hint" data-i18n="浏览器未能写入剪贴板。请复制下方已选中的 JSON，内容含账号凭据。">浏览器未能写入剪贴板。请复制下方已选中的 JSON，内容含账号凭据。</p>
+      <textarea id="account-copy-fallback-text" aria-label="待复制的账号 JSON" data-i18n-aria-label="待复制的账号 JSON" rows="8" readonly></textarea>
       <div class="dialog-actions">
-        <button type="button" data-close="account-copy-fallback-dialog">关闭</button>
+        <button type="button" data-close="account-copy-fallback-dialog" data-i18n="关闭">关闭</button>
       </div>
     </dialog>
     <dialog id="account-dialog">
       <form id="account-form">
         <div class="dialog-title">
-          <h2 id="account-title">新增账号</h2>
-          <button type="button" data-close="account-dialog" aria-label="关闭">×</button>
+          <h2 id="account-title" data-i18n="新增账号">新增账号</h2>
+          <button type="button" data-close="account-dialog" aria-label="关闭" data-i18n-aria-label="关闭">×</button>
         </div>
         <div class="form-grid">
-          <label class="wide">账号类型<select id="account-preset"></select></label>
+          <label class="wide"><span data-i18n="账号类型">账号类型</span><select id="account-preset"></select></label>
           <label>SDK<select id="account-sdk"></select></label>
-          <label>平台<select id="account-platform"></select></label>
-          <label>型号<select id="account-model"></select></label>
-          <label>连接类型<select id="account-server-type"></select></label>
-          <label class="check"><input id="account-auto" type="checkbox" />自动配置服务器</label>
-          <label class="check"><input id="account-debug" type="checkbox" />调试模式</label>
+          <label><span data-i18n="平台">平台</span><select id="account-platform"></select></label>
+          <label><span data-i18n="型号">型号</span><select id="account-model"></select></label>
+          <label><span data-i18n="连接类型">连接类型</span><select id="account-server-type"></select></label>
+          <label class="check"><input id="account-auto" type="checkbox" /><span data-i18n="自动配置服务器">自动配置服务器</span></label>
+          <label class="check"><input id="account-debug" type="checkbox" /><span data-i18n="调试模式">调试模式</span></label>
         </div>
         <p id="account-note"></p>
         <div id="account-qr-bind-bar" hidden>
           <div>
-            <strong>QQ 官方扫码填入</strong>
-            <p class="hint">扫码仅填入当前表单。核对后点击「确定」，再点击「保存并应用」使配置生效。</p>
+            <strong data-i18n="QQ 官方扫码填入">QQ 官方扫码填入</strong>
+            <p class="hint" data-i18n="扫码仅填入当前表单。核对后点击「确定」，再点击「保存并应用」使配置生效。">扫码仅填入当前表单。核对后点击「确定」，再点击「保存并应用」使配置生效。</p>
           </div>
-          <button id="account-qr-fill" type="button">扫码获取 AppID / AppSecret</button>
+          <button id="account-qr-fill" type="button" data-i18n="扫码获取 AppID / AppSecret">扫码获取 AppID / AppSecret</button>
         </div>
         <div id="account-fields" class="form-grid"></div>
         <section id="webhook-fields" hidden>
-          <label>Webhook 回调地址<input id="webhook-url" readonly /></label>
+          <label><span data-i18n="Webhook 回调地址">Webhook 回调地址</span><input id="webhook-url" readonly /></label>
           <div class="toolbar">
-            <button id="webhook-refresh" type="button">刷新地址</button>
-            <button id="webhook-copy" type="button">复制地址</button>
+            <button id="webhook-refresh" type="button" data-i18n="刷新地址">刷新地址</button>
+            <button id="webhook-copy" type="button" data-i18n="复制地址">复制地址</button>
           </div>
           <p id="webhook-cert"></p>
         </section>
         <section id="qsign-fields" hidden>
-          <h3>签名服务器</h3>
-          <label>签名协议<select id="qsign-protocol"></select></label>
-          <p id="qsign-local-note" hidden>OlivOS 将同步为你自动配置本地 AstralQsign 服务。</p>
+          <h3 data-i18n="签名服务器">签名服务器</h3>
+          <label><span data-i18n="签名协议">签名协议</span><select id="qsign-protocol"></select></label>
+          <p id="qsign-local-note" hidden data-i18n="OlivOS 将同步为你自动配置本地 AstralQsign 服务。">OlivOS 将同步为你自动配置本地 AstralQsign 服务。</p>
           <div id="qsign-rows"></div>
-          <button type="button" id="qsign-add">添加签名服务器</button>
+          <button type="button" id="qsign-add" data-i18n="添加签名服务器">添加签名服务器</button>
         </section>
         <details>
-          <summary>服务字段与扩展配置</summary>
+          <summary data-i18n="服务字段与扩展配置">服务字段与扩展配置</summary>
           <div id="account-extra-fields" class="form-grid"></div>
           <label>
-            extends（JSON 对象）
+            <span data-i18n="extends（JSON 对象）">extends（JSON 对象）</span>
             <textarea id="account-extends" rows="5" spellcheck="false"></textarea>
           </label>
         </details>
         <p id="account-error" role="alert"></p>
         <p id="account-status" role="status"></p>
         <div class="dialog-actions">
-          <button type="button" data-close="account-dialog">取消</button>
-          <button type="submit" class="primary">确定</button>
+          <button type="button" data-close="account-dialog" data-i18n="取消">取消</button>
+          <button type="submit" class="primary" data-i18n="确定">确定</button>
         </div>
       </form>
     </dialog>
     <dialog id="plugin-batch-dialog" aria-labelledby="plugin-batch-title">
       <div class="dialog-title">
-        <h2 id="plugin-batch-title">插件文件变更批次</h2>
-        <button data-close="plugin-batch-dialog" type="button" aria-label="关闭">×</button>
+        <h2 id="plugin-batch-title" data-i18n="插件文件变更批次">插件文件变更批次</h2>
+        <button data-close="plugin-batch-dialog" type="button" aria-label="关闭" data-i18n-aria-label="关闭">×</button>
       </div>
       <div class="opk-batch-content">
         <p class="hint" id="plugin-batch-location"></p>
         <div id="plugin-batch-drop" class="opk-drop">
-          <label for="plugin-batch-input">选择或拖入 .opk 文件（可多选）</label>
+          <label for="plugin-batch-input" data-i18n="选择或拖入 .opk 文件（可多选）">选择或拖入 .opk 文件（可多选）</label>
           <input id="plugin-batch-input" type="file" accept=".opk" multiple />
         </div>
         <div id="plugin-batch-feedback" role="status"></div>
@@ -1047,22 +1062,22 @@
         <section id="plugin-batch-plan" aria-labelledby="plugin-batch-plan-title" tabindex="-1" hidden></section>
       </div>
       <div class="dialog-actions opk-toolbar">
-        <button id="plugin-batch-clear" type="button">清空全部变更</button>
-        <button id="plugin-batch-validate" type="button" class="primary">确认执行（上传 0 / 删除 0）</button>
-        <button id="plugin-batch-confirm" type="button" class="danger" hidden>确认提交变更</button>
+        <button id="plugin-batch-clear" type="button" data-i18n="清空全部变更">清空全部变更</button>
+        <button id="plugin-batch-validate" type="button" class="primary" data-i18n="确认执行（上传 0 / 删除 0）">确认执行（上传 0 / 删除 0）</button>
+        <button id="plugin-batch-confirm" type="button" class="danger" hidden data-i18n="确认提交变更">确认提交变更</button>
       </div>
     </dialog>
     <dialog id="menu-dialog">
       <div class="dialog-title">
-        <h2 id="menu-title">插件菜单</h2>
-        <button data-close="menu-dialog" aria-label="关闭">×</button>
+        <h2 id="menu-title" data-i18n="插件菜单">插件菜单</h2>
+        <button data-close="menu-dialog" aria-label="关闭" data-i18n-aria-label="关闭">×</button>
       </div>
       <dl id="menu-meta" class="plugin-meta">
-        <dt>命名空间</dt>
+        <dt data-i18n="命名空间">命名空间</dt>
         <dd id="menu-namespace"></dd>
-        <dt>优先级</dt>
+        <dt data-i18n="优先级">优先级</dt>
         <dd id="menu-priority"></dd>
-        <dt>介绍</dt>
+        <dt data-i18n="介绍">介绍</dt>
         <dd id="menu-info"></dd>
       </dl>
       <div id="menu-items"></div>
@@ -1070,31 +1085,31 @@
     </dialog>
     <dialog id="qr-dialog" aria-labelledby="qr-title">
       <div class="dialog-title">
-        <h2 id="qr-title">扫码登录</h2>
-        <button data-close="qr-dialog" aria-label="关闭">×</button>
+        <h2 id="qr-title" data-i18n="扫码登录">扫码登录</h2>
+        <button data-close="qr-dialog" aria-label="关闭" data-i18n-aria-label="关闭">×</button>
       </div>
       <div id="qr-jump" hidden>
-        <p id="qr-jump-hint" class="hint">将跳转到 QQ 完成官方机器人授权。也可以改用二维码或网页授权。</p>
+        <p id="qr-jump-hint" class="hint" data-i18n="将跳转到 QQ 完成官方机器人授权。也可以改用二维码或网页授权。">将跳转到 QQ 完成官方机器人授权。也可以改用二维码或网页授权。</p>
         <div id="qr-jump-actions">
-          <a id="qr-qq-jump" class="button-link primary" aria-describedby="qr-jump-hint">在 QQ 中登录</a>
-          <button id="qr-toggle-code" type="button" aria-controls="qr-code" aria-expanded="false">改用二维码</button>
+          <a id="qr-qq-jump" class="button-link primary" aria-describedby="qr-jump-hint" data-i18n="在 QQ 中登录">在 QQ 中登录</a>
+          <button id="qr-toggle-code" type="button" aria-controls="qr-code" aria-expanded="false" data-i18n="改用二维码">改用二维码</button>
         </div>
       </div>
       <div id="qr-code">
-        <img id="qr-image" alt="账号登录二维码" hidden />
-        <a id="qr-link" target="_blank" rel="noopener noreferrer" hidden>打开扫码登录页面</a>
+        <img id="qr-image" alt="账号登录二维码" data-i18n-alt="账号登录二维码" hidden />
+        <a id="qr-link" target="_blank" rel="noopener noreferrer" hidden data-i18n="打开扫码登录页面">打开扫码登录页面</a>
       </div>
       <div id="qr-confirm" hidden>
         <p id="qr-confirm-message" role="alert"></p>
         <div class="dialog-actions">
-          <button id="qr-confirm-skip" type="button">跳过</button>
-          <button id="qr-confirm-accept" type="button" class="primary">仅更新 AppSecret 并保存</button>
+          <button id="qr-confirm-skip" type="button" data-i18n="跳过">跳过</button>
+          <button id="qr-confirm-accept" type="button" class="primary" data-i18n="仅更新 AppSecret 并保存">仅更新 AppSecret 并保存</button>
         </div>
       </div>
       <p id="qr-status" role="status" hidden></p>
       <div id="qr-actions" class="dialog-actions" hidden>
-        <button id="qr-refresh" type="button">刷新二维码</button>
-        <button type="button" data-close="qr-dialog">取消</button>
+        <button id="qr-refresh" type="button" data-i18n="刷新二维码">刷新二维码</button>
+        <button type="button" data-close="qr-dialog" data-i18n="取消">取消</button>
       </div>
     </dialog>
   </body>

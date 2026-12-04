@@ -14,12 +14,14 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 @Desc      :   None
 '''
 
+import contextvars
 import copy
 import os
 
 import OlivOS
 
 LANGUAGE_ENV = 'OLIVOS_LANGUAGE'
+_REQUEST_LANGUAGE = contextvars.ContextVar('olivos_request_language', default=None)
 
 
 def available_languages():
@@ -27,7 +29,20 @@ def available_languages():
 
 
 def get_language():
-    return OlivOS.L10NDataAPI.flagL10NSelection
+    '''请求级语言优先，未设置时使用进程语言。'''
+    return _REQUEST_LANGUAGE.get() or OlivOS.L10NDataAPI.flagL10NSelection
+
+
+def use_request_language(language):
+    '''为当前请求选择语言；返回的 token 必须交给 reset_request_language。'''
+    if language not in OlivOS.L10NDataAPI.dictL10NSTR:
+        return None
+    return _REQUEST_LANGUAGE.set(language)
+
+
+def reset_request_language(token):
+    if token is not None:
+        _REQUEST_LANGUAGE.reset(token)
 
 
 def set_language(language, persist_env=True):
@@ -50,7 +65,7 @@ def t(srcWord: str, *spec, **kwargs):
 
 
 def getTrans(srcWord: str, spec: list, prefix: 'str|None' = None):
-    return getTransByL10N(srcWord, spec, OlivOS.L10NDataAPI.flagL10NSelection, prefix)
+    return getTransByL10N(srcWord, spec, get_language(), prefix)
 
 
 def getTransByL10N(srcWord: str, spec: list, L10N: str, prefix: 'str|None' = None):
@@ -84,7 +99,7 @@ def getTransByL10N(srcWord: str, spec: list, L10N: str, prefix: 'str|None' = Non
 
 
 def getText(key: str, spec: list):
-    return getTextByL10N(key, spec, OlivOS.L10NDataAPI.flagL10NSelection)
+    return getTextByL10N(key, spec, get_language())
 
 
 def getTextByL10N(key: str, spec: list, L10N: str):

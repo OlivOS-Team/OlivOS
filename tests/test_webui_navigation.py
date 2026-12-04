@@ -6665,3 +6665,24 @@ def test_plugin_files_renders_operable_opks_above_source_plugins(browser, width,
         'sourcesHidden': False,
         'noTopDividerWhenTableHidden': True,
     }, source_only_metrics
+
+
+@pytest.mark.browser
+def test_language_switch_localizes_static_and_dynamic_text(browser):
+    driver = browser.driver
+    driver.execute_script("document.querySelector('#sidebar [data-language-toggle]').click()")
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.documentElement.lang === 'en-US'"))
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.querySelector('#navigation [data-page=dashboard] .nav-label').textContent === 'Dashboard'"))
+    theme_label = driver.execute_script(
+        "return document.querySelector('#sidebar [data-theme-toggle]').getAttribute('aria-label')")
+    assert theme_label in ('Switch to dark mode', 'Switch to light mode')
+    browser.click('[data-page="accounts"]')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.getElementById('page-title').textContent === 'Accounts'"))
+    driver.refresh()
+    browser.wait.until(lambda _: driver.execute_script(
+        "return !document.getElementById('shell').hidden && document.documentElement.lang === 'en-US'"))
+    assert driver.execute_script(
+        "return document.getElementById('page-title').textContent") == 'Accounts'

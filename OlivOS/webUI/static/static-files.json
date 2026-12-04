@@ -14,6 +14,7 @@
   },
   "static": [
     "static-files.json",
+    "i18n.js",
     "app.js",
     "timezone-cities-zh.js",
     "theme.js",
