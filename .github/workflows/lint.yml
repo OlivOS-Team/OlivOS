@@ -23,7 +23,7 @@ jobs:
 
     - name: Run L10N Check
       run: |
-        python ./tools/lint/l10n_check.py
+        python ./tools/lint/l10n_check.py --hardcoded
 
     - name: Upload Flake8 Output
       if: failure()
