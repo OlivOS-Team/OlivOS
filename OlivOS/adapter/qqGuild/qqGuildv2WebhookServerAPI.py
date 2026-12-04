@@ -520,29 +520,23 @@ class server(OlivOS.API.Proc_templet):
                 tmp_fail_count = 0
                 self.log(
                     2,
-                    OlivOS.L10NAPI.getTrans(
+                    OlivOS.L10NAPI.t(
                         'OlivOS qqGuildv2 webhook server [{0}] alive [{1}]s handled [{2}] request(s)',
-                        [
-                            self.Proc_config['Flask_name'],
-                            int(time.monotonic() - tmp_start_time),
-                            int(self.Proc_data.get('rx_count', 0))
-                        ],
-                        modelName
-                    )
+                        self.Proc_config['Flask_name'],
+                        int(time.monotonic() - tmp_start_time),
+                        int(self.Proc_data.get('rx_count', 0)),
+                        prefix=modelName)
                 )
             else:
                 tmp_fail_count += 1
                 self.log(
                     3,
-                    OlivOS.L10NAPI.getTrans(
+                    OlivOS.L10NAPI.t(
                         'OlivOS qqGuildv2 webhook server [{0}] self check failed [{1}] time(s), '
                         'the service may be stuck',
-                        [
-                            self.Proc_config['Flask_name'],
-                            tmp_fail_count
-                        ],
-                        modelName
-                    )
+                        self.Proc_config['Flask_name'],
+                        tmp_fail_count,
+                        prefix=modelName)
                 )
 
     def _json_response(self, payload_obj, status=200):
@@ -562,14 +556,11 @@ class server(OlivOS.API.Proc_templet):
     def _unauthorized_response(self, reason):
         self.log(
             3,
-            OlivOS.L10NAPI.getTrans(
+            OlivOS.L10NAPI.t(
                 'OlivOS qqGuildv2 webhook server [{0}] auth failed [{1}]',
-                [
-                    self.Proc_config['Flask_name'],
-                    str(reason)
-                ],
-                modelName
-            )
+                self.Proc_config['Flask_name'],
+                str(reason),
+                prefix=modelName)
         )
         return Response('', status=401)
 
@@ -648,29 +639,23 @@ class server(OlivOS.API.Proc_templet):
         except Exception as error:
             self.log(
                 3,
-                OlivOS.L10NAPI.getTrans(
+                OlivOS.L10NAPI.t(
                     'OlivOS qqGuildv2 webhook server [{0}] payload error [{1}: {2}]',
-                    [
-                        self.Proc_config['Flask_name'],
-                        type(error).__name__,
-                        str(error)
-                    ],
-                    modelName
-                )
+                    self.Proc_config['Flask_name'],
+                    type(error).__name__,
+                    str(error),
+                    prefix=modelName)
             )
             return self._ack_response()
         if type(payload_obj) is not dict:
             self.log(
                 3,
-                OlivOS.L10NAPI.getTrans(
+                OlivOS.L10NAPI.t(
                     'OlivOS qqGuildv2 webhook server [{0}] payload error [{1}: {2}]',
-                    [
-                        self.Proc_config['Flask_name'],
-                        'ValueError',
-                        'invalid gateway payload'
-                    ],
-                    modelName
-                )
+                    self.Proc_config['Flask_name'],
+                    'ValueError',
+                    'invalid gateway payload',
+                    prefix=modelName)
             )
             return self._ack_response()
         tmp_op = payload_obj.get('op', None)
@@ -691,11 +676,10 @@ class server(OlivOS.API.Proc_templet):
             return self._unauthorized_response('invalid signature [%s]' % str(tmp_bot_info.id))
         self.log(
             0,
-            OlivOS.L10NAPI.getTrans(
+            OlivOS.L10NAPI.t(
                 'OlivOS qqGuildv2 webhook server [{0}] auth ACK',
-                [self.Proc_config['Flask_name']],
-                modelName
-            )
+                self.Proc_config['Flask_name'],
+                prefix=modelName)
         )
         if tmp_op == 0:
             tmp_payload_id = payload_obj.get('id', None)
@@ -753,11 +737,10 @@ class server(OlivOS.API.Proc_templet):
             return self._unauthorized_response('validation sign failed')
         self.log(
             2,
-            OlivOS.L10NAPI.getTrans(
+            OlivOS.L10NAPI.t(
                 'OlivOS qqGuildv2 webhook server [{0}] callback verified',
-                [self.Proc_config['Flask_name']],
-                modelName
-            )
+                self.Proc_config['Flask_name'],
+                prefix=modelName)
         )
         return self._json_response({
             'plain_token': plain_token,
@@ -777,15 +760,12 @@ class server(OlivOS.API.Proc_templet):
         except Exception as error:
             self.log(
                 3,
-                OlivOS.L10NAPI.getTrans(
+                OlivOS.L10NAPI.t(
                     'OlivOS qqGuildv2 webhook server [{0}] payload error [{1}: {2}]',
-                    [
-                        self.Proc_config['Flask_name'],
-                        type(error).__name__,
-                        str(error)
-                    ],
-                    modelName
-                )
+                    self.Proc_config['Flask_name'],
+                    type(error).__name__,
+                    str(error),
+                    prefix=modelName)
             )
         return self._ack_response()
 
@@ -811,27 +791,21 @@ class server(OlivOS.API.Proc_templet):
                 tmp_fail = '; '.join(tmp_ssl_failed)
             self.log(
                 3,
-                OlivOS.L10NAPI.getTrans(
+                OlivOS.L10NAPI.t(
                     'OlivOS qqGuildv2 webhook server [{0}] missing HTTPS cert [{1}] [{2}]',
-                    [
-                        self.Proc_config['Flask_name'],
-                        tmp_search,
-                        tmp_fail
-                    ],
-                    modelName
-                )
+                    self.Proc_config['Flask_name'],
+                    tmp_search,
+                    tmp_fail,
+                    prefix=modelName)
             )
         else:
             self.log(
                 2,
-                OlivOS.L10NAPI.getTrans(
+                OlivOS.L10NAPI.t(
                     'OlivOS qqGuildv2 webhook server [{0}] loaded HTTPS certs [{1}]',
-                    [
-                        self.Proc_config['Flask_name'],
-                        str(len(tmp_pairs))
-                    ],
-                    modelName
-                )
+                    self.Proc_config['Flask_name'],
+                    str(len(tmp_pairs)),
+                    prefix=modelName)
             )
         tmp_watchdog = threading.Thread(
             target=self._run_watchdog,
@@ -841,14 +815,11 @@ class server(OlivOS.API.Proc_templet):
         if self.Proc_config['config'].debug_mode:
             self.log(
                 2,
-                OlivOS.L10NAPI.getTrans(
+                OlivOS.L10NAPI.t(
                     'OlivOS qqGuildv2 webhook server [{0}] is running on [{1}]',
-                    [
-                        self.Proc_config['Flask_name'],
-                        self._get_listen_url()
-                    ],
-                    modelName
-                )
+                    self.Proc_config['Flask_name'],
+                    self._get_listen_url(),
+                    prefix=modelName)
             )
             try:
                 tmp_watchdog.start()
@@ -906,28 +877,22 @@ class server(OlivOS.API.Proc_templet):
             except Exception as error:
                 self.log(
                     3,
-                    OlivOS.L10NAPI.getTrans(
+                    OlivOS.L10NAPI.t(
                         'OlivOS qqGuildv2 webhook server [{0}] failed to listen on [{1}]: {2}',
-                        [
-                            self.Proc_config['Flask_name'],
-                            tmp_listen_text,
-                            '%s: %s' % (type(error).__name__, str(error))
-                        ],
-                        modelName
-                    )
+                        self.Proc_config['Flask_name'],
+                        tmp_listen_text,
+                        '%s: %s' % (type(error).__name__, str(error)),
+                        prefix=modelName)
                 )
                 raise
             self._webhook_last_ready.value = time.monotonic()
             self.log(
                 2,
-                OlivOS.L10NAPI.getTrans(
+                OlivOS.L10NAPI.t(
                     'OlivOS qqGuildv2 webhook server [{0}] is running on [{1}]',
-                    [
-                        self.Proc_config['Flask_name'],
-                        self._get_listen_url()
-                    ],
-                    modelName
-                )
+                    self.Proc_config['Flask_name'],
+                    self._get_listen_url(),
+                    prefix=modelName)
             )
             try:
                 tmp_watchdog.start()

@@ -119,10 +119,10 @@ class server(OlivOS.API.Proc_templet):
         while self.flag_run:
             releaseDir('./lib')
             if not os.path.exists('./lib/walle-q.exe'):
-                self.log(3, OlivOS.L10NAPI.getTrans(
-                    'OlivOS libWQEXEModel server [{0}] can`t found target lib',
-                    [self.Proc_name], modelName
-                ))
+                self.log(3, OlivOS.L10NAPI.t(
+                                'OlivOS libWQEXEModel server [{0}] can`t found target lib',
+                                self.Proc_name,
+                                prefix=modelName))
                 break
             releaseDir('./conf')
             releaseDir('./conf/walleq')
@@ -137,10 +137,10 @@ class server(OlivOS.API.Proc_templet):
                 'walleq_show_iPad',
                 'walleq_show_Android_Pad'
             ]:
-                self.log(2, OlivOS.L10NAPI.getTrans(
-                    'OlivOS libWQEXEModel server [{0}] will run under visiable mode',
-                    [self.Proc_name], modelName
-                ))
+                self.log(2, OlivOS.L10NAPI.t(
+                                'OlivOS libWQEXEModel server [{0}] will run under visiable mode',
+                                self.Proc_name,
+                                prefix=modelName))
                 self.clear_walleq()
                 self.Proc_data['check_qrcode_flag'] = False
                 self.Proc_data['check_stdin'] = False
@@ -171,19 +171,19 @@ class server(OlivOS.API.Proc_templet):
                 ).start()
                 self.get_model_stdout(model_Proc)
                 # model_Proc.communicate(timeout = None)
-                self.log(3, OlivOS.L10NAPI.getTrans(
-                    'OlivOS libWQEXEModel server [{0}] will retry in 10s...',
-                    [self.Proc_name], modelName
-                ))
+                self.log(3, OlivOS.L10NAPI.t(
+                                'OlivOS libWQEXEModel server [{0}] will retry in 10s...',
+                                self.Proc_name,
+                                prefix=modelName))
                 self.Proc_data['model_Proc'] = None
                 time.sleep(8)
             elif self.Proc_data['bot_info_dict'].platform['model'] in [
                 'walleq_show_old'
             ]:
-                self.log(2, OlivOS.L10NAPI.getTrans(
-                    'OlivOS libWQEXEModel server [{0}] will run under visiable mode',
-                    [self.Proc_name], modelName
-                ))
+                self.log(2, OlivOS.L10NAPI.t(
+                                'OlivOS libWQEXEModel server [{0}] will run under visiable mode',
+                                self.Proc_name,
+                                prefix=modelName))
                 tmp_env = dict(os.environ)
                 subprocess.call(
                     'start cmd /K "title WalleQ For OlivOS|..\\..\\..\\lib\\walle-q.exe"',
@@ -245,12 +245,11 @@ class server(OlivOS.API.Proc_templet):
                     ('onebot', 'default')
                 ])
             except Exception as e:
-                self.log(4, OlivOS.L10NAPI.getTrans('OlivOS libWQEXEModel failed: {0}\n{1}', [
-                        str(e),
-                        traceback.format_exc()
-                    ],
-                    modelName
-                ))
+                self.log(4, OlivOS.L10NAPI.t(
+                                'OlivOS libWQEXEModel failed: {0}\n{1}',
+                                str(e),
+                                traceback.format_exc(),
+                                prefix=modelName))
 
     def send_init_event(self):
         self.sendControlEventSend(

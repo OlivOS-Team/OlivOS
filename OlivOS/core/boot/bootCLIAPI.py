@@ -73,8 +73,7 @@ def _language_from_argv(argv):
 
 
 def _message(source, *spec, language=None):
-    return L10NAPI.getTransByL10N(
-        source, list(spec), language or L10NAPI.get_language())
+    return L10NAPI.t(source, *list(spec), language=language or L10NAPI.get_language())
 
 
 def apply_language(argv):

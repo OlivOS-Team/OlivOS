@@ -330,79 +330,70 @@ class server(OlivOS.API.Proc_templet):
         """服务器启动时的处理"""
         self.log(
             2,
-            OlivOS.L10NAPI.getTrans(
+            OlivOS.L10NAPI.t(
                 'OlivOS onebotV11 host server [{0}] is running on [{1}]',
-                [
-                    self.Proc_name,
-                    f"ws://{self.conf.host}:{self.conf.port}"
-                ],
-                modelName
-            )
+                self.Proc_name,
+                f"ws://{self.conf.host}:{self.conf.port}",
+                prefix=modelName)
         )
 
     def on_open(self) -> None:
         """连接建立时的处理"""
         self.log(
             2,
-            OlivOS.L10NAPI.getTrans(
+            OlivOS.L10NAPI.t(
                 'OlivOS onebotV11 host server [{0}] websocket link start',
-                [self.Proc_name],
-                modelName
-            )
+                self.Proc_name,
+                prefix=modelName)
         )
 
     def on_close(self) -> None:
         """连接关闭时的处理"""
         self.log(
             2,
-            OlivOS.L10NAPI.getTrans(
+            OlivOS.L10NAPI.t(
                 'OlivOS onebotV11 host server [{0}] websocket link close',
-                [self.Proc_name],
-                modelName
-            )
+                self.Proc_name,
+                prefix=modelName)
         )
 
     def on_lost(self) -> None:
         """连接丢失时的处理"""
         self.log(
             3,
-            OlivOS.L10NAPI.getTrans(
-                'OlivOS onebotV11 host server [{0}] websocket link lost',
-                [self.Proc_name],
-                modelName
-            )
+            OlivOS.L10NAPI.t('OlivOS onebotV11 host server [{0}] websocket link lost', self.Proc_name, prefix=modelName)
         )
 
     def on_error(self, error: Exception) -> None:
         """发生错误时的处理"""
         self.log(
             4,
-            OlivOS.L10NAPI.getTrans(
+            OlivOS.L10NAPI.t(
                 'OlivOS onebotV11 host server [{0}] websocket link error: \n{1}',
-                [self.Proc_name, traceback.format_exc()],
-                modelName
-            )
+                self.Proc_name,
+                traceback.format_exc(),
+                prefix=modelName)
         )
 
     def on_occupy(self) -> None:
         self.log(
             3,
-            OlivOS.L10NAPI.getTrans(
+            OlivOS.L10NAPI.t(
                 'OlivOS onebotV11 host server [{0}] websocket link port [{1}] is in use',
-                [self.Proc_name, self.conf.port],
-                modelName
-            )
+                self.Proc_name,
+                self.conf.port,
+                prefix=modelName)
         )
 
     def on_unauth(self, token: str) -> None:
         """未验证通过的处理"""
         self.log(
             3,
-            OlivOS.L10NAPI.getTrans(
+            OlivOS.L10NAPI.t(
                 'OlivOS onebotV11 host server [{0}] websocket link unauthorized token: [{1}]',
-                [self.Proc_name, token],
-                modelName
-            )
+                self.Proc_name,
+                token,
+                prefix=modelName)
         )
 
 

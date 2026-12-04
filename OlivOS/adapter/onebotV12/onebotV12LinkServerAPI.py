@@ -75,9 +75,7 @@ class server(OlivOS.API.Proc_templet):
         self.Proc_data['platform_bot_info_dict'] = None
 
     def run(self):
-        self.log(2, OlivOS.L10NAPI.getTrans(
-            'OlivOS onebotV12 link server [{0}] is running', [self.Proc_name], modelName
-        ))
+        self.log(2, OlivOS.L10NAPI.t('OlivOS onebotV12 link server [{0}] is running', self.Proc_name, prefix=modelName))
         threading.Thread(
             target=self.message_router,
             args=()
@@ -96,11 +94,11 @@ class server(OlivOS.API.Proc_templet):
                 self.Proc_data['extend_data']['websocket_url'] = None
             if self.Proc_data['extend_data']['websocket_url'] is not None:
                 self.run_websocket_rx_connect_start()
-            self.log(3, OlivOS.L10NAPI.getTrans(
-                'OlivOS onebotV12 link server [{0}] websocket link will retry in {1}s',
-                [self.Proc_name, str(4)],
-                modelName
-            ))
+            self.log(3, OlivOS.L10NAPI.t(
+                            'OlivOS onebotV12 link server [{0}] websocket link will retry in {1}s',
+                            self.Proc_name,
+                            str(4),
+                            prefix=modelName))
             time.sleep(4)
 
     def on_message(self, ws, message):
@@ -121,25 +119,22 @@ class server(OlivOS.API.Proc_templet):
             pass
 
     def on_error(self, ws, error):
-        self.log(0, OlivOS.L10NAPI.getTrans(
-            'OlivOS onebotV12 link server [{0}] websocket link error',
-            [self.Proc_name],
-            modelName
-        ))
+        self.log(0, OlivOS.L10NAPI.t(
+                        'OlivOS onebotV12 link server [{0}] websocket link error',
+                        self.Proc_name,
+                        prefix=modelName))
 
     def on_close(self, ws, close_status_code, close_msg):
-        self.log(0, OlivOS.L10NAPI.getTrans(
-            'OlivOS onebotV12 link server [{0}] websocket link close',
-            [self.Proc_name],
-            modelName
-        ))
+        self.log(0, OlivOS.L10NAPI.t(
+                        'OlivOS onebotV12 link server [{0}] websocket link close',
+                        self.Proc_name,
+                        prefix=modelName))
 
     def on_open(self, ws):
-        self.log(2, OlivOS.L10NAPI.getTrans(
-            'OlivOS onebotV12 link server [{0}] websocket link start',
-            [self.Proc_name],
-            modelName
-        ))
+        self.log(2, OlivOS.L10NAPI.t(
+                        'OlivOS onebotV12 link server [{0}] websocket link start',
+                        self.Proc_name,
+                        prefix=modelName))
 
     def run_websocket_rx_connect_start(self):
         websocket.enableTrace(False)
@@ -161,11 +156,10 @@ class server(OlivOS.API.Proc_templet):
         self.Proc_data['extend_data']['pulse_interval'] = None
         self.Proc_data['extend_data']['ws_obj'] = None
         self.Proc_data['extend_data']['ws_item'] = None
-        self.log(2, OlivOS.L10NAPI.getTrans(
-            'OlivOS onebotV12 link server [{0}] websocket link lost',
-            [self.Proc_name],
-            modelName
-        ))
+        self.log(2, OlivOS.L10NAPI.t(
+                        'OlivOS onebotV12 link server [{0}] websocket link lost',
+                        self.Proc_name,
+                        prefix=modelName))
 
     def message_router(self):
         while True:

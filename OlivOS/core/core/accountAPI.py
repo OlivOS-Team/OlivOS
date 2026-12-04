@@ -46,10 +46,12 @@ def _nickname_lookup_signature(bot, request_id):
 class Account(object):
     def load(path, logger_proc, safe_mode=False, strict=False):
         def report(field, reason):
-            message = OlivOS.L10NAPI.getTrans(
-                'Account config [{0}], field [{1}]: {2}. The invalid entry is skipped; startup will continue.',
-                [str(path), field, reason], modelName
-            )
+            message = OlivOS.L10NAPI.t(
+                          'Account config [{0}], field [{1}]: {2}. The invalid entry is skipped; startup will continue.',  # noqa: E501
+                          str(path),
+                          field,
+                          reason,
+                          prefix=modelName)
             logger_proc.log(4, message)
             return message
 
@@ -57,24 +59,24 @@ class Account(object):
             with open(path, 'r', encoding='utf-8') as account_conf_f:
                 account_conf = json.load(account_conf_f)
         except FileNotFoundError:
-            logger_proc.log(3, OlivOS.L10NAPI.getTrans('init account from [{0}] ... failed', [path], modelName))
+            logger_proc.log(3, OlivOS.L10NAPI.t('init account from [{0}] ... failed', path, prefix=modelName))
             if strict:
-                raise ValueError(OlivOS.L10NAPI.getTrans(
-                    'cannot read the account file or parse its JSON; check encoding and syntax', [], modelName
-                )) from None
+                raise ValueError(OlivOS.L10NAPI.t(
+                                     'cannot read the account file or parse its JSON; check encoding and syntax',
+                                     prefix=modelName)) from None
             account_conf = default_account_conf
-            logger_proc.log(2, OlivOS.L10NAPI.getTrans('init account from default ... done', [], modelName))
+            logger_proc.log(2, OlivOS.L10NAPI.t('init account from default ... done', prefix=modelName))
         except (OSError, UnicodeError, ValueError):
-            message = report('account', OlivOS.L10NAPI.getTrans(
-                'cannot read the account file or parse its JSON; check encoding and syntax', [], modelName
-            ))
+            message = report('account', OlivOS.L10NAPI.t(
+                                            'cannot read the account file or parse its JSON; check encoding and syntax',
+                                            prefix=modelName))
             if strict:
                 raise ValueError(message) from None
             return {}
         else:
-            logger_proc.log(2, OlivOS.L10NAPI.getTrans('init account from [{0}] ... done', [path], modelName))
+            logger_proc.log(2, OlivOS.L10NAPI.t('init account from [{0}] ... done', path, prefix=modelName))
         if type(account_conf) is not dict or type(account_conf.get('account')) is not list:
-            message = report('account', OlivOS.L10NAPI.getTrans('expected {0}', ['array'], modelName))
+            message = report('account', OlivOS.L10NAPI.t('expected {0}', 'array', prefix=modelName))
             if strict:
                 raise ValueError(message)
             return {}
@@ -117,9 +119,9 @@ class Account(object):
                 bot_info_tmp.enable = account_conf_account_this['enable']
             bot_info_tmp.debug_mode = account_conf_account_this['debug']
             if bot_info_tmp.hash in plugin_bot_info_dict:
-                message = report('account[%d].id' % index, OlivOS.L10NAPI.getTrans(
-                    'duplicate account ID under the same SDK and platform; the first entry is retained', [], modelName
-                ))
+                message = report('account[%d].id' % index, OlivOS.L10NAPI.t(
+                                                               'duplicate account ID under the same SDK and platform; the first entry is retained',  # noqa: E501
+                                                               prefix=modelName))
                 if strict:
                     raise ValueError(message)
                 continue
@@ -131,12 +133,13 @@ class Account(object):
                     )
                 except Exception:
                     pass
-            logger_proc.log(2, OlivOS.L10NAPI.getTrans('generate [{0}] account [{1}] as [{2}] ... done', [
-                str(account_conf_account_this['platform_type']),
-                str(account_conf_account_this['id']),
-                bot_info_tmp.hash
-            ], modelName))
-        logger_proc.log(2, OlivOS.L10NAPI.getTrans('generate account ... all done', [], modelName))
+            logger_proc.log(2, OlivOS.L10NAPI.t(
+                                   'generate [{0}] account [{1}] as [{2}] ... done',
+                                   str(account_conf_account_this['platform_type']),
+                                   str(account_conf_account_this['id']),
+                                   bot_info_tmp.hash,
+                                   prefix=modelName))
+        logger_proc.log(2, OlivOS.L10NAPI.t('generate account ... all done', prefix=modelName))
         return plugin_bot_info_dict
 
     def save(path, logger_proc, Account_data, safe_mode=False, protect_existing=False):
@@ -145,10 +148,11 @@ class Account(object):
             try:
                 Account.load(path, logger_proc, strict=True)
             except ValueError:
-                logger_proc.log(4, OlivOS.L10NAPI.getTrans(
-                    'Account config [{0}] contains errors; save was skipped to preserve the original file. '
-                    'Please fix it before saving. Startup will continue.', [str(path)], modelName
-                ))
+                logger_proc.log(4, OlivOS.L10NAPI.t(
+                                       'Account config [{0}] contains errors; save was skipped to preserve the original file. '  # noqa: E501
+                    'Please fix it before saving. Startup will continue.',  # noqa: E131
+                                       str(path),
+                                       prefix=modelName))
                 return False
         tmp_total_account_data = {}
         tmp_total_account_data['account'] = []
@@ -626,7 +630,7 @@ def _validate_account_config(account):
     errors = []
 
     def error(field, source, args=None):
-        errors.append((field, OlivOS.L10NAPI.getTrans(source, args or [], modelName)))
+        errors.append((field, OlivOS.L10NAPI.t(source, *args or [], prefix=modelName)))
 
     def check_fields(data, fields, prefix='', optional=()):
         for field, types in fields.items():

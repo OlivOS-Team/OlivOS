@@ -917,11 +917,10 @@ def getTokenNow(bot_info: bot_info_T):
                 if callable(log_func):
                     log_func(
                         2,
-                        OlivOS.L10NAPI.getTrans(
+                        OlivOS.L10NAPI.t(
                             'OlivOS qqGuildv2SDK bot [{0}] refresh TOKEN',
-                            [plugin_event_bot_hash],
-                            modelName
-                        )
+                            plugin_event_bot_hash,
+                            prefix=modelName)
                     )
             except Exception:
                 traceback.print_exc()
@@ -4486,10 +4485,9 @@ def get_Event_from_SDK(target_event):
             )
             ack_scheduled = _interaction_ack_pool.submit(ack_bot, interaction_id, observation=observation)
             if not ack_scheduled and target_event.log_func is not None:
-                target_event.log_func(3, OlivOS.L10NAPI.getTrans(
-                    'OlivOS qqGuildv2SDK interaction ACK skipped: queue full or worker start failed',
-                    [], modelName
-                ), [(modelName, 'default')])
+                target_event.log_func(3, OlivOS.L10NAPI.t(
+                                             'OlivOS qqGuildv2SDK interaction ACK skipped: queue full or worker start failed',  # noqa: E501
+                                             prefix=modelName), [(modelName, 'default')])
     if (isinstance(event_data, dict) and event_data.get('group_openid')
             and event_type not in ('GROUP_AT_MESSAGE_CREATE', 'GROUP_MESSAGE_CREATE',
                                    'GROUP_DEL_ROBOT', 'INTERACTION_CREATE')):

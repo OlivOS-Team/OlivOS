@@ -366,7 +366,7 @@ class shallow(API.Proc_templet):
         self._schedule = PluginSchedule(self, self.schedule_generation)
         schedule_status = self._schedule.start(self.plugin_models_dict.values())
         self._send_schedule_event('plugin_schedule_status', schedule_status)
-        self.log(2, OlivOS.L10NAPI.getTrans('OlivOS plugin shallow [{0}] is running', [self.Proc_name], modelName))
+        self.log(2, OlivOS.L10NAPI.t('OlivOS plugin shallow [{0}] is running', self.Proc_name, prefix=modelName))
         self.Proc_data['tk_bridge_plugins_ready'] = True
         self.sendPluginList(ready=True)
         self.Proc_data['restart_interval_base'] = time.monotonic()
@@ -596,19 +596,23 @@ class shallow(API.Proc_templet):
                 stamp = time.strftime('%Y-%m-%d ') + slot
                 if stamp != self.Proc_data['restart_at_last']:
                     self.Proc_data['restart_at_last'] = stamp
-                    self.log(2, OlivOS.L10NAPI.getTrans(
-                        'OlivOS plugin shallow [{0}] reached scheduled time [{1}], restarting',
-                        [self.Proc_name, slot], modelName))
+                    self.log(2, OlivOS.L10NAPI.t(
+                                    'OlivOS plugin shallow [{0}] reached scheduled time [{1}], restarting',
+                                    self.Proc_name,
+                                    slot,
+                                    prefix=modelName))
                     self.set_restart()
                     return True
         interval = self.Proc_config['restart_interval']
         if interval > 0 and self.Proc_data['restart_interval_base'] is not None:
             elapsed = time.monotonic() - self.Proc_data['restart_interval_base']
             if elapsed >= interval:
-                self.log(2, OlivOS.L10NAPI.getTrans(
-                    'OlivOS plugin shallow [{0}] ran {1} min, reached restart interval {2} min, restarting',
-                    [self.Proc_name, int(elapsed // 60), self.Proc_config['restart_interval'] / 60],
-                    modelName))
+                self.log(2, OlivOS.L10NAPI.t(
+                                'OlivOS plugin shallow [{0}] ran {1} min, reached restart interval {2} min, restarting',
+                                self.Proc_name,
+                                int(elapsed // 60),
+                                self.Proc_config['restart_interval'] / 60,
+                                prefix=modelName))
                 self.set_restart()
                 return True
         return False
@@ -618,23 +622,13 @@ class shallow(API.Proc_templet):
 
         该接口可以重启整个插件加载器，并重新加载这个插件。
         """
-        self.log(2, OlivOS.L10NAPI.getTrans(
-            'OlivOS plugin shallow [{0}] call restart', [
-                self.Proc_name
-            ],
-            modelName
-        ))
+        self.log(2, OlivOS.L10NAPI.t('OlivOS plugin shallow [{0}] call restart', self.Proc_name, prefix=modelName))
         packet = API.Control.packet('restart_do', self.Proc_name)
         packet.schedule_generation = self.schedule_generation
         self.Proc_info.rx_queue.put(packet, block=False)
 
     def set_check_update(self):
-        self.log(2, OlivOS.L10NAPI.getTrans(
-            'OlivOS plugin shallow [{0}] call check update', [
-                self.Proc_name
-            ],
-            modelName
-        ))
+        self.log(2, OlivOS.L10NAPI.t('OlivOS plugin shallow [{0}] call check update', self.Proc_name, prefix=modelName))
         self.Proc_info.control_queue.put(API.Control.packet('init_type', 'update_get'), block=False)
 
     def get_plugin_list(self):
@@ -668,12 +662,10 @@ class shallow(API.Proc_templet):
             elif plugin_event.plugin_info['func_type'] in ['menu']:
                 pass
             else:
-                self.log(3, OlivOS.L10NAPI.getTrans(
-                    'Account [{0}] not found, please check your account config', [
-                        str(plugin_event.base_info['self_id'])
-                    ],
-                    modelName
-                ))
+                self.log(3, OlivOS.L10NAPI.t(
+                                'Account [{0}] not found, please check your account config',
+                                str(plugin_event.base_info['self_id']),
+                                prefix=modelName))
                 plugin_event.active = False
         if plugin_event.active:
             plugin_event.plugin_info['tx_queue'] = self.Proc_info.tx_queue
@@ -724,21 +716,17 @@ class shallow(API.Proc_templet):
                     plugin_event.get_Event_on_Plugin()
                     self.plugin_event_router(plugin_event, self.plugin_models_dict[plugin_models_index_this]['model'],
                                              plugin_models_index_this)
-                    self.log(0, OlivOS.L10NAPI.getTrans(
-                        'event [{0}] call plugin [{1}] done', [
-                            str(plugin_event.plugin_info['func_type']),
-                            self.plugin_models_dict[plugin_models_index_this]['name']
-                        ],
-                        modelName
-                    ))
+                    self.log(0, OlivOS.L10NAPI.t(
+                                    'event [{0}] call plugin [{1}] done',
+                                    str(plugin_event.plugin_info['func_type']),
+                                    self.plugin_models_dict[plugin_models_index_this]['name'],
+                                    prefix=modelName))
                 if plugin_event.blocked:
-                    self.log(2, OlivOS.L10NAPI.getTrans(
-                        'event [{0}] call blocked by plugin [{1}]', [
-                            str(plugin_event.plugin_info['func_type']),
-                            self.plugin_models_dict[plugin_models_index_this]['name']
-                        ],
-                        modelName
-                    ))
+                    self.log(2, OlivOS.L10NAPI.t(
+                                    'event [{0}] call blocked by plugin [{1}]',
+                                    str(plugin_event.plugin_info['func_type']),
+                                    self.plugin_models_dict[plugin_models_index_this]['name'],
+                                    prefix=modelName))
                     break
         return
 
@@ -791,15 +779,13 @@ class shallow(API.Proc_templet):
                     plugin_model.main.Event.menu(plugin_event=plugin_event, Proc=self)
             except Exception as e:
                 # traceback.print_exc()
-                self.log(4, OlivOS.L10NAPI.getTrans(
-                    'OlivOS plugin [{0}] call [{1}] failed: {2}\n{3}', [
-                        plugin_name,
-                        plugin_event.plugin_info['func_type'],
-                        str(e),
-                        traceback.format_exc()
-                    ],
-                    modelName
-                ))
+                self.log(4, OlivOS.L10NAPI.t(
+                                'OlivOS plugin [{0}] call [{1}] failed: {2}\n{3}',
+                                plugin_name,
+                                plugin_event.plugin_info['func_type'],
+                                str(e),
+                                traceback.format_exc(),
+                                prefix=modelName))
                 OlivOS.statisticsAPI.record_failed()
                 plugin_event.set_block()
         return
@@ -810,14 +796,12 @@ class shallow(API.Proc_templet):
             if plugin_models_index_this in self.plugin_models_dict:
                 new_list.append(plugin_models_index_this)
             else:
-                self.log(4, OlivOS.L10NAPI.getTrans(
-                    'OlivOS plugin [{0}] is skiped by OlivOS plugin shallow [{1}]: {2}', [
-                        plugin_models_index_this,
-                        self.Proc_name,
-                        'namespace failed'
-                    ],
-                    modelName
-                ))
+                self.log(4, OlivOS.L10NAPI.t(
+                                'OlivOS plugin [{0}] is skiped by OlivOS plugin shallow [{1}]: {2}',
+                                plugin_models_index_this,
+                                self.Proc_name,
+                                'namespace failed',
+                                prefix=modelName))
         self.plugin_models_call_list = new_list
 
     def apply_plugin_priority(self, overrides=None):
@@ -850,13 +834,11 @@ class shallow(API.Proc_templet):
                         old_index_dict.get(namespace_this, '?'),
                         index_this
                     ))
-            self.log(2, OlivOS.L10NAPI.getTrans(
-                'OlivOS plugin shallow [{0}] priority order applied: {1}', [
-                    self.Proc_name,
-                    ', '.join(detail_list[:20])
-                ],
-                modelName
-            ))
+            self.log(2, OlivOS.L10NAPI.t(
+                            'OlivOS plugin shallow [{0}] priority order applied: {1}',
+                            self.Proc_name,
+                            ', '.join(detail_list[:20]),
+                            prefix=modelName))
         self.sendPluginList(priority_only=True)
         return self.plugin_models_call_list
 
@@ -889,14 +871,19 @@ class shallow(API.Proc_templet):
                         raise ValueError(f'Data destination must not be a link: {target}')
             shutil.copytree(data_from, data_path, dirs_exist_ok=True)
         except (OSError, ValueError) as error:
-            self.log(4, OlivOS.L10NAPI.getTrans(
-                'OlivOS plugin [{0}] call [{1}] failed: {2}\n{3}',
-                [plugin['name'], 'release_data', str(error), traceback.format_exc()], modelName
-            ))
+            self.log(4, OlivOS.L10NAPI.t(
+                            'OlivOS plugin [{0}] call [{1}] failed: {2}\n{3}',
+                            plugin['name'],
+                            'release_data',
+                            str(error),
+                            traceback.format_exc(),
+                            prefix=modelName))
         else:
-            self.log(2, OlivOS.L10NAPI.getTrans(
-                'OlivOS plugin [{0}] call [{1}] done', [plugin['name'], 'release_data'], modelName
-            ))
+            self.log(2, OlivOS.L10NAPI.t(
+                            'OlivOS plugin [{0}] call [{1}] done',
+                            plugin['name'],
+                            'release_data',
+                            prefix=modelName))
 
     def run_plugin_func(self, plugin_event, func_name):
         for plugin_models_index_this in self.plugin_models_call_list:
@@ -905,35 +892,29 @@ class shallow(API.Proc_templet):
                     if hasattr(self.plugin_models_dict[plugin_models_index_this]['model'].main.Event, func_name):
                         getattr(self.plugin_models_dict[plugin_models_index_this]['model'].main.Event, func_name)(
                             plugin_event=plugin_event, Proc=self)
-                        self.log(2, OlivOS.L10NAPI.getTrans(
-                            'OlivOS plugin [{0}] call [{1}] done', [
-                                self.plugin_models_dict[plugin_models_index_this]['name'],
-                                func_name
-                            ],
-                            modelName
-                        ))
+                        self.log(2, OlivOS.L10NAPI.t(
+                                        'OlivOS plugin [{0}] call [{1}] done',
+                                        self.plugin_models_dict[plugin_models_index_this]['name'],
+                                        func_name,
+                                        prefix=modelName))
                 except Exception as e:
                     if func_name == 'init_after':
                         self.plugin_models_dict[plugin_models_index_this]['schedule_init_failed'] = True
                     # traceback.print_exc()
-                    self.log(4, OlivOS.L10NAPI.getTrans(
-                        'OlivOS plugin [{0}] call [{1}] failed: {2}\n{3}', [
-                            self.plugin_models_dict[plugin_models_index_this]['name'],
-                            func_name,
-                            str(e),
-                            traceback.format_exc()
-                        ],
-                        modelName
-                    ))
+                    self.log(4, OlivOS.L10NAPI.t(
+                                    'OlivOS plugin [{0}] call [{1}] failed: {2}\n{3}',
+                                    self.plugin_models_dict[plugin_models_index_this]['name'],
+                                    func_name,
+                                    str(e),
+                                    traceback.format_exc(),
+                                    prefix=modelName))
             else:
-                self.log(4, OlivOS.L10NAPI.getTrans(
-                    'OlivOS plugin [{0}] is skiped by OlivOS plugin shallow [{1}]: {2}', [
-                        plugin_models_index_this,
-                        self.Proc_name,
-                        'namespace failed'
-                    ],
-                    modelName
-                ))
+                self.log(4, OlivOS.L10NAPI.t(
+                                'OlivOS plugin [{0}] is skiped by OlivOS plugin shallow [{1}]: {2}',
+                                plugin_models_index_this,
+                                self.Proc_name,
+                                'namespace failed',
+                                prefix=modelName))
         return
 
     def sendPluginList(self, ready=False, priority_only=False):
@@ -1075,13 +1056,7 @@ class shallow(API.Proc_templet):
         try:
             items = os.listdir(full_path)
         except Exception as e:
-            self.log(3, OlivOS.L10NAPI.getTrans(
-                'Failed to list directory [{0}]: {1}', [
-                    full_path,
-                    str(e)
-                ],
-                modelName
-            ))
+            self.log(3, OlivOS.L10NAPI.t('Failed to list directory [{0}]: {1}', full_path, str(e), prefix=modelName))
             return []
         has_app_json = 'app.json' in items
         if has_app_json:
@@ -1146,17 +1121,19 @@ class shallow(API.Proc_templet):
             # init 可生成可发布资源；解包目录必须在缓存创建后才回收。
             self._cache_plugin_resources()
         self.plugin_models_call_list = build_plugin_call_order(self.plugin_models_dict, load_plugin_priority())
-        self.log(2, OlivOS.L10NAPI.getTrans(
-            'Total count [{0}] OlivOS plugin is loaded by OlivOS plugin shallow [{1}]',
-            [len(self.plugin_models_dict), self.Proc_name],
-            modelName
-        ))
+        self.log(2, OlivOS.L10NAPI.t(
+                        'Total count [{0}] OlivOS plugin is loaded by OlivOS plugin shallow [{1}]',
+                        len(self.plugin_models_dict),
+                        self.Proc_name,
+                        prefix=modelName))
 
     def _log_plugin_skip(self, path, reason):
-        self.log(4, OlivOS.L10NAPI.getTrans(
-            'OlivOS plugin [{0}] is skiped by OlivOS plugin shallow [{1}]: {2}',
-            [path, self.Proc_name, reason], modelName
-        ))
+        self.log(4, OlivOS.L10NAPI.t(
+                        'OlivOS plugin [{0}] is skiped by OlivOS plugin shallow [{1}]: {2}',
+                        path,
+                        self.Proc_name,
+                        reason,
+                        prefix=modelName))
 
     def _read_plugin_candidate(self, relative_path, is_opk, source_path):
         source_path = os.path.abspath(source_path)
@@ -1280,15 +1257,18 @@ class shallow(API.Proc_templet):
                 plugin['schedule_init_failed'] = True
                 self._log_plugin_skip(plugin['source']['path'], f'init: {error}\n{traceback.format_exc()}')
             else:
-                self.log(2, OlivOS.L10NAPI.getTrans(
-                    'OlivOS plugin [{0}] call [{1}] done', [plugin['name'], 'init'], modelName
-                ))
+                self.log(2, OlivOS.L10NAPI.t(
+                                'OlivOS plugin [{0}] call [{1}] done',
+                                plugin['name'],
+                                'init',
+                                prefix=modelName))
         if plugin['nested'] and not plugin.get('schedule_init_failed'):
             self._rebuild_nested_plugin(plugin)
-        self.log(2, OlivOS.L10NAPI.getTrans(
-            'OlivOS plugin [{0}] is loaded by OlivOS plugin shallow [{1}]',
-            [plugin['name'], self.Proc_name], modelName
-        ))
+        self.log(2, OlivOS.L10NAPI.t(
+                        'OlivOS plugin [{0}] is loaded by OlivOS plugin shallow [{1}]',
+                        plugin['name'],
+                        self.Proc_name,
+                        prefix=modelName))
         self.run_plugin_data_release_by_name(namespace)
 
     def _rebuild_nested_plugin(self, plugin):

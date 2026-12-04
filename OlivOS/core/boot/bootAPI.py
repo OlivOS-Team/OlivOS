@@ -125,7 +125,7 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
         else:
             preLoadPrint('init models from config ... failed')
             raise ValueError(OlivOS.L10NAPI.t(
-                'Base config is empty; cannot initialize components. Check conf/basic.json'))
+                                 'Base config is empty; cannot initialize components. Check conf/basic.json'))
 
         language_candidates = [
             self.language,
@@ -138,10 +138,9 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
             if OlivOS.L10NAPI.set_language(language_candidate):
                 break
             preLoadPrint(OlivOS.L10NAPI.t(
-                'Unknown language [{0}], fallback to {1}',
-                language_candidate,
-                OlivOS.L10NAPI.get_language(),
-            ))
+                             'Unknown language [{0}], fallback to {1}',
+                             language_candidate,
+                             OlivOS.L10NAPI.get_language()))
 
         multiprocessing_dict = bootRuntimeAPI.create_queues(basic_conf, preLoadPrint)
 
@@ -195,11 +194,10 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
                     basic_conf_models_this = basic_conf_models[rx_packet_data.key]
                     tmp_proc_mode = ctx.resolve_proc_mode(basic_conf_models_this)
                     if basic_conf_models_this['enable']:
-                        logG(1, OlivOS.L10NAPI.getTrans(
-                            'OlivOS model [{0}] will init',
-                            [basic_conf_models_this['name']],
-                            modelName
-                        ))
+                        logG(1, OlivOS.L10NAPI.t(
+                                    'OlivOS model [{0}] will init',
+                                    basic_conf_models_this['name'],
+                                    prefix=modelName))
                         result = bootModelAPI.dispatch(
                             ctx, basic_conf_models_this, tmp_proc_mode)
                         if result is bootModelAPI.ModelResult.SKIP:
@@ -212,11 +210,11 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
             except Exception:
                 # 单个异常包不能终结主控制循环：记录一次后继续处理后续包，
                 # 否则之后所有重载、优先级更新、插件事件都会投进没人消费的死队列。
-                logG(4, OlivOS.L10NAPI.getTrans(
-                    'OlivOS main control loop failed to handle packet [{0}], skipped: {1}',
-                    [getattr(rx_packet_data, 'action', 'N/A'), traceback.format_exc()],
-                    modelName
-                ))
+                logG(4, OlivOS.L10NAPI.t(
+                            'OlivOS main control loop failed to handle packet [{0}], skipped: {1}',
+                            getattr(rx_packet_data, 'action', 'N/A'),
+                            traceback.format_exc(),
+                            prefix=modelName))
 
 
 def get_patch_config(basic_conf: dict, patch_conf: dict):
@@ -247,19 +245,11 @@ def bootMonitor(varDict: dict):
             for Proc_name in gMonitorReg['Proc_dict']['keys']:
                 if Proc_name not in varDict['Proc_dict']:
                     flagNeedRefresh = True
-                    logG(2, OlivOS.L10NAPI.getTrans('OlivOS model [{0}] stopped', [
-                        Proc_name
-                    ],
-                        modelName
-                    ))
+                    logG(2, OlivOS.L10NAPI.t('OlivOS model [{0}] stopped', Proc_name, prefix=modelName))
             for Proc_name in varDict['Proc_dict']:
                 if Proc_name not in gMonitorReg['Proc_dict']['keys']:
                     flagNeedRefresh = True
-                    logG(2, OlivOS.L10NAPI.getTrans('OlivOS model [{0}] init', [
-                        Proc_name
-                    ],
-                        modelName
-                    ))
+                    logG(2, OlivOS.L10NAPI.t('OlivOS model [{0}] init', Proc_name, prefix=modelName))
             if flagNeedRefresh:
                 gMonitorReg['Proc_dict']['keys'] = copy.deepcopy(list(varDict['Proc_dict'].keys()))
     except Exception:

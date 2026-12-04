@@ -272,25 +272,19 @@ class server(OlivOS.API.Proc_templet):
 
     def _log_running(self):
         self.log(
-            2, OlivOS.L10NAPI.getTrans(
-                'OlivOS flask server [{0}] is running on port [{1}]', [
-                    self.Proc_config['Flask_name'],
-                    str(self.Proc_config['Flask_server_port'])
-                ],
-                modelName
-            )
+            2, OlivOS.L10NAPI.t(
+                   'OlivOS flask server [{0}] is running on port [{1}]',
+                   self.Proc_config['Flask_name'],
+                   str(self.Proc_config['Flask_server_port']),
+                   prefix=modelName)
         )
         self.log(
-            2, OlivOS.L10NAPI.getTrans(
-                'OlivOS flask server [{0}] is running on [{1}]', [
-                    self.Proc_config['Flask_name'],
-                    (
-                        f"http://127.0.0.1:{self.Proc_config['Flask_server_port']}"
-                        f"{self.Proc_config['Flask_server_xpath']}/qq/onebot/default"
-                    )
-                ],
-                modelName
-            )
+            2, OlivOS.L10NAPI.t(
+                   'OlivOS flask server [{0}] is running on [{1}]',
+                   self.Proc_config['Flask_name'],
+                   f"http://127.0.0.1:{self.Proc_config['Flask_server_port']}"
+                        f"{self.Proc_config['Flask_server_xpath']}/qq/onebot/default",  # noqa: E131
+                   prefix=modelName)
         )
 
     def run(self):

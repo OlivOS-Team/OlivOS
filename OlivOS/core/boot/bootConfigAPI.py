@@ -79,8 +79,9 @@ def model_required(model_conf, key, model_name=None):
     if model_name is None:
         model_name = model_conf.get('name') if isinstance(model_conf, dict) else '<unknown>'
     raise ValueError(L10NAPI.t(
-        'Configuration error: model [{0}] is missing field {1}',
-        model_name, key))
+                         'Configuration error: model [{0}] is missing field {1}',
+                         model_name,
+                         key))
 
 
 def apply_config_language(config, language=None):
@@ -112,7 +113,8 @@ def validate_boot_config(config):
     control_queue = system.get('control_queue')
     if control_queue is not None and control_queue not in queues:
         raise ValueError(L10NAPI.t(
-            'Configuration error: system.control_queue [{0}] is not in queue', control_queue))
+                             'Configuration error: system.control_queue [{0}] is not in queue',
+                             control_queue))
     init_list = system.get('init', [])
     if not isinstance(init_list, list):
         raise ValueError(L10NAPI.t('Configuration error: system.init must be a list'))
@@ -120,35 +122,41 @@ def validate_boot_config(config):
         model_conf = models.get(name)
         if not isinstance(model_conf, dict):
             raise ValueError(L10NAPI.t(
-                'Configuration error: system.init references missing model [{0}]', name))
+                                 'Configuration error: system.init references missing model [{0}]',
+                                 name))
         model_name = model_option(model_conf, 'name', name)
         model_required(model_conf, 'name', model_name)
         model_required(model_conf, 'type', model_name)
         model_required(model_conf, 'enable', model_name)
         if not isinstance(model_conf['enable'], bool):
             raise ValueError(L10NAPI.t(
-                'Configuration error: model [{0}] field enable must be a boolean', model_name))
+                                 'Configuration error: model [{0}] field enable must be a boolean',
+                                 model_name))
         if not isinstance(model_conf['type'], str):
             raise ValueError(L10NAPI.t(
-                'Configuration error: model [{0}] field type must be a string', model_name))
+                                 'Configuration error: model [{0}] field type must be a string',
+                                 model_name))
         logger_name = model_conf.get('logger_proc')
         if logger_name is not None and logger_name not in models:
             raise ValueError(L10NAPI.t(
-                'Configuration error: model [{0}] logger_proc [{1}] does not exist',
-                model_name, logger_name))
+                                 'Configuration error: model [{0}] logger_proc [{1}] does not exist',
+                                 model_name,
+                                 logger_name))
     for table_name in ('event', 'type_event'):
         table = system.get(table_name)
         if table is None:
             continue
         if not isinstance(table, dict):
             raise ValueError(L10NAPI.t(
-                'Configuration error: system.{0} must be an object', table_name))
+                                 'Configuration error: system.{0} must be an object',
+                                 table_name))
         for event_name, model_list in table.items():
             if not isinstance(model_list, list) or not all(
                     isinstance(item, str) for item in model_list):
                 raise ValueError(L10NAPI.t(
-                    'Configuration error: system.{0}[{1}] must be a list of strings',
-                    table_name, event_name))
+                                     'Configuration error: system.{0}[{1}] must be a list of strings',
+                                     table_name,
+                                     event_name))
     return config
 
 
