@@ -11,6 +11,7 @@ import pytest
 
 import OlivOS
 from OlivOS.core.boot import bootCLIAPI
+import main as main_module
 from main import cli_argv
 
 
@@ -30,6 +31,16 @@ def test_cli_entry_keeps_gui_default_without_marker(monkeypatch):
     monkeypatch.delenv('OLIVOS_CLI', raising=False)
     assert cli_argv([]) == []
     assert cli_argv(['--noblock']) == ['--noblock']
+
+
+def test_main_forwards_cli_default_to_boot_cli(monkeypatch):
+    calls = []
+    monkeypatch.setenv('OLIVOS_CLI', '1')
+    monkeypatch.setattr(bootCLIAPI, 'run', lambda argv: calls.append(argv))
+
+    main_module.main([])
+
+    assert calls == [['--no-gui']]
 
 
 def test_parse_startup_args_defaults():

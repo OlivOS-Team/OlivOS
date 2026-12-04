@@ -363,12 +363,14 @@ def test_multi_login_ui_is_skipped_with_noblock(monkeypatch, tmp_path):
 
 
 def test_multi_login_ui_is_skipped_with_no_gui(monkeypatch, tmp_path):
+    monkeypatch.setattr(platform, 'system', lambda: 'Windows')
     records, _bot, _queue = _run_model(
         monkeypatch, tmp_path, 'multiLoginUI', no_gui=True)
     assert records['host_ui'] == []
 
 
 def test_native_win_ui_is_skipped_with_no_gui(monkeypatch, tmp_path):
+    monkeypatch.setattr(platform, 'system', lambda: 'Windows')
     records, _bot, _queue = _run_model(
         monkeypatch, tmp_path, 'nativeWinUI', no_gui=True)
     assert _target_starts(records, 'target') == []

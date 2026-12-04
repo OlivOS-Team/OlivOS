@@ -65,7 +65,7 @@ jobs:
         freethreaded: ${{ inputs.freethreaded && true || false }}
 
     - name: Cache Nuitka build cache
-      if: inputs.build-type == 'nuitka'
+      if: inputs.build-type == 'nuitka' || inputs.build-type == 'nuitka-cli'
       uses: actions/cache@v6
       with:
         path: .nuitka-cache

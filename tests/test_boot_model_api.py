@@ -151,7 +151,8 @@ def test_per_account_name_and_queue_helpers():
     assert ctx.queues['link_rx=hash'] is queue_obj
 
 
-def test_no_gui_skips_windows_gui_handlers():
+def test_no_gui_skips_windows_gui_handlers(monkeypatch):
+    monkeypatch.setattr(bootModelAPI.platform, 'system', lambda: 'Windows')
     ctx = _ctx()
     ctx.flag_no_gui = True
     for handler, model_type in (
