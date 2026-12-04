@@ -139,7 +139,8 @@ def test_account_schema_exposes_display_labels():
     schema = OlivOS.webUI.pageAPI.account_schema()
     preset = next(item for item in schema['presets'] if item['title'] == 'QQ/NapCat/默认')
     assert preset['label'] == 'QQ/NapCat/Default'
-    assert any(field['label'] == 'QQ number' for field in preset['fields'])
+    field = next(item for item in preset['fields'] if item['name'] == 'id')
+    assert field['label'] == 'QQ number'
 
 
 def test_account_schema_translates_extended_field_labels():
