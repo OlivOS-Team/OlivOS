@@ -69,6 +69,7 @@ def test_parser_help_localizes_argparse_builtins():
         assert english_text not in chinese
     for chinese_text in ('用法：', '选项：', '显示此帮助信息并退出', '显示程序版本号并退出'):
         assert chinese_text in chinese
+    assert 'OlivOS - 见证联合' in chinese
     assert 'usage:' in english and 'options:' in english
     assert 'show this help message and exit' in english
 

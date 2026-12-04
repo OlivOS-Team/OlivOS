@@ -107,7 +107,7 @@ def build_parser(version=None, language=None):
 
     parser = StartupArgumentParser(
         prog='OlivOS',
-        description='OlivOS - Witness Union',
+        description=message('OlivOS - Witness Union'),
         allow_abbrev=False,
         add_help=False,
     )
