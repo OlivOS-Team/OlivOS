@@ -106,7 +106,8 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
             preLoadPrint('init models from config ... done')
         else:
             preLoadPrint('init models from config ... failed')
-            raise ValueError('基础配置为空，无法初始化组件，请检查 conf/basic.json')
+            raise ValueError(OlivOS.L10NAPI.t(
+                'Base config is empty; cannot initialize components. Check conf/basic.json'))
 
         language_candidates = [
             self.language,
