@@ -118,6 +118,15 @@ def test_l10n_check_passes():
     assert '动态翻译源已登记' in result.stdout
 
 
+def test_l10n_check_reports_hardcoded_candidates():
+    result = subprocess.run(
+        [sys.executable, str(ROOT / 'tools' / 'lint' / 'l10n_check.py'), '--hardcoded'],
+        cwd=ROOT, capture_output=True, text=True, timeout=30,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert '硬编码扫描（警告）' in result.stdout
+
+
 def test_account_metadata_keeps_ids_and_adds_labels():
     metadata = OlivOS.accountMetadataAPI.getAccountEditorMetadata('en-US')
     assert 'QQ/NapCat/默认' in metadata['type_list']

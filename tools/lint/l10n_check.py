@@ -47,6 +47,48 @@ def slots(value):
     return frozenset(PLACEHOLDER.findall(value))
 
 
+HARDCODED_IGNORE = {
+    'OlivOS/core/core/accountMetadataAPI.py',
+    'OlivOS/core/core/accountMetadataL10N.py',
+    'OlivOS/core/L10N/L10NDataAPI.py',
+    'OlivOS/core/info/infoAPI.py',
+    'OlivOS/nativeGUI/nativeWinUIAPI.py',
+    'OlivOS/nativeGUI/multiLoginUIAPI.py',
+}
+
+
+def hardcoded_candidates():
+    '''警告级扫描：列出仍含中文、且未直接包在翻译调用里的 Python 字面量。'''
+    candidates = []
+    for path in sorted((ROOT / 'OlivOS').rglob('*.py')):
+        if '__pycache__' in path.parts or 'thirdPartyModule' in path.parts or 'inlineData' in path.parts:
+            continue
+        relative = path.relative_to(ROOT).as_posix()
+        if relative in HARDCODED_IGNORE:
+            continue
+        try:
+            tree = ast.parse(path.read_text(encoding='utf-8'))
+        except SyntaxError:
+            continue
+        docstrings = set()
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                if (node.body and isinstance(node.body[0], ast.Expr)
+                        and isinstance(node.body[0].value, ast.Constant)
+                        and isinstance(node.body[0].value.value, str)):
+                    docstrings.add(id(node.body[0].value))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Constant) or not isinstance(node.value, str):
+                continue
+            if id(node) in docstrings or not re.search(r'[\u3400-\u9fff]', node.value):
+                continue
+            # 正则、模板和稳定 ID 不是用户可见文案。
+            if any(marker in node.value for marker in ('\\', '^', '$', '#', '={')):
+                continue
+            candidates.append((relative, node.lineno, node.value[:100]))
+    return candidates
+
+
 def catalog_errors():
     errors = []
     languages = L10NAPI.available_languages()
@@ -145,6 +187,13 @@ def main():
     languages = ', '.join(L10NAPI.available_languages())
     print('L10N 检查通过：%s，%d 条目录项' % (
         languages, len(L10NDataAPI.dictL10NSTR[L10NDataAPI.flagL10NSelectionDefault])))
+    if '--hardcoded' in sys.argv:
+        candidates = hardcoded_candidates()
+        print('硬编码扫描（警告）：%d 处未接入翻译调用的候选字面量' % len(candidates))
+        for relative, lineno, value in candidates[:50]:
+            print(' - %s:%s %r' % (relative, lineno, value))
+        if len(candidates) > 50:
+            print(' - ... 其余 %d 处省略' % (len(candidates) - 50))
     return 0
 
 
