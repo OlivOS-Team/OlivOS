@@ -242,6 +242,12 @@ def source_errors():
 
 
 def main():
+    # Windows CI 的管道默认使用 cp1252；强制 UTF-8，避免中文检查结果编码失败。
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding='utf-8', errors='replace')
+        except (AttributeError, ValueError):
+            pass
     errors = catalog_errors()
     errors.extend(frontend_errors())
     source_errors_list, warnings = source_errors()

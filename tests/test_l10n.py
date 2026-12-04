@@ -124,7 +124,7 @@ def test_language_environment_is_read_at_import(tmp_path):
 def test_l10n_check_passes():
     result = subprocess.run(
         [sys.executable, str(ROOT / 'tools' / 'lint' / 'l10n_check.py')],
-        cwd=ROOT, capture_output=True, text=True, timeout=30,
+        cwd=ROOT, capture_output=True, text=True, encoding='utf-8', timeout=30,
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert 'L10N 检查通过' in result.stdout
@@ -134,7 +134,7 @@ def test_l10n_check_passes():
 def test_l10n_check_reports_hardcoded_candidates():
     result = subprocess.run(
         [sys.executable, str(ROOT / 'tools' / 'lint' / 'l10n_check.py'), '--hardcoded'],
-        cwd=ROOT, capture_output=True, text=True, timeout=30,
+        cwd=ROOT, capture_output=True, text=True, encoding='utf-8', timeout=30,
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert '硬编码扫描（警告）' in result.stdout
