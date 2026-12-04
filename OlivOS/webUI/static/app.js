@@ -3640,7 +3640,7 @@ async function viewAccount(index) {
   details.replaceChildren();
   for (const [label, value] of [
     ['账号 ID', account.id],
-    ['账号类型', presetLabel(presetFor(account)) || '自定义'],
+    ['账号类型', presetLabel(presetFor(account)) || state.schema.custom_label || '自定义'],
     ['启用状态', account.enable ? '已启用' : '已停用'],
     ['连接状态', sameIdentity ? '正在读取…' : '待应用'],
     ['平台', account.platform_type],
