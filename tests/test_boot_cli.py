@@ -11,18 +11,25 @@ import pytest
 
 import OlivOS
 from OlivOS.core.boot import bootCLIAPI
-from cli_main import cli_argv
+from main import cli_argv
 
 
 ROOT = Path(__file__).resolve().parents[1]
 MAIN_PATH = ROOT / 'main.py'
 
 
-def test_cli_entry_defaults_to_no_gui():
+def test_cli_entry_defaults_to_no_gui(monkeypatch):
+    monkeypatch.setenv('OLIVOS_CLI', '1')
     assert cli_argv([]) == ['--no-gui']
     assert cli_argv(['--noblock']) == ['--noblock', '--no-gui']
     assert cli_argv(['--no-gui']) == ['--no-gui']
     assert cli_argv(['--reset-webui-password']) == ['--reset-webui-password']
+
+
+def test_cli_entry_keeps_gui_default_without_marker(monkeypatch):
+    monkeypatch.delenv('OLIVOS_CLI', raising=False)
+    assert cli_argv([]) == []
+    assert cli_argv(['--noblock']) == ['--noblock']
 
 
 def test_parse_startup_args_defaults():

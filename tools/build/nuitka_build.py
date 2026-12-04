@@ -77,6 +77,9 @@ def build_with_site_packages():
         "--show-progress"
     ])
     # 默认使用 Nuitka 的 CPU 并行；需要限制内存时可用环境变量显式覆盖。
+    if cli_mode:
+        # CLI 产物运行时由 main.py 读取该标记，默认追加 --no-gui。
+        cmd.append('--force-runtime-environment-variable=OLIVOS_CLI=1')
     if os.environ.get('OLIVOS_NUITKA_LOW_MEMORY') == '1':
         cmd.append('--low-memory')
     jobs = os.environ.get('OLIVOS_NUITKA_JOBS')
@@ -89,7 +92,7 @@ def build_with_site_packages():
         else:
             print(f"Skip {pkg}")
     cmd.extend([
-        "cli_main.py" if cli_mode else "main.py"
+        "main.py"
     ])
     print("\nbuild...")
     subprocess.run(cmd, check=True)

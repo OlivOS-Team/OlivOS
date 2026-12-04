@@ -19,10 +19,8 @@ print(
     f"is_cli: {is_cli}\n"
 )
 
-entry_script = 'cli_main.py' if is_cli else 'main.py'
-
 a = Analysis(
-    [entry_script],
+    ['main.py'],
     pathex=['./'],
     binaries=[],
     datas=[],
@@ -34,7 +32,7 @@ a = Analysis(
         'cryptography.hazmat.primitives.asymmetric.ed25519'
     ],
     hookspath=['./hook'],
-    runtime_hooks=[],
+    runtime_hooks=['OlivOS/hook_pack_cli.py'] if is_cli else [],
     excludes=[],
     win_no_prefer_redirects=False,
     win_private_assemblies=False,
