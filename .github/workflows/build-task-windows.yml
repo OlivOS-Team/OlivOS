@@ -152,7 +152,7 @@ jobs:
 
     - name: Upload CLI Publish Artifact (PyInstaller)
       uses: actions/upload-artifact@v6
-      if: inputs.name == 'OlivOS-Win64-cpy-3-11-cli-release'
+      if: inputs.name == 'OlivOS-Win64-cpy-3-11-cli-release' || inputs.name == 'OlivOS-Win-arm64-cpy-3-11-cli-release'
       with:
-        name: OlivOS-Win-CLI
+        name: ${{ inputs.arch == 'arm64' && 'OlivOS-Win-CLI-arm64' || 'OlivOS-Win-CLI' }}
         path: ./OlivOS-PKG
