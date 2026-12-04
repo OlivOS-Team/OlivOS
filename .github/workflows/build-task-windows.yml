@@ -86,7 +86,8 @@ jobs:
         & $PYTHON -m pip install --upgrade pip
         & $PYTHON ./tools/build/embed_webui.py
         $BUILD_EXTRA = if ('${{ inputs.build-type }}' -like 'pyinstaller*') { 'pyinstaller' } elseif ('${{ inputs.build-type }}' -like 'nuitka*') { 'nuitka' } else { '${{ inputs.build-type }}' }
-        & $PYTHON -m pip install .[${{ inputs.python-version == '3.7.5' && 'py37,' || '' }}${{ inputs.python-version == 'pypy3.11' && 'pypy,pypywin' || 'win' }},extend,$BUILD_EXTRA]
+        $PIP_EXTRAS = "${{ inputs.python-version == '3.7.5' && 'py37,' || '' }}${{ inputs.python-version == 'pypy3.11' && 'pypy,pypywin' || 'win' }},extend,${BUILD_EXTRA}"
+        & $PYTHON -m pip install ".[$PIP_EXTRAS]"
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         cp ./OlivOS/hook.py ./OlivOS/hook_bak.py
         if (${{ inputs.build-type == 'pyinstaller' && '1' || '0' }}) {
