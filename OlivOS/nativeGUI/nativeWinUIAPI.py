@@ -15,6 +15,7 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 '''
 
 import OlivOS
+from OlivOS.core.L10N import L10NAPI
 
 import base64
 import os
@@ -38,6 +39,9 @@ from PIL import ImageTk
 
 from tkinter import ttk
 
+t = L10NAPI.t
+
+
 dictColorContext = {
     'color_001': '#00A0EA',
     'color_002': '#BBE9FF',
@@ -52,6 +56,32 @@ gTerminalDataStep = 8
 gPluginPriorityLimit = 2 ** 31
 # 密码窗口属于 Tk 主循环；保留窗口对象，避免控件环被其它线程回收。
 gPasswordDialogWindows = []
+# 托盘菜单内部键保持中文，避免改变与更新流程的比较逻辑；仅渲染时翻译。
+MENU_LABELS = {
+    '打开终端': 'Open terminal',
+    '刷新': 'Refresh',
+    '账号管理': 'Account management',
+    'NapCat管理': 'NapCat management',
+    'OPQBot管理': 'OPQBot management',
+    'gocqhttp管理': 'gocqhttp management',
+    'walleq管理': 'walleq management',
+    'ComWeChat管理': 'ComWeChat management',
+    '虚拟终端': 'Virtual terminal',
+    '插件管理': 'Plugin management',
+    '插件菜单': 'Plugin menu',
+    '重载插件': 'Reload plugins',
+    '社区论坛': 'Community forum',
+    '退出OlivOS': 'Exit OlivOS',
+}
+
+
+def menu_label(label):
+    if label in MENU_LABELS:
+        return t(MENU_LABELS[label])
+    if label.startswith('更新OlivOS'):
+        suffix = t('[update available]') if label.endswith('[有更新!]') else ''
+        return t('Update OlivOS') + suffix
+    return label
 
 
 class dock(OlivOS.API.Proc_templet):
@@ -152,10 +182,10 @@ class dock(OlivOS.API.Proc_templet):
     def request_webui_password(self, password, migrated=False):
         """把 WebUI 一次性密码投递到本组件的 Tk 主循环展示。"""
         if not windows_desktop_available():
-            raise OSError('无法显示 WebUI 密码，请从本机重置密码')
+            raise OSError(t('Unable to show the WebUI password; reset it locally'))
         rx_queue = getattr(self.Proc_info, 'rx_queue', None)
         if rx_queue is None:
-            raise OSError('无法显示 WebUI 密码，请从本机重置密码')
+            raise OSError(t('Unable to show the WebUI password; reset it locally'))
         packet = OlivOS.API.Control.packet('send', {
             'target': {'type': 'nativeWinUI'},
             'data': {
@@ -167,7 +197,7 @@ class dock(OlivOS.API.Proc_templet):
         try:
             rx_queue.put(packet, block=False)
         except Exception:
-            raise OSError('无法显示 WebUI 密码，请从本机重置密码') from None
+            raise OSError(t('Unable to show the WebUI password; reset it locally')) from None
         return True
 
     def process_msg(self):
@@ -239,7 +269,7 @@ class dock(OlivOS.API.Proc_templet):
                             )
                         except Exception:
                             # 窗口失败不能阻断托盘主循环；密码可通过本机重置入口恢复。
-                            self.log(4, '显示 WebUI 密码窗口失败：' + traceback.format_exc())
+                            self.log(4, t('Failed to show the WebUI password window: ') + traceback.format_exc())
                     elif 'webui_password_reset' == rx_packet_data.key['data']['action']:
                         self.showWebUIPasswordReset()
                     elif 'webui_local_result' == rx_packet_data.key['data']['action']:
@@ -641,7 +671,7 @@ class dock(OlivOS.API.Proc_templet):
                                     and 'name' in rx_packet_data.key['data']
                                 ):
                                     user_conf = {
-                                        "user_name": "未知",
+                                        "user_name": t('Unknown'),
                                         "user_id": "-1",
                                         "flag_group": True,
                                         "target_id": "-1",
@@ -726,7 +756,7 @@ class dock(OlivOS.API.Proc_templet):
                                 flag_hit = False
                                 break
                         if flag_hit:
-                            return type_this
+                            return OlivOS.accountMetadataAPI.getAccountLabel(type_this)
                 # 如果找不到完全匹配，尝试只匹配前三个参数（platform, sdk, model）
                 for type_this in OlivOS.accountMetadataAPI.accountTypeList:
                     if type_this in OlivOS.accountMetadataAPI.accountTypeMappingList:
@@ -737,16 +767,16 @@ class dock(OlivOS.API.Proc_templet):
                             and str(mapping[1]) == platform_sdk
                             and str(mapping[2]) == platform_model
                         ):
-                            return type_this
+                            return OlivOS.accountMetadataAPI.getAccountLabel(type_this)
         except Exception:
             pass
-        return '自定义'
+        return OlivOS.accountMetadataAPI.getAccountLabel('自定义')
 
     def getAccountDisplayInfo(self, botHash, bot_info, flagInit=False):
         """
         获取账号显示信息（名称和协议端）
         """
-        account_name = "未知账号"
+        account_name = t('Unknown account')
         try:
             account_name = str(bot_info.id)
         except Exception:
@@ -765,10 +795,10 @@ class dock(OlivOS.API.Proc_templet):
                     account_name = res_data['data'].get('name', str(bot_info.id))
                     account_name = f'{account_name}({str(bot_info.id)})'
                 else:
-                    account_name = str(bot_info.id) if hasattr(bot_info, 'id') else "未知账号"
+                    account_name = str(bot_info.id) if hasattr(bot_info, 'id') else t('Unknown account')
             except Exception:
                 try:
-                    account_name = str(bot_info.id) if hasattr(bot_info, 'id') else "未知账号"
+                    account_name = str(bot_info.id) if hasattr(bot_info, 'id') else t('Unknown account')
                 except Exception:
                     pass
         platform_name = self.getPlatformDisplayName(bot_info)
@@ -835,7 +865,7 @@ class dock(OlivOS.API.Proc_templet):
             ['打开终端', self.startOlivOSTerminalUISend]
         ])
         # 账号菜单项
-        account_menu_title = f"[{account_count}]个账号"
+        account_menu_title = t('[{0}] accounts', account_count)
         account_list_final = []
         if account_items:
             account_list_final = account_items
@@ -1275,7 +1305,9 @@ class dock(OlivOS.API.Proc_templet):
             try:
                 result = {'url': OlivOS.webUI.serverAPI.local_login_url(self.webui_root)}
             except (OSError, ValueError):
-                result = {'error': '无法连接 WebUI 本机管理入口，请确认 WebUI 已启动'}
+                result = {'error': t(
+                    'Unable to connect to the WebUI local management endpoint; make sure WebUI is running'
+                )}
             self.sendRxEvent('send', {'data': dict(result, action='webui_local_result')})
         threading.Thread(target=open_local, daemon=True).start()
 
@@ -1288,7 +1320,7 @@ class dock(OlivOS.API.Proc_templet):
         minimum = OlivOS.webUI.authAPI.PASSWORD_MIN_LENGTH
         parent = self.UIObject['main_tk']
         dialog = tkinter.Toplevel(parent)
-        dialog.title('修改 WebUI 密码')
+        dialog.title(t('Change WebUI password'))
         dialog.resizable(width=False, height=False)
         width, height = 460, 286
         dialog.geometry('%dx%d+%d+%d' % (
@@ -1300,7 +1332,7 @@ class dock(OlivOS.API.Proc_templet):
         dialog.transient(parent)
         dialog.grab_set()
         result = {}
-        status = tkinter.StringVar(dialog, value='密码至少需要 %d 个字符。' % minimum)
+        status = tkinter.StringVar(dialog, value=t('Password must be at least %d characters.') % minimum)
 
         def close(value=None):
             result['value'] = value
@@ -1350,7 +1382,10 @@ class dock(OlivOS.API.Proc_templet):
                 state['visible'] = not state['visible']
                 entry.configure(show='' if state['visible'] else '*')
                 draw_eye()
-                status.set('密码已显示，注意周围环境。' if state['visible'] else '密码已隐藏。')
+                status.set(
+                    t('Password is visible; be aware of your surroundings.')
+                    if state['visible'] else t('Password hidden.')
+                )
                 entry.focus_set()
 
             canvas.bind('<Button-1>', toggle)
@@ -1360,11 +1395,11 @@ class dock(OlivOS.API.Proc_templet):
         def refresh(event=None):
             password = password_value.get()
             if confirmation_value.get() and password != confirmation_value.get():
-                status.set('两次输入的密码不一致。')
+                status.set(t('Passwords do not match.'))
             elif password and len(password) < minimum:
-                status.set('还需要 %d 个字符（至少 %d 个）。' % (minimum - len(password), minimum))
+                status.set(t('%d more characters needed (at least %d).') % (minimum - len(password), minimum))
             else:
-                status.set('密码至少需要 %d 个字符。' % minimum)
+                status.set(t('Password must be at least %d characters.') % minimum)
 
         def submit(event=None):
             password = password_value.get()
@@ -1380,27 +1415,30 @@ class dock(OlivOS.API.Proc_templet):
             close((password, confirmation))
 
         tkinter.Label(
-            dialog, text='修改 WebUI 密码', bg=color['color_001'], fg=color['color_004'],
+            dialog, text=t('Change WebUI password'), bg=color['color_001'], fg=color['color_004'],
             anchor='w', font=('TkDefaultFont 13 bold')
         ).place(x=20, y=14, width=420, height=26)
         tkinter.Label(
-            dialog, text='修改后现有登录立即失效；忘记密码可从托盘或终端重置。',
+            dialog, text=t(
+                'After changing, current sessions expire immediately; '
+                'if forgotten, reset from tray or terminal.'
+            ),
             bg=color['color_001'], fg=color['color_002'], justify='left', anchor='w'
         ).place(x=20, y=44, width=420, height=22)
         tkinter.Label(
-            dialog, text='新密码', bg=color['color_001'], fg=color['color_004'], anchor='w'
+            dialog, text=t('New password'), bg=color['color_001'], fg=color['color_004'], anchor='w'
         ).place(x=20, y=80, width=76, height=30)
         password_entry, password_value = password_input(80)
         tkinter.Label(
-            dialog, text='确认密码', bg=color['color_001'], fg=color['color_004'], anchor='w'
+            dialog, text=t('Confirm password'), bg=color['color_001'], fg=color['color_004'], anchor='w'
         ).place(x=20, y=126, width=76, height=30)
         confirmation_entry, confirmation_value = password_input(126)
         tkinter.Label(
             dialog, textvariable=status, bg=color['color_001'], fg=color['color_002'],
             justify='left', anchor='nw', wraplength=420
         ).place(x=20, y=170, width=420, height=44)
-        dialog_button('确认修改', submit, 95, 130)
-        dialog_button('取消', close, 245, 120)
+        dialog_button(t('Confirm change'), submit, 95, 130)
+        dialog_button(t('Cancel'), close, 245, 120)
         for widget in (password_entry, confirmation_entry):
             widget.bind('<KeyRelease>', refresh)
             widget.bind('<Return>', submit)
@@ -1432,9 +1470,14 @@ class dock(OlivOS.API.Proc_templet):
             try:
                 record = OlivOS.webUI.authAPI.password_record(password)
                 online = OlivOS.webUI.authAPI.set_local_password(self.webui_root, record)
-                result = {'message': '密码已更新，原有登录已失效。' if online else '密码已更新，下次启动 WebUI 生效。'}
+                result = {'message': (
+                    t('Password updated; existing sessions have expired.') if online
+                    else t('Password updated; takes effect on next WebUI start.')
+                )}
             except (OSError, ValueError) as error:
-                result = {'error': '密码重置失败：%s' % (str(error) or '请检查本机管理入口和认证文件权限')}
+                result = {'error': t('Password reset failed: %s') % (
+                    str(error) or t('Check the local management endpoint and auth file permissions')
+                )}
             self.sendRxEvent('send', {'data': dict(result, action='webui_local_result', reset=True)})
         threading.Thread(target=reset_local, daemon=True).start()
 
@@ -1473,7 +1516,10 @@ class dock(OlivOS.API.Proc_templet):
         except FileNotFoundError:
             document = {'version': 1, 'plugins': {}}
         except (OSError, ValueError):
-            tkinter.messagebox.showerror('插件优先级', '插件优先级文件格式错误，请先修复 conf/plugin_priority.json')
+            tkinter.messagebox.showerror(
+                t('Plugin priority'),
+                t('Plugin priority file format error; repair conf/plugin_priority.json first'),
+            )
             return False
         document.setdefault('version', 1)
         document.setdefault('plugins', {})
@@ -1489,7 +1535,7 @@ class dock(OlivOS.API.Proc_templet):
                 json.dump(document, priority_file, ensure_ascii=False, indent=4)
                 priority_file.write('\n')
         except OSError as e:
-            tkinter.messagebox.showerror('插件优先级', '插件优先级保存失败: %s' % str(e))
+            tkinter.messagebox.showerror(t('Plugin priority'), t('Plugin priority save failed: %s') % str(e))
             return False
         self.sendControlEventSend(
             'send', {
@@ -1513,7 +1559,9 @@ class dock(OlivOS.API.Proc_templet):
         if len(priority_list) > 0:
             priority_top = min(priority_list) - 1
             if priority_top < 0:
-                tkinter.messagebox.showerror('插件优先级', '已有插件使用优先级 0，无法再靠前。')
+                tkinter.messagebox.showerror(
+                    t('Plugin priority'), t('A plugin already uses priority 0; cannot move further up.')
+                )
                 return
             self.sendPluginPriority(pluginNameSpace, priority_top)
 
@@ -1542,7 +1590,7 @@ class dock(OlivOS.API.Proc_templet):
     def sendControlEvent(self, eventName: str):
         if self.UIObject['root_shallow'] is not None:
             self.UIObject['root_shallow'].UIObject['shallow_root'].notify(
-                '正在退出……'
+                t('Exiting…')
             )
         if self.Proc_info.control_queue is not None:
             self.Proc_info.control_queue.put(
@@ -1553,7 +1601,7 @@ class dock(OlivOS.API.Proc_templet):
     def sendPluginRestart(self):
         if self.UIObject['root_shallow'] is not None:
             self.UIObject['root_shallow'].UIObject['shallow_root'].notify(
-                '正在重载……'
+                t('Reloading…')
             )
         if self.Proc_info.control_queue is not None:
             self.Proc_info.control_queue.put(
@@ -1564,7 +1612,7 @@ class dock(OlivOS.API.Proc_templet):
     def sendOlivOSUpdateGet(self):
         if self.UIObject['root_shallow'] is not None:
             self.UIObject['root_shallow'].UIObject['shallow_root'].notify(
-                '正在检查更新……'
+                t('Checking for updates…')
             )
         if self.Proc_info.control_queue is not None:
             self.Proc_info.control_queue.put(
@@ -1575,9 +1623,9 @@ class dock(OlivOS.API.Proc_templet):
     def sendOpenForum(self):
         if self.UIObject['root_shallow'] is not None:
             self.UIObject['root_shallow'].UIObject['shallow_root'].notify(
-                '正在前往社区论坛……'
+                t('Opening community forum…')
             )
-        self.sendOpenWebviewEvent('forum_page', 'OlivOS论坛', 'https://forum.olivos.run/')
+        self.sendOpenWebviewEvent('forum_page', t('OlivOS Forum'), 'https://forum.olivos.run/')
 
     def sendOpenQRcodeUrl(self, hash, url):
         if (
@@ -1585,9 +1633,14 @@ class dock(OlivOS.API.Proc_templet):
             and self.isAccountEnabled(hash)
         ):
             try:
-                res = tkinter.messagebox.askquestion(f'请使用账号 {self.bot_info[hash].id} 扫码', "是否使用内置浏览器?")
+                res = tkinter.messagebox.askquestion(
+                    t('Please use account %s to scan') % self.bot_info[hash].id,
+                    t('Use the built-in browser?'),
+                )
                 if res == 'yes':
-                    self.sendOpenWebviewEvent(f'qrcode_page={hash}', f'请使用账号 {self.bot_info[hash].id} 扫码', url)
+                    self.sendOpenWebviewEvent(
+                        f'qrcode_page={hash}', t('Please use account %s to scan') % self.bot_info[hash].id, url
+                    )
                 else:
                     webbrowser.open(url)
             except webbrowser.Error as error_info:
@@ -1646,7 +1699,7 @@ class QRcodeUI(object):
 
     def start(self):
         self.UIObject['root'] = tkinter.Toplevel()
-        self.UIObject['root'].title('请登录账号[%s]扫描二维码' % str(self.bot.id))
+        self.UIObject['root'].title(t('Scan the QR code with account [%s]') % str(self.bot.id))
         self.UIObject['root'].geometry('500x500')
         self.UIObject['root'].resizable(
             width=False,
@@ -1698,7 +1751,7 @@ class BaseTerminalUI:
     """所有终端UI的基类，提供通用的布局、事件处理和生命周期管理"""
 
     # 子类可覆盖的配置
-    WINDOW_TITLE = "终端"
+    WINDOW_TITLE = "Terminal"
     WINDOW_SIZE = "800x600"
     MIN_SIZE = (800, 600)
     # 网格列权重配置，默认4列 (col0权重0, col1权重2, col2权重2, col3权重0)
@@ -1762,7 +1815,7 @@ class BaseTerminalUI:
         # 计算列宽（基于窗口宽度）
         width = int(self.WINDOW_SIZE.split('x')[0]) - 15 * 2 - 18 - 5
         self.UIObject['tree'].column('DATA', width=width)
-        self.UIObject['tree'].heading('DATA', text='日志')
+        self.UIObject['tree'].heading('DATA', text=t('Log'))
         self.UIObject['tree']['selectmode'] = 'browse'
 
         self.UIObject['tree_rightkey_menu'] = tkinter.Menu(self.UIObject['root'], tearoff=False)
@@ -1829,8 +1882,8 @@ class BaseTerminalUI:
     def get_window_title(self):
         """子类可覆盖提供动态标题"""
         if self.bot:
-            return f"{self.WINDOW_TITLE} - {str(self.bot.id)}"
-        return self.WINDOW_TITLE
+            return f"{t(self.WINDOW_TITLE)} - {str(self.bot.id)}"
+        return t(self.WINDOW_TITLE)
 
     def _get_input_y(self):
         """输入框的Y坐标（基于窗口高度）"""
@@ -1862,8 +1915,8 @@ class BaseTerminalUI:
 
     def tree_rightKey(self, event):
         self.UIObject['tree_rightkey_menu'].delete(0, tkinter.END)
-        self.UIObject['tree_rightkey_menu'].add_command(label='查看', command=lambda: self._rightKey_action('show'))
-        self.UIObject['tree_rightkey_menu'].add_command(label='复制', command=lambda: self._rightKey_action('copy'))
+        self.UIObject['tree_rightkey_menu'].add_command(label=t('View'), command=lambda: self._rightKey_action('show'))
+        self.UIObject['tree_rightkey_menu'].add_command(label=t('Copy'), command=lambda: self._rightKey_action('copy'))
         self._add_extra_menu_items()   # 子类可添加额外菜单项
         self.UIObject['tree_rightkey_menu'].post(event.x_root, event.y_root)
 
@@ -1875,7 +1928,7 @@ class BaseTerminalUI:
         if action == 'show':
             msg = get_tree_force(self.UIObject['tree'])['text']
             if len(msg) > 0:
-                tkinter.messagebox.showinfo('日志内容', msg)
+                tkinter.messagebox.showinfo(t('Log content'), msg)
         elif action == 'copy':
             msg = get_tree_force(self.UIObject['tree'])['text']
             if len(msg) > 0:
@@ -1890,7 +1943,7 @@ class BaseTerminalUI:
 
     def _root_Entry_enter(self, name, event):
         """子类必须实现具体的发送逻辑"""
-        raise NotImplementedError("子类必须实现 _root_Entry_enter 方法")
+        raise NotImplementedError(t('Subclasses must implement _root_Entry_enter'))
 
     def _root_Entry_init(
         self, obj_root, obj_name, str_name, x, y, width_t, width, height, action,
@@ -1961,7 +2014,10 @@ class BaseTerminalUI:
 
     # ========== 浏览器辅助（子类可用） ==========
     def _show_url_webbrowser(self, url):
-        res = tkinter.messagebox.askquestion("请完成验证", f"是否通过浏览器访问 \"{url}\" ?")
+        res = tkinter.messagebox.askquestion(
+            t('Please complete verification'),
+            t('Do you want to access "%s" through the browser?') % url,
+        )
         try:
             if res == 'yes':
                 webbrowser.open(url)
@@ -1971,7 +2027,7 @@ class BaseTerminalUI:
 
 # ---------------------------- 各子类实现 ----------------------------
 class gocqhttpTerminalUI(BaseTerminalUI):
-    WINDOW_TITLE = "GoCqhttp 终端"
+    WINDOW_TITLE = "GoCqhttp Terminal"
     WINDOW_SIZE = "800x600"
     MIN_SIZE = (800, 600)
 
@@ -2016,14 +2072,17 @@ class gocqhttpTerminalUI(BaseTerminalUI):
                 pass
 
     def _show_tx_url_webbrowser(self, url):
-        res = tkinter.messagebox.askquestion("请完成验证", f"是否使用内置人机验证助手访问 \"{url}\" ?")
+        res = tkinter.messagebox.askquestion(
+            t('Please complete verification'),
+            t('Do you want to use the built-in captcha assistant to access "%s"?') % url,
+        )
         try:
             if res == 'yes':
                 # 调用外部模块，假设存在
                 OlivOS.libEXEModelAPI.sendOpentxTuringTestPage(
                     control_queue=self.root.Proc_info.control_queue,
                     name=f'slider_verification_code={self.bot.hash}',
-                    title='请完成验证',
+                    title=t('Please complete verification'),
                     url=url
                 )
             else:
@@ -2036,7 +2095,7 @@ class gocqhttpTerminalUI(BaseTerminalUI):
 
 
 class walleqTerminalUI(BaseTerminalUI):
-    WINDOW_TITLE = "WalleQ 终端"
+    WINDOW_TITLE = "WalleQ Terminal"
     WINDOW_SIZE = "800x600"
 
     def _root_Entry_enter(self, name, event):
@@ -2072,7 +2131,7 @@ class walleqTerminalUI(BaseTerminalUI):
 
 
 class CWCBTerminalUI(BaseTerminalUI):
-    WINDOW_TITLE = "ComWeChatBotClient 终端"
+    WINDOW_TITLE = "ComWeChatBotClient Terminal"
     WINDOW_SIZE = "800x600"
 
     def _root_Entry_enter(self, name, event):
@@ -2092,7 +2151,7 @@ class CWCBTerminalUI(BaseTerminalUI):
 
 
 class opqbotTerminalUI(BaseTerminalUI):
-    WINDOW_TITLE = "OPQBot 终端"
+    WINDOW_TITLE = "OPQBot Terminal"
     WINDOW_SIZE = "800x600"
 
     def _root_Entry_enter(self, name, event):
@@ -2112,7 +2171,7 @@ class opqbotTerminalUI(BaseTerminalUI):
 
 
 class napcatTerminalUI(BaseTerminalUI):
-    WINDOW_TITLE = "NapCat 终端"
+    WINDOW_TITLE = "NapCat Terminal"
     WINDOW_SIZE = "800x600"
 
     def _root_Entry_enter(self, name, event):
@@ -2132,7 +2191,7 @@ class napcatTerminalUI(BaseTerminalUI):
 
 
 class OlivOSTerminalUI(BaseTerminalUI):
-    WINDOW_TITLE = "OlivOS 终端"
+    WINDOW_TITLE = "OlivOS Terminal"
     WINDOW_SIZE = "900x600"
     MIN_SIZE = (900, 600)
     COLUMN_WEIGHTS = [(0, 0), (1, 0), (2, 2), (3, 0)]
@@ -2147,7 +2206,7 @@ class OlivOSTerminalUI(BaseTerminalUI):
 
     def get_window_title(self):
         # 假设 OlivOS.infoAPI.OlivOS_Version_Title 存在
-        return f"{self.WINDOW_TITLE} - {OlivOS.infoAPI.OlivOS_Version_Title}"
+        return f"{t(self.WINDOW_TITLE)} - {OlivOS.infoAPI.OlivOS_Version_Title}"
 
     def _build_main_window(self):
         super()._build_main_window()
@@ -2167,7 +2226,7 @@ class OlivOSTerminalUI(BaseTerminalUI):
         self._tree_edit_UI_Combobox_init(
             obj_root='root', obj_name='root_level', str_name='root_level_StringVar',
             x=15, y=self._get_input_y(), width_t=0, width=50, height=24,
-            action=None, title='等级'
+            action=None, title=t('Level')
         )
         self.UIObject['root_level'].grid(
             row=1, column=0, sticky="ns", rowspan=1, columnspan=1,
@@ -2188,7 +2247,7 @@ class OlivOSTerminalUI(BaseTerminalUI):
         )
         self._tree_edit_UI_Combobox_init(
             obj_root='root_log_format_frame', obj_name='root_log_format', str_name='root_log_format_StringVar',
-            x=0, y=0, width_t=0, width=0, height=24, action=None, title='消息格式'
+            x=0, y=0, width_t=0, width=0, height=24, action=None, title=t('Message format')
         )
         self.UIObject['root_log_format=Label'].pack(side=tkinter.LEFT, padx=(0, 6))
         self.UIObject['root_log_format']['values'] = ('OP', 'CQ')
@@ -2207,7 +2266,7 @@ class OlivOSTerminalUI(BaseTerminalUI):
         self._root_Entry_init(
             obj_root='root', obj_name='root_input', str_name='root_input_StringVar',
             x=15 + 70 + 8, y=self._get_input_y(), width_t=0, width=0,
-            height=24, action=None, title='输入'
+            height=24, action=None, title=t('Input')
         )
         self.UIObject['root_input'].bind("<Return>", self._root_Entry_enter_Func('root_input'))
         self.UIObject['root_input'].grid(
@@ -2232,7 +2291,7 @@ class OlivOSTerminalUI(BaseTerminalUI):
             self.UIData['root_log_format_StringVar'].set(
                 self.UIData['log_message_mode'].upper()
             )
-            tkinter.messagebox.showerror('消息格式', '保存日志显示设置失败')
+            tkinter.messagebox.showerror(t('Message format'), t('Failed to save log display settings'))
             return
         self.UIData['log_message_mode'] = mode
         self._refresh_log_history()
@@ -2294,7 +2353,7 @@ class OlivOSTerminalUI(BaseTerminalUI):
             for frame in traceback.extract_tb(error.__traceback__)
         )
         message = (
-            f'[nativeWinUI] 主终端日志显示异常: stage={stage}, '
+            f'{t("[nativeWinUI] main terminal log display error: stage=")}{stage}, '
             f'error={type(error).__name__}, suppressed={suppressed}\n{stack}'
         )
         try:
@@ -2357,7 +2416,7 @@ class OlivOSTerminalUI(BaseTerminalUI):
     def stop(self):
         """手动关闭时给通知"""
         try:
-            self.root.UIObject['root_shallow'].UIObject['shallow_root'].notify('已最小化至托盘')
+            self.root.UIObject['root_shallow'].UIObject['shallow_root'].notify(t('Minimized to tray'))
         except Exception:
             pass
         super().stop()
@@ -2367,7 +2426,7 @@ class OlivOSTerminalUI(BaseTerminalUI):
 
 
 class VirtualTerminalUI(BaseTerminalUI):
-    WINDOW_TITLE = "Virtual Terminal 终端"
+    WINDOW_TITLE = "Virtual Terminal"
     WINDOW_SIZE = "800x600"
 
     def __init__(self, Model_name, logger_proc, root, root_tk=None, bot=None):
@@ -2378,7 +2437,9 @@ class VirtualTerminalUI(BaseTerminalUI):
         }
 
     def _add_extra_menu_items(self):
-        self.UIObject['tree_rightkey_menu'].add_command(label='编辑账号', command=lambda: self._rightKey_action('account'))
+        self.UIObject['tree_rightkey_menu'].add_command(
+            label=t('Edit account'), command=lambda: self._rightKey_action('account')
+        )
 
     def _rightKey_action(self, action: str):
         if action == 'account':
@@ -2416,9 +2477,9 @@ class VirtualTerminalUI(BaseTerminalUI):
         res_data = res_data.encode(encoding='gb2312', errors='replace').decode(encoding='gb2312', errors='replace')
         res_data = res_data.replace('\r\n', '\n')
         if not user_conf['flag_group']:
-            header = f"<{user_conf['user_name']}> ({user_conf['user_id']}) -> (用户: {user_conf['target_id']})"
+            header = f"<{user_conf['user_name']}> ({user_conf['user_id']}) -> ({t('User')}: {user_conf['target_id']})"
         else:
-            header = f"<{user_conf['user_name']}> ({user_conf['user_id']}) -> (群: {user_conf['target_id']})"
+            header = f"<{user_conf['user_name']}> ({user_conf['user_id']}) -> ({t('Group')}: {user_conf['target_id']})"
         header = header.replace('\r\n', '\n')
         full = f"{header}\n{res_data}\n{'-'*25}"
         for line in full.split('\n'):
@@ -2458,7 +2519,7 @@ class VirtualTerminalUI(BaseTerminalUI):
                 master=self.parent_virtual.UIObject['root'],
                 bg=self.UIConfig['color_001']
             )
-            self.UIObject['root'].title(f'账号编辑 - {str(self.bot.id)}')
+            self.UIObject['root'].title(t('Edit account') + ' - ' + str(self.bot.id))
             self.UIObject['root'].geometry(self.WINDOW_SIZE)
             self.UIObject['root'].minsize(*self.MIN_SIZE)
             self.UIObject['root'].resizable(width=False, height=False)
@@ -2470,13 +2531,13 @@ class VirtualTerminalUI(BaseTerminalUI):
             self._root_Entry_init(
                 obj_root='root', obj_name='root_entry_user_name', str_name='StringVar_user_name',
                 x=15 + 80, y=15 + 30 * 0, width_t=80, width=300 - 15 * 2 - 80, height=24,
-                action=None, title='账号名称:\t'
+                action=None, title=t('Account name:\t')
             )
             # 账号ID
             self._root_Entry_init(
                 obj_root='root', obj_name='root_entry_user_id', str_name='StringVar_user_id',
                 x=15 + 80, y=15 + 30 * 1, width_t=80, width=300 - 15 * 2 - 80, height=24,
-                action=None, title='账号ID:\t'
+                action=None, title=t('Account ID:\t')
             )
             # 是否为群复选框
             self.UIData['BoolVar_flag_group'] = tkinter.BooleanVar()
@@ -2484,26 +2545,26 @@ class VirtualTerminalUI(BaseTerminalUI):
                 obj_root='root', obj_name='root_checkbutton_flag_group', str_name='BoolVar_flag_group',
                 x=15 + 80, y=15 + 30 * 2, width_t=80, width=300 - 15 * 2 - 80, height=24,
                 action=lambda: self.UIData['BoolVar_flag_group'].set(not self.UIData['BoolVar_flag_group'].get()),
-                title='是否为群:\t'
+                title=t('Is group:\t')
             )
             # 群组ID
             self._root_Entry_init(
                 obj_root='root', obj_name='root_entry_group_id', str_name='StringVar_group_id',
                 x=15 + 80, y=15 + 30 * 3, width_t=80, width=300 - 15 * 2 - 80, height=24,
-                action=None, title='群组ID:\t'
+                action=None, title=t('Group ID:\t')
             )
             # 群组角色下拉框
             self._root_ComboBox_init(
                 obj_root='root', obj_name='root_combobox_group_role', str_name='StringVar_group_role',
                 x=15 + 80, y=15 + 30 * 4, width_t=80, width=300 - 15 * 2 - 80, height=24,
-                action=["owner", "admin", "member", "unknown"], title='群组角色:\t'
+                action=["owner", "admin", "member", "unknown"], title=t('Group role:\t')
             )
             # 加载现有数据
             self._userConfDataInit(self.parent_virtual.user_conf_data)
 
         def _build_save_button(self):
             self._root_Button_init(
-                name='root_button_save', text='保存并返回', command=self._save_and_close,
+                name='root_button_save', text=t('Save and return'), command=self._save_and_close,
                 x=15 + 80, y=15 + 30 * 5, width=300 - 15 * 2 - 80, height=24
             )
             self.UIObject['root_button_save'].place(x=15 + 80, y=15 + 30 * 5, width=300 - 15 * 2 - 80, height=24)
@@ -2635,8 +2696,8 @@ class shallow(object):
             if data is self.UIData.get('shallow_menu_list') and OlivOS.webUI.serverAPI.browser_url(
                 self.root.webui_root
             ):
-                list_new.append(pystray.MenuItem('打开 WebUI', lambda: self.root.openWebUI(), default=True))
-                list_new.append(pystray.MenuItem('修改密码', lambda: self.root.changeWebUIPassword()))
+                list_new.append(pystray.MenuItem(t('Open WebUI'), lambda: self.root.openWebUI(), default=True))
+                list_new.append(pystray.MenuItem(t('Change password'), lambda: self.root.changeWebUIPassword()))
             for item_this in data:
                 if not type(item_this) is list:
                     pass
@@ -2656,7 +2717,7 @@ class shallow(object):
                     menu_enabled = (tmp_sub_menu not in [None, False]) and account_count > 0
                     list_new.append(
                         pystray.MenuItem(
-                            item_this[1],
+                            t(item_this[1]),
                             tmp_sub_menu,
                             enabled=menu_enabled
                         )
@@ -2667,7 +2728,7 @@ class shallow(object):
                     tmp_sub_menu = self.getMenu(item_this[1])
                     list_new.append(
                         pystray.MenuItem(
-                            item_this[0],
+                            menu_label(item_this[0]),
                             tmp_sub_menu,
                             enabled=(tmp_sub_menu not in [None, False])
                         )
@@ -2780,7 +2841,7 @@ class pluginManageUI(object):
 
     def start(self):
         self.UIObject['root'] = tkinter.Toplevel()
-        self.UIObject['root'].title('OlivOS 插件管理器')
+        self.UIObject['root'].title(t('Plugin manager'))
         self.UIObject['root'].geometry('680x500')
         self.UIObject['root'].resizable(
             width=False,
@@ -2814,7 +2875,7 @@ class pluginManageUI(object):
             width=140,
             height=20
         )
-        self.UIData['root_Label_NAMESPACE_title_StringVar'].set('命名空间')
+        self.UIData['root_Label_NAMESPACE_title_StringVar'].set(t('Namespace'))
 
         self.tree_UI_Label_init(
             name='root_Label_NAMESPACE',
@@ -2824,7 +2885,7 @@ class pluginManageUI(object):
             width=140,
             height=40
         )
-        self.UIData['root_Label_NAMESPACE_StringVar'].set('未选定插件')
+        self.UIData['root_Label_NAMESPACE_StringVar'].set(t('No plugin selected'))
 
         self.tree_UI_Label_init(
             name='root_Label_PRIORITY_title',
@@ -2834,7 +2895,7 @@ class pluginManageUI(object):
             width=140,
             height=20
         )
-        self.UIData['root_Label_PRIORITY_title_StringVar'].set('优先级')
+        self.UIData['root_Label_PRIORITY_title_StringVar'].set(t('Priority'))
 
         self.tree_UI_Label_init(
             name='root_Label_PRIORITY',
@@ -2854,7 +2915,7 @@ class pluginManageUI(object):
             width=140,
             height=20
         )
-        self.UIData['root_Label_INFO_title_StringVar'].set('介绍')
+        self.UIData['root_Label_INFO_title_StringVar'].set(t('Description'))
 
         self.tree_UI_Label_init(
             name='root_Label_INFO',
@@ -2864,13 +2925,13 @@ class pluginManageUI(object):
             width=140,
             height=155
         )
-        self.UIData['root_Label_INFO_StringVar'].set('未选定插件')
+        self.UIData['root_Label_INFO_StringVar'].set(t('No plugin selected'))
 
         self.layoutSidebarInfo()
 
         self.tree_UI_Button_init(
             name='root_Button_RESTART',
-            text='重载插件',
+            text=t('Reload plugins'),
             command=lambda: self.sendPluginRestart(),
             x=530,
             y=(500 - 34 - 15 - 40 * 3),
@@ -2880,7 +2941,7 @@ class pluginManageUI(object):
 
         self.tree_UI_Button_init(
             name='root_Button_PRIORITY',
-            text='修改优先级',
+            text=t('Change plugin priority'),
             command=lambda: self.startPluginPriorityEdit(),
             x=530,
             y=(500 - 34 - 15 - 40 * 2),
@@ -2890,7 +2951,7 @@ class pluginManageUI(object):
 
         self.tree_UI_Button_init(
             name='root_Button_TOGGLE_MODE',
-            text='切换显示',
+            text=t('Toggle display'),
             command=lambda: self.toggleDisplayMode(),
             x=530,
             y=(500 - 34 - 15 - 40 * 1),
@@ -2900,7 +2961,7 @@ class pluginManageUI(object):
 
         self.tree_UI_Button_init(
             name='root_Button_MENU',
-            text='插件菜单',
+            text=t('Plugin menu'),
             command=lambda: self.pluginMenu('root_Button_MENU'),
             x=530,
             y=(500 - 34 - 15 - 40 * 0),
@@ -2933,9 +2994,9 @@ class pluginManageUI(object):
         self.UIObject['tree'].column('NAME', width=220)
         self.UIObject['tree'].column('VERSION', width=130)
         self.UIObject['tree'].column('AUTHOR', width=130)
-        self.UIObject['tree'].heading('NAME', text='插件')
-        self.UIObject['tree'].heading('VERSION', text='版本')
-        self.UIObject['tree'].heading('AUTHOR', text='作者')
+        self.UIObject['tree'].heading('NAME', text=t('Plugin'))
+        self.UIObject['tree'].heading('VERSION', text=t('Version'))
+        self.UIObject['tree'].heading('AUTHOR', text=t('Author'))
         self.UIObject['tree']['selectmode'] = 'browse'
         self.UIObject['tree_rightkey_menu'] = tkinter.Menu(self.UIObject['root'], tearoff=False)
         self.UIObject['tree'].bind('<<TreeviewSelect>>', lambda x: self.treeSelect('tree', x))
@@ -3023,9 +3084,9 @@ class pluginManageUI(object):
             # 当前显示路径,切换为隐藏 - 移除PATH列
             self.UIData['show_path'] = False
             self.UIObject['tree']['columns'] = ('NAME', 'VERSION', 'AUTHOR')
-            self.UIObject['tree'].heading('NAME', text='插件')
-            self.UIObject['tree'].heading('VERSION', text='版本')
-            self.UIObject['tree'].heading('AUTHOR', text='作者')
+            self.UIObject['tree'].heading('NAME', text=t('Plugin'))
+            self.UIObject['tree'].heading('VERSION', text=t('Version'))
+            self.UIObject['tree'].heading('AUTHOR', text=t('Author'))
             self.UIObject['tree'].column('NAME', width=220)
             self.UIObject['tree'].column('VERSION', width=130)
             self.UIObject['tree'].column('AUTHOR', width=130)
@@ -3033,10 +3094,10 @@ class pluginManageUI(object):
             # 当前隐藏路径,切换为显示 - 添加PATH列
             self.UIData['show_path'] = True
             self.UIObject['tree']['columns'] = ('PATH', 'NAME', 'VERSION', 'AUTHOR')
-            self.UIObject['tree'].heading('PATH', text='路径')
-            self.UIObject['tree'].heading('NAME', text='插件')
-            self.UIObject['tree'].heading('VERSION', text='版本')
-            self.UIObject['tree'].heading('AUTHOR', text='作者')
+            self.UIObject['tree'].heading('PATH', text=t('Path'))
+            self.UIObject['tree'].heading('NAME', text=t('Plugin'))
+            self.UIObject['tree'].heading('VERSION', text=t('Version'))
+            self.UIObject['tree'].heading('AUTHOR', text=t('Author'))
             self.UIObject['tree'].column('PATH', width=150)
             self.UIObject['tree'].column('NAME', width=120)
             self.UIObject['tree'].column('VERSION', width=120)
@@ -3104,7 +3165,7 @@ class pluginManageUI(object):
             selected_item = self.UIObject['tree'].focus()
             pluginNameSpace = self.UIData['item_namespace_map'].get(selected_item, None)
         if not pluginNameSpace or pluginNameSpace not in self.root.UIData['shallow_plugin_data_dict']:
-            tkinter.messagebox.showinfo('插件优先级', '请先选择一个插件。')
+            tkinter.messagebox.showinfo(t('Plugin priority'), t('Select a plugin first.'))
             return
         priority_info = self.root.pluginPriorityInfo(pluginNameSpace)
         priority_effective = priority_info.get('effective')
@@ -3112,7 +3173,7 @@ class pluginManageUI(object):
             priority_effective = OlivOS.pluginAPI.plugin_priority_default
 
         dialog = tkinter.Toplevel(self.UIObject['root'])
-        dialog.title('修改插件优先级')
+        dialog.title(t('Change plugin priority'))
         dialog.geometry('420x210')
         dialog.resizable(width=False, height=False)
         dialog.configure(bg=self.UIConfig['color_001'])
@@ -3148,10 +3209,10 @@ class pluginManageUI(object):
             try:
                 priority_value = int(self.UIData['plugin_priority_edit_value'].get().strip())
             except ValueError:
-                tkinter.messagebox.showerror('插件优先级', '请输入整数优先级。')
+                tkinter.messagebox.showerror(t('Plugin priority'), t('Enter an integer priority.'))
                 return
             if not 0 <= priority_value <= gPluginPriorityLimit:
-                tkinter.messagebox.showerror('插件优先级', '优先级必须是非负整数。')
+                tkinter.messagebox.showerror(t('Plugin priority'), t('Priority must be a non-negative integer.'))
                 return
             commit_priority(priority_value)
 
@@ -3160,12 +3221,15 @@ class pluginManageUI(object):
             bg=self.UIConfig['color_001'], fg=self.UIConfig['color_004'], anchor='w'
         ).place(x=20, y=15, width=380, height=24)
         tkinter.Label(
-            dialog, text='优先级数字越小越优先；优先级只影响事件分发顺序，不会改变插件加载顺序。',
+            dialog, text=t(
+                'The lower the priority number, the earlier it runs; '
+                'priority only affects event dispatch order, not plugin load order.'
+            ),
             bg=self.UIConfig['color_001'], fg=self.UIConfig['color_002'],
             justify='left', anchor='nw', wraplength=380
         ).place(x=20, y=45, width=380, height=36)
         tkinter.Label(
-            dialog, text='优先级', bg=self.UIConfig['color_001'],
+            dialog, text=t('Priority'), bg=self.UIConfig['color_001'],
             fg=self.UIConfig['color_004'], anchor='w'
         ).place(x=20, y=90, width=60, height=30)
         self.UIData['plugin_priority_edit_value'] = tkinter.StringVar(dialog, value=str(priority_effective))
@@ -3178,14 +3242,14 @@ class pluginManageUI(object):
         priority_entry.select_range(0, tkinter.END)
         tkinter.Label(
             dialog,
-            text='插件默认优先级：%s；点击“恢复默认”可删除本条覆盖。' % priority_info.get(
+            text=t('Plugin default priority: %s; click "Restore default" to remove this override.') % priority_info.get(
                 'default', priority_effective
             ),
             bg=self.UIConfig['color_001'], fg=self.UIConfig['color_002'], anchor='w'
         ).place(x=20, y=125, width=380, height=20)
-        dialog_button('确定', commit_priority_input, 20)
-        dialog_button('恢复默认', lambda: commit_priority(None), 150)
-        dialog_button('取消', close_dialog, 280)
+        dialog_button(t('Confirm'), commit_priority_input, 20)
+        dialog_button(t('Restore default'), lambda: commit_priority(None), 150)
+        dialog_button(t('Cancel'), close_dialog, 280)
         priority_entry.bind('<Return>', lambda event: commit_priority_input())
         dialog.bind('<Escape>', lambda event: close_dialog())
         dialog.protocol('WM_DELETE_WINDOW', close_dialog)
@@ -3202,13 +3266,13 @@ class pluginManageUI(object):
             if not plugin_namespace_now:
                 self.UIData['root_Label_NAMESPACE_StringVar'].set('N/A')
                 self.UIData['root_Label_PRIORITY_StringVar'].set('N/A')
-                self.UIData['root_Label_INFO_StringVar'].set('未找到插件信息')
+                self.UIData['root_Label_INFO_StringVar'].set(t('Plugin information not found'))
                 self.layoutSidebarInfo()
                 return
 
             self.UIData['root_Label_NAMESPACE_StringVar'].set(plugin_namespace_now)
 
-            tmp_info_str = '这个插件的作者很懒，没有写介绍。'
+            tmp_info_str = t('This plugin author did not provide a description.')
             tmp_priority_str = 'N/A'
             if plugin_namespace_now in self.root.UIData['shallow_plugin_data_dict']:
                 plugin_menu_now = self.root.UIData['shallow_plugin_data_dict'][plugin_namespace_now]
@@ -3218,13 +3282,13 @@ class pluginManageUI(object):
                 if type(priority_effective) is not int and len(plugin_menu_now) > 6:
                     priority_effective = plugin_menu_now[6]
                 if type(priority_info.get('user')) is int:
-                    tmp_priority_str = '%s（用户 %s / 默认 %s）' % (
+                    tmp_priority_str = t('%s (user %s / default %s)') % (
                         priority_effective,
                         priority_info['user'],
                         priority_info.get('default', 'N/A')
                     )
                 elif type(priority_effective) is int:
-                    tmp_priority_str = '%s（默认）' % priority_effective
+                    tmp_priority_str = t('%s (default)') % priority_effective
                 # 获取介绍
                 if type(plugin_menu_now[4]) is str:
                     if plugin_menu_now[4] != 'N/A':
@@ -3270,7 +3334,7 @@ class pluginManageUI(object):
 
         selected_item = self.UIObject['tree'].focus()
         if not selected_item:
-            self.UIObject['tree_rightkey_menu'].add_command(label='未选定插件', command=None)
+            self.UIObject['tree_rightkey_menu'].add_command(label=t('No plugin selected'), command=None)
             self.UIObject['tree_rightkey_menu'].post(
                 self.UIData['click_record'][name].x_root,
                 self.UIData['click_record'][name].y_root
@@ -3284,20 +3348,20 @@ class pluginManageUI(object):
             plugin_menu_now = self.root.UIData['shallow_plugin_data_dict'][plugin_namespace_now]
             priority_info = self.root.pluginPriorityInfo(plugin_namespace_now)
             self.UIObject['tree_rightkey_menu'].add_command(
-                label='修改优先级...',
+                label=t('Change priority...'),
                 command=lambda: self.startPluginPriorityEdit(plugin_namespace_now)
             )
             self.UIObject['tree_rightkey_menu'].add_command(
-                label='置顶',
+                label=t('Move to top'),
                 command=lambda: self.root.setPluginPriorityTop(plugin_namespace_now)
             )
             self.UIObject['tree_rightkey_menu'].add_command(
-                label='置底',
+                label=t('Move to bottom'),
                 command=lambda: self.root.setPluginPriorityBottom(plugin_namespace_now)
             )
             if type(priority_info.get('user')) is int:
                 self.UIObject['tree_rightkey_menu'].add_command(
-                    label='恢复默认优先级',
+                    label=t('Restore default priority'),
                     command=lambda: self.root.resetPluginPriority(plugin_namespace_now)
                 )
             self.UIObject['tree_rightkey_menu'].add_separator()
@@ -3311,9 +3375,9 @@ class pluginManageUI(object):
                         )
                     )
             else:
-                self.UIObject['tree_rightkey_menu'].add_command(label='无插件菜单', command=None)
+                self.UIObject['tree_rightkey_menu'].add_command(label=t('No plugin menu'), command=None)
         else:
-            self.UIObject['tree_rightkey_menu'].add_command(label='未找到插件', command=None)
+            self.UIObject['tree_rightkey_menu'].add_command(label=t('No plugin found'), command=None)
 
         self.UIObject['tree_rightkey_menu'].post(
             self.UIData['click_record'][name].x_root,
@@ -3409,7 +3473,7 @@ def show_password_dialog(master, password, migrated=False, on_ready=None):
     window = None
     try:
         window = tkinter.Toplevel(master)
-        window.title('OlivOS WebUI 密码（仅显示一次）')
+        window.title(t('WebUI password (shown only once)'))
         window.resizable(False, False)
         window.configure(bg=palette['bg'])
         window.geometry('%dx%d+%d+%d' % (
@@ -3446,12 +3510,14 @@ def show_password_dialog(master, password, migrated=False, on_ready=None):
             node.place(x=x, y=y, width=size, height=38)
             return node
 
-        heading = 'WebUI 旧令牌已迁移' if migrated else 'WebUI 初始密码已生成'
-        subtitle = ('原令牌仍是登录密码，记录后可删除旧文件。' if migrated
-                    else '这是唯一一次显示，关闭后无法再次查看。')
+        heading = t('WebUI old token migrated') if migrated else t('WebUI initial password generated')
+        subtitle = (
+            t('The old token remains the login password; you can delete the old file after recording it.')
+            if migrated else t('This is shown only once and cannot be viewed again after closing.')
+        )
         place_label(heading, 24, 22, height=26, font=('TkDefaultFont 14 bold'))
         place_label(subtitle, 24, 52, fg=palette['hint'])
-        place_label('当前 WebUI 密码', 24, 88, fg=palette['hint'])
+        place_label(t('Current WebUI password'), 24, 88, fg=palette['hint'])
 
         value = tkinter.StringVar(window, value=password)
         # 白色底框提供左右留白，输入框本身只读但仍可选中，方便手动复制或核对。
@@ -3463,7 +3529,9 @@ def show_password_dialog(master, password, migrated=False, on_ready=None):
         )
         entry.place(x=12, y=5, width=408, height=34)
 
-        status = tkinter.StringVar(window, value='请妥善保存；关闭后如忘记，可从本机托盘或终端重置。')
+        status = tkinter.StringVar(window, value=t(
+            'Please save it carefully; if you forget it after closing, reset from tray or terminal.'
+        ))
         place_label('', 24, 162, variable=status, fg=palette['hint'])
 
         def copy_password():
@@ -3471,14 +3539,14 @@ def show_password_dialog(master, password, migrated=False, on_ready=None):
                 window.clipboard_clear()
                 window.clipboard_append(password)
                 window.update_idletasks()
-                status.set('密码已复制，请勿粘贴到群聊、日志或其他公开位置。')
+                status.set(t('Password copied; do not paste it into group chats, logs, or other public places.'))
             except tkinter.TclError:
-                status.set('复制失败，请在上方输入框中选中密码并手动复制。')
+                status.set(t('Copy failed; select the password in the field above and copy it manually.'))
             entry.selection_range(0, tkinter.END)
             entry.focus_set()
 
-        place_button('复制密码', copy_password, 24, 194, 132, True)
-        place_button('关闭', window.destroy, 346, 194, 110, False)
+        place_button(t('Copy password'), copy_password, 24, 194, 132, True)
+        place_button(t('Close'), window.destroy, 346, 194, 110, False)
         window.bind('<Escape>', lambda event: window.destroy())
         window.protocol('WM_DELETE_WINDOW', window.destroy)
         window.update_idletasks()
@@ -3492,4 +3560,4 @@ def show_password_dialog(master, password, migrated=False, on_ready=None):
                 window.destroy()
             except tkinter.TclError:
                 pass
-        raise OSError('无法显示 WebUI 密码，请从本机重置密码') from None
+        raise OSError(t('Unable to show the WebUI password; reset it locally')) from None

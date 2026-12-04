@@ -33,6 +33,9 @@ DYNAMIC_SOURCE_ALLOWLIST = {
     ('OlivOS/core/L10N/L10NAPI.py', 't'),
     ('OlivOS/core/L10N/L10NAPI.py', 'getTrans'),
     ('OlivOS/adapter/qqGuild/qqGuildv2QrBindAPI.py', '_status_text'),
+    ('OlivOS/nativeGUI/nativeWinUIAPI.py', 'menu_label'),
+    ('OlivOS/nativeGUI/nativeWinUIAPI.py', 'getMenu'),
+    ('OlivOS/nativeGUI/nativeWinUIAPI.py', 'get_window_title'),
     ('OlivOS/libBooter/libAstralQsignEXEModelAPI.py', 'sendLog'),
     ('OlivOS/libBooter/libAstralQsignEXEModelAPI.py', 'sendLogSim'),
 }
