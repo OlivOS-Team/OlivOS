@@ -63,12 +63,13 @@ class StartupOptions(object):
 
 
 def _language_from_argv(argv):
+    language = None
     for index, argument in enumerate(argv):
         if argument == '--lang' and index + 1 < len(argv):
-            return argv[index + 1]
-        if argument.startswith('--lang='):
-            return argument.split('=', 1)[1]
-    return None
+            language = argv[index + 1]
+        elif argument.startswith('--lang='):
+            language = argument.split('=', 1)[1]
+    return language
 
 
 def _message(source, *spec, language=None):

@@ -66,6 +66,15 @@ def test_parse_startup_args_reads_language():
     assert options.language == 'en-US'
 
 
+def test_repeated_language_options_use_last(monkeypatch):
+    options = bootCLIAPI.parse_startup_args(['--lang', 'zh-CN', '--lang', 'en-US'])
+    assert options.language == 'en-US'
+    assert bootCLIAPI.apply_language(['--lang', 'zh-CN', '--lang', 'en-US']) is True
+    assert L10NAPI.get_language() == 'en-US'
+    main_module._preselect_language(['--lang', 'en-US', '--lang', 'zh-CN'])
+    assert os.environ[L10NAPI.LANGUAGE_ENV] == 'zh-CN'
+
+
 def test_apply_language_sets_environment(monkeypatch):
     monkeypatch.delenv(L10NAPI.LANGUAGE_ENV, raising=False)
     assert bootCLIAPI.apply_language(['--lang=en-US']) is True
