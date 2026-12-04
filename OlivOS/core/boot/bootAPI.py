@@ -19,6 +19,7 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 import sys
 import os
 import time
+import threading
 import multiprocessing
 import psutil
 import atexit
@@ -57,6 +58,21 @@ def resolve_noblock(noblock=None, argv=None):
     return '--noblock' in argv
 
 
+_start_guard = threading.Lock()
+
+
+def single_start(method):
+    def wrapper(self, *args, **kwargs):
+        if not _start_guard.acquire(blocking=False):
+            raise RuntimeError(
+                'Concurrent Entity.start() is not supported: language state is process-wide')
+        try:
+            return method(self, *args, **kwargs)
+        finally:
+            _start_guard.release()
+    return wrapper
+
+
 class Entity(object):
     def __init__(self, basic_conf=None, patch_conf=None, *, noblock=None, no_gui=None, language=None):
         self.Config = {
@@ -71,6 +87,7 @@ class Entity(object):
         self.no_gui = no_gui
         self.language = language
 
+    @single_start
     def start(self):
         # 兼容Win平台多进程，避免形成fork-bomb
         multiprocessing.freeze_support()

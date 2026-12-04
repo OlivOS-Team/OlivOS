@@ -163,3 +163,12 @@ def test_patch_can_add_optional_language():
     merged = bootConfigAPI.get_patch_config(basic, patch)
 
     assert merged['system']['language'] == 'en-US'
+
+
+def test_concurrent_entity_start_is_rejected():
+    assert OlivOS.bootAPI._start_guard.acquire(blocking=False)
+    try:
+        with pytest.raises(RuntimeError, match='Concurrent Entity.start'):
+            OlivOS.bootAPI.Entity.start(object())
+    finally:
+        OlivOS.bootAPI._start_guard.release()
