@@ -3224,14 +3224,14 @@ def test_desktop_sidebar_collapses_and_persists(browser):
         const sidebar = document.getElementById('sidebar');
         const pluginNav = document.getElementById('plugin-navigation');
         return sidebar.getBoundingClientRect().width < 70 &&
-          pluginNav.getBoundingClientRect().height < 1 &&
           getComputedStyle(pluginNav).visibility === 'hidden' &&
+          getComputedStyle(pluginNav).pointerEvents === 'none' &&
           [...document.querySelectorAll('#sidebar .sidebar-footer > .sidebar-action')].every(
             button => Math.abs(button.getBoundingClientRect().height - 44) < 0.5);
     '''))
     assert browser.find('#sidebar-toggle').get_attribute('aria-expanded') == 'false'
     assert browser.find('#sidebar-toggle').get_attribute('aria-label') == '展开侧边栏'
-    # 插件页面导航不能用 display: none 瞬间消失，而是跟着侧边栏折叠动画一起淡出并收起。
+    # 收起后插件页导航变成默认隐藏的浮层，仍保留内容供窄栏入口再次打开。
     plugin_nav = driver.execute_script('''
         const nav = document.getElementById('plugin-navigation');
         const style = getComputedStyle(nav);
@@ -3239,13 +3239,15 @@ def test_desktop_sidebar_collapses_and_persists(browser):
           display: style.display,
           opacity: Number(style.opacity),
           visibility: style.visibility,
-          height: nav.getBoundingClientRect().height,
+          pointerEvents: style.pointerEvents,
+          transitionDuration: style.transitionDuration,
         };
     ''')
     assert plugin_nav['display'] != 'none', plugin_nav
     assert plugin_nav['opacity'] < 0.05, plugin_nav
     assert plugin_nav['visibility'] == 'hidden', plugin_nav
-    assert plugin_nav['height'] < 1, plugin_nav
+    assert plugin_nav['pointerEvents'] == 'none', plugin_nav
+    assert plugin_nav['transitionDuration'] == '0s', plugin_nav
     assert driver.execute_script(
         "return getComputedStyle(document.querySelector('.sidebar-footer')).display") == 'flex'
     theme_toggle = browser.find('#sidebar [data-theme-toggle]')
@@ -3326,6 +3328,7 @@ def test_desktop_sidebar_collapse_transitions_instead_of_jumping(browser):
           pluginDisp: getComputedStyle(pluginNav).display,
           pluginH: pluginNav.getBoundingClientRect().height,
           pluginOp: Number(getComputedStyle(pluginNav).opacity),
+          pluginVis: getComputedStyle(pluginNav).visibility,
         });
         const frames = [snap()];
         const start = performance.now();
@@ -3344,9 +3347,8 @@ def test_desktop_sidebar_collapse_transitions_instead_of_jumping(browser):
     assert any(expanded - 5 > frame['asideW'] > 70 for frame in collapse), collapse
     assert collapse[-1]['asideW'] < 70, collapse[-1]
     assert all(frame['pluginDisp'] != 'none' for frame in collapse), collapse
-    assert collapse[1]['pluginH'] > plugin_expanded * 0.5, collapse[:3]
-    assert any(5 < frame['pluginH'] < plugin_expanded - 5 for frame in collapse), collapse
-    assert collapse[-1]['pluginH'] < 1 and collapse[-1]['pluginOp'] < 0.05, collapse[-1]
+    # 窄栏浮层是固定定位的独立面板，不能再拿高度收缩判断动画；收起时应立即隐藏避免闪现。
+    assert collapse[-1]['pluginVis'] == 'hidden' and collapse[-1]['pluginOp'] < 0.05, collapse[-1]
     for key in ('logoX', 'navIconX', 'footerIconX'):
         assert all(b[key] <= a[key] + 0.6 for a, b in zip(collapse, collapse[1:])), (key, collapse)
     assert all(b['footerBtnH'] >= a['footerBtnH'] - 0.6 for a, b in zip(collapse, collapse[1:])), collapse
@@ -3358,12 +3360,14 @@ def test_desktop_sidebar_collapse_transitions_instead_of_jumping(browser):
     # 展开全程：宽度与插件页面平滑恢复，图标单调右移，插件页面不在窄栏里撑高回流。
     assert any(70 < frame['asideW'] < expanded - 5 for frame in expand), expand
     assert abs(expand[-1]['asideW'] - expanded) < 1, expand[-1]
-    assert any(5 < frame['pluginH'] < plugin_expanded - 5 for frame in expand), expand
-    assert all(frame['pluginH'] <= plugin_expanded + 2 for frame in expand), expand
+    assert all(frame['pluginH'] <= plugin_expanded + 2 for frame in expand if frame['asideW'] > 70), expand
     assert abs(expand[-1]['pluginH'] - plugin_expanded) < 2 and expand[-1]['pluginOp'] > 0.95, expand[-1]
+    assert expand[-1]['pluginVis'] == 'visible', expand[-1]
+    # 首帧仍是 64px 宽的收起布局，切回展开样式时允许一次布局重排；从侧栏开始变宽后必须单调右移。
+    expanding = [frame for frame in expand if frame['asideW'] > 70]
     for key in ('logoX', 'navIconX', 'footerIconX'):
-        assert all(b[key] >= a[key] - 0.6 for a, b in zip(expand, expand[1:])), (key, expand)
-    assert all(b['footerBtnH'] <= a['footerBtnH'] + 0.6 for a, b in zip(expand, expand[1:])), expand
+        assert all(b[key] >= a[key] - 0.6 for a, b in zip(expanding, expanding[1:])), (key, expanding)
+    assert all(b['footerBtnH'] <= a['footerBtnH'] + 0.6 for a, b in zip(expanding, expanding[1:])), expanding
 
 
 @pytest.mark.browser
@@ -6337,6 +6341,7 @@ def test_desktop_sidebar_plugin_list_stays_reachable_across_viewport_heights(bro
             const pnav = document.getElementById('plugin-navigation');
             const phead = document.getElementById('plugin-navigation-head');
             const footer = document.querySelector('.sidebar-footer');
+            phead.scrollIntoView({block: 'start'});
             return {
               boxScroll: scrollBox.scrollHeight > scrollBox.clientHeight + 1,
               headPreserved: pnav.getBoundingClientRect().height >= phead.getBoundingClientRect().height - 1,
@@ -6717,3 +6722,104 @@ def test_sidebar_and_page_header_dividers_align(browser):
     english = metrics()
     assert english['subtitleVisible'] is False, english
     assert abs(english['sidebarBottom'] - english['headerBottom']) <= 1, english
+
+
+@pytest.mark.browser
+def test_collapsed_sidebar_exposes_plugin_pages(browser):
+    driver = browser.driver
+    expanded_divider = driver.execute_script('''
+        const style = getComputedStyle(document.getElementById('plugin-navigation-group'));
+        return {boxShadow: style.boxShadow};
+    ''')
+    assert 'inset' in expanded_divider['boxShadow'], expanded_divider
+    assert '1px' in expanded_divider['boxShadow'], expanded_divider
+    expanded_count = driver.execute_script('''
+        const count = document.getElementById('plugin-nav-count');
+        return {hidden: count.hidden, text: count.textContent};
+    ''')
+    assert expanded_count['hidden'] is False, expanded_count
+    assert int(expanded_count['text']) > 0, expanded_count
+    expanded_edges = driver.execute_script('''
+        const toggle = document.getElementById('plugin-navigation-toggle').getBoundingClientRect();
+        const group = document.querySelector('#plugin-links .plugin-group-toggle').getBoundingClientRect();
+        return {toggleLeft: toggle.left, toggleRight: toggle.right, groupLeft: group.left, groupRight: group.right};
+    ''')
+    assert abs(expanded_edges['toggleLeft'] - expanded_edges['groupLeft']) <= 1, expanded_edges
+    assert abs(expanded_edges['toggleRight'] - expanded_edges['groupRight']) <= 1, expanded_edges
+
+    browser.click('#sidebar-toggle')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.getElementById('shell').dataset.sidebarCollapsed === 'true' && "
+        "document.getElementById('sidebar').getBoundingClientRect().width < 70"))
+    rail = browser.find('#plugin-pages-rail')
+    browser.wait.until(lambda _: rail.is_displayed())
+    assert rail.get_attribute('aria-expanded') == 'false'
+    collapsed_divider = driver.execute_script('''
+        const group = getComputedStyle(document.getElementById('plugin-navigation-group'));
+        const rail = getComputedStyle(document.getElementById('plugin-pages-rail'), '::before');
+        return {groupShadow: group.boxShadow, railHeight: rail.height, railContent: rail.content};
+    ''')
+    assert collapsed_divider['groupShadow'] == 'none', collapsed_divider
+    assert collapsed_divider['railHeight'] == '1px', collapsed_divider
+    assert collapsed_divider['railContent'] not in ('none', 'normal'), collapsed_divider
+
+    browser.click('#plugin-pages-rail')
+    browser.wait.until(lambda _: driver.execute_script(
+        "const nav = document.getElementById('plugin-navigation');"
+        "return document.getElementById('shell').dataset.pluginPagesOpen === 'true' && "
+        "getComputedStyle(nav).visibility === 'visible' && "
+        "getComputedStyle(nav).transform === 'none'"))
+    metrics = driver.execute_script('''
+        const sidebar = document.getElementById('sidebar').getBoundingClientRect();
+        const nav = document.getElementById('plugin-navigation').getBoundingClientRect();
+        return {sidebarRight: sidebar.right, navLeft: nav.left, navTop: nav.top, navBottom: nav.bottom,
+          viewport: [innerWidth, innerHeight]};
+    ''')
+    assert metrics['navLeft'] >= metrics['sidebarRight'] - 1, metrics
+    assert metrics['navTop'] >= 0 and metrics['navBottom'] <= metrics['viewport'][1], metrics
+    collapsed_edges = driver.execute_script('''
+        const toggle = document.getElementById('plugin-navigation-toggle').getBoundingClientRect();
+        const group = document.querySelector('#plugin-links .plugin-group-toggle').getBoundingClientRect();
+        return {toggleLeft: toggle.left, toggleRight: toggle.right, groupLeft: group.left, groupRight: group.right};
+    ''')
+    assert abs(collapsed_edges['toggleLeft'] - collapsed_edges['groupLeft']) <= 1, collapsed_edges
+    assert abs(collapsed_edges['toggleRight'] - collapsed_edges['groupRight']) <= 1, collapsed_edges
+
+    driver.execute_script(
+        "document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))")
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.getElementById('shell').dataset.pluginPagesOpen === 'false'"))
+    browser.click('#plugin-pages-rail')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.getElementById('shell').dataset.pluginPagesOpen === 'true'"))
+
+    browser.click('#plugin-links .plugin-link-entry[data-plugin-namespace="single"]')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return state.page === 'plugin-page' && "
+        "document.getElementById('shell').dataset.pluginPagesOpen === 'false'"))
+
+    browser.click('#plugin-pages-rail')
+    browser.wait.until(lambda _: driver.execute_script(
+        "const nav = document.getElementById('plugin-navigation');"
+        "return document.getElementById('shell').dataset.pluginPagesOpen === 'true' && "
+        "getComputedStyle(nav).transform === 'none'"))
+    close_boxes = driver.execute_script('''
+        const toggle = document.getElementById('plugin-navigation-toggle').getBoundingClientRect();
+        const headClose = document.getElementById('plugin-pages-close').getBoundingClientRect();
+        const entry = document.querySelector('#plugin-links .plugin-link-entry.active');
+        const pageClose = entry && entry.parentElement.querySelector('.plugin-link-close');
+        const entryRect = entry && entry.getBoundingClientRect();
+        const pageCloseRect = pageClose && pageClose.getBoundingClientRect();
+        return {
+          toggle: {left: toggle.left, right: toggle.right},
+          headClose: {left: headClose.left, right: headClose.right},
+          entry: entryRect && {left: entryRect.left, right: entryRect.right},
+          pageClose: pageCloseRect && {left: pageCloseRect.left, right: pageCloseRect.right},
+          pageCloseVisible: pageClose && getComputedStyle(pageClose).visibility,
+        };
+    ''')
+    assert close_boxes['headClose']['left'] >= close_boxes['toggle']['left'], close_boxes
+    assert close_boxes['headClose']['right'] <= close_boxes['toggle']['right'], close_boxes
+    assert close_boxes['pageClose']['left'] >= close_boxes['entry']['left'], close_boxes
+    assert close_boxes['pageClose']['right'] <= close_boxes['entry']['right'], close_boxes
+    assert close_boxes['pageCloseVisible'] == 'visible', close_boxes

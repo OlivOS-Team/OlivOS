@@ -527,6 +527,45 @@ nav h2 {
   flex: 0 0 auto;
   min-height: 0;
 }
+#shell:not([data-sidebar-collapsed='true']) #plugin-navigation-group {
+  /* 展开侧栏时用内阴影画分割线，避免被导航区域的 overflow 裁剪。 */
+  box-shadow: inset 0 1px 0 var(--line);
+}
+.sidebar-rail-action {
+  display: none;
+  position: relative;
+  width: 100%;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+}
+.sidebar-rail-action:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.sidebar-rail-action[aria-expanded='true'] {
+  background: var(--selected-bg);
+  color: var(--selected-text);
+}
+.sidebar-rail-count {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 10px;
+  line-height: 16px;
+  text-align: center;
+}
 #plugin-links {
   flex: none;
   min-height: 0;
@@ -646,11 +685,68 @@ nav h2 {
   min-height: 0;
 }
 #plugin-navigation-head {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 2px;
   flex-shrink: 0;
   min-width: 0;
+  padding: 2px 0 4px;
+}
+#plugin-navigation-head.has-close #plugin-navigation-toggle {
+  padding-right: 40px;
+}
+#plugin-navigation-head > #plugin-pages-close {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  z-index: 1;
+  transform: translateY(-50%);
+}
+.plugin-nav-icon {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.plugin-nav-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.plugin-nav-count {
+  flex: 0 0 auto;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: var(--primary-bg);
+  color: var(--brand);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+}
+.plugin-nav-chevron {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 150ms ease;
+}
+#plugin-navigation-toggle[aria-expanded='false'] .plugin-nav-chevron {
+  transform: rotate(-90deg);
 }
 /* 整体的 × 与每个页面右侧的单项 × 共用外观 */
 #plugin-pages-close,
@@ -675,6 +771,7 @@ nav h2 {
   color: var(--text);
 }
 #plugin-links .plugin-link-row {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -685,18 +782,30 @@ nav h2 {
   min-width: 0;
   margin: 0;
 }
+#plugin-links .plugin-link-row.has-close .plugin-link-entry {
+  padding-right: 40px;
+}
+#plugin-links .plugin-link-row > .plugin-link-close {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  z-index: 1;
+  transform: translateY(-50%);
+}
 #plugin-navigation-toggle {
   flex: 1;
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 8px;
   margin: 0;
-  padding: 8px 14px;
-  border-radius: 6px;
-  color: var(--muted);
+  padding: 7px 8px;
+  border-radius: 7px;
+  color: var(--text);
   background: transparent;
   font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
   user-select: none;
 }
 #plugin-navigation-toggle:hover {
@@ -704,9 +813,6 @@ nav h2 {
 }
 .disclosure-arrow {
   display: inline-block;
-}
-#plugin-navigation-toggle[aria-expanded='false'] .disclosure-arrow {
-  transform: rotate(-90deg);
 }
 .sidebar-footer {
   flex: 0 0 auto;
@@ -1105,17 +1211,67 @@ nav h2 {
     max-width: 0;
     opacity: 0;
   }
+  #shell[data-sidebar-collapsed='true'] .sidebar-rail-action:not([hidden]) {
+    display: flex;
+  }
+  #shell[data-sidebar-collapsed='true'] .sidebar-rail-action::before {
+    content: '';
+    position: absolute;
+    top: -10px;
+    right: -8px;
+    left: -8px;
+    height: 1px;
+    background: var(--line);
+  }
+  /* 收起后插件页导航变成贴着窄栏的浮层，仍可选择和打开插件页面。 */
   #shell[data-sidebar-collapsed='true'] #plugin-navigation {
-    grid-template-rows: 0fr;
-    margin-top: calc(-1 * var(--sidebar-scroll-gap, 20px));
+    position: fixed;
+    z-index: 40;
+    top: var(--plugin-pages-top, 96px);
+    left: var(--sidebar-collapsed-width);
+    display: flex;
+    flex-direction: column;
+    width: min(260px, calc(100vw - var(--sidebar-collapsed-width) - 16px));
+    max-height: calc(100dvh - var(--plugin-pages-top, 96px) - 12px);
+    margin: 0;
+    padding: 6px;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--panel);
+    box-shadow: var(--shadow-dialog);
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
+    transform: translateX(-4px);
+    /* 进入窄栏时立即隐藏，避免收起动画期间浮层在窄栏左侧闪一下。 */
+    transition: none;
+  }
+  #shell[data-sidebar-collapsed='true'][data-plugin-pages-open='true'] #plugin-navigation {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: none;
     transition:
-      grid-template-rows 180ms ease,
-      margin-top 180ms ease,
-      opacity 140ms ease,
-      visibility 0s linear 180ms;
+      opacity 120ms ease,
+      transform 120ms ease,
+      visibility 0s;
+  }
+  #shell[data-sidebar-collapsed='true'] #plugin-navigation-group {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+  }
+  #shell[data-sidebar-collapsed='true'] #plugin-navigation-head {
+    flex: 0 0 auto;
+  }
+  #shell[data-sidebar-collapsed='true'] #plugin-links {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
   #shell[data-sidebar-collapsed='true'] .sidebar-footer {
     width: 100%;
