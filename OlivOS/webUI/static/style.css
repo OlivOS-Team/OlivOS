@@ -1320,8 +1320,6 @@ main {
   flex: 1 1 auto;
   min-height: 0;
   padding: 9px var(--page-padding-inline) var(--page-padding-block);
-  /* 左右退让保持对称：右侧托盘退让由页面右边距承担，左侧同步加宽。 */
-  padding-left: calc(var(--page-padding-inline) + 24px);
   overflow-y: auto;
   overscroll-behavior-y: contain;
   scrollbar-width: thin;
@@ -2813,10 +2811,6 @@ body.performance-nav-open .performance-nav-toggle svg {
 }
 #accounts {
   --account-handle-size: 30px;
-}
-#page-scroll > .page {
-  /* 托盘悬浮控件退让属于页面内容，随内容一起滚动。 */
-  margin-right: 24px;
 }
 #page-scroll:has(> #accounts:not([hidden])),
 html:has(#shell:not([hidden]) #accounts:not([hidden])) {
