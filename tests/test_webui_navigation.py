@@ -2686,6 +2686,38 @@ def test_account_qr_cancel_inflight_never_applies_late_result(browser, account_q
 
 
 @pytest.mark.browser
+def test_account_options_disclosure_uses_shared_button_style(browser):
+    driver = browser.driver
+    browser.click('[data-page="accounts"]')
+    browser.wait.until(lambda _: browser.find('#accounts').is_displayed())
+    browser.click('#add-account')
+    browser.wait.until(lambda _: browser.find('#account-dialog').is_displayed())
+
+    metrics = driver.execute_script("""
+        const details = document.querySelector('#account-form details.options-disclosure');
+        const summary = details.querySelector('summary');
+        const style = getComputedStyle(summary);
+        return {
+          height: summary.getBoundingClientRect().height,
+          radius: style.borderRadius,
+          marker: getComputedStyle(summary, '::before').content,
+          open: details.open,
+          visible: document.getElementById('account-extends').checkVisibility(),
+        };
+    """)
+    assert abs(metrics['height'] - 36) <= 1, metrics
+    assert metrics['radius'] == '8px', metrics
+    assert '▸' not in metrics['marker'], metrics
+    assert metrics['open'] is False and metrics['visible'] is False, metrics
+
+    browser.click('#account-form details.options-disclosure > summary')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.querySelector('#account-form details.options-disclosure').open"))
+    assert driver.execute_script(
+        "return document.getElementById('account-extends').checkVisibility()")
+
+
+@pytest.mark.browser
 @pytest.mark.parametrize('qr_device', ['desktop', 'touch'], indirect=True)
 def test_terminal_qr_keeps_original_link_and_releases_image_on_escape(browser, tmp_path, qr_device):
     import qrcode

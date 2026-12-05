@@ -3551,6 +3551,36 @@ details[open] > summary {
 details[open] > summary::before {
   transform: rotate(90deg);
 }
+.options-disclosure {
+  margin: 16px 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.options-disclosure > summary {
+  display: inline-flex;
+  align-items: center;
+  height: var(--control-height);
+  min-height: var(--control-height);
+  padding: 0 12px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--control-radius);
+  background: var(--control-bg);
+  color: var(--text);
+  white-space: nowrap;
+}
+.options-disclosure > summary::before {
+  content: none;
+}
+.options-disclosure[open] > summary {
+  margin-bottom: 10px;
+  border-color: var(--primary-border);
+  background: var(--primary-bg);
+  color: var(--selected-text);
+}
+.options-disclosure > .form-grid {
+  margin-top: 0;
+}
 .form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
