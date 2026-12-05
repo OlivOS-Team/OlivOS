@@ -1721,8 +1721,8 @@ def test_log_cards_parse_prefixed_source_and_time(browser):
         'level': 2,
         'time': 1764892800,
         'text': 'fallback',
-        'op_text': '[NapCat] - [2026/12/5 15:19:39] - <group> - plugin started',
-        'cq_text': '[NapCat] - [2026/12/5 15:19:39] - <group> - plugin started',
+        'op_text': '[NapCat] - [2026/12/5 15:19:39] - <group|1111111111111111> - plugin started',
+        'cq_text': '[NapCat] - [2026/12/5 15:19:39] - <group|1111111111111111> - plugin started',
     }])
     card = driver.execute_script("""
         const node = document.querySelector('#log-output .log-card');
@@ -1733,13 +1733,17 @@ def test_log_cards_parse_prefixed_source_and_time(browser):
           tags: tags.map((item) => item.textContent),
           tagKinds: tags.map((item) => item.dataset.kind),
           tagBorders: tags.map((item) => getComputedStyle(item).borderTopStyle),
+          tagTruncated: tags.map((item) => item.scrollWidth > item.clientWidth + 1),
           message: node.querySelector('.log-card-message').textContent,
           times: times.map((item) => item.textContent),
           datetime: times.map((item) => item.getAttribute('datetime')).filter(Boolean).length,
         };
     """)
     assert card['label'] == 'INFO', card
-    assert card['tags'] == ['NapCat', '2026/12/5 15:19:39', 'group'], card
+    assert card['tags'] == [
+        'NapCat', '2026/12/5 15:19:39', 'group|1111111111111111',
+    ], card
+    assert card['tagTruncated'] == [False, False, False], card
     assert card['tagKinds'] == ['bracket', 'bracket', 'angle'], card
     assert card['tagBorders'] == ['solid', 'solid', 'dashed'], card
     assert card['message'] == 'plugin started', card

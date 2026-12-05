@@ -3417,17 +3417,16 @@ td .actions button {
 }
 .log-card-tag,
 .output-bubble-tag {
-  max-width: 12em;
+  max-width: 100%;
   padding: 1px 6px;
-  overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 4px;
   background: var(--control-bg);
   color: var(--muted);
   font-size: 11px;
   font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 .log-card-tag[data-kind='angle'],
 .output-bubble-tag[data-kind='angle'] {
@@ -4553,12 +4552,6 @@ dialog::backdrop {
   .log-card-message {
     grid-column: 1 / -1;
     grid-row: 3;
-  }
-  .log-card-tag,
-  .output-bubble-tag {
-    max-width: 100%;
-    overflow-wrap: anywhere;
-    white-space: normal;
   }
 }
 @media (max-width: 480px) {
