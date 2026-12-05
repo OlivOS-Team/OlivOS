@@ -7437,6 +7437,17 @@ def test_page_scroll_starts_below_header_and_uses_compact_scrollbar(browser, wid
     browser.wait.until(lambda _: driver.execute_script(
         "return [...document.querySelectorAll('#overlay-scrollbars .overlay-scrollbar')]"
         ".every((node) => node.hidden)"))
+    if width > 800:
+        driver.execute_cdp_cmd('Input.dispatchMouseEvent', {
+            'type': 'mouseMoved', 'x': width - 8, 'y': 300})
+        browser.wait.until(lambda _: driver.execute_script(
+            "return Boolean(document.querySelector("
+            "'#overlay-scrollbars .overlay-scrollbar[data-axis=\"y\"][data-visible=\"true\"]'))"))
+        driver.execute_cdp_cmd('Input.dispatchMouseEvent', {
+            'type': 'mouseMoved', 'x': 100, 'y': 300})
+        browser.wait.until(lambda _: driver.execute_script(
+            "return [...document.querySelectorAll('#overlay-scrollbars .overlay-scrollbar')]"
+            ".every((node) => node.hidden)"))
     driver.execute_script("document.getElementById('page-scroll-probe')?.remove()")
     assert metrics['thin'] == 'none', metrics
     assert metrics['headerOutside'] is True, metrics

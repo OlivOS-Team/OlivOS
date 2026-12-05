@@ -7717,7 +7717,7 @@ function initOverlayScrollbars() {
     return vertical || horizontal;
   }
 
-  function show(target) {
+  function show(target, { hover = false } = {}) {
     if (!(target instanceof Element)) return;
     const dims = dimensions(target);
     if (!dims.x && !dims.y) return;
@@ -7727,19 +7727,61 @@ function initOverlayScrollbars() {
       entries.set(target, entry);
     }
     if (!positionEntry(entry)) return;
+    if (hover) entry.hovering = true;
     if (entry.y) entry.y.dataset.visible = 'true';
     if (entry.x) entry.x.dataset.visible = 'true';
+    scheduleHide(entry);
+  }
+
+  function hideThumbs(entry) {
+    if (entry.y) {
+      entry.y.dataset.visible = 'false';
+      entry.y.hidden = true;
+    }
+    if (entry.x) {
+      entry.x.dataset.visible = 'false';
+      entry.x.hidden = true;
+    }
+  }
+
+  function scheduleHide(entry) {
     window.clearTimeout(entry.timer);
     entry.timer = window.setTimeout(() => {
-      if (entry.y) {
-        entry.y.dataset.visible = 'false';
-        entry.y.hidden = true;
-      }
-      if (entry.x) {
-        entry.x.dataset.visible = 'false';
-        entry.x.hidden = true;
-      }
+      if (!entry.hovering) hideThumbs(entry);
     }, hideDelay);
+  }
+
+  function nearScrollbar(target, x, y) {
+    if (!(target instanceof Element)) return false;
+    const view = viewportBox(target);
+    if (x < view.left || x > view.right || y < view.top || y > view.bottom) return false;
+    const dims = dimensions(target);
+    return (dims.y && view.right - x <= 48) || (dims.x && view.bottom - y <= 48);
+  }
+
+  let pointerFrame = 0;
+  let pointerX = 0;
+  let pointerY = 0;
+
+  function handlePointerMove() {
+    pointerFrame = 0;
+    const hit = document.elementFromPoint(pointerX, pointerY);
+    if (!hit || hit.closest('#overlay-scrollbars')) return;
+    let near = null;
+    for (let node = hit; node && node !== document.body; node = node.parentElement) {
+      if (nearScrollbar(node, pointerX, pointerY)) {
+        near = node;
+        break;
+      }
+    }
+    for (const entry of entries.values()) {
+      if (entry.target === near) {
+        show(near, { hover: true });
+      } else if (entry.hovering) {
+        entry.hovering = false;
+        scheduleHide(entry);
+      }
+    }
   }
 
   function bindDrag(entry, axis, thumb) {
@@ -7781,6 +7823,11 @@ function initOverlayScrollbars() {
   document.addEventListener('scroll', (event) => {
     if (event.target instanceof Element) show(event.target);
   }, true);
+  document.addEventListener('pointermove', (event) => {
+    pointerX = event.clientX;
+    pointerY = event.clientY;
+    if (!pointerFrame) pointerFrame = window.requestAnimationFrame(handlePointerMove);
+  }, { passive: true });
   window.addEventListener('resize', () => {
     for (const entry of [...entries.values()]) positionEntry(entry);
   });
