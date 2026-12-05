@@ -2725,7 +2725,10 @@ body.performance-nav-open .performance-nav-toggle svg {
   margin-left: 8px;
   font-size: 13px;
 }
-#log-count {
+.output-status:has(> span:empty) {
+  display: none;
+}
+.output-status > span {
   display: inline-flex;
   align-items: center;
   min-height: 32px;
@@ -3083,7 +3086,7 @@ body.account-dragging-active {
   white-space: nowrap;
   gap: 10px;
 }
-.log-toolbar {
+.output-toolbar {
   align-items: flex-end;
 }
 .log-level-switch {
@@ -3093,8 +3096,9 @@ body.account-dragging-active {
 }
 .log-view-switch,
 .log-message-mode-switch,
-.log-scroll-switch,
-.log-count-switch {
+.output-toggle,
+.output-action,
+.output-status {
   flex: 0 0 auto;
 }
 #log-level-filter [data-log-level='all'][data-partial='true'] {
@@ -3102,7 +3106,7 @@ body.account-dragging-active {
   color: var(--text);
   box-shadow: inset 0 -2px 0 var(--line);
 }
-.log-scroll-switch button {
+.output-toggle button {
   display: inline-flex;
   align-items: center;
   white-space: nowrap;
@@ -3370,8 +3374,6 @@ main:has(> #logs:not([hidden])) {
   font-weight: 600;
 }
 .terminal {
-  background: #17191c;
-  color: #e5e8ec;
   height: calc(100dvh - 310px);
 }
 .terminal-input {
@@ -4175,7 +4177,7 @@ dialog::backdrop {
   }
 }
 @media (max-width: 480px) {
-  .log-toolbar {
+  .output-toolbar {
     gap: 8px;
   }
   .log-card {

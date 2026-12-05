@@ -738,7 +738,7 @@ async function login(ev, token = null, ticket = null) {
     $('shell').hidden = false;
     if (state.page === 'logs') renderLogs();
     else if (state.page === 'terminals') {
-      renderOutput($('terminal-output'), state.terminalLogs, $('terminal-scroll').checked);
+      renderOutput($('terminal-output'), state.terminalLogs, controlPressed('terminal-scroll'));
     }
     startEventStream(result.cursor);
     clearInterval(state.timer);
@@ -4743,8 +4743,9 @@ function renderLogCards(container, lines, follow) {
   container.scrollTop = follow ? container.scrollHeight : scrollTop;
 }
 
-function logScrollFollow() {
-  return $('log-scroll').getAttribute('aria-pressed') === 'true';
+function controlPressed(id) {
+  const node = $(id);
+  return Boolean(node && node.getAttribute('aria-pressed') === 'true');
 }
 
 function selectedLogLevels() {
@@ -4786,9 +4787,9 @@ function renderLogs() {
   const selected = selectedLogLevels();
   const lines = state.logs.filter((line) => selected.includes(line.level));
   if (state.logViewMode === 'text') {
-    renderOutput($('log-output'), lines, logScrollFollow(), true);
+    renderOutput($('log-output'), lines, controlPressed('log-scroll'), true);
   } else {
-    renderLogCards($('log-output'), lines, logScrollFollow());
+    renderLogCards($('log-output'), lines, controlPressed('log-scroll'));
   }
   $('log-count').textContent = t('{0} / {1} 条', { 0: lines.length, 1: state.limit });
 }
@@ -4861,7 +4862,7 @@ function openTerminal(terminal) {
   renderTerminals();
   $('terminal-output').replaceChildren();
   $('terminal-state').textContent = t('正在连接…');
-  $('terminal-qr').hidden = !(terminal.qrcode || terminal.qrcode_url);
+  $('terminal-qr-wrap').hidden = !(terminal.qrcode || terminal.qrcode_url);
   $('virtual-options').hidden = terminal.model !== 'virtual_terminal';
   stream(
     'terminal',
@@ -4869,7 +4870,7 @@ function openTerminal(terminal) {
     (items, history) => {
       if (history) state.terminalLogs = [];
       appendBounded(state.terminalLogs, items);
-      renderOutput($('terminal-output'), state.terminalLogs, $('terminal-scroll').checked);
+      renderOutput($('terminal-output'), state.terminalLogs, controlPressed('terminal-scroll'));
     },
     (text) => {
       $('terminal-state').textContent = text;
@@ -7271,11 +7272,11 @@ bind('log-scroll', (ev) => {
 updateLogFilter();
 updateLogViewControl();
 updateLogFormatControl();
-bind(
-  'terminal-scroll',
-  () => renderOutput($('terminal-output'), state.terminalLogs, $('terminal-scroll').checked),
-  'change',
-);
+bind('terminal-scroll', (ev) => {
+  const button = ev.currentTarget;
+  button.setAttribute('aria-pressed', String(button.getAttribute('aria-pressed') !== 'true'));
+  renderOutput($('terminal-output'), state.terminalLogs, controlPressed('terminal-scroll'));
+}, 'click');
 bind('terminal-qr', () => showQRCode(state.selected));
 bind(
   'terminal-form',

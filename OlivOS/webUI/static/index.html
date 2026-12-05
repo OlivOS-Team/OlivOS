@@ -806,7 +806,7 @@
           </div>
         </section>
         <section id="logs" class="page" hidden>
-          <div class="toolbar log-toolbar">
+          <div class="toolbar output-toolbar">
             <div id="log-level-filter" class="segmented-switch log-level-switch"
                  role="group" aria-label="选择日志级别" data-i18n-aria-label="选择日志级别">
               <button type="button" data-log-level="all" data-partial="true" aria-pressed="false"
@@ -829,12 +829,12 @@
               <button type="button" data-log-format="op" aria-pressed="true">OP</button>
               <button type="button" data-log-format="cq" aria-pressed="false">CQ</button>
             </div>
-            <div class="segmented-switch log-scroll-switch">
+            <div class="segmented-switch output-toggle">
               <button id="log-scroll" type="button" aria-pressed="true">
                 <span data-i18n="自动滚动">自动滚动</span>
               </button>
             </div>
-            <div class="segmented-switch log-count-switch">
+            <div class="segmented-switch output-status">
               <span id="log-count"></span>
             </div>
           </div>
@@ -844,12 +844,18 @@
           <div id="terminal-tabs" class="tabs" role="tablist" aria-label="账号终端" data-i18n-aria-label="账号终端"></div>
           <p id="terminal-empty" data-i18n="暂无已启动的终端。">暂无已启动的终端。</p>
           <div id="terminal-content" hidden>
-            <div class="toolbar">
-              <label class="check">
-                <input id="terminal-scroll" type="checkbox" checked /><span data-i18n="自动滚动">自动滚动</span>
-              </label>
-              <button id="terminal-qr" hidden data-i18n="登录二维码">登录二维码</button>
-              <span id="terminal-state"></span>
+            <div class="toolbar output-toolbar">
+              <div class="segmented-switch output-toggle">
+                <button id="terminal-scroll" type="button" aria-pressed="true">
+                  <span data-i18n="自动滚动">自动滚动</span>
+                </button>
+              </div>
+              <div id="terminal-qr-wrap" class="segmented-switch output-action" hidden>
+                <button id="terminal-qr" type="button" data-i18n="登录二维码">登录二维码</button>
+              </div>
+              <div class="segmented-switch output-status">
+                <span id="terminal-state"></span>
+              </div>
             </div>
             <div
               id="terminal-output"

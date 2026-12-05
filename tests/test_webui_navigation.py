@@ -1205,7 +1205,7 @@ def test_log_toolbar_controls_share_segmented_style(browser):
     def controls():
         return driver.execute_script("""
             return ['#log-level-filter', '#log-view-switch',
-                    '#log-message-mode', '.log-scroll-switch'].map((selector) => {
+                    '#log-message-mode', '.output-toggle'].map((selector) => {
               const node = document.querySelector(selector);
               const selected = node.querySelector('button[aria-pressed="true"], button.active');
               return {
@@ -1224,7 +1224,7 @@ def test_log_toolbar_controls_share_segmented_style(browser):
     assert len({item['selectedBackground'] for item in desktop}) == 1, desktop
 
     counter = driver.execute_script("""
-        const node = document.querySelector('.log-count-switch');
+        const node = document.querySelector('.output-status');
         return {
           height: node.getBoundingClientRect().height,
           radius: getComputedStyle(node).borderRadius,
@@ -1239,14 +1239,77 @@ def test_log_toolbar_controls_share_segmented_style(browser):
     assert mobile_heights == desktop_heights, mobile
     assert max(mobile_heights) <= 36, mobile
     mobile_counter = driver.execute_script(
-        "return document.querySelector('.log-count-switch').getBoundingClientRect().height")
+        "return document.querySelector('.output-status').getBoundingClientRect().height")
     assert round(mobile_counter, 1) == next(iter(mobile_heights)), mobile_counter
     bottoms = driver.execute_script("""
-        return ['#log-view-switch', '#log-message-mode', '.log-scroll-switch']
+        return ['#log-view-switch', '#log-message-mode', '.output-toggle']
           .map((selector) => document.querySelector(selector).getBoundingClientRect().bottom);
     """)
     assert len({round(bottom, 1) for bottom in bottoms}) == 1, bottoms
     set_viewport(browser, 1440, 900)
+
+
+@pytest.mark.browser
+def test_terminal_toolbar_reuses_output_controls(browser):
+    driver = browser.driver
+    host = browser.host
+    bot = OlivOS.API.bot_info_T(id=34567, platform_sdk='terminal_link',
+                                platform_platform='terminal', platform_model='default')
+    with host.lock:
+        host.accounts[bot.hash] = bot
+        host.terminals[('default', bot.hash)] = {}
+
+    browser.click('[data-page="terminals"]')
+    browser.wait.until(lambda _: browser.find('#terminals').is_displayed())
+    browser.wait.until(lambda _: len(driver.find_elements(
+        'css selector', '#terminal-tabs button')) == 1)
+    browser.find('#terminal-tabs button').click()
+    browser.wait.until(lambda _: browser.find('#terminal-content').is_displayed())
+
+    metrics = driver.execute_script("""
+        const toolbar = document.querySelector('#terminals .output-toolbar');
+        const toggle = toolbar.querySelector('.output-toggle');
+        const status = toolbar.querySelector('.output-status');
+        const scroll = document.getElementById('terminal-scroll');
+        return {
+          toggleTag: scroll.tagName,
+          togglePressed: scroll.getAttribute('aria-pressed'),
+          toggleHeight: toggle.getBoundingClientRect().height,
+          statusHeight: status.getBoundingClientRect().height,
+          toggleRadius: getComputedStyle(toggle).borderRadius,
+          hasCheckbox: Boolean(toolbar.querySelector('input[type="checkbox"]')),
+          stateText: document.getElementById('terminal-state').textContent,
+        };
+    """)
+    assert metrics['toggleTag'] == 'BUTTON', metrics
+    assert metrics['togglePressed'] == 'true', metrics
+    assert abs(metrics['toggleHeight'] - 34) <= 1, metrics
+    assert abs(metrics['statusHeight'] - 34) <= 1, metrics
+    assert metrics['toggleRadius'] == '7px', metrics
+    assert metrics['hasCheckbox'] is False, metrics
+    assert metrics['stateText'], metrics
+
+    driver.execute_script("""
+        state.terminalLogs = Array.from({length: 60}, (_, index) => ({
+          name: 'NapCat', text: `terminal line ${index} ` + 'x'.repeat(80),
+        }));
+        renderOutput($('terminal-output'), state.terminalLogs, controlPressed('terminal-scroll'));
+    """)
+    assert len(driver.find_elements('css selector', '#terminal-output .log-line')) == 60
+    assert not driver.find_elements('css selector', '#terminal-output .log-card')
+
+    browser.click('#terminal-scroll')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.getElementById('terminal-scroll').getAttribute('aria-pressed')") == 'false')
+    driver.execute_script("document.getElementById('terminal-output').scrollTop = 0")
+    driver.execute_script(
+        "renderOutput($('terminal-output'), state.terminalLogs, controlPressed('terminal-scroll'))")
+    assert driver.execute_script(
+        "return document.getElementById('terminal-output').scrollTop") <= 1
+
+    browser.click('#terminal-scroll')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.getElementById('terminal-scroll').getAttribute('aria-pressed')") == 'true')
 
 
 def install_log_lines(driver, lines):
