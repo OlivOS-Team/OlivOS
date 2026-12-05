@@ -4921,7 +4921,10 @@ function openTerminal(terminal) {
   $('terminal-output').replaceChildren();
   $('terminal-state').textContent = t('正在连接…');
   $('terminal-qr-wrap').hidden = !(terminal.qrcode || terminal.qrcode_url);
-  $('virtual-options').hidden = terminal.model !== 'virtual_terminal';
+  const virtual = terminal.model === 'virtual_terminal';
+  $('terminal-options').open = false;
+  $('virtual-options-fields').hidden = !virtual;
+  $('terminal-options-empty').hidden = virtual;
   stream(
     'terminal',
     `/ws/terminal/${encodeURIComponent(terminal.model)}/${encodeURIComponent(terminal.hash)}`,

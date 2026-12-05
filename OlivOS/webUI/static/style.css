@@ -3227,6 +3227,33 @@ main:has(> #logs:not([hidden])) {
      宁可面板变矮、内容在面板内滚动，也不要顶出底边、破坏与页面内边距的对齐。 */
   min-height: 0;
 }
+/* 终端页与日志页共用同一套自适应高度策略：页头和输入区固定，输出面板吸收剩余高度。 */
+main:has(> #terminals:not([hidden])) {
+  display: flex;
+  flex-direction: column;
+}
+#terminals:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+}
+#terminal-tabs,
+#terminal-content > .toolbar,
+#terminal-form {
+  flex: 0 0 auto;
+}
+#terminal-content:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+#terminal-output {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 0;
+}
 .log-line {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -3373,9 +3400,6 @@ main:has(> #logs:not([hidden])) {
   background: var(--selected-bg);
   font-weight: 600;
 }
-.terminal {
-  height: calc(100dvh - 310px);
-}
 .output-bubbles {
   display: flex;
   flex-direction: column;
@@ -3431,10 +3455,57 @@ main:has(> #logs:not([hidden])) {
   }
 }
 .terminal-input {
+  position: relative;
   margin-top: 14px;
+  margin-bottom: 0;
 }
 .terminal-input input {
   flex: 1;
+}
+.terminal-options {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.terminal-options > summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height);
+  padding: 0 12px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--control-radius);
+  background: var(--control-bg);
+  color: var(--text);
+  white-space: nowrap;
+}
+.terminal-options > summary::before {
+  content: none;
+}
+.terminal-options[open] > summary {
+  margin-bottom: 0;
+  border-color: var(--primary-border);
+  background: var(--primary-bg);
+  color: var(--selected-text);
+}
+.terminal-options-panel {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 40;
+  width: min(340px, calc(100vw - 32px));
+  padding: 12px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--control-radius);
+  background: var(--popover);
+  box-shadow: var(--menu-shadow);
+}
+.terminal-options-panel .form-grid {
+  margin: 0;
+}
+.terminal-options-panel p {
+  margin: 0;
 }
 details {
   border: 1px solid var(--control-border);

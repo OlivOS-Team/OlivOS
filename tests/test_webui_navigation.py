@@ -1257,7 +1257,7 @@ def test_terminal_toolbar_reuses_output_controls(browser):
                                 platform_platform='terminal', platform_model='default')
     with host.lock:
         host.accounts[bot.hash] = bot
-        host.terminals[('default', bot.hash)] = {}
+        host.terminals[('virtual_terminal', bot.hash)] = {}
 
     browser.click('[data-page="terminals"]')
     browser.wait.until(lambda _: browser.find('#terminals').is_displayed())
@@ -1304,6 +1304,48 @@ def test_terminal_toolbar_reuses_output_controls(browser):
         };
     """)
     assert order == {'first': 'bubbles', 'beforeToggle': True}, order
+
+    options = driver.execute_script("""
+        const options = document.getElementById('terminal-options');
+        const send = document.querySelector('#terminal-form button[type="submit"]');
+        return {
+          nextSibling: options.nextElementSibling === send,
+          summary: options.querySelector('summary').textContent,
+          fieldsVisible: !document.getElementById('virtual-options-fields').hidden,
+          emptyVisible: !document.getElementById('terminal-options-empty').hidden,
+          outputHeight: document.getElementById('terminal-output').getBoundingClientRect().height,
+        };
+    """)
+    assert options['nextSibling'] is True, options
+    assert options['summary'] == '配置', options
+    assert options['fieldsVisible'] is True, options
+    assert options['emptyVisible'] is False, options
+    opened_height = driver.execute_script("""
+        document.getElementById('terminal-options').open = true;
+        return document.getElementById('terminal-output').getBoundingClientRect().height;
+    """)
+    assert abs(opened_height - options['outputHeight']) <= 1, (options, opened_height)
+    assert driver.execute_script("""
+        const panel = document.querySelector('.terminal-options-panel').getBoundingClientRect();
+        return panel.top >= 0 && panel.bottom <= innerHeight + 0.5;
+    """), '配置面板超出视口'
+    driver.execute_script("document.getElementById('terminal-options').open = false;")
+
+    driver.execute_script("""
+        state.terminals[0].model = 'napcat';
+        openTerminal(state.terminals[0]);
+    """)
+    fallback = driver.execute_script("""
+        return {
+          fields: document.getElementById('virtual-options-fields').hidden,
+          empty: document.getElementById('terminal-options-empty').hidden,
+        };
+    """)
+    assert fallback == {'fields': True, 'empty': False}, fallback
+    driver.execute_script("""
+        state.terminals[0].model = 'virtual_terminal';
+        openTerminal(state.terminals[0]);
+    """)
 
     driver.execute_script("""
         closeStream('terminal');
@@ -1398,6 +1440,35 @@ def test_terminal_toolbar_reuses_output_controls(browser):
     browser.click('#terminal-scroll')
     browser.wait.until(lambda _: driver.execute_script(
         "return document.getElementById('terminal-scroll').getAttribute('aria-pressed')") == 'true')
+
+    for width, height in ((1440, 900), (1440, 680), (1440, 520), (800, 720),
+                          (390, 844), (390, 560), (320, 640), (320, 480)):
+        set_viewport(browser, width, height, mobile_device=width <= 800)
+        geometry = driver.execute_script("""
+            const main = document.querySelector('#shell > main');
+            const output = document.getElementById('terminal-output');
+            const form = document.getElementById('terminal-form');
+            const rect = output.getBoundingClientRect();
+            const formRect = form.getBoundingClientRect();
+            return {
+              rightGap: innerWidth - rect.right,
+              formBottomGap: innerHeight - formRect.bottom,
+              inlinePadding: parseFloat(getComputedStyle(main).paddingRight),
+              blockPadding: parseFloat(getComputedStyle(main).paddingBottom),
+              height: rect.height,
+              scrollWidth: document.documentElement.scrollWidth,
+              mainOverflow: main.scrollHeight - main.clientHeight,
+              formBelowOutput: formRect.top >= rect.bottom - 1,
+            };
+        """)
+        label = f'{width}x{height}'
+        assert abs(geometry['rightGap'] - geometry['inlinePadding']) <= 1, (label, geometry)
+        assert abs(geometry['formBottomGap'] - geometry['blockPadding']) <= 1, (label, geometry)
+        assert geometry['height'] > 100, (label, geometry)
+        assert geometry['scrollWidth'] <= width + 1, (label, geometry)
+        assert geometry['mainOverflow'] <= 1, (label, geometry)
+        assert geometry['formBelowOutput'] is True, (label, geometry)
+    set_viewport(browser, 1440, 900)
 
 
 def install_log_lines(driver, lines):
@@ -1660,6 +1731,7 @@ def test_log_output_keeps_bottom_gap_aligned_with_inline_padding(browser):
               rightGap: innerWidth - rect.right,
               bottomGap: innerHeight - rect.bottom,
               inlinePadding: parseFloat(getComputedStyle(main).paddingRight),
+              blockPadding: parseFloat(getComputedStyle(main).paddingBottom),
               height: rect.height,
             };
         """)

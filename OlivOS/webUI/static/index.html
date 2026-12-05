@@ -870,21 +870,6 @@
               role="log"
               aria-label="终端输出" data-i18n-aria-label="终端输出"
             ></div>
-            <details id="virtual-options" hidden>
-              <summary data-i18n="虚拟终端用户配置">虚拟终端用户配置</summary>
-              <div class="form-grid">
-                <label><span data-i18n="用户 ID">用户 ID</span><input id="virtual-user" value="88888888" /></label>
-                <label><span data-i18n="用户名">用户名</span><input id="virtual-name" value="用户" /></label>
-                <label>
-                  <span data-i18n="消息类型">消息类型</span>
-                  <select id="virtual-type">
-                    <option value="private" data-i18n="私聊">私聊</option>
-                    <option value="group" data-i18n="群聊">群聊</option>
-                  </select>
-                </label>
-                <label><span data-i18n="群 ID">群 ID</span><input id="virtual-group" value="88888888" /></label>
-              </div>
-            </details>
             <form id="terminal-form" class="toolbar terminal-input">
               <input
                 id="terminal-input"
@@ -893,6 +878,24 @@
                 maxlength="8192"
                 required
               />
+              <details id="terminal-options" class="terminal-options">
+                <summary data-i18n="配置">配置</summary>
+                <div class="terminal-options-panel">
+                  <div id="virtual-options-fields" class="form-grid">
+                    <label><span data-i18n="用户 ID">用户 ID</span><input id="virtual-user" value="88888888" /></label>
+                    <label><span data-i18n="用户名">用户名</span><input id="virtual-name" value="用户" /></label>
+                    <label>
+                      <span data-i18n="消息类型">消息类型</span>
+                      <select id="virtual-type">
+                        <option value="private" data-i18n="私聊">私聊</option>
+                        <option value="group" data-i18n="群聊">群聊</option>
+                      </select>
+                    </label>
+                    <label><span data-i18n="群 ID">群 ID</span><input id="virtual-group" value="88888888" /></label>
+                  </div>
+                  <p id="terminal-options-empty" hidden data-i18n="该终端的配置请在账号页编辑。">该终端的配置请在账号页编辑。</p>
+                </div>
+              </details>
               <button type="submit" class="primary" data-i18n="发送">发送</button>
             </form>
           </div>
