@@ -133,6 +133,7 @@ const state = {
   sessionCheckedAt: 0,
   sidebarCollapsed: false,
   sidebarOpen: false,
+  pluginPagesOpen: false,
   connectionStatus: '',
   actions: { reload: null, update: null },
   pluginReload: null,
@@ -430,7 +431,41 @@ function updateSidebarToggle() {
   if (mobile) sidebar.setAttribute('aria-hidden', String(!state.sidebarOpen));
   else sidebar.removeAttribute('aria-hidden');
 }
+function positionPluginPagesFlyout() {
+  const rail = $('plugin-pages-rail');
+  const navigation = $('plugin-navigation');
+  if (!rail || !navigation) return;
+  const rect = rail.getBoundingClientRect();
+  const top = Math.min(Math.max(8, rect.top), Math.max(8, window.innerHeight - 240));
+  navigation.style.setProperty('--plugin-pages-top', `${top}px`);
+}
+
+function setPluginPagesOpen(open, { restoreFocus = true } = {}) {
+  open = Boolean(open && state.sidebarCollapsed && !sidebarIsMobile());
+  const rail = $('plugin-pages-rail');
+  if (open && (!rail || rail.hidden)) open = false;
+  if (state.pluginPagesOpen === open) {
+    rail?.setAttribute('aria-expanded', String(open));
+    return;
+  }
+  state.pluginPagesOpen = open;
+  $('shell').dataset.pluginPagesOpen = String(open);
+  rail?.setAttribute('aria-expanded', String(open));
+  if (open) {
+    // 收起插件页导航的偏好不能阻止窄栏浮层；打开入口时临时展开。
+    $('plugin-links').hidden = false;
+    $('plugin-navigation-toggle').setAttribute('aria-expanded', 'true');
+    positionPluginPagesFlyout();
+    requestAnimationFrame(() => {
+      $('plugin-links').querySelector('.plugin-link-entry')?.focus({ preventScroll: true });
+    });
+  } else if (restoreFocus) {
+    rail?.focus({ preventScroll: true });
+  }
+}
+
 function setSidebarCollapsed(collapsed, persist = true) {
+  if (!collapsed) setPluginPagesOpen(false, { restoreFocus: false });
   state.sidebarCollapsed = collapsed;
   $('shell').dataset.sidebarCollapsed = String(collapsed);
   if (persist) {
@@ -470,6 +505,7 @@ function setSidebarOpen(open, { restoreFocus = true } = {}) {
 function syncSidebarMode() {
   clearSidebarSwipe();
   if (!sidebarIsMobile()) setSidebarOpen(false, { restoreFocus: false });
+  else setPluginPagesOpen(false, { restoreFocus: false });
   updateSidebarToggle();
 }
 function syncPerformanceNavMode() {
@@ -752,6 +788,7 @@ function resetLogin(message = '') {
   state.authGeneration++;
   state.navigationGeneration++;
   setSidebarOpen(false, { restoreFocus: false });
+  setPluginPagesOpen(false, { restoreFocus: false });
   cachedToken('');
   state.cachedLogin = false;
   for (const name of [...state.streams.keys()]) closeStream(name);
@@ -921,6 +958,7 @@ function setPageTitle(title) {
   $('page-title').textContent = title;
 }
 async function navigate(page) {
+  setPluginPagesOpen(false);
   clearSidebarSwipe();
   closeSelectMenu();
   closeAccountMenu();
@@ -6224,6 +6262,7 @@ function appendPluginPage(container, page) {
       rel: 'noopener noreferrer',
       class: 'plugin-link-external',
     });
+    entry.addEventListener('click', () => setPluginPagesOpen(false, { restoreFocus: false }));
     container.append(entry);
     return entry;
   }
@@ -6321,6 +6360,16 @@ function renderPluginNavigation() {
     setPluginGroupExpanded(group, !state.collapsedPluginGroups.has(namespace));
     $('plugin-links').append(group);
   }
+  const availablePages = [...groups.values()].reduce((total, pages) => total + pages.length, 0);
+  const rail = $('plugin-pages-rail');
+  rail.hidden = availablePages === 0;
+  const railCount = $('plugin-pages-rail-count');
+  railCount.textContent = String(availablePages);
+  railCount.hidden = availablePages === 0;
+  const navCount = $('plugin-nav-count');
+  navCount.textContent = String(availablePages);
+  navCount.hidden = availablePages === 0;
+  if (!availablePages) setPluginPagesOpen(false, { restoreFocus: false });
   if (!$('plugin-links').children.length) $('plugin-links').append(element('p', '暂无插件页面'));
   let unloaded = false;
   for (const key of [...state.frames.keys()]) {
@@ -6351,7 +6400,10 @@ function syncPluginSelection() {
     else entry.removeAttribute('aria-current');
     // 单项 × 只在页面还活着时出现；用 visibility 占位，避免出现/消失时行高跳动
     const close = entry.parentElement.querySelector('.plugin-link-close');
-    if (close) close.style.visibility = cached ? 'visible' : 'hidden';
+    if (close) {
+      close.style.visibility = cached ? 'visible' : 'hidden';
+      entry.parentElement.classList.toggle('has-close', cached);
+    }
   });
   $('plugin-links').querySelectorAll('.plugin-page-group').forEach((group) => {
     const toggle = group.querySelector('.plugin-group-toggle');
@@ -6362,6 +6414,7 @@ function syncPluginSelection() {
   const count = state.frames.size;
   const close = $('plugin-pages-close');
   close.hidden = count === 0;
+  $('plugin-navigation-head').classList.toggle('has-close', count > 0);
   close.title = count
     ? t('关闭全部插件页面（{0} 个插件，{1} 个页面）', {
       0: framePluginCount(), 1: count,
@@ -6810,6 +6863,21 @@ bind('performance-nav-close', () => setPerformanceNavOpen(false));
 bind('performance-nav-backdrop', () => setPerformanceNavOpen(false));
 document.addEventListener('keydown', trapPerformanceNavFocus);
 bind('plugin-pages-close', closePluginPages);
+bind('plugin-pages-rail', () => setPluginPagesOpen(!state.pluginPagesOpen));
+document.addEventListener('pointerdown', (event) => {
+  if (!state.pluginPagesOpen) return;
+  const target = event.target;
+  if (target instanceof Element && target.closest('#plugin-pages-rail, #plugin-navigation')) return;
+  setPluginPagesOpen(false, { restoreFocus: false });
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape' || !state.pluginPagesOpen) return;
+  event.preventDefault();
+  setPluginPagesOpen(false);
+});
+window.addEventListener('resize', () => {
+  if (state.pluginPagesOpen) positionPluginPagesFlyout();
+});
 document.querySelectorAll('[data-performance-window]').forEach((button) => {
   button.addEventListener('click', () => {
     const key = button.dataset.performanceWindow;

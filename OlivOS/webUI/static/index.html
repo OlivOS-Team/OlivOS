@@ -141,6 +141,16 @@
             <span class="nav-label" data-i18n="插件">插件</span>
           </button>
         </nav>
+        <button id="plugin-pages-rail" class="sidebar-rail-action" type="button"
+                aria-label="插件页面" data-i18n-aria-label="插件页面"
+                title="插件页面" data-i18n-title="插件页面"
+                aria-controls="plugin-navigation" aria-expanded="false" hidden>
+          <svg class="sidebar-action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M12 3 3 7.5 12 12l9-4.5L12 3Z"></path>
+            <path d="m3 12 9 4.5 9-4.5M3 16.5l9 4.5 9-4.5"></path>
+          </svg>
+          <span id="plugin-pages-rail-count" class="sidebar-rail-count" aria-hidden="true" hidden></span>
+        </button>
         <nav id="plugin-navigation" aria-label="插件页面" data-i18n-aria-label="插件页面">
           <div id="plugin-navigation-group">
             <div id="plugin-navigation-head">
@@ -150,7 +160,15 @@
                 aria-expanded="true"
                 aria-controls="plugin-links"
               >
-                <span class="disclosure-arrow" aria-hidden="true">▾</span><span data-i18n="插件页面">插件页面</span>
+                <svg class="plugin-nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <path d="M12 3 3 7.5 12 12l9-4.5L12 3Z"></path>
+                  <path d="m3 12 9 4.5 9-4.5M3 16.5l9 4.5 9-4.5"></path>
+                </svg>
+                <span class="plugin-nav-label" data-i18n="插件页面">插件页面</span>
+                <span id="plugin-nav-count" class="plugin-nav-count" aria-hidden="true" hidden></span>
+                <svg class="plugin-nav-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <path d="m8 10 4 4 4-4"></path>
+                </svg>
               </button>
               <button
                 id="plugin-pages-close"
