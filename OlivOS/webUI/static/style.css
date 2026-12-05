@@ -3406,10 +3406,37 @@ td .actions button {
   background: var(--log-level-color);
   color: #fff;
 }
-.log-card-time {
+.log-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1;
+  grid-row: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.log-card-source {
+  max-width: 12em;
+  padding: 1px 6px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--control-bg);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.log-card-times {
+  display: flex;
+  flex-wrap: wrap;
   grid-column: 3;
   grid-row: 1;
-  justify-self: end;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.log-card-time {
   color: var(--muted);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
@@ -3610,6 +3637,10 @@ td .actions button {
   font-size: 11px;
 }
 .output-bubble-name {
+  font-weight: 600;
+}
+.output-bubble-source {
+  color: var(--muted);
   font-weight: 600;
 }
 .output-bubble-time {
@@ -4498,13 +4529,18 @@ dialog::backdrop {
     border-top: 1px solid var(--line);
     content: '';
   }
+  .log-card-meta {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .log-card-times {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+  }
   .log-card-message {
     grid-column: 1 / -1;
     grid-row: 3;
-  }
-  .log-card-time {
-    grid-column: 2;
-    grid-row: 1;
   }
 }
 @media (max-width: 480px) {
