@@ -2053,6 +2053,11 @@ def test_live_http_ws_auth_history_and_stdin(live_host, browser_login):
                 assert [item['text'] for item in (await ws.receive_json(timeout=2))['items']] == ['new-warning']
             async with client.ws_connect(endpoint, protocols=['olivos', 'token.' + token]) as ws:
                 assert (await ws.receive_json(timeout=2))['type'] == 'history'
+                send(host, {'action': 'virtual_terminal', 'event': 'log', 'hash': bot_hash,
+                            'data': 'self input', 'name': '甲',
+                            'user_conf': {'user_id': '88888888'}})
+                item = (await ws.receive_json(timeout=2))['items'][0]
+                assert item['text'] == 'self input' and item['user_id'] == '88888888'
                 await ws.send_json({'data': 'hello'})
                 for _ in range(50):
                     if not host.Proc_info.control_queue.empty():

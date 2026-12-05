@@ -1081,68 +1081,53 @@ def test_theme_and_logout_actions_share_layout_and_icons(browser):
 
 
 @pytest.mark.browser
-def test_custom_log_select_supports_pointer_and_keyboard(browser):
-    from selenium.webdriver.common.by import By
+def test_log_message_format_switch_is_single_select(browser):
     from selenium.webdriver.common.keys import Keys
     driver = browser.driver
     browser.click('[data-page="logs"]')
     browser.wait.until(lambda _: browser.find('#logs').is_displayed())
-    select = browser.find('#log-message-mode')
-    assert select.get_attribute('aria-haspopup') == 'listbox'
+    browser.wait.until(lambda _: driver.execute_script('return state.page') == 'logs')
 
-    select.click()
-    browser.wait.until(lambda _: browser.find('.select-menu').is_displayed())
-    assert driver.execute_script(
-        'return [...document.querySelectorAll(".select-menu-option")].map(item => item.textContent)'
-    ) == ['OP', 'CQ']
-    geometry = driver.execute_script("""
-        const menu = document.querySelector('.select-menu');
-        const style = getComputedStyle(menu);
-        return {
-          scrollableClass: menu.classList.contains('is-scrollable'),
-          overflowY: style.overflowY,
-        };
-    """)
-    assert geometry == {'scrollableClass': False, 'overflowY': 'hidden'}
-    driver.find_elements(By.CSS_SELECTOR, '.select-menu-option')[1].click()
-    browser.wait.until(lambda _: select.get_attribute('value') == 'cq')
-    browser.wait.until(lambda _: driver.execute_script('return state.logMessageMode') == 'cq')
-    assert driver.execute_script('return document.activeElement.id') == 'log-message-mode'
-    assert not driver.find_elements(By.CSS_SELECTOR, '.select-menu')
+    def formats():
+        return driver.execute_script("""
+            const buttons = [...document.querySelectorAll('#log-message-mode [data-log-format]')];
+            return {
+              options: buttons.map((button) => button.dataset.logFormat),
+              pressed: buttons.map((button) => button.getAttribute('aria-pressed')),
+              menu: Boolean(document.querySelector('.select-menu')),
+            };
+        """)
 
-    select.send_keys(Keys.ENTER)
-    browser.wait.until(lambda _: browser.find('.select-menu').is_displayed())
-    assert select.get_attribute('aria-expanded') == 'true'
-    select.send_keys(Keys.ESCAPE)
-    browser.wait.until(lambda _: not driver.find_elements(By.CSS_SELECTOR, '.select-menu'))
-    assert select.get_attribute('aria-expanded') == 'false'
-    assert driver.execute_script('return document.activeElement.id') == 'log-message-mode'
+    pressed = {'op': ['true', 'false'], 'cq': ['false', 'true']}
+    initial = driver.execute_script('return state.logMessageMode')
+    assert formats()['options'] == ['op', 'cq'], formats()
+    assert formats()['pressed'] == pressed[initial], formats()
+    assert formats()['menu'] is False, formats()
 
-    select.send_keys(Keys.ARROW_UP)
-    browser.wait.until(lambda _: browser.find('.select-menu').is_displayed())
-    select.send_keys(Keys.ENTER)
-    browser.wait.until(lambda _: select.get_attribute('value') == 'op')
-    browser.wait.until(lambda _: driver.execute_script('return state.logMessageMode') == 'op')
+    other = 'cq' if initial == 'op' else 'op'
+    browser.click(f'[data-log-format="{other}"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.logMessageMode') == other)
+    assert formats()['pressed'] == pressed[other], formats()
+    assert formats()['menu'] is False, formats()
 
-    browser.find('label[for="log-message-mode"]').click()
-    browser.wait.until(lambda _: browser.find('.select-menu').is_displayed())
-    select.send_keys(Keys.TAB)
-    browser.wait.until(lambda _: not driver.find_elements(By.CSS_SELECTOR, '.select-menu'))
+    browser.find(f'[data-log-format="{initial}"]').send_keys(Keys.ENTER)
+    browser.wait.until(lambda _: driver.execute_script('return state.logMessageMode') == initial)
+    assert formats()['pressed'] == pressed[initial], formats()
 
 
 @pytest.mark.browser
 def test_custom_select_scrolls_only_when_options_overflow(browser):
     from selenium.webdriver.common.by import By
     driver = browser.driver
-    browser.click('[data-page="logs"]')
-    browser.wait.until(lambda _: browser.find('#logs').is_displayed())
+    browser.click('[data-page="accounts"]')
+    browser.wait.until(lambda _: browser.find('#accounts').is_displayed())
     driver.execute_script("""
-        const select = document.getElementById('log-message-mode');
+        const select = document.getElementById('account-category');
         for (let index = 0; index < 20; index += 1) {
           select.append(new Option(`选项 ${index}`, `option-${index}`));
         }
     """)
-    browser.find('#log-message-mode').click()
+    browser.find('#account-category').click()
     browser.wait.until(lambda _: browser.find('.select-menu').is_displayed())
     browser.wait.until(lambda _: driver.execute_script(
         "return document.querySelector('.select-menu').classList.contains('is-scrollable')"))
@@ -1157,45 +1142,786 @@ def test_custom_select_scrolls_only_when_options_overflow(browser):
 
 
 @pytest.mark.browser
-def test_log_level_summary_uses_custom_chevron(browser):
+def test_log_level_filter_is_multi_select_switch(browser):
     driver = browser.driver
+    set_viewport(browser, 1440, 900)
     browser.click('[data-page="logs"]')
     browser.wait.until(lambda _: browser.find('#logs').is_displayed())
 
-    def chevron():
+    chrome = driver.execute_script("""
+        const filter = document.getElementById('log-level-filter');
+        const buttons = [...filter.querySelectorAll('button')];
+        const filterRect = filter.getBoundingClientRect();
+        const lastRect = buttons[buttons.length - 1].getBoundingClientRect();
+        return {
+          hasLabel: Boolean(document.querySelector('.log-filter-control')) ||
+            document.querySelector('#logs .toolbar').textContent.includes('日志级别'),
+          trailingGap: filterRect.right - lastRect.right,
+          overflow: filter.scrollWidth > filter.clientWidth,
+        };
+    """)
+    assert chrome['hasLabel'] is False, chrome
+    assert 0 <= chrome['trailingGap'] <= 2, chrome
+    assert chrome['overflow'] is False, chrome
+
+    def levels():
         return driver.execute_script("""
-            const logStyle = getComputedStyle(
-              document.querySelector('#log-filter > summary'), '::before');
-            const selectStyle = getComputedStyle(
-              document.querySelector('#log-message-mode + .select-chevron'), '::before');
+            const buttons = [...document.querySelectorAll(
+              '#log-level-filter [data-log-level]:not([data-log-level="all"])')];
             return {
-              content: logStyle.content,
-              width: logStyle.width,
-              height: logStyle.height,
-              borderRightWidth: logStyle.borderRightWidth,
-              borderBottomWidth: logStyle.borderBottomWidth,
-              transform: logStyle.transform,
-              selectWidth: selectStyle.width,
-              selectHeight: selectStyle.height,
-              selectBorderRightWidth: selectStyle.borderRightWidth,
-              selectBorderBottomWidth: selectStyle.borderBottomWidth,
-              selectTransform: selectStyle.transform,
+              selected: buttons.filter(button => button.getAttribute('aria-pressed') === 'true')
+                .map(button => button.dataset.logLevel),
+              allPartial: document.querySelector('#log-level-filter [data-log-level="all"]')
+                .dataset.partial,
+              hasDetails: Boolean(document.getElementById('log-filter')),
             };
         """)
 
-    closed = chevron()
-    assert closed['content'] == '""'
-    assert closed['width'] == closed['selectWidth']
-    assert closed['height'] == closed['selectHeight']
-    assert closed['borderRightWidth'] == closed['selectBorderRightWidth']
-    assert closed['borderBottomWidth'] == closed['selectBorderBottomWidth']
-    assert closed['transform'] == closed['selectTransform']
-    assert closed['transform'] != 'none'
+    initial = levels()
+    assert initial['selected'] == ['2', '3', '4', '5'], initial
+    assert initial['allPartial'] == 'true', initial
+    assert initial['hasDetails'] is False, initial
 
-    browser.click('#log-level')
+    browser.click('[data-log-level="-1"]')
+    browser.wait.until(lambda _: '-1' in levels()['selected'])
+    assert set(levels()['selected']) == {'-1', '2', '3', '4', '5'}, levels()
+
+    browser.click('[data-log-level="all"]')
+    browser.wait.until(lambda _: len(levels()['selected']) == 7)
+    assert levels()['allPartial'] == 'false', levels()
+
+    browser.click('[data-log-level="all"]')
+    browser.wait.until(lambda _: levels()['selected'] == [])
+    assert levels()['allPartial'] == 'false', levels()
+
+
+@pytest.mark.browser
+def test_log_toolbar_controls_share_segmented_style(browser):
+    driver = browser.driver
+    set_viewport(browser, 1440, 900)
+    browser.click('[data-page="logs"]')
+    browser.wait.until(lambda _: browser.find('#logs').is_displayed())
+
+    def controls():
+        return driver.execute_script("""
+            return ['#log-level-filter', '#log-view-switch',
+                    '#log-message-mode', '.output-toggle'].map((selector) => {
+              const node = document.querySelector(selector);
+              const selected = node.querySelector('button[aria-pressed="true"], button.active');
+              return {
+                selector,
+                height: node.getBoundingClientRect().height,
+                radius: getComputedStyle(node).borderRadius,
+                selectedBackground: selected ? getComputedStyle(selected).backgroundColor : null,
+              };
+            });
+        """)
+
+    desktop = controls()
+    desktop_heights = {round(item['height'], 1) for item in desktop}
+    assert len(desktop_heights) == 1, desktop
+    assert {item['radius'] for item in desktop} == {'7px'}, desktop
+    assert len({item['selectedBackground'] for item in desktop}) == 1, desktop
+
+    counter = driver.execute_script("""
+        const node = document.querySelector('.output-status');
+        return {
+          height: node.getBoundingClientRect().height,
+          radius: getComputedStyle(node).borderRadius,
+        };
+    """)
+    assert round(counter['height'], 1) == next(iter(desktop_heights)), counter
+    assert counter['radius'] == '7px', counter
+
+    set_viewport(browser, 390, 844, mobile_device=True)
+    mobile = controls()
+    mobile_heights = {round(item['height'], 1) for item in mobile}
+    assert mobile_heights == desktop_heights, mobile
+    assert max(mobile_heights) <= 36, mobile
+    mobile_counter = driver.execute_script(
+        "return document.querySelector('.output-status').getBoundingClientRect().height")
+    assert round(mobile_counter, 1) == next(iter(mobile_heights)), mobile_counter
+    bottoms = driver.execute_script("""
+        return ['#log-view-switch', '#log-message-mode', '.output-toggle']
+          .map((selector) => document.querySelector(selector).getBoundingClientRect().bottom);
+    """)
+    assert len({round(bottom, 1) for bottom in bottoms}) == 1, bottoms
+    set_viewport(browser, 1440, 900)
+
+
+@pytest.mark.browser
+def test_terminal_toolbar_reuses_output_controls(browser):
+    driver = browser.driver
+    host = browser.host
+    bot = OlivOS.API.bot_info_T(id=34567, platform_sdk='terminal_link',
+                                platform_platform='terminal', platform_model='default')
+    with host.lock:
+        host.accounts[bot.hash] = bot
+        host.terminals[('virtual_terminal', bot.hash)] = {}
+
+    browser.click('[data-page="terminals"]')
+    browser.wait.until(lambda _: browser.find('#terminals').is_displayed())
+    browser.wait.until(lambda _: browser.find('#terminal-content').is_displayed())
+
+    metrics = driver.execute_script("""
+        const toolbar = document.querySelector('#terminals .output-toolbar');
+        const toggle = toolbar.querySelector('.output-toggle');
+        const status = toolbar.querySelector('.output-status');
+        const view = document.getElementById('terminal-view-switch');
+        const scroll = document.getElementById('terminal-scroll');
+        const form = document.getElementById('terminal-form');
+        const picker = document.getElementById('terminal-picker');
+        return {
+          pickerVisible: !picker.hidden,
+          pickerExpanded: picker.getAttribute('aria-expanded'),
+          pickerLabel: document.getElementById('terminal-picker-current').textContent,
+          toggleTag: scroll.tagName,
+          togglePressed: scroll.getAttribute('aria-pressed'),
+          toggleHeight: toggle.getBoundingClientRect().height,
+          statusHeight: status.getBoundingClientRect().height,
+          viewHeight: view.getBoundingClientRect().height,
+          viewRadius: getComputedStyle(view).borderRadius,
+          inputHeight: form.querySelector('#terminal-input').getBoundingClientRect().height,
+          optionsHeight: form.querySelector('#terminal-options > summary').getBoundingClientRect().height,
+          sendHeight: form.querySelector('button[type="submit"]').getBoundingClientRect().height,
+          textPressed: view.querySelector('[data-terminal-view="text"]')
+            .getAttribute('aria-pressed'),
+          bubblesPressed: view.querySelector('[data-terminal-view="bubbles"]')
+            .getAttribute('aria-pressed'),
+          hasCheckbox: Boolean(toolbar.querySelector('input[type="checkbox"]')),
+          stateText: document.getElementById('terminal-state').textContent,
+        };
+    """)
+    assert metrics['toggleTag'] == 'BUTTON', metrics
+    assert metrics['togglePressed'] == 'true', metrics
+    for key in ('toggleHeight', 'statusHeight', 'viewHeight'):
+        assert abs(metrics[key] - 34) <= 1, metrics
+    assert metrics['viewRadius'] == '7px', metrics
+    assert metrics['textPressed'] == 'false', metrics
+    assert metrics['bubblesPressed'] == 'true', metrics
+    assert metrics['hasCheckbox'] is False, metrics
+    assert metrics['stateText'], metrics
+    assert metrics['pickerVisible'] is True, metrics
+    assert metrics['pickerExpanded'] == 'false', metrics
+    assert metrics['pickerLabel'] == '虚拟终端 · 34567', metrics
+    assert abs(metrics['inputHeight'] - metrics['optionsHeight']) <= 1, metrics
+    assert abs(metrics['sendHeight'] - metrics['optionsHeight']) <= 1, metrics
+    order = driver.execute_script("""
+        const view = document.getElementById('terminal-view-switch');
+        const toggle = document.querySelector('#terminal-content .output-toolbar .output-toggle');
+        return {
+          first: view.querySelector('[data-terminal-view]').dataset.terminalView,
+          logSwitchAfter: view.nextElementSibling?.id === 'terminal-log-view-switch',
+          beforeToggle: Boolean(
+            view.compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING),
+        };
+    """)
+    assert order == {
+        'first': 'bubbles', 'logSwitchAfter': True, 'beforeToggle': True,
+    }, order
+
+    options = driver.execute_script("""
+        const options = document.getElementById('terminal-options');
+        const send = document.querySelector('#terminal-form button[type="submit"]');
+        return {
+          nextSibling: options.nextElementSibling === send,
+          summary: options.querySelector('summary').textContent,
+          fieldsVisible: !document.getElementById('virtual-options-fields').hidden,
+          emptyVisible: !document.getElementById('terminal-options-empty').hidden,
+          outputHeight: document.getElementById('terminal-output').getBoundingClientRect().height,
+        };
+    """)
+    assert options['nextSibling'] is True, options
+    assert options['summary'] == '配置', options
+    assert options['fieldsVisible'] is True, options
+    assert options['emptyVisible'] is False, options
+    opened_height = driver.execute_script("""
+        document.getElementById('terminal-options').open = true;
+        return document.getElementById('terminal-output').getBoundingClientRect().height;
+    """)
+    assert abs(opened_height - options['outputHeight']) <= 1, (options, opened_height)
+    assert driver.execute_script("""
+        const panel = document.querySelector('.terminal-options-panel').getBoundingClientRect();
+        return panel.top >= 0 && panel.bottom <= innerHeight + 0.5;
+    """), '配置面板超出视口'
+    driver.execute_script("document.getElementById('terminal-options').open = false;")
+
+    driver.execute_script("""
+        state.selected.model = 'napcat';
+        state.terminalViewMode = terminalViewModeFor(state.selected);
+        updateTerminalViewControl();
+        updateTerminalOptions(state.selected);
+    """)
+    fallback = driver.execute_script("""
+        return {
+          fields: document.getElementById('virtual-options-fields').hidden,
+          empty: document.getElementById('terminal-options-empty').hidden,
+          bubblesHidden: document.getElementById('terminal-view-switch').hidden,
+          cardsVisible: !document.getElementById('terminal-log-view-switch').hidden,
+          cardsPressed: document.querySelector(
+            '#terminal-log-view-switch [data-terminal-view="cards"]').getAttribute('aria-pressed'),
+          textPressed: document.querySelector(
+            '#terminal-log-view-switch [data-terminal-view="text"]').getAttribute('aria-pressed'),
+          countVisible: !document.getElementById('terminal-count-wrap').hidden,
+        };
+    """)
+    assert fallback == {
+        'fields': True, 'empty': False, 'bubblesHidden': True, 'cardsVisible': True,
+        'cardsPressed': 'true', 'textPressed': 'false', 'countVisible': True,
+    }, fallback
+    driver.execute_script("""
+        closeStream('terminal');
+        state.terminalLogs = [
+          {name: 'NapCat', time: 1764892800, text: 'terminal card line'},
+          {name: '', time: 1764892801,
+           text: '[NapCat] - [2026/12/5 15:19:39] - raw terminal line'},
+        ];
+        renderTerminalLogs();
+    """)
+    log_cards = driver.find_elements('css selector', '#terminal-output .log-card')
+    assert len(log_cards) == 2
+    log_card = driver.execute_script("""
+        const cards = [...document.querySelectorAll('#terminal-output .log-card')];
+        return {
+          label: cards[0].querySelector('.log-card-level').textContent,
+          text: cards[0].querySelector('.log-card-message').textContent,
+          datetime: cards[0].querySelector('.log-card-time').getAttribute('datetime'),
+          rawText: cards[1].querySelector('.log-card-message').textContent,
+          rawLabels: cards[1].querySelectorAll('.log-card-level').length,
+          rawTags: [...cards[1].querySelectorAll('.log-card-tag')]
+            .map((item) => [item.textContent, item.dataset.kind]),
+          rawTimes: cards[1].querySelectorAll('.log-card-time').length,
+          count: document.getElementById('terminal-count').textContent,
+          bubbles: document.querySelectorAll('#terminal-output .output-bubble').length,
+        };
+    """)
+    assert log_card['label'] == 'NapCat', log_card
+    assert log_card['text'] == 'terminal card line', log_card
+    assert log_card['datetime'], log_card
+    assert log_card['rawText'] == 'raw terminal line', log_card
+    assert log_card['rawLabels'] == 0, log_card
+    assert log_card['rawTags'] == [
+        ['NapCat', 'bracket'], ['2026/12/5 15:19:39', 'bracket'],
+    ], log_card
+    assert log_card['rawTimes'] == 1, log_card
+    assert log_card['count'] == '2 / 500 条', log_card
+    assert log_card['bubbles'] == 0, log_card
+
+    browser.click('#terminal-log-view-switch [data-terminal-view="text"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.terminalViewMode') == 'text')
+    assert len(driver.find_elements('css selector', '#terminal-output .log-line')) == 2
+    assert not driver.find_elements('css selector', '#terminal-output .log-card')
+    browser.click('#terminal-log-view-switch [data-terminal-view="cards"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.terminalViewMode') == 'cards')
+
+    driver.execute_script("""
+        state.selected.model = 'virtual_terminal';
+        state.terminalViewMode = terminalViewModeFor(state.selected);
+        updateTerminalViewControl();
+        updateTerminalOptions(state.selected);
+    """)
+
+    driver.execute_script("""
+        closeStream('terminal');
+        state.terminalLogs = Array.from({length: 60}, (_, index) => ({
+          name: 'NapCat', time: 1764892800 + index,
+          text: `terminal line ${index} ` + 'x'.repeat(80),
+        }));
+        renderTerminalLogs();
+    """)
+    assert driver.execute_script('return state.terminalViewMode') == 'bubbles'
+    bubbles = driver.find_elements('css selector', '#terminal-output .output-bubble')
+    assert len(bubbles) == 60
+    assert not driver.find_elements('css selector', '#terminal-output .log-line')
+    assert not driver.find_elements('css selector', '#terminal-output .log-card')
+    first = driver.execute_script("""
+        const bubble = document.querySelector('#terminal-output .output-bubble');
+        return {
+          name: bubble.querySelector('.output-bubble-name').textContent,
+          datetime: bubble.querySelector('.output-bubble-time').getAttribute('datetime'),
+          text: bubble.querySelector('.output-bubble-text').textContent,
+        };
+    """)
+    assert first['name'] == 'NapCat', first
+    assert first['datetime'], first
+    assert 'terminal line 0' in first['text'], first
+
+    browser.click('#terminal-scroll')
     browser.wait.until(lambda _: driver.execute_script(
-        "return document.getElementById('log-filter').open"))
-    browser.wait.until(lambda _: chevron()['transform'] != closed['transform'])
+        "return document.getElementById('terminal-scroll').getAttribute('aria-pressed')") == 'false')
+    driver.execute_script("document.getElementById('terminal-output').scrollTop = 0")
+    driver.execute_script('renderTerminalLogs()')
+    assert driver.execute_script(
+        "return document.getElementById('terminal-output').scrollTop") <= 1
+
+    def self_flags():
+        return driver.execute_script("""
+            return [...document.querySelectorAll('#terminal-output .output-bubble')]
+              .map((node) => node.classList.contains('output-bubble-self'));
+        """)
+
+    driver.execute_script("""
+        state.terminalLogs = [
+          {name: '甲', time: 1764892800, user_id: '88888888', text: 'self one'},
+          {name: '乙', time: 1764892801, user_id: '99999999', text: '[A] - <B> - other'},
+          {name: 'BOT', time: 1764892802, text: 'bot'},
+        ];
+        renderTerminalLogs();
+    """)
+    assert self_flags() == [True, False, False], self_flags()
+    geometry = driver.execute_script("""
+        const output = document.getElementById('terminal-output');
+        const bubbles = [...output.querySelectorAll('.output-bubble')];
+        const selfBubble = output.querySelector('.output-bubble-self');
+        const contentRight = output.getBoundingClientRect().right -
+          parseFloat(getComputedStyle(output).paddingRight);
+        return {
+          available: output.clientWidth,
+          widths: bubbles.map((node) => node.getBoundingClientRect().width),
+          selfRight: selfBubble.getBoundingClientRect().right,
+          contentRight,
+          bubbleTags: [...bubbles[1].querySelectorAll('.output-bubble-tag')]
+            .map((node) => [node.textContent, node.dataset.kind]),
+          bubbleText: bubbles[1].querySelector('.output-bubble-text').textContent,
+        };
+    """)
+    assert max(geometry['widths']) < geometry['available'] * 0.5, geometry
+    assert abs(geometry['selfRight'] - geometry['contentRight']) <= 1, geometry
+    assert geometry['bubbleTags'] == [['A', 'bracket'], ['B', 'angle']], geometry
+    assert geometry['bubbleText'] == 'other', geometry
+    driver.execute_script("""
+        const field = document.getElementById('virtual-user');
+        field.value = '99999999';
+        field.dispatchEvent(new Event('input', {bubbles: true}));
+    """)
+    assert self_flags() == [False, True, False], self_flags()
+    driver.execute_script("""
+        const field = document.getElementById('virtual-user');
+        field.value = '88888888';
+        field.dispatchEvent(new Event('input', {bubbles: true}));
+    """)
+    assert self_flags() == [True, False, False], self_flags()
+
+    browser.click('#terminal-view-switch [data-terminal-view="text"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.terminalViewMode') == 'text')
+    assert len(driver.find_elements('css selector', '#terminal-output .log-line')) == 3
+    assert not driver.find_elements('css selector', '#terminal-output .output-bubble')
+    assert driver.execute_script(
+        "return localStorage.getItem('olivos.webui.terminalView')") == 'text'
+
+    browser.click('#terminal-view-switch [data-terminal-view="bubbles"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.terminalViewMode') == 'bubbles')
+    assert len(driver.find_elements('css selector', '#terminal-output .output-bubble')) == 3
+    assert not driver.find_elements('css selector', '#terminal-output .log-line')
+    assert driver.execute_script(
+        "return localStorage.getItem('olivos.webui.terminalView')") == 'bubbles'
+
+    browser.click('#terminal-scroll')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.getElementById('terminal-scroll').getAttribute('aria-pressed')") == 'true')
+
+    for width, height in ((1440, 900), (1440, 680), (1440, 520), (800, 720),
+                          (390, 844), (390, 560), (320, 640), (320, 480)):
+        set_viewport(browser, width, height, mobile_device=width <= 800)
+        geometry = driver.execute_script("""
+            const main = document.getElementById('page-scroll');
+            const mainStyle = getComputedStyle(main);
+            const pageStyle = getComputedStyle(document.querySelector('#page-scroll > .page:not([hidden])'));
+            const output = document.getElementById('terminal-output');
+            const form = document.getElementById('terminal-form');
+            const rect = output.getBoundingClientRect();
+            const formRect = form.getBoundingClientRect();
+            return {
+              rightGap: innerWidth - rect.right,
+              formBottomGap: innerHeight - formRect.bottom,
+              inlinePadding: parseFloat(mainStyle.paddingRight) + parseFloat(pageStyle.marginRight),
+              blockPadding: parseFloat(mainStyle.paddingBottom),
+              height: rect.height,
+              scrollWidth: document.documentElement.scrollWidth,
+              mainOverflow: main.scrollHeight - main.clientHeight,
+              formBelowOutput: formRect.top >= rect.bottom - 1,
+            };
+        """)
+        label = f'{width}x{height}'
+        assert abs(geometry['rightGap'] - geometry['inlinePadding']) <= 1, (label, geometry)
+        assert abs(geometry['formBottomGap'] - geometry['blockPadding']) <= 1, (label, geometry)
+        assert geometry['height'] > 100, (label, geometry)
+        assert geometry['scrollWidth'] <= width + 1, (label, geometry)
+        assert geometry['mainOverflow'] <= 1, (label, geometry)
+        assert geometry['formBelowOutput'] is True, (label, geometry)
+    set_viewport(browser, 1440, 900)
+
+
+@pytest.mark.browser
+def test_terminal_picker_uses_drawer_for_many_terminals(browser):
+    driver = browser.driver
+    browser.click('[data-page="terminals"]')
+    browser.wait.until(lambda _: browser.find('#terminal-empty').is_displayed())
+    driver.execute_script("""
+        state.terminals = Array.from({length: 6}, (_, index) => ({
+          model: 'napcat', id: String(100000 + index), hash: 'fake' + index,
+        }));
+        state.selected = state.terminals[0];
+        renderTerminals();
+    """)
+
+    layout = driver.execute_script("""
+        const items = [...document.querySelectorAll('#terminal-drawer-list [role="option"]')];
+        return {
+          pickerHidden: document.getElementById('terminal-picker').hidden,
+          current: document.getElementById('terminal-picker-current').textContent,
+          items: items.map((node) => node.textContent),
+          selected: items.filter((node) => node.getAttribute('aria-selected') === 'true').length,
+        };
+    """)
+    assert layout['pickerHidden'] is False, layout
+    assert layout['current'] == 'NapCat · 100000', layout
+    assert layout['items'] == [f'NapCat · {100000 + index}' for index in range(6)], layout
+    assert layout['selected'] == 1, layout
+
+    browser.click('#terminal-picker')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.getElementById('terminal-drawer').dataset.open === 'true'"))
+    drawer = driver.execute_script("""
+        const close = getComputedStyle(document.getElementById('terminal-drawer-close'));
+        const selected = document.querySelector('#terminal-drawer-list [aria-selected="true"]');
+        const selectedStyle = getComputedStyle(selected);
+        return {
+          expanded: document.getElementById('terminal-picker').getAttribute('aria-expanded'),
+          role: document.getElementById('terminal-drawer').getAttribute('role'),
+          modal: document.getElementById('terminal-drawer').getAttribute('aria-modal'),
+          listVisible: document.getElementById('terminal-drawer-list').checkVisibility(),
+          closeSize: [close.width, close.height],
+          closeBackground: close.backgroundColor,
+          selectedRadius: selectedStyle.borderRadius,
+          selectedShadow: selectedStyle.boxShadow,
+        };
+    """)
+    assert drawer == {
+        'expanded': 'true', 'role': 'dialog', 'modal': 'true', 'listVisible': True,
+        'closeSize': ['44px', '44px'], 'closeBackground': 'rgba(0, 0, 0, 0)',
+        'selectedRadius': '6px', 'selectedShadow': 'rgb(0, 160, 234) 3px 0px 0px 0px inset',
+    }, drawer
+
+    browser.click('#terminal-drawer-backdrop')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.getElementById('terminal-drawer').hidden"))
+
+    browser.click('#terminal-picker')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.getElementById('terminal-drawer').dataset.open === 'true'"))
+    driver.execute_script(
+        "document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))")
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.getElementById('terminal-drawer').hidden"))
+
+
+def install_log_lines(driver, lines):
+    """停掉日志流后注入固定日志，避免后台推送和异步历史回放干扰断言。"""
+    driver.execute_script("""
+        closeStream('logs');
+        state.logs = arguments[0];
+        renderLogs();
+    """, lines)
+
+
+@pytest.mark.browser
+def test_log_view_switch_defaults_to_cards_and_persists(browser):
+    driver = browser.driver
+    driver.execute_script("localStorage.removeItem('olivos.webui.logView')")
+    driver.refresh()
+    browser.wait.until(lambda _: browser.find('#shell').is_displayed())
+    browser.click('[data-page="logs"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.page') == 'logs')
+    browser.wait.until(lambda _: browser.find('#logs').is_displayed())
+
+    assert driver.execute_script('return state.logViewMode') == 'cards'
+    assert browser.attribute('#log-view-switch [data-log-view="cards"]', 'aria-pressed') == 'true'
+    assert browser.attribute('#log-view-switch [data-log-view="text"]', 'aria-pressed') == 'false'
+
+    install_log_lines(driver, [
+        {'level': 2, 'time': 1764892800, 'text': 'plain info',
+         'op_text': 'OP info', 'cq_text': 'CQ info'},
+        {'level': 4, 'time': 1764892860, 'text': 'plain error',
+         'op_text': 'OP error', 'cq_text': 'CQ error'},
+    ])
+    cards = driver.find_elements('css selector', '#log-output .log-card')
+    assert len(cards) == 2
+    assert [card.get_attribute('data-level') for card in cards] == ['2', '4']
+    assert [card.find_element('css selector', '.log-card-level').text for card in cards] == ['INFO', 'ERROR']
+    assert [card.find_element('css selector', '.log-card-message').text for card in cards] == ['OP info', 'OP error']
+    assert all(card.find_element('css selector', '.log-card-time').get_attribute('datetime')
+               for card in cards)
+    assert not driver.find_elements('css selector', '#log-output .log-line')
+
+    def card_layout():
+        return driver.execute_script("""
+            const card = document.querySelector('#log-output .log-card');
+            const level = card.querySelector('.log-card-level').getBoundingClientRect();
+            const message = card.querySelector('.log-card-message').getBoundingClientRect();
+            const time = card.querySelector('.log-card-time').getBoundingClientRect();
+            const errorCard = document.querySelector('#log-output .log-card[data-level="4"]');
+            const errorLevel = getComputedStyle(
+              errorCard.querySelector('.log-card-level')).color;
+            const errorMessage = getComputedStyle(
+              errorCard.querySelector('.log-card-message')).color;
+            const infoMessage = getComputedStyle(
+              document.querySelector('#log-output .log-card[data-level="2"] .log-card-message')).color;
+            const divider = getComputedStyle(card, '::before');
+            return {
+              inline: message.top < level.bottom && time.top < level.bottom,
+              stacked: message.top >= level.bottom && message.top >= time.bottom,
+              errorLevel,
+              errorMessage,
+              infoMessage,
+              bodyText: getComputedStyle(document.body).color,
+              dividerWidth: divider.borderTopWidth,
+              dividerStyle: divider.borderTopStyle,
+            };
+        """)
+
+    desktop = card_layout()
+    assert desktop['inline'] is True, desktop
+    assert desktop['errorMessage'] == desktop['errorLevel'], desktop
+    assert desktop['infoMessage'] == desktop['bodyText'], desktop
+    assert desktop['dividerWidth'] == '0px', desktop
+
+    set_viewport(browser, 800, 720, mobile_device=True)
+    mobile = card_layout()
+    assert mobile['stacked'] is True, mobile
+    assert (mobile['dividerWidth'], mobile['dividerStyle']) == ('1px', 'solid'), mobile
+    set_viewport(browser, 1440, 900)
+
+    browser.click('#log-view-switch [data-log-view="text"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.logViewMode') == 'text')
+    assert driver.execute_script("return localStorage.getItem('olivos.webui.logView')") == 'text'
+    assert browser.attribute('#log-view-switch [data-log-view="text"]', 'aria-pressed') == 'true'
+    assert not driver.find_elements('css selector', '#log-output .log-card')
+    assert len(driver.find_elements('css selector', '#log-output .log-line')) == 2
+
+    driver.refresh()
+    browser.wait.until(lambda _: browser.find('#shell').is_displayed())
+    browser.click('[data-page="logs"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.page') == 'logs')
+    assert driver.execute_script('return state.logViewMode') == 'text'
+    assert browser.attribute('#log-view-switch [data-log-view="text"]', 'aria-pressed') == 'true'
+    driver.execute_script("localStorage.removeItem('olivos.webui.logView')")
+
+
+@pytest.mark.browser
+def test_log_cards_parse_prefixed_source_and_time(browser):
+    driver = browser.driver
+    driver.execute_script("localStorage.removeItem('olivos.webui.logView')")
+    driver.refresh()
+    browser.wait.until(lambda _: browser.find('#shell').is_displayed())
+    browser.click('[data-page="logs"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.page') == 'logs')
+    browser.wait.until(lambda _: browser.find('#logs').is_displayed())
+    install_log_lines(driver, [{
+        'level': 4,
+        'time': 1764892800,
+        'text': 'fallback',
+        'op_text': '[NapCat] - [2026/12/5 15:19:39] - <group|1111111111111111> - plugin started',
+        'cq_text': '[NapCat] - [2026/12/5 15:19:39] - <group|1111111111111111> - plugin started',
+    }])
+    card = driver.execute_script("""
+        const node = document.querySelector('#log-output .log-card');
+        const times = [...node.querySelectorAll('.log-card-time')];
+        const tags = [...node.querySelectorAll('.log-card-tag')];
+        const level = node.querySelector('.log-card-level');
+        return {
+          label: level.textContent,
+          levelColor: getComputedStyle(level).color,
+          tags: tags.map((item) => item.textContent),
+          tagKinds: tags.map((item) => item.dataset.kind),
+          tagColors: tags.map((item) => getComputedStyle(item).color),
+          tagBorders: tags.map((item) => getComputedStyle(item).borderTopStyle),
+          tagTruncated: tags.map((item) => item.scrollWidth > item.clientWidth + 1),
+          message: node.querySelector('.log-card-message').textContent,
+          times: times.map((item) => item.textContent),
+          datetime: times.map((item) => item.getAttribute('datetime')).filter(Boolean).length,
+        };
+    """)
+    assert card['label'] == 'ERROR', card
+    assert card['tags'] == [
+        'NapCat', '2026/12/5 15:19:39', 'group|1111111111111111',
+    ], card
+    assert card['tagTruncated'] == [False, False, False], card
+    assert card['tagKinds'] == ['bracket', 'bracket', 'angle'], card
+    assert card['tagBorders'] == ['solid', 'solid', 'solid'], card
+    assert card['tagColors'][0] == card['levelColor'], card
+    assert card['tagColors'][1] == card['levelColor'], card
+    assert card['tagColors'][2] != card['levelColor'], card
+    assert card['message'] == 'plugin started', card
+    assert len(card['times']) == 1 and card['datetime'] == 1, card
+    driver.execute_script("localStorage.removeItem('olivos.webui.logView')")
+
+
+@pytest.mark.browser
+def test_log_cards_follow_message_format_and_strip_ansi(browser):
+    driver = browser.driver
+    driver.execute_script("localStorage.removeItem('olivos.webui.logView')")
+    driver.refresh()
+    browser.wait.until(lambda _: browser.find('#shell').is_displayed())
+    browser.click('[data-page="logs"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.page') == 'logs')
+    browser.wait.until(lambda _: browser.find('#logs').is_displayed())
+
+    install_log_lines(driver, [{
+        'level': 4,
+        'time': 1764892800,
+        'text': 'fallback',
+        'op_text': '\u001b[31mOP line\u001b[0m\nsecond',
+        'cq_text': 'CQ line\nsecond',
+    }])
+    initial = driver.execute_script('return state.logMessageMode')
+    message = driver.execute_script(
+        "return document.querySelector('#log-output .log-card-message').textContent")
+    assert message == ('CQ line\nsecond' if initial == 'cq' else 'OP line\nsecond')
+    assert '\u001b' not in message
+
+    target = 'cq' if initial == 'op' else 'op'
+    browser.click(f'[data-log-format="{target}"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.logMessageMode') == target)
+    message = driver.execute_script(
+        "return document.querySelector('#log-output .log-card-message').textContent")
+    assert message == ('CQ line\nsecond' if target == 'cq' else 'OP line\nsecond')
+
+    browser.click(f'[data-log-format="{initial}"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.logMessageMode') == initial)
+
+
+@pytest.mark.browser
+def test_log_auto_scroll_toggle_preserves_position_when_off(browser):
+    driver = browser.driver
+    driver.execute_script("localStorage.removeItem('olivos.webui.logView')")
+    driver.refresh()
+    browser.wait.until(lambda _: browser.find('#shell').is_displayed())
+    browser.click('[data-page="logs"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.page') == 'logs')
+    browser.wait.until(lambda _: browser.find('#logs').is_displayed())
+
+    install_log_lines(driver, [
+        {'level': 2, 'time': 1764892800 + index, 'text': f'line {index}',
+         'op_text': f'line {index} ' + 'x' * 120, 'cq_text': f'line {index}'}
+        for index in range(80)
+    ])
+
+    def scroll_state():
+        return driver.execute_script("""
+            const output = document.getElementById('log-output');
+            return {
+              pressed: document.getElementById('log-scroll').getAttribute('aria-pressed'),
+              top: output.scrollTop,
+              max: output.scrollHeight - output.clientHeight,
+            };
+        """)
+
+    browser.wait.until(lambda _: scroll_state()['max'] > 100)
+    assert scroll_state()['pressed'] == 'true'
+    assert scroll_state()['top'] >= scroll_state()['max'] - 2, scroll_state()
+
+    browser.click('#log-scroll')
+    browser.wait.until(lambda _: scroll_state()['pressed'] == 'false')
+    driver.execute_script("document.getElementById('log-output').scrollTop = 0")
+    driver.execute_script('renderLogs()')
+    assert scroll_state()['top'] <= 1, scroll_state()
+
+    browser.click('#log-view-switch [data-log-view="text"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.logViewMode') == 'text')
+    assert len(driver.find_elements('css selector', '#log-output .log-line')) == 80
+    assert scroll_state()['pressed'] == 'false'
+    assert scroll_state()['top'] <= 1, scroll_state()
+
+    browser.click('#log-scroll')
+    browser.wait.until(lambda _: scroll_state()['pressed'] == 'true')
+    browser.wait.until(lambda _: scroll_state()['top'] >= scroll_state()['max'] - 2)
+    driver.execute_script("localStorage.removeItem('olivos.webui.logView')")
+
+
+@pytest.mark.browser
+def test_log_toolbar_and_cards_fit_mobile_width(browser):
+    driver = browser.driver
+    driver.execute_script("localStorage.removeItem('olivos.webui.logView')")
+    driver.refresh()
+    browser.wait.until(lambda _: browser.find('#shell').is_displayed())
+    set_viewport(browser, 1440, 900)
+    browser.click('[data-page="logs"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.page') == 'logs')
+    browser.wait.until(lambda _: browser.find('#logs').is_displayed())
+
+    install_log_lines(driver, [
+        {'level': 2, 'time': 1764892800, 'text': 'short',
+         'op_text': 'short', 'cq_text': 'short'},
+        {'level': 4, 'time': 1764892860, 'text': 'long',
+         'op_text': '[NapCat] - [2026/12/5 15:19:39] - <group> - '
+                    + 'https://example.com/' + 'segment/' * 60,
+         'cq_text': 'long'},
+    ])
+
+    for width, height in ((800, 720), (390, 844), (320, 640)):
+        set_viewport(browser, width, height, mobile_device=width <= 800)
+        layout = driver.execute_script("""
+            const output = document.getElementById('log-output');
+            const outputRect = output.getBoundingClientRect();
+            const controls = [
+              '#log-level-filter', '#log-view-switch',
+              '#log-message-mode button', '#log-scroll', '#log-count',
+            ].map((selector) => {
+              const rect = document.querySelector(selector).getBoundingClientRect();
+              return {
+                selector, left: rect.left, right: rect.right,
+                top: rect.top, height: rect.height,
+              };
+            });
+            const cards = [...output.querySelectorAll('.log-card')].map((card) => {
+              const rect = card.getBoundingClientRect();
+              return {left: rect.left, right: rect.right};
+            });
+            const levelSwitch = document.getElementById('log-level-filter');
+            const cardNodes = [...output.querySelectorAll('.log-card')];
+            const tagged = cardNodes[1];
+            const meta = tagged.querySelector('.log-card-meta').getBoundingClientRect();
+            const times = tagged.querySelector('.log-card-times').getBoundingClientRect();
+            const taggedRect = tagged.getBoundingClientRect();
+            const firstMeta = cardNodes[0].querySelector('.log-card-meta').getBoundingClientRect();
+            const firstTimes = cardNodes[0].querySelector('.log-card-times').getBoundingClientRect();
+            return {
+              scrollWidth: document.documentElement.scrollWidth,
+              innerWidth,
+              outputLeft: outputRect.left,
+              outputRight: outputRect.right,
+              controls,
+              cards,
+              levelOverflow: levelSwitch.scrollWidth > levelSwitch.clientWidth,
+              metaWithinCard: meta.left >= taggedRect.left - 0.5 &&
+                meta.right <= taggedRect.right + 0.5,
+              metaTimesSeparate: meta.right <= times.left + 1,
+              singleLineHeader: Math.abs(firstMeta.top - firstTimes.top) <= 1,
+              timesWithinCard: times.right <= taggedRect.right + 0.5,
+            };
+        """)
+        label = f'{width}x{height}'
+        assert layout['scrollWidth'] <= layout['innerWidth'] + 1, (label, layout)
+        for control in layout['controls']:
+            assert control['left'] >= -0.5, (label, control)
+            assert control['right'] <= layout['innerWidth'] + 0.5, (label, control)
+        for card in layout['cards']:
+            assert card['left'] >= layout['outputLeft'] - 0.5, (label, card)
+            assert card['right'] <= layout['outputRight'] + 0.5, (label, card)
+        assert layout['metaWithinCard'] is True, (label, layout)
+        assert layout['metaTimesSeparate'] is True, (label, layout)
+        assert layout['singleLineHeader'] is True, (label, layout)
+        assert layout['timesWithinCard'] is True, (label, layout)
+        if width == 320:
+            assert layout['levelOverflow'], (label, layout)
+        if width <= 800:
+            heights = {control['selector']: control['height'] for control in layout['controls']}
+            assert 31.5 <= heights['#log-message-mode button'] <= 36, (label, heights)
+            assert 31.5 <= heights['#log-scroll'] <= 36, (label, heights)
+
+    set_viewport(browser, 1440, 900)
+    driver.execute_script("localStorage.removeItem('olivos.webui.logView')")
 
 
 @pytest.mark.browser
@@ -1210,19 +1936,22 @@ def test_log_output_keeps_bottom_gap_aligned_with_inline_padding(browser):
                           (800, 720), (390, 844), (390, 640), (320, 640)):
         set_viewport(browser, width, height, mobile_device=width <= 800)
         geometry = driver.execute_script("""
-            const main = document.querySelector('main');
+            const main = document.getElementById('page-scroll');
+            const mainStyle = getComputedStyle(main);
+            const pageStyle = getComputedStyle(document.querySelector('#page-scroll > .page:not([hidden])'));
             const output = document.getElementById('log-output');
             const rect = output.getBoundingClientRect();
             return {
               rightGap: innerWidth - rect.right,
               bottomGap: innerHeight - rect.bottom,
-              inlinePadding: parseFloat(getComputedStyle(main).paddingRight),
+              inlinePadding: parseFloat(mainStyle.paddingRight) + parseFloat(pageStyle.marginRight),
+              blockPadding: parseFloat(mainStyle.paddingBottom),
               height: rect.height,
             };
         """)
         label = f'{width}x{height}'
         assert abs(geometry['rightGap'] - geometry['inlinePadding']) <= 1, (label, geometry)
-        assert abs(geometry['bottomGap'] - geometry['inlinePadding']) <= 1, (label, geometry)
+        assert abs(geometry['bottomGap'] - geometry['blockPadding']) <= 1, (label, geometry)
         assert geometry['height'] > 250, (label, geometry)
 
 
@@ -2114,6 +2843,38 @@ def test_account_qr_cancel_inflight_never_applies_late_result(browser, account_q
 
 
 @pytest.mark.browser
+def test_account_options_disclosure_uses_shared_button_style(browser):
+    driver = browser.driver
+    browser.click('[data-page="accounts"]')
+    browser.wait.until(lambda _: browser.find('#accounts').is_displayed())
+    browser.click('#add-account')
+    browser.wait.until(lambda _: browser.find('#account-dialog').is_displayed())
+
+    metrics = driver.execute_script("""
+        const details = document.querySelector('#account-form details.options-disclosure');
+        const summary = details.querySelector('summary');
+        const style = getComputedStyle(summary);
+        return {
+          height: summary.getBoundingClientRect().height,
+          radius: style.borderRadius,
+          marker: getComputedStyle(summary, '::before').content,
+          open: details.open,
+          visible: document.getElementById('account-extends').checkVisibility(),
+        };
+    """)
+    assert abs(metrics['height'] - 36) <= 1, metrics
+    assert metrics['radius'] == '8px', metrics
+    assert '▸' not in metrics['marker'], metrics
+    assert metrics['open'] is False and metrics['visible'] is False, metrics
+
+    browser.click('#account-form details.options-disclosure > summary')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.querySelector('#account-form details.options-disclosure').open"))
+    assert driver.execute_script(
+        "return document.getElementById('account-extends').checkVisibility()")
+
+
+@pytest.mark.browser
 @pytest.mark.parametrize('qr_device', ['desktop', 'touch'], indirect=True)
 def test_terminal_qr_keeps_original_link_and_releases_image_on_escape(browser, tmp_path, qr_device):
     import qrcode
@@ -2643,7 +3404,7 @@ def test_account_drag_scrolls_to_rows_below_the_viewport(account_transfer):
         mouse_account_pointer(browser, 'mouseMoved', x, bottom - 8)
         assert account_pointer_capture(browser, 'mouse')
         browser.wait.until(lambda _: driver.execute_script('''
-            const main = document.querySelector('main');
+            const main = document.getElementById('page-scroll');
             const last = document.querySelector('#account-rows tr:last-child');
             return main.scrollTop > 0 && last.classList.contains('account-drop-after');
         '''))
@@ -3560,20 +4321,24 @@ def test_mobile_sidebar_swipe_leaves_controls_and_vertical_scroll_alone(browser,
     set_viewport(browser, 390, 480, mobile_device=True)
     browser.wait.until(lambda _: script('return document.getElementById("sidebar").getBoundingClientRect().right <= 0'))
     x, y = script('''
-        window.scrollTo(0, 0);
+        document.getElementById('page-scroll').scrollTop = 0;
         const card = document.querySelector('#status-cards .card:nth-child(3)');
         const rect = card.getBoundingClientRect();
         const x = rect.left + rect.width / 2;
         const y = Math.min(rect.bottom - 10, innerHeight - 30);
         return card.contains(document.elementFromPoint(x, y)) ? [x, y] : null;
     ''')
-    assert script('return document.scrollingElement.scrollHeight - innerHeight') > 40
+    assert script('''
+        const scroll = document.getElementById('page-scroll');
+        return scroll.scrollHeight - scroll.clientHeight;
+    ''') > 40
     drawer_touch(browser, 'touchStart', x, y)
     try:
         drawer_touch(browser, 'touchMove', x + 3, y - 18)
         drawer_touch(browser, 'touchMove', x + 10, y - 57)
         drawer_touch(browser, 'touchMove', x + 28, y - 145)
-        browser.wait.until(lambda _: script('return window.scrollY > 30'))
+        browser.wait.until(lambda _: script(
+            "return document.getElementById('page-scroll').scrollTop > 30"))
         assert script('return document.getElementById("sidebar").getBoundingClientRect().right <= 0')
     finally:
         drawer_touch(browser, 'touchEnd')
@@ -3752,10 +4517,17 @@ def test_page_header_keeps_navigation_title_and_connection_visible_when_scrolled
     driver = browser.driver
     set_viewport(browser, 390 if mobile else 1200, 360, mobile_device=mobile)
     browser.wait.until(lambda _: browser.text('#connection') == '已连接')
+    driver.execute_script('''
+        const page = document.querySelector('#page-scroll > .page:not([hidden])');
+        const probe = document.createElement('div');
+        probe.id = 'header-scroll-probe';
+        probe.style.height = '800px';
+        page.append(probe);
+    ''')
     pinned = driver.execute_script('''
         const main = document.querySelector('#shell > main');
         const header = main.firstElementChild;
-        const scroller = arguments[0] ? document.scrollingElement : main;
+        const scroller = document.getElementById('page-scroll');
         scroller.scrollTop = scroller.scrollHeight;
         const rect = header.getBoundingClientRect();
         const style = getComputedStyle(header);
@@ -3764,6 +4536,9 @@ def test_page_header_keeps_navigation_title_and_connection_visible_when_scrolled
         const status = document.getElementById('connection').getBoundingClientRect();
         return {
             scrolled: scroller.scrollTop > 40,
+            scrollHeight: scroller.scrollHeight,
+            clientHeight: scroller.clientHeight,
+            overflowY: getComputedStyle(scroller).overflowY,
             top: Math.abs(rect.top) < 1,
             aligned: title.right <= status.left && status.bottom < rect.bottom,
             fullWidth: Math.abs(rect.width - main.clientWidth) <= 1,
@@ -3771,6 +4546,7 @@ def test_page_header_keeps_navigation_title_and_connection_visible_when_scrolled
                 style.borderBottomColor === sidebarDivider.borderBottomColor,
         };
     ''', mobile)
+    driver.execute_script("document.getElementById('header-scroll-probe')?.remove()")
     assert all(pinned.values()), pinned
     assert browser.text('#page-title') == '仪表盘'
     browser.click('#sidebar-toggle')
@@ -5092,7 +5868,7 @@ def test_performance_page_renders_category_navigation_and_mobile_layout(browser)
     scroll_layout = driver.execute_script("""
         const categories = document.querySelector('.performance-categories');
         const detail = document.querySelector('.performance-detail');
-        const main = document.querySelector('main');
+        const main = document.getElementById('page-scroll');
         categories.scrollTop = categories.scrollHeight;
         detail.scrollTop = 0;
         return {
@@ -5112,8 +5888,8 @@ def test_performance_page_renders_category_navigation_and_mobile_layout(browser)
     assert scroll_layout['categoriesScrollTop'] > 0
     assert scroll_layout['detailScrollTop'] == 0
     assert scroll_layout['sameHeight']
-    assert scroll_layout['mainFits']
-    assert scroll_layout['bottomGap'] == scroll_layout['mainPaddingBottom']
+    assert scroll_layout['mainFits'], scroll_layout
+    assert scroll_layout['bottomGap'] >= scroll_layout['mainPaddingBottom']
     detail_scroll = driver.execute_script("""
         const categories = document.querySelector('.performance-categories');
         const detail = document.querySelector('.performance-detail');
@@ -5406,7 +6182,11 @@ def test_performance_process_detail_groups_reconcile_by_key(browser):
     browser.click('[data-performance-category=processes]')
     browser.wait.until(lambda _: driver.execute_script(
         r'''return document.querySelectorAll('#performance-process-tree .process-thread').length === 3'''))
-    browser.click('#performance-process-tree .process-detail-button')
+    driver.execute_script("""
+        const button = document.querySelector('#performance-process-tree .process-detail-button');
+        button.scrollIntoView({block: 'center'});
+        button.click();
+    """)
     browser.wait.until(lambda _: driver.execute_script(
         """return document.querySelector('.process-detail [data-process-detail-group="files"]') !== null"""))
     driver.execute_script('''
@@ -6488,7 +7268,7 @@ def test_short_viewport_plugin_frame_keeps_minimum_readable_height(browser):
     browser.select()
     driver.switch_to.default_content()
     frame_metrics = driver.execute_script('''
-        const main = document.querySelector('main');
+        const main = document.getElementById('page-scroll');
         return {
           frameHeight: Math.round(state.frame.getBoundingClientRect().height),
           mainScroll: main.scrollHeight > main.clientHeight + 1,
@@ -6697,8 +7477,85 @@ def test_language_switch_localizes_static_and_dynamic_text(browser):
 
 
 @pytest.mark.browser
-def test_sidebar_and_page_header_dividers_align(browser):
+@pytest.mark.parametrize('width,height,padding', [(1280, 520, 24), (390, 640, 14)])
+def test_page_scroll_starts_below_header_and_uses_compact_scrollbar(browser, width, height, padding):
     driver = browser.driver
+    set_viewport(browser, width, height, mobile_device=width <= 800)
+    if width <= 800:
+        browser.open_sidebar()
+    browser.click('[data-page="dashboard"]')
+    browser.wait.until(lambda _: browser.find('#dashboard').is_displayed())
+    driver.execute_script("""
+        const filler = document.createElement('div');
+        filler.id = 'page-scroll-probe';
+        filler.style.height = '1600px';
+        document.getElementById('dashboard').append(filler);
+    """)
+    metrics = driver.execute_script("""
+        const main = document.querySelector('#shell > main');
+        const scroll = document.getElementById('page-scroll');
+        const header = document.querySelector('#shell > main > header');
+        const scrollRect = scroll.getBoundingClientRect();
+        const headerRect = header.getBoundingClientRect();
+        const scrollStyle = getComputedStyle(scroll);
+        const page = document.querySelector('#page-scroll > .page:not([hidden])');
+        const pageStyle = getComputedStyle(page);
+        const contentTopGap = page.getBoundingClientRect().top - headerRect.bottom;
+        scroll.scrollTop = scroll.scrollHeight;
+        return {
+          startsAtHeader: Math.abs(scrollRect.top - headerRect.bottom) <= 0.5,
+          contentTopGap,
+          scrollPaddingLeft: parseFloat(scrollStyle.paddingLeft),
+          scrollPaddingRight: parseFloat(scrollStyle.paddingRight),
+          pageMarginRight: parseFloat(pageStyle.marginRight),
+          scrollRightEdge: Math.abs(scrollRect.right - innerWidth) <= 1,
+          connectionMarginRight: parseFloat(
+            getComputedStyle(document.getElementById('connection')).marginRight),
+          scrolls: scroll.scrollTop > 0,
+          thin: getComputedStyle(scroll).scrollbarWidth,
+          headerOutside: !scroll.contains(header),
+          mainOverflow: getComputedStyle(main).overflowY,
+        };
+    """)
+    assert metrics['startsAtHeader'] is True, metrics
+    assert metrics['contentTopGap'] == padding, metrics
+    assert metrics['scrolls'] is True, metrics
+    browser.wait.until(lambda _: driver.execute_script(
+        "return Boolean(document.querySelector("
+        "'#overlay-scrollbars .overlay-scrollbar[data-axis=\"y\"][data-visible=\"true\"]'))"))
+    browser.wait.until(lambda _: driver.execute_script(
+        "return [...document.querySelectorAll('#overlay-scrollbars .overlay-scrollbar')]"
+        ".every((node) => node.hidden)"))
+    if width > 800:
+        driver.execute_cdp_cmd('Input.dispatchMouseEvent', {
+            'type': 'mouseMoved', 'x': width - 8, 'y': 300})
+        browser.wait.until(lambda _: driver.execute_script(
+            "return Boolean(document.querySelector("
+            "'#overlay-scrollbars .overlay-scrollbar[data-axis=\"y\"][data-visible=\"true\"]'))"))
+        driver.execute_cdp_cmd('Input.dispatchMouseEvent', {
+            'type': 'mouseMoved', 'x': 100, 'y': 300})
+        browser.wait.until(lambda _: driver.execute_script(
+            "return [...document.querySelectorAll('#overlay-scrollbars .overlay-scrollbar')]"
+            ".every((node) => node.hidden)"))
+    driver.execute_script("document.getElementById('page-scroll-probe')?.remove()")
+    assert metrics['thin'] == 'none', metrics
+    assert metrics['headerOutside'] is True, metrics
+    assert metrics['mainOverflow'] == 'hidden', metrics
+    assert metrics['scrollPaddingLeft'] == padding, metrics
+    assert metrics['scrollPaddingRight'] == padding, metrics
+    assert metrics['pageMarginRight'] == 0, metrics
+    assert metrics['scrollRightEdge'] is True, metrics
+    assert metrics['connectionMarginRight'] == 48, metrics
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize('width,height', [(1280, 900), (1280, 700), (1080, 710)])
+def test_sidebar_and_page_header_dividers_align(browser, width, height):
+    driver = browser.driver
+    driver.execute_script("localStorage.setItem('olivos.webui.language', 'zh-CN')")
+    set_viewport(browser, width, height)
+    driver.refresh()
+    browser.wait.until(lambda _: browser.find('#shell').is_displayed())
 
     def metrics():
         return driver.execute_script("""
@@ -6722,6 +7579,7 @@ def test_sidebar_and_page_header_dividers_align(browser):
     english = metrics()
     assert english['subtitleVisible'] is False, english
     assert abs(english['sidebarBottom'] - english['headerBottom']) <= 1, english
+    driver.execute_script("localStorage.setItem('olivos.webui.language', 'zh-CN')")
 
 
 @pytest.mark.browser

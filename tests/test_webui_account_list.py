@@ -155,7 +155,7 @@ def test_account_category_combines_with_search_selects_and_deletes_the_visible_a
 
 def account_scroll(browser, mobile):
     return browser.driver.execute_script('''
-        const scroller = arguments[0] ? document.scrollingElement : document.querySelector('main');
+        const scroller = document.getElementById('page-scroll');
         return {top: scroller.scrollTop, max: scroller.scrollHeight - scroller.clientHeight,
                 left: document.querySelector('#accounts .table-wrap').scrollLeft};
     ''', mobile)
@@ -189,7 +189,7 @@ def test_account_removal_and_save_keep_actual_scroll(open_accounts, mobile, tail
             table.scrollLeft = table.scrollWidth - table.clientWidth;
         }
         if (arguments[1]) {
-            const scroller = arguments[2] ? document.scrollingElement : document.querySelector('main');
+            const scroller = document.getElementById('page-scroll');
             scroller.scrollTop = scroller.scrollHeight;
         }
     ''', selector, tail, mobile)

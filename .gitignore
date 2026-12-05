@@ -24,12 +24,14 @@ conf/basic.json
 conf/webui_auth.json
 conf/webui_auth.json.lock
 conf/.webui-auth-*
+conf/napcat/
 data/webui/
 conf/*.webui-backup
 conf/plugin_schedule.json
 conf/plugin_tk_bridge.json
 conf/plugin_tk_profiles.json
 tmp/
+/lib/
 /docs/
 
 .venv/
