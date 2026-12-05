@@ -658,6 +658,9 @@ dictL10NSTR = {
         'qqGuildv2SDKCommon_0059': '{0}; retrying the whole segment after requesting upload again',
         'qqGuildv2SDKCommon_0060': 'OlivOS qqGuildv2SDK Markdown image: %s',
         'qqGuildv2SDKCommon_0061': 'None',
+        'qqGuildv2SDKCommon_0062': (
+            'Invalid Markdown image width/height ignored; valid edges or original pixels are used'
+        ),
         'onebotSDK_0001': 'No valid response from the protocol endpoint',
         'onebotSDK_0002': 'Protocol endpoint returned an error (retcode=%s)',
         'flaskServerAPI_0003': 'OlivOS flask server [{0}] cannot listen on [{1}:{2}]: {3}: {4}',
@@ -1343,6 +1346,7 @@ dictL10NSTR = {
         'qqGuildv2SDKCommon_0059': '{0}；重新申请上传后整段重试',
         'qqGuildv2SDKCommon_0060': 'OlivOS qqGuildv2SDK Markdown 图片: %s',
         'qqGuildv2SDKCommon_0061': '无',
+        'qqGuildv2SDKCommon_0062': 'Markdown 图片 width/height 非法值已忽略，使用合法边长或原图像素',
         'onebotSDK_0001': '协议端无有效响应',
         'onebotSDK_0002': '协议端返回失败（retcode=%s）',
         'flaskServerAPI_0003': 'OlivOS flask server [{0}] 无法监听 [{1}:{2}]：{3}：{4}',
