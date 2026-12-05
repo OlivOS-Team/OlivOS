@@ -4,6 +4,7 @@ const $ = (id) => document.getElementById(id);
 const tokenStorageKey = 'olivos.webui.token';
 const pageStorageKey = 'olivos.webui.page';
 const sidebarStorageKey = 'olivos.webui.sidebarCollapsed';
+const logViewStorageKey = 'olivos.webui.logView';
 const mobileSidebarQuery = window.matchMedia('(max-width: 800px), (orientation: portrait)');
 const performanceNavMobileQuery = window.matchMedia('(max-width: 800px)');
 const performanceFactColumnsQuery = window.matchMedia('(max-width: 1030px)');
@@ -57,6 +58,13 @@ function cachedToken(value) {
   }
   return '';
 }
+function storedLogViewMode() {
+  try {
+    return localStorage.getItem(logViewStorageKey) === 'text' ? 'text' : 'cards';
+  } catch {
+    return 'cards';
+  }
+}
 const state = {
   token: '',
   session: '',
@@ -91,6 +99,7 @@ const state = {
   selected: null,
   logs: [],
   logMessageMode: 'op',
+  logViewMode: storedLogViewMode(),
   terminalLogs: [],
   limit: 500,
   dirty: false,
@@ -4689,34 +4698,107 @@ function renderOutput(container, lines, follow, logMode = false) {
   }
   container.scrollTop = follow ? container.scrollHeight : scrollTop;
 }
+const LOG_ANSI_ESCAPE = /\[[0-?]*[ -/]*[@-~]/g;
+
+function stripAnsi(value) {
+  return String(value).replace(LOG_ANSI_ESCAPE, '');
+}
+
+function logLineText(line) {
+  const formatted = state.logMessageMode === 'cq' ? line.cq_text : line.op_text;
+  return stripAnsi(formatted ?? line.text ?? '');
+}
+
+function logLineTime(line) {
+  if (typeof line.time !== 'number') return {display: line.time || '', datetime: null};
+  const date = new Date(line.time * 1000);
+  if (!Number.isFinite(date.getTime())) return {display: '', datetime: null};
+  return {
+    display: date.toLocaleString(locale(), { hour12: false }),
+    datetime: date.toISOString(),
+  };
+}
+
+function renderLogCards(container, lines, follow) {
+  const scrollTop = container.scrollTop;
+  const fragment = document.createDocumentFragment();
+  for (const line of lines) {
+    const level = levels[line.level] || 'INFO';
+    const levelKey = String(line.level ?? 2);
+    const time = logLineTime(line);
+    const card = rawElement('article', null, {
+      class: 'log-card',
+      'data-level': levelKey,
+    });
+    card.append(rawElement('span', level, {class: 'log-card-level'}));
+    card.append(rawElement('pre', logLineText(line), {class: 'log-card-message'}));
+    if (time.display) {
+      const timeNode = rawElement('time', time.display, {class: 'log-card-time'});
+      if (time.datetime) timeNode.setAttribute('datetime', time.datetime);
+      card.append(timeNode);
+    }
+    fragment.append(card);
+  }
+  container.replaceChildren(fragment);
+  container.scrollTop = follow ? container.scrollHeight : scrollTop;
+}
+
+function logScrollFollow() {
+  return $('log-scroll').getAttribute('aria-pressed') === 'true';
+}
+
 function selectedLogLevels() {
-  return [...$('log-level-options').querySelectorAll('input[value]:checked')].map(
-    (input) => Number(input.value),
-  );
+  return [...document.querySelectorAll('#log-level-filter [data-log-level]:not([data-log-level="all"])')]
+    .filter((button) => button.getAttribute('aria-pressed') === 'true')
+    .map((button) => Number(button.dataset.logLevel));
 }
 function updateLogFilter() {
   const selected = selectedLogLevels();
+  const allButton = document.querySelector('#log-level-filter [data-log-level="all"]');
+  if (!allButton) return;
   const all = selected.length === Object.keys(levels).length;
-  $('log-all').checked = all;
-  $('log-all').indeterminate = selected.length > 0 && !all;
-  const title = all ? t('全部') : selected.map((level) => levels[level]).join(t('、')) || t('未选择');
-  $('log-level').textContent = title;
-  $('log-level').setAttribute('aria-label', t('日志级别：{0}', { 0: title }));
+  allButton.setAttribute('aria-pressed', String(all));
+  allButton.dataset.partial = String(selected.length > 0 && !all);
+}
+function updateLogViewControl() {
+  document.querySelectorAll('#log-view-switch [data-log-view]').forEach((button) => {
+    button.setAttribute('aria-pressed', String(button.dataset.logView === state.logViewMode));
+  });
+}
+function updateLogFormatControl() {
+  const group = $('log-message-mode');
+  if (!group) return;
+  group.querySelectorAll('[data-log-format]').forEach((button) => {
+    button.setAttribute('aria-pressed', String(button.dataset.logFormat === state.logMessageMode));
+  });
+}
+function setLogViewMode(mode) {
+  state.logViewMode = mode === 'text' ? 'text' : 'cards';
+  try {
+    localStorage.setItem(logViewStorageKey, state.logViewMode);
+  } catch {
+    // 存储不可用时仅对当前页面生效。
+  }
+  updateLogViewControl();
+  renderLogs();
 }
 function renderLogs() {
   const selected = selectedLogLevels();
   const lines = state.logs.filter((line) => selected.includes(line.level));
-  renderOutput($('log-output'), lines, $('log-scroll').checked, true);
+  if (state.logViewMode === 'text') {
+    renderOutput($('log-output'), lines, logScrollFollow(), true);
+  } else {
+    renderLogCards($('log-output'), lines, logScrollFollow());
+  }
   $('log-count').textContent = t('{0} / {1} 条', { 0: lines.length, 1: state.limit });
 }
 let logGeneration = 0;
 async function loadLogDisplay() {
   const result = await api('/api/logs/display');
-  if (state.logMessageMode !== result.format) {
-    state.logMessageMode = result.format;
-    if (state.page === 'logs') renderLogs();
-  }
-  $('log-message-mode').value = state.logMessageMode;
+  const changed = state.logMessageMode !== result.format;
+  state.logMessageMode = result.format;
+  updateLogFormatControl();
+  if (changed && state.page === 'logs') renderLogs();
 }
 async function openLogs() {
   const generation = ++logGeneration;
@@ -6821,6 +6903,8 @@ function redrawLocalizedUi() {
   setPageTitle(localizedPageTitle());
   if (state.connectionStatus) $('connection').textContent = t(state.connectionStatus);
   updateLogFilter();
+  updateLogViewControl();
+  updateLogFormatControl();
   renderLogs();
   renderTerminals();
   if (state.accounts.length || state.savedAccounts.length) {
@@ -7144,37 +7228,49 @@ bind(
 bind('notice-close', hideNotice);
 bind('webhook-refresh', refreshWebhook);
 bind('webhook-copy', copyWebhook);
-bind('log-level-options', async (ev) => {
-  if (ev.target.id === 'log-all') {
-    $('log-level-options').querySelectorAll('input[value]').forEach((input) => {
-      input.checked = $('log-all').checked;
-    });
+bind('log-level-filter', async (ev) => {
+  const button = ev.target.closest('[data-log-level]');
+  if (!button) return;
+  if (button.dataset.logLevel === 'all') {
+    const all = selectedLogLevels().length === Object.keys(levels).length;
+    document.querySelectorAll('#log-level-filter [data-log-level]:not([data-log-level="all"])')
+      .forEach((levelButton) => levelButton.setAttribute('aria-pressed', String(!all)));
+  } else {
+    button.setAttribute('aria-pressed', String(button.getAttribute('aria-pressed') !== 'true'));
   }
   updateLogFilter();
   await openLogs();
-}, 'change');
-updateLogFilter();
-document.addEventListener('click', (ev) => {
-  if (!$('log-filter').contains(ev.target)) $('log-filter').open = false;
-});
-$('log-filter').addEventListener('keydown', (ev) => {
-  if (ev.key === 'Escape') {
-    $('log-filter').open = false;
-    $('log-level').focus();
-  }
-});
-bind('log-scroll', renderLogs, 'change');
+}, 'click');
+bind('log-view-switch', (ev) => {
+  const button = ev.target.closest('[data-log-view]');
+  if (button) setLogViewMode(button.dataset.logView);
+}, 'click');
 bind('log-message-mode', async (ev) => {
-  const mode = ev.target.value;
+  const button = ev.target.closest('[data-log-format]');
+  const group = ev.currentTarget;
+  if (!button || button.disabled || button.dataset.logFormat === state.logMessageMode) return;
+  const mode = button.dataset.logFormat;
+  group.querySelectorAll('button').forEach((item) => { item.disabled = true; });
   try {
     const result = await api('/api/logs/display', { method: 'PUT', body: { format: mode } });
     state.logMessageMode = result.format;
+    updateLogFormatControl();
     renderLogs();
   } catch (error) {
-    ev.target.value = state.logMessageMode;
+    updateLogFormatControl();
     throw error;
+  } finally {
+    group.querySelectorAll('button').forEach((item) => { item.disabled = false; });
   }
-}, 'change');
+}, 'click');
+bind('log-scroll', (ev) => {
+  const button = ev.currentTarget;
+  button.setAttribute('aria-pressed', String(button.getAttribute('aria-pressed') !== 'true'));
+  renderLogs();
+}, 'click');
+updateLogFilter();
+updateLogViewControl();
+updateLogFormatControl();
 bind(
   'terminal-scroll',
   () => renderOutput($('terminal-output'), state.terminalLogs, $('terminal-scroll').checked),

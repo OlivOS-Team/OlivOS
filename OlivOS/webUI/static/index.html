@@ -806,33 +806,37 @@
           </div>
         </section>
         <section id="logs" class="page" hidden>
-          <div class="toolbar">
-            <div class="log-filter-control">
-              <span data-i18n="日志级别">日志级别</span>
-              <details id="log-filter">
-                <summary id="log-level" aria-label="日志级别：INFO、WARN、ERROR、FATAL" data-i18n-aria-label="日志级别：INFO、WARN、ERROR、FATAL">
-                  INFO、WARN、ERROR、FATAL
-                </summary>
-                <div id="log-level-options" role="group" aria-label="选择日志级别" data-i18n-aria-label="选择日志级别">
-                  <label class="check"><input id="log-all" type="checkbox" /><span data-i18n="全部">全部</span></label>
-                  <label class="check"><input type="checkbox" value="-1" />TRACE</label>
-                  <label class="check"><input type="checkbox" value="0" />DEBUG</label>
-                  <label class="check"><input type="checkbox" value="1" />NOTE</label>
-                  <label class="check"><input type="checkbox" value="2" checked />INFO</label>
-                  <label class="check"><input type="checkbox" value="3" checked />WARN</label>
-                  <label class="check"><input type="checkbox" value="4" checked />ERROR</label>
-                  <label class="check"><input type="checkbox" value="5" checked />FATAL</label>
-                </div>
-              </details>
+          <div class="toolbar log-toolbar">
+            <div id="log-level-filter" class="segmented-switch log-level-switch"
+                 role="group" aria-label="选择日志级别" data-i18n-aria-label="选择日志级别">
+              <button type="button" data-log-level="all" data-partial="true" aria-pressed="false"
+                      data-i18n="全部">全部</button>
+              <button type="button" data-log-level="-1" aria-pressed="false">TRACE</button>
+              <button type="button" data-log-level="0" aria-pressed="false">DEBUG</button>
+              <button type="button" data-log-level="1" aria-pressed="false">NOTE</button>
+              <button type="button" data-log-level="2" aria-pressed="true">INFO</button>
+              <button type="button" data-log-level="3" aria-pressed="true">WARN</button>
+              <button type="button" data-log-level="4" aria-pressed="true">ERROR</button>
+              <button type="button" data-log-level="5" aria-pressed="true">FATAL</button>
             </div>
-            <label for="log-message-mode"><span data-i18n="消息格式">消息格式</span>
-              <select id="log-message-mode" aria-label="日志消息格式" data-i18n-aria-label="日志消息格式">
-                <option value="op">OP</option>
-                <option value="cq">CQ</option>
-              </select>
-            </label>
-            <label class="check"><input id="log-scroll" type="checkbox" checked /><span data-i18n="自动滚动">自动滚动</span></label>
-            <span id="log-count"></span>
+            <div id="log-view-switch" class="segmented-switch log-view-switch"
+                 role="group" aria-label="日志显示方式" data-i18n-aria-label="日志显示方式">
+              <button type="button" data-log-view="cards" aria-pressed="true" data-i18n="卡片">卡片</button>
+              <button type="button" data-log-view="text" aria-pressed="false" data-i18n="纯文本">纯文本</button>
+            </div>
+            <div id="log-message-mode" class="segmented-switch log-message-mode-switch"
+                 role="group" aria-label="日志消息格式" data-i18n-aria-label="日志消息格式">
+              <button type="button" data-log-format="op" aria-pressed="true">OP</button>
+              <button type="button" data-log-format="cq" aria-pressed="false">CQ</button>
+            </div>
+            <div class="segmented-switch log-scroll-switch">
+              <button id="log-scroll" type="button" aria-pressed="true">
+                <span data-i18n="自动滚动">自动滚动</span>
+              </button>
+            </div>
+            <div class="segmented-switch log-count-switch">
+              <span id="log-count"></span>
+            </div>
           </div>
           <div id="log-output" class="output panel" role="log" aria-label="OlivOS 日志" data-i18n-aria-label="OlivOS 日志"></div>
         </section>

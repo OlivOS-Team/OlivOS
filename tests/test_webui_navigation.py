@@ -1081,68 +1081,53 @@ def test_theme_and_logout_actions_share_layout_and_icons(browser):
 
 
 @pytest.mark.browser
-def test_custom_log_select_supports_pointer_and_keyboard(browser):
-    from selenium.webdriver.common.by import By
+def test_log_message_format_switch_is_single_select(browser):
     from selenium.webdriver.common.keys import Keys
     driver = browser.driver
     browser.click('[data-page="logs"]')
     browser.wait.until(lambda _: browser.find('#logs').is_displayed())
-    select = browser.find('#log-message-mode')
-    assert select.get_attribute('aria-haspopup') == 'listbox'
+    browser.wait.until(lambda _: driver.execute_script('return state.page') == 'logs')
 
-    select.click()
-    browser.wait.until(lambda _: browser.find('.select-menu').is_displayed())
-    assert driver.execute_script(
-        'return [...document.querySelectorAll(".select-menu-option")].map(item => item.textContent)'
-    ) == ['OP', 'CQ']
-    geometry = driver.execute_script("""
-        const menu = document.querySelector('.select-menu');
-        const style = getComputedStyle(menu);
-        return {
-          scrollableClass: menu.classList.contains('is-scrollable'),
-          overflowY: style.overflowY,
-        };
-    """)
-    assert geometry == {'scrollableClass': False, 'overflowY': 'hidden'}
-    driver.find_elements(By.CSS_SELECTOR, '.select-menu-option')[1].click()
-    browser.wait.until(lambda _: select.get_attribute('value') == 'cq')
-    browser.wait.until(lambda _: driver.execute_script('return state.logMessageMode') == 'cq')
-    assert driver.execute_script('return document.activeElement.id') == 'log-message-mode'
-    assert not driver.find_elements(By.CSS_SELECTOR, '.select-menu')
+    def formats():
+        return driver.execute_script("""
+            const buttons = [...document.querySelectorAll('#log-message-mode [data-log-format]')];
+            return {
+              options: buttons.map((button) => button.dataset.logFormat),
+              pressed: buttons.map((button) => button.getAttribute('aria-pressed')),
+              menu: Boolean(document.querySelector('.select-menu')),
+            };
+        """)
 
-    select.send_keys(Keys.ENTER)
-    browser.wait.until(lambda _: browser.find('.select-menu').is_displayed())
-    assert select.get_attribute('aria-expanded') == 'true'
-    select.send_keys(Keys.ESCAPE)
-    browser.wait.until(lambda _: not driver.find_elements(By.CSS_SELECTOR, '.select-menu'))
-    assert select.get_attribute('aria-expanded') == 'false'
-    assert driver.execute_script('return document.activeElement.id') == 'log-message-mode'
+    pressed = {'op': ['true', 'false'], 'cq': ['false', 'true']}
+    initial = driver.execute_script('return state.logMessageMode')
+    assert formats()['options'] == ['op', 'cq'], formats()
+    assert formats()['pressed'] == pressed[initial], formats()
+    assert formats()['menu'] is False, formats()
 
-    select.send_keys(Keys.ARROW_UP)
-    browser.wait.until(lambda _: browser.find('.select-menu').is_displayed())
-    select.send_keys(Keys.ENTER)
-    browser.wait.until(lambda _: select.get_attribute('value') == 'op')
-    browser.wait.until(lambda _: driver.execute_script('return state.logMessageMode') == 'op')
+    other = 'cq' if initial == 'op' else 'op'
+    browser.click(f'[data-log-format="{other}"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.logMessageMode') == other)
+    assert formats()['pressed'] == pressed[other], formats()
+    assert formats()['menu'] is False, formats()
 
-    browser.find('label[for="log-message-mode"]').click()
-    browser.wait.until(lambda _: browser.find('.select-menu').is_displayed())
-    select.send_keys(Keys.TAB)
-    browser.wait.until(lambda _: not driver.find_elements(By.CSS_SELECTOR, '.select-menu'))
+    browser.find(f'[data-log-format="{initial}"]').send_keys(Keys.ENTER)
+    browser.wait.until(lambda _: driver.execute_script('return state.logMessageMode') == initial)
+    assert formats()['pressed'] == pressed[initial], formats()
 
 
 @pytest.mark.browser
 def test_custom_select_scrolls_only_when_options_overflow(browser):
     from selenium.webdriver.common.by import By
     driver = browser.driver
-    browser.click('[data-page="logs"]')
-    browser.wait.until(lambda _: browser.find('#logs').is_displayed())
+    browser.click('[data-page="accounts"]')
+    browser.wait.until(lambda _: browser.find('#accounts').is_displayed())
     driver.execute_script("""
-        const select = document.getElementById('log-message-mode');
+        const select = document.getElementById('account-category');
         for (let index = 0; index < 20; index += 1) {
           select.append(new Option(`选项 ${index}`, `option-${index}`));
         }
     """)
-    browser.find('#log-message-mode').click()
+    browser.find('#account-category').click()
     browser.wait.until(lambda _: browser.find('.select-menu').is_displayed())
     browser.wait.until(lambda _: driver.execute_script(
         "return document.querySelector('.select-menu').classList.contains('is-scrollable')"))
@@ -1157,45 +1142,352 @@ def test_custom_select_scrolls_only_when_options_overflow(browser):
 
 
 @pytest.mark.browser
-def test_log_level_summary_uses_custom_chevron(browser):
+def test_log_level_filter_is_multi_select_switch(browser):
     driver = browser.driver
+    set_viewport(browser, 1440, 900)
     browser.click('[data-page="logs"]')
     browser.wait.until(lambda _: browser.find('#logs').is_displayed())
 
-    def chevron():
+    chrome = driver.execute_script("""
+        const filter = document.getElementById('log-level-filter');
+        const buttons = [...filter.querySelectorAll('button')];
+        const filterRect = filter.getBoundingClientRect();
+        const lastRect = buttons[buttons.length - 1].getBoundingClientRect();
+        return {
+          hasLabel: Boolean(document.querySelector('.log-filter-control')) ||
+            document.querySelector('#logs .toolbar').textContent.includes('日志级别'),
+          trailingGap: filterRect.right - lastRect.right,
+          overflow: filter.scrollWidth > filter.clientWidth,
+        };
+    """)
+    assert chrome['hasLabel'] is False, chrome
+    assert 0 <= chrome['trailingGap'] <= 2, chrome
+    assert chrome['overflow'] is False, chrome
+
+    def levels():
         return driver.execute_script("""
-            const logStyle = getComputedStyle(
-              document.querySelector('#log-filter > summary'), '::before');
-            const selectStyle = getComputedStyle(
-              document.querySelector('#log-message-mode + .select-chevron'), '::before');
+            const buttons = [...document.querySelectorAll(
+              '#log-level-filter [data-log-level]:not([data-log-level="all"])')];
             return {
-              content: logStyle.content,
-              width: logStyle.width,
-              height: logStyle.height,
-              borderRightWidth: logStyle.borderRightWidth,
-              borderBottomWidth: logStyle.borderBottomWidth,
-              transform: logStyle.transform,
-              selectWidth: selectStyle.width,
-              selectHeight: selectStyle.height,
-              selectBorderRightWidth: selectStyle.borderRightWidth,
-              selectBorderBottomWidth: selectStyle.borderBottomWidth,
-              selectTransform: selectStyle.transform,
+              selected: buttons.filter(button => button.getAttribute('aria-pressed') === 'true')
+                .map(button => button.dataset.logLevel),
+              allPartial: document.querySelector('#log-level-filter [data-log-level="all"]')
+                .dataset.partial,
+              hasDetails: Boolean(document.getElementById('log-filter')),
             };
         """)
 
-    closed = chevron()
-    assert closed['content'] == '""'
-    assert closed['width'] == closed['selectWidth']
-    assert closed['height'] == closed['selectHeight']
-    assert closed['borderRightWidth'] == closed['selectBorderRightWidth']
-    assert closed['borderBottomWidth'] == closed['selectBorderBottomWidth']
-    assert closed['transform'] == closed['selectTransform']
-    assert closed['transform'] != 'none'
+    initial = levels()
+    assert initial['selected'] == ['2', '3', '4', '5'], initial
+    assert initial['allPartial'] == 'true', initial
+    assert initial['hasDetails'] is False, initial
 
-    browser.click('#log-level')
-    browser.wait.until(lambda _: driver.execute_script(
-        "return document.getElementById('log-filter').open"))
-    browser.wait.until(lambda _: chevron()['transform'] != closed['transform'])
+    browser.click('[data-log-level="-1"]')
+    browser.wait.until(lambda _: '-1' in levels()['selected'])
+    assert set(levels()['selected']) == {'-1', '2', '3', '4', '5'}, levels()
+
+    browser.click('[data-log-level="all"]')
+    browser.wait.until(lambda _: len(levels()['selected']) == 7)
+    assert levels()['allPartial'] == 'false', levels()
+
+    browser.click('[data-log-level="all"]')
+    browser.wait.until(lambda _: levels()['selected'] == [])
+    assert levels()['allPartial'] == 'false', levels()
+
+
+@pytest.mark.browser
+def test_log_toolbar_controls_share_segmented_style(browser):
+    driver = browser.driver
+    set_viewport(browser, 1440, 900)
+    browser.click('[data-page="logs"]')
+    browser.wait.until(lambda _: browser.find('#logs').is_displayed())
+
+    def controls():
+        return driver.execute_script("""
+            return ['#log-level-filter', '#log-view-switch',
+                    '#log-message-mode', '.log-scroll-switch'].map((selector) => {
+              const node = document.querySelector(selector);
+              const selected = node.querySelector('button[aria-pressed="true"], button.active');
+              return {
+                selector,
+                height: node.getBoundingClientRect().height,
+                radius: getComputedStyle(node).borderRadius,
+                selectedBackground: selected ? getComputedStyle(selected).backgroundColor : null,
+              };
+            });
+        """)
+
+    desktop = controls()
+    desktop_heights = {round(item['height'], 1) for item in desktop}
+    assert len(desktop_heights) == 1, desktop
+    assert {item['radius'] for item in desktop} == {'7px'}, desktop
+    assert len({item['selectedBackground'] for item in desktop}) == 1, desktop
+
+    counter = driver.execute_script("""
+        const node = document.querySelector('.log-count-switch');
+        return {
+          height: node.getBoundingClientRect().height,
+          radius: getComputedStyle(node).borderRadius,
+        };
+    """)
+    assert round(counter['height'], 1) == next(iter(desktop_heights)), counter
+    assert counter['radius'] == '7px', counter
+
+    set_viewport(browser, 390, 844, mobile_device=True)
+    mobile = controls()
+    mobile_heights = {round(item['height'], 1) for item in mobile}
+    assert mobile_heights == desktop_heights, mobile
+    assert max(mobile_heights) <= 36, mobile
+    mobile_counter = driver.execute_script(
+        "return document.querySelector('.log-count-switch').getBoundingClientRect().height")
+    assert round(mobile_counter, 1) == next(iter(mobile_heights)), mobile_counter
+    bottoms = driver.execute_script("""
+        return ['#log-view-switch', '#log-message-mode', '.log-scroll-switch']
+          .map((selector) => document.querySelector(selector).getBoundingClientRect().bottom);
+    """)
+    assert len({round(bottom, 1) for bottom in bottoms}) == 1, bottoms
+    set_viewport(browser, 1440, 900)
+
+
+def install_log_lines(driver, lines):
+    """停掉日志流后注入固定日志，避免后台推送和异步历史回放干扰断言。"""
+    driver.execute_script("""
+        closeStream('logs');
+        state.logs = arguments[0];
+        renderLogs();
+    """, lines)
+
+
+@pytest.mark.browser
+def test_log_view_switch_defaults_to_cards_and_persists(browser):
+    driver = browser.driver
+    driver.execute_script("localStorage.removeItem('olivos.webui.logView')")
+    driver.refresh()
+    browser.wait.until(lambda _: browser.find('#shell').is_displayed())
+    browser.click('[data-page="logs"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.page') == 'logs')
+    browser.wait.until(lambda _: browser.find('#logs').is_displayed())
+
+    assert driver.execute_script('return state.logViewMode') == 'cards'
+    assert browser.attribute('#log-view-switch [data-log-view="cards"]', 'aria-pressed') == 'true'
+    assert browser.attribute('#log-view-switch [data-log-view="text"]', 'aria-pressed') == 'false'
+
+    install_log_lines(driver, [
+        {'level': 2, 'time': 1764892800, 'text': 'plain info',
+         'op_text': 'OP info', 'cq_text': 'CQ info'},
+        {'level': 4, 'time': 1764892860, 'text': 'plain error',
+         'op_text': 'OP error', 'cq_text': 'CQ error'},
+    ])
+    cards = driver.find_elements('css selector', '#log-output .log-card')
+    assert len(cards) == 2
+    assert [card.get_attribute('data-level') for card in cards] == ['2', '4']
+    assert [card.find_element('css selector', '.log-card-level').text for card in cards] == ['INFO', 'ERROR']
+    assert [card.find_element('css selector', '.log-card-message').text for card in cards] == ['OP info', 'OP error']
+    assert all(card.find_element('css selector', '.log-card-time').get_attribute('datetime')
+               for card in cards)
+    assert not driver.find_elements('css selector', '#log-output .log-line')
+
+    def card_layout():
+        return driver.execute_script("""
+            const card = document.querySelector('#log-output .log-card');
+            const level = card.querySelector('.log-card-level').getBoundingClientRect();
+            const message = card.querySelector('.log-card-message').getBoundingClientRect();
+            const time = card.querySelector('.log-card-time').getBoundingClientRect();
+            const errorCard = document.querySelector('#log-output .log-card[data-level="4"]');
+            const errorLevel = getComputedStyle(
+              errorCard.querySelector('.log-card-level')).color;
+            const errorMessage = getComputedStyle(
+              errorCard.querySelector('.log-card-message')).color;
+            const infoMessage = getComputedStyle(
+              document.querySelector('#log-output .log-card[data-level="2"] .log-card-message')).color;
+            const divider = getComputedStyle(card, '::before');
+            return {
+              inline: message.top < level.bottom && time.top < level.bottom,
+              stacked: message.top >= level.bottom && message.top >= time.bottom,
+              errorLevel,
+              errorMessage,
+              infoMessage,
+              bodyText: getComputedStyle(document.body).color,
+              dividerWidth: divider.borderTopWidth,
+              dividerStyle: divider.borderTopStyle,
+            };
+        """)
+
+    desktop = card_layout()
+    assert desktop['inline'] is True, desktop
+    assert desktop['errorMessage'] == desktop['errorLevel'], desktop
+    assert desktop['infoMessage'] == desktop['bodyText'], desktop
+    assert desktop['dividerWidth'] == '0px', desktop
+
+    set_viewport(browser, 800, 720, mobile_device=True)
+    mobile = card_layout()
+    assert mobile['stacked'] is True, mobile
+    assert (mobile['dividerWidth'], mobile['dividerStyle']) == ('1px', 'solid'), mobile
+    set_viewport(browser, 1440, 900)
+
+    browser.click('#log-view-switch [data-log-view="text"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.logViewMode') == 'text')
+    assert driver.execute_script("return localStorage.getItem('olivos.webui.logView')") == 'text'
+    assert browser.attribute('#log-view-switch [data-log-view="text"]', 'aria-pressed') == 'true'
+    assert not driver.find_elements('css selector', '#log-output .log-card')
+    assert len(driver.find_elements('css selector', '#log-output .log-line')) == 2
+
+    driver.refresh()
+    browser.wait.until(lambda _: browser.find('#shell').is_displayed())
+    browser.click('[data-page="logs"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.page') == 'logs')
+    assert driver.execute_script('return state.logViewMode') == 'text'
+    assert browser.attribute('#log-view-switch [data-log-view="text"]', 'aria-pressed') == 'true'
+    driver.execute_script("localStorage.removeItem('olivos.webui.logView')")
+
+
+@pytest.mark.browser
+def test_log_cards_follow_message_format_and_strip_ansi(browser):
+    driver = browser.driver
+    driver.execute_script("localStorage.removeItem('olivos.webui.logView')")
+    driver.refresh()
+    browser.wait.until(lambda _: browser.find('#shell').is_displayed())
+    browser.click('[data-page="logs"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.page') == 'logs')
+    browser.wait.until(lambda _: browser.find('#logs').is_displayed())
+
+    install_log_lines(driver, [{
+        'level': 4,
+        'time': 1764892800,
+        'text': 'fallback',
+        'op_text': '\u001b[31mOP line\u001b[0m\nsecond',
+        'cq_text': 'CQ line\nsecond',
+    }])
+    initial = driver.execute_script('return state.logMessageMode')
+    message = driver.execute_script(
+        "return document.querySelector('#log-output .log-card-message').textContent")
+    assert message == ('CQ line\nsecond' if initial == 'cq' else 'OP line\nsecond')
+    assert '\u001b' not in message
+
+    target = 'cq' if initial == 'op' else 'op'
+    browser.click(f'[data-log-format="{target}"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.logMessageMode') == target)
+    message = driver.execute_script(
+        "return document.querySelector('#log-output .log-card-message').textContent")
+    assert message == ('CQ line\nsecond' if target == 'cq' else 'OP line\nsecond')
+
+    browser.click(f'[data-log-format="{initial}"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.logMessageMode') == initial)
+
+
+@pytest.mark.browser
+def test_log_auto_scroll_toggle_preserves_position_when_off(browser):
+    driver = browser.driver
+    driver.execute_script("localStorage.removeItem('olivos.webui.logView')")
+    driver.refresh()
+    browser.wait.until(lambda _: browser.find('#shell').is_displayed())
+    browser.click('[data-page="logs"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.page') == 'logs')
+    browser.wait.until(lambda _: browser.find('#logs').is_displayed())
+
+    install_log_lines(driver, [
+        {'level': 2, 'time': 1764892800 + index, 'text': f'line {index}',
+         'op_text': f'line {index} ' + 'x' * 120, 'cq_text': f'line {index}'}
+        for index in range(80)
+    ])
+
+    def scroll_state():
+        return driver.execute_script("""
+            const output = document.getElementById('log-output');
+            return {
+              pressed: document.getElementById('log-scroll').getAttribute('aria-pressed'),
+              top: output.scrollTop,
+              max: output.scrollHeight - output.clientHeight,
+            };
+        """)
+
+    browser.wait.until(lambda _: scroll_state()['max'] > 100)
+    assert scroll_state()['pressed'] == 'true'
+    assert scroll_state()['top'] >= scroll_state()['max'] - 2, scroll_state()
+
+    browser.click('#log-scroll')
+    browser.wait.until(lambda _: scroll_state()['pressed'] == 'false')
+    driver.execute_script("document.getElementById('log-output').scrollTop = 0")
+    driver.execute_script('renderLogs()')
+    assert scroll_state()['top'] <= 1, scroll_state()
+
+    browser.click('#log-view-switch [data-log-view="text"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.logViewMode') == 'text')
+    assert len(driver.find_elements('css selector', '#log-output .log-line')) == 80
+    assert scroll_state()['pressed'] == 'false'
+    assert scroll_state()['top'] <= 1, scroll_state()
+
+    browser.click('#log-scroll')
+    browser.wait.until(lambda _: scroll_state()['pressed'] == 'true')
+    browser.wait.until(lambda _: scroll_state()['top'] >= scroll_state()['max'] - 2)
+    driver.execute_script("localStorage.removeItem('olivos.webui.logView')")
+
+
+@pytest.mark.browser
+def test_log_toolbar_and_cards_fit_mobile_width(browser):
+    driver = browser.driver
+    driver.execute_script("localStorage.removeItem('olivos.webui.logView')")
+    driver.refresh()
+    browser.wait.until(lambda _: browser.find('#shell').is_displayed())
+    set_viewport(browser, 1440, 900)
+    browser.click('[data-page="logs"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.page') == 'logs')
+    browser.wait.until(lambda _: browser.find('#logs').is_displayed())
+
+    install_log_lines(driver, [
+        {'level': 2, 'time': 1764892800, 'text': 'short',
+         'op_text': 'short', 'cq_text': 'short'},
+        {'level': 4, 'time': 1764892860, 'text': 'long',
+         'op_text': 'https://example.com/' + 'segment/' * 60, 'cq_text': 'long'},
+    ])
+
+    for width, height in ((800, 720), (390, 844), (320, 640)):
+        set_viewport(browser, width, height, mobile_device=width <= 800)
+        layout = driver.execute_script("""
+            const output = document.getElementById('log-output');
+            const outputRect = output.getBoundingClientRect();
+            const controls = [
+              '#log-level-filter', '#log-view-switch',
+              '#log-message-mode button', '#log-scroll', '#log-count',
+            ].map((selector) => {
+              const rect = document.querySelector(selector).getBoundingClientRect();
+              return {
+                selector, left: rect.left, right: rect.right,
+                top: rect.top, height: rect.height,
+              };
+            });
+            const cards = [...output.querySelectorAll('.log-card')].map((card) => {
+              const rect = card.getBoundingClientRect();
+              return {left: rect.left, right: rect.right};
+            });
+            const levelSwitch = document.getElementById('log-level-filter');
+            return {
+              scrollWidth: document.documentElement.scrollWidth,
+              innerWidth,
+              outputLeft: outputRect.left,
+              outputRight: outputRect.right,
+              controls,
+              cards,
+              levelOverflow: levelSwitch.scrollWidth > levelSwitch.clientWidth,
+            };
+        """)
+        label = f'{width}x{height}'
+        assert layout['scrollWidth'] <= layout['innerWidth'] + 1, (label, layout)
+        for control in layout['controls']:
+            assert control['left'] >= -0.5, (label, control)
+            assert control['right'] <= layout['innerWidth'] + 0.5, (label, control)
+        for card in layout['cards']:
+            assert card['left'] >= layout['outputLeft'] - 0.5, (label, card)
+            assert card['right'] <= layout['outputRight'] + 0.5, (label, card)
+        if width == 320:
+            assert layout['levelOverflow'], (label, layout)
+        if width <= 800:
+            heights = {control['selector']: control['height'] for control in layout['controls']}
+            assert 31.5 <= heights['#log-message-mode button'] <= 36, (label, heights)
+            assert 31.5 <= heights['#log-scroll'] <= 36, (label, heights)
+
+    set_viewport(browser, 1440, 900)
+    driver.execute_script("localStorage.removeItem('olivos.webui.logView')")
 
 
 @pytest.mark.browser
