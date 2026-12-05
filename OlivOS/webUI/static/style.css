@@ -3435,7 +3435,6 @@ td .actions button {
 }
 .log-card-tag[data-kind='angle'],
 .output-bubble-tag[data-kind='angle'] {
-  border-style: dashed;
   border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
   background: color-mix(in srgb, var(--accent) 10%, transparent);
   color: var(--accent);

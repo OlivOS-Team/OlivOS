@@ -1748,7 +1748,7 @@ def test_log_cards_parse_prefixed_source_and_time(browser):
     ], card
     assert card['tagTruncated'] == [False, False, False], card
     assert card['tagKinds'] == ['bracket', 'bracket', 'angle'], card
-    assert card['tagBorders'] == ['solid', 'solid', 'dashed'], card
+    assert card['tagBorders'] == ['solid', 'solid', 'solid'], card
     assert card['tagColors'][0] == card['levelColor'], card
     assert card['tagColors'][1] == card['levelColor'], card
     assert card['tagColors'][2] != card['levelColor'], card
