@@ -3464,7 +3464,13 @@ main:has(> #terminals:not([hidden])) {
   margin-top: 14px;
   margin-bottom: 0;
 }
-.terminal-input input {
+#terminal-form > input,
+#terminal-form > button[type="submit"] {
+  height: var(--control-height);
+  min-height: var(--control-height);
+  padding-block: 0;
+}
+#terminal-form > input {
   flex: 1;
 }
 .terminal-options {
@@ -3477,6 +3483,7 @@ main:has(> #terminals:not([hidden])) {
 .terminal-options > summary {
   display: inline-flex;
   align-items: center;
+  height: var(--control-height);
   min-height: var(--control-height);
   padding: 0 12px;
   border: 1px solid var(--control-border);

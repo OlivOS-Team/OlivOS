@@ -1272,6 +1272,7 @@ def test_terminal_toolbar_reuses_output_controls(browser):
         const status = toolbar.querySelector('.output-status');
         const view = document.getElementById('terminal-view-switch');
         const scroll = document.getElementById('terminal-scroll');
+        const form = document.getElementById('terminal-form');
         return {
           toggleTag: scroll.tagName,
           togglePressed: scroll.getAttribute('aria-pressed'),
@@ -1279,6 +1280,9 @@ def test_terminal_toolbar_reuses_output_controls(browser):
           statusHeight: status.getBoundingClientRect().height,
           viewHeight: view.getBoundingClientRect().height,
           viewRadius: getComputedStyle(view).borderRadius,
+          inputHeight: form.querySelector('#terminal-input').getBoundingClientRect().height,
+          optionsHeight: form.querySelector('#terminal-options > summary').getBoundingClientRect().height,
+          sendHeight: form.querySelector('button[type="submit"]').getBoundingClientRect().height,
           textPressed: view.querySelector('[data-terminal-view="text"]')
             .getAttribute('aria-pressed'),
           bubblesPressed: view.querySelector('[data-terminal-view="bubbles"]')
@@ -1296,6 +1300,8 @@ def test_terminal_toolbar_reuses_output_controls(browser):
     assert metrics['bubblesPressed'] == 'true', metrics
     assert metrics['hasCheckbox'] is False, metrics
     assert metrics['stateText'], metrics
+    assert abs(metrics['inputHeight'] - metrics['optionsHeight']) <= 1, metrics
+    assert abs(metrics['sendHeight'] - metrics['optionsHeight']) <= 1, metrics
     order = driver.execute_script("""
         const view = document.getElementById('terminal-view-switch');
         const toggle = document.querySelector('#terminal-content .output-toolbar .output-toggle');
