@@ -1542,6 +1542,61 @@ def test_terminal_toolbar_reuses_output_controls(browser):
     set_viewport(browser, 1440, 900)
 
 
+@pytest.mark.browser
+def test_terminal_picker_uses_drawer_for_many_terminals(browser):
+    driver = browser.driver
+    browser.click('[data-page="terminals"]')
+    browser.wait.until(lambda _: browser.find('#terminal-empty').is_displayed())
+    driver.execute_script("""
+        state.terminals = Array.from({length: 6}, (_, index) => ({
+          model: 'napcat', id: String(100000 + index), hash: 'fake' + index,
+        }));
+        state.selected = state.terminals[0];
+        renderTerminals();
+    """)
+
+    layout = driver.execute_script("""
+        const items = [...document.querySelectorAll('#terminal-drawer-list [role="option"]')];
+        return {
+          tabsHidden: document.getElementById('terminal-tabs').hidden,
+          pickerHidden: document.getElementById('terminal-picker').hidden,
+          current: document.getElementById('terminal-picker-current').textContent,
+          items: items.map((node) => node.textContent),
+          selected: items.filter((node) => node.getAttribute('aria-selected') === 'true').length,
+        };
+    """)
+    assert layout['tabsHidden'] is True, layout
+    assert layout['pickerHidden'] is False, layout
+    assert layout['current'] == 'NapCat · 100000', layout
+    assert layout['items'] == [f'NapCat · {100000 + index}' for index in range(6)], layout
+    assert layout['selected'] == 1, layout
+
+    browser.click('#terminal-picker')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.getElementById('terminal-drawer').dataset.open === 'true'"))
+    drawer = driver.execute_script("""
+        return {
+          expanded: document.getElementById('terminal-picker').getAttribute('aria-expanded'),
+          role: document.getElementById('terminal-drawer').getAttribute('role'),
+          modal: document.getElementById('terminal-drawer').getAttribute('aria-modal'),
+          listVisible: document.getElementById('terminal-drawer-list').checkVisibility(),
+        };
+    """)
+    assert drawer == {'expanded': 'true', 'role': 'dialog', 'modal': 'true', 'listVisible': True}, drawer
+
+    browser.click('#terminal-drawer-backdrop')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.getElementById('terminal-drawer').hidden"))
+
+    browser.click('#terminal-picker')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.getElementById('terminal-drawer').dataset.open === 'true'"))
+    driver.execute_script(
+        "document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))")
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.getElementById('terminal-drawer').hidden"))
+
+
 def install_log_lines(driver, lines):
     """停掉日志流后注入固定日志，避免后台推送和异步历史回放干扰断言。"""
     driver.execute_script("""

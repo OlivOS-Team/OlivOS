@@ -6,6 +6,7 @@ const pageStorageKey = 'olivos.webui.page';
 const sidebarStorageKey = 'olivos.webui.sidebarCollapsed';
 const logViewStorageKey = 'olivos.webui.logView';
 const terminalViewStorageKey = 'olivos.webui.terminalView';
+const terminalTabsLimit = 4;
 const mobileSidebarQuery = window.matchMedia('(max-width: 800px), (orientation: portrait)');
 const performanceNavMobileQuery = window.matchMedia('(max-width: 800px)');
 const performanceFactColumnsQuery = window.matchMedia('(max-width: 1030px)');
@@ -4940,16 +4941,83 @@ async function loadTerminals() {
     previous?.hash !== state.selected?.hash || previous?.model !== state.selected?.model;
   if (state.page === 'terminals' && state.selected && switched) openTerminal(state.selected);
 }
-function renderTerminals() {
-  $('terminal-tabs').replaceChildren();
-  for (const terminal of state.terminals) {
-    const tab = button(`${t(terminalNames[terminal.model] || terminal.model)} · ${terminal.id}`, () =>
-      openTerminal(terminal),
-    );
-    tab.setAttribute('role', 'tab');
-    tab.setAttribute('aria-selected', terminal === state.selected ? 'true' : 'false');
-    $('terminal-tabs').append(tab);
+function terminalLabel(terminal) {
+  return `${t(terminalNames[terminal.model] || terminal.model)} · ${terminal.id}`;
+}
+let terminalDrawerReturnFocus = null;
+let terminalDrawerTimer = 0;
+function setTerminalDrawerOpen(open, { restoreFocus = true } = {}) {
+  const drawer = $('terminal-drawer');
+  const backdrop = $('terminal-drawer-backdrop');
+  const picker = $('terminal-picker');
+  if (!drawer || !backdrop || !picker) return;
+  window.clearTimeout(terminalDrawerTimer);
+  picker.setAttribute('aria-expanded', String(open));
+  if (open) {
+    terminalDrawerReturnFocus = document.activeElement;
+    drawer.hidden = false;
+    backdrop.hidden = false;
+    window.requestAnimationFrame(() => {
+      drawer.dataset.open = 'true';
+      const selected = drawer.querySelector('[aria-selected="true"]');
+      (selected || drawer.querySelector('button'))?.focus({ preventScroll: true });
+    });
+  } else {
+    drawer.dataset.open = 'false';
+    terminalDrawerTimer = window.setTimeout(() => {
+      if (drawer.dataset.open === 'true') return;
+      drawer.hidden = true;
+      backdrop.hidden = true;
+    }, 200);
+    if (restoreFocus) terminalDrawerReturnFocus?.focus?.({ preventScroll: true });
+    terminalDrawerReturnFocus = null;
   }
+}
+function terminalDrawerFocusable() {
+  const drawer = $('terminal-drawer');
+  if (!drawer) return [];
+  return [...drawer.querySelectorAll('button, [href], [tabindex]:not([tabindex="-1"])')]
+    .filter((node) => !node.disabled && node.getClientRects().length > 0);
+}
+function trapTerminalDrawerFocus(event) {
+  if (event.key !== 'Tab') return;
+  const focusable = terminalDrawerFocusable();
+  if (!focusable.length) return;
+  const first = focusable[0];
+  const last = focusable[focusable.length - 1];
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus({ preventScroll: true });
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus({ preventScroll: true });
+  }
+}
+function renderTerminals() {
+  const tabs = $('terminal-tabs');
+  const list = $('terminal-drawer-list');
+  tabs.replaceChildren();
+  list.replaceChildren();
+  for (const terminal of state.terminals) {
+    const label = terminalLabel(terminal);
+    const selected = terminal === state.selected ? 'true' : 'false';
+    const tab = button(label, () => openTerminal(terminal));
+    tab.setAttribute('role', 'tab');
+    tab.setAttribute('aria-selected', selected);
+    tabs.append(tab);
+    const item = button(label, () => {
+      setTerminalDrawerOpen(false, { restoreFocus: false });
+      openTerminal(terminal);
+    });
+    item.setAttribute('role', 'option');
+    item.setAttribute('aria-selected', selected);
+    list.append(item);
+  }
+  const usePicker = state.terminals.length > terminalTabsLimit;
+  tabs.hidden = usePicker;
+  $('terminal-picker').hidden = !usePicker;
+  $('terminal-picker-current').textContent = state.selected ? terminalLabel(state.selected) : '';
+  if (!usePicker) setTerminalDrawerOpen(false, { restoreFocus: false });
   $('terminal-empty').hidden = !!state.selected;
   $('terminal-content').hidden = !state.selected;
   if (!state.selected) closeStream('terminal');
@@ -7398,6 +7466,21 @@ bind('terminal-log-view-switch', (ev) => {
 bind('virtual-user', () => {
   if (state.terminalViewMode === 'bubbles') renderTerminalLogs();
 }, 'input');
+bind('terminal-picker', () => {
+  setTerminalDrawerOpen($('terminal-picker').getAttribute('aria-expanded') !== 'true');
+});
+bind('terminal-drawer-close', () => setTerminalDrawerOpen(false));
+bind('terminal-drawer-backdrop', () => setTerminalDrawerOpen(false));
+document.addEventListener('keydown', (event) => {
+  const drawer = $('terminal-drawer');
+  if (!drawer || drawer.hidden) return;
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    setTerminalDrawerOpen(false);
+    return;
+  }
+  trapTerminalDrawerFocus(event);
+});
 bind('terminal-qr', () => showQRCode(state.selected));
 bind(
   'terminal-form',

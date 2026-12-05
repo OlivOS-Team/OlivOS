@@ -842,6 +842,25 @@
         </section>
         <section id="terminals" class="page" hidden>
           <div id="terminal-tabs" class="segmented-switch terminal-tabs" role="tablist" aria-label="账号终端" data-i18n-aria-label="账号终端"></div>
+          <button id="terminal-picker" class="terminal-picker" type="button" hidden
+                  aria-haspopup="dialog" aria-expanded="false" aria-controls="terminal-drawer">
+            <span class="terminal-picker-label" data-i18n="账号终端">账号终端</span>
+            <strong id="terminal-picker-current"></strong>
+            <svg class="terminal-picker-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="m8 10 4 4 4-4"></path>
+            </svg>
+          </button>
+          <div id="terminal-drawer-backdrop" class="terminal-drawer-backdrop" hidden aria-hidden="true"></div>
+          <div id="terminal-drawer" class="terminal-drawer" role="dialog" aria-modal="true"
+               aria-labelledby="terminal-drawer-title" hidden>
+            <div class="terminal-drawer-head">
+              <span id="terminal-drawer-title" data-i18n="账号终端">账号终端</span>
+              <button id="terminal-drawer-close" type="button"
+                      aria-label="关闭" data-i18n-aria-label="关闭">×</button>
+            </div>
+            <div id="terminal-drawer-list" class="terminal-drawer-list" role="listbox"
+                 aria-label="账号终端" data-i18n-aria-label="账号终端"></div>
+          </div>
           <p id="terminal-empty" data-i18n="暂无已启动的终端。">暂无已启动的终端。</p>
           <div id="terminal-content" hidden>
             <div class="toolbar output-toolbar">

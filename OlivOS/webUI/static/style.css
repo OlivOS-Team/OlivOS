@@ -3385,6 +3385,109 @@ main:has(> #terminals:not([hidden])) {
   align-self: flex-start;
   margin-bottom: 14px;
 }
+.terminal-picker {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 8px;
+  max-width: 100%;
+  min-height: 40px;
+  margin-bottom: 14px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: var(--shadow-small);
+}
+.terminal-picker:hover {
+  background: var(--hover);
+}
+.terminal-picker-label {
+  color: var(--muted);
+  font-size: 12px;
+}
+.terminal-picker-current {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.terminal-picker-chevron {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+.terminal-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: rgb(0 0 0 / 45%);
+}
+.terminal-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 31;
+  display: flex;
+  flex-direction: column;
+  width: min(84vw, 320px);
+  padding: 16px;
+  border-left: 1px solid var(--line);
+  background: var(--panel);
+  box-shadow: var(--menu-shadow);
+  transform: translateX(100%);
+  transition: transform 180ms ease;
+}
+.terminal-drawer[data-open='true'] {
+  transform: none;
+}
+.terminal-drawer[hidden],
+.terminal-drawer-backdrop[hidden] {
+  display: none;
+}
+.terminal-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.terminal-drawer-head > span {
+  font-weight: 650;
+}
+.terminal-drawer-close {
+  min-height: 30px;
+  padding: 0 10px;
+}
+.terminal-drawer-list {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+.terminal-drawer-list button {
+  width: 100%;
+  justify-content: flex-start;
+  padding: 9px 12px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  text-align: left;
+}
+.terminal-drawer-list button[aria-selected='true'] {
+  border-color: var(--accent);
+  background: var(--selected-bg);
+  color: var(--selected-text);
+  font-weight: 600;
+}
 .output-bubbles {
   display: flex;
   flex-direction: column;
