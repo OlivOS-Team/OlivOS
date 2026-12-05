@@ -7635,3 +7635,157 @@ window.addEventListener('hashchange', () => {
     $('login').hidden = false;
   }
 }
+
+function initOverlayScrollbars() {
+  if (document.getElementById('overlay-scrollbars')) return;
+  const layer = document.createElement('div');
+  layer.id = 'overlay-scrollbars';
+  layer.setAttribute('aria-hidden', 'true');
+  document.body.append(layer);
+  const entries = new Map();
+  const hideDelay = 900;
+
+  function dimensions(target) {
+    const style = getComputedStyle(target);
+    const y = /(auto|scroll|overlay)/.test(style.overflowY) &&
+      target.scrollHeight > target.clientHeight + 1;
+    const x = /(auto|scroll|overlay)/.test(style.overflowX) &&
+      target.scrollWidth > target.clientWidth + 1;
+    return { x, y };
+  }
+
+  function viewportBox(target) {
+    const rect = target.getBoundingClientRect();
+    return {
+      left: Math.max(rect.left, 0),
+      top: Math.max(rect.top, 0),
+      right: Math.min(rect.right, window.innerWidth),
+      bottom: Math.min(rect.bottom, window.innerHeight),
+    };
+  }
+
+  function thumbFor(entry, axis) {
+    if (!entry[axis]) {
+      const thumb = document.createElement('div');
+      thumb.className = 'overlay-scrollbar';
+      thumb.dataset.axis = axis;
+      layer.append(thumb);
+      entry[axis] = thumb;
+      bindDrag(entry, axis, thumb);
+    }
+    return entry[axis];
+  }
+
+  function positionEntry(entry) {
+    const target = entry.target;
+    if (!target.isConnected) {
+      window.clearTimeout(entry.timer);
+      entry.y?.remove();
+      entry.x?.remove();
+      entries.delete(target);
+      return false;
+    }
+    const dims = dimensions(target);
+    const view = viewportBox(target);
+    const visible = view.right > view.left && view.bottom > view.top;
+    const vertical = dims.y && visible;
+    const horizontal = dims.x && visible;
+    const yThumb = thumbFor(entry, 'y');
+    const xThumb = thumbFor(entry, 'x');
+    yThumb.hidden = !vertical;
+    xThumb.hidden = !horizontal;
+    if (vertical) {
+      const track = view.bottom - view.top;
+      const size = Math.max(24, track * target.clientHeight / target.scrollHeight);
+      const maxScroll = target.scrollHeight - target.clientHeight;
+      const ratio = maxScroll > 0 ? target.scrollTop / maxScroll : 0;
+      yThumb.style.left = `${view.right - 9}px`;
+      yThumb.style.top = `${view.top + ratio * (track - size)}px`;
+      yThumb.style.width = '6px';
+      yThumb.style.height = `${size}px`;
+    }
+    if (horizontal) {
+      const track = view.right - view.left;
+      const size = Math.max(24, track * target.clientWidth / target.scrollWidth);
+      const maxScroll = target.scrollWidth - target.clientWidth;
+      const ratio = maxScroll > 0 ? target.scrollLeft / maxScroll : 0;
+      xThumb.style.left = `${view.left + ratio * (track - size)}px`;
+      xThumb.style.top = `${view.bottom - 9}px`;
+      xThumb.style.width = `${size}px`;
+      xThumb.style.height = '6px';
+    }
+    return vertical || horizontal;
+  }
+
+  function show(target) {
+    if (!(target instanceof Element)) return;
+    const dims = dimensions(target);
+    if (!dims.x && !dims.y) return;
+    let entry = entries.get(target);
+    if (!entry) {
+      entry = { target };
+      entries.set(target, entry);
+    }
+    if (!positionEntry(entry)) return;
+    if (entry.y) entry.y.dataset.visible = 'true';
+    if (entry.x) entry.x.dataset.visible = 'true';
+    window.clearTimeout(entry.timer);
+    entry.timer = window.setTimeout(() => {
+      if (entry.y) {
+        entry.y.dataset.visible = 'false';
+        entry.y.hidden = true;
+      }
+      if (entry.x) {
+        entry.x.dataset.visible = 'false';
+        entry.x.hidden = true;
+      }
+    }, hideDelay);
+  }
+
+  function bindDrag(entry, axis, thumb) {
+    thumb.addEventListener('pointerdown', (event) => {
+      if (event.pointerType === 'mouse' && event.button !== 0) return;
+      event.preventDefault();
+      const target = entry.target;
+      const horizontal = axis === 'x';
+      const view = viewportBox(target);
+      const track = horizontal ? view.right - view.left : view.bottom - view.top;
+      const thumbSize = horizontal ? thumb.offsetWidth : thumb.offsetHeight;
+      const maxScroll = horizontal
+        ? target.scrollWidth - target.clientWidth
+        : target.scrollHeight - target.clientHeight;
+      const start = horizontal ? event.clientX : event.clientY;
+      const startScroll = horizontal ? target.scrollLeft : target.scrollTop;
+      thumb.dataset.dragging = 'true';
+      thumb.setPointerCapture?.(event.pointerId);
+      const move = (moveEvent) => {
+        const delta = (horizontal ? moveEvent.clientX : moveEvent.clientY) - start;
+        const ratio = maxScroll / Math.max(1, track - thumbSize);
+        if (horizontal) target.scrollLeft = startScroll + delta * ratio;
+        else target.scrollTop = startScroll + delta * ratio;
+        show(target);
+      };
+      const end = () => {
+        thumb.dataset.dragging = 'false';
+        thumb.removeEventListener('pointermove', move);
+        thumb.removeEventListener('pointerup', end);
+        thumb.removeEventListener('pointercancel', end);
+        show(target);
+      };
+      thumb.addEventListener('pointermove', move);
+      thumb.addEventListener('pointerup', end);
+      thumb.addEventListener('pointercancel', end);
+    });
+  }
+
+  document.addEventListener('scroll', (event) => {
+    if (event.target instanceof Element) show(event.target);
+  }, true);
+  window.addEventListener('resize', () => {
+    for (const entry of [...entries.values()]) positionEntry(entry);
+  });
+  for (const target of document.querySelectorAll('*')) {
+    if (target.scrollTop > 0 || target.scrollLeft > 0) show(target);
+  }
+}
+initOverlayScrollbars();

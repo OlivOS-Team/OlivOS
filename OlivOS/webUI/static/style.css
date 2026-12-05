@@ -93,8 +93,39 @@
 }
 * {
   box-sizing: border-box;
-  scrollbar-width: thin;
-  scrollbar-color: var(--line) transparent;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+*::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+#overlay-scrollbars {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  pointer-events: none;
+}
+.overlay-scrollbar {
+  position: absolute;
+  border-radius: 999px;
+  background: var(--muted);
+  opacity: 0;
+  pointer-events: none;
+  touch-action: none;
+  transition: opacity 160ms ease;
+}
+.overlay-scrollbar[data-visible='true'] {
+  opacity: 0.55;
+  pointer-events: auto;
+}
+.overlay-scrollbar:hover,
+.overlay-scrollbar[data-dragging='true'] {
+  opacity: 0.85;
+}
+.overlay-scrollbar[hidden] {
+  display: none;
 }
 body {
   margin: 0;
@@ -417,7 +448,7 @@ aside {
   padding: 16px;
   overflow-y: auto;
   overscroll-behavior-y: contain;
-  scrollbar-width: thin;
+  scrollbar-width: none;
   scrollbar-color: var(--line) transparent;
 }
 .sidebar-scroll:hover,
@@ -982,7 +1013,7 @@ nav h2 {
   background: var(--popover);
   box-shadow: var(--menu-shadow);
   scrollbar-color: color-mix(in srgb, var(--muted) 45%, transparent) transparent;
-  scrollbar-width: thin;
+  scrollbar-width: none;
   overscroll-behavior: contain;
   transform-origin: top center;
   animation: select-menu-in 100ms cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -1322,7 +1353,7 @@ main {
   padding: var(--page-padding-inline) var(--page-padding-inline) var(--page-padding-block);
   overflow-y: auto;
   overscroll-behavior-y: contain;
-  scrollbar-width: thin;
+  scrollbar-width: none;
   scrollbar-color: var(--line) transparent;
 }
 #shell > main > header {
@@ -1925,7 +1956,7 @@ header h1 {
   background: var(--panel);
   box-shadow: var(--shadow-small);
   scrollbar-color: var(--line) transparent;
-  scrollbar-width: thin;
+  scrollbar-width: none;
 }
 .performance-window-switch button,
 .segmented-switch button {
@@ -2037,7 +2068,7 @@ body.performance-nav-open .performance-nav-toggle svg {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior-y: auto;
-  scrollbar-width: thin;
+  scrollbar-width: none;
   scrollbar-color: var(--line) transparent;
 }
 .performance-categories:hover,
@@ -2139,7 +2170,7 @@ body.performance-nav-open .performance-nav-toggle svg {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior-y: auto;
-  scrollbar-width: thin;
+  scrollbar-width: none;
   scrollbar-color: var(--line) transparent;
 }
 .performance-detail:hover,
@@ -2203,7 +2234,7 @@ body.performance-nav-open .performance-nav-toggle svg {
   gap: 8px;
   max-height: 220px;
   overflow-y: auto;
-  scrollbar-width: thin;
+  scrollbar-width: none;
 }
 .performance-core-item,
 .performance-volume-item,
@@ -2578,7 +2609,7 @@ body.performance-nav-open .performance-nav-toggle svg {
     overflow-x: auto;
     overflow-y: hidden;
     overscroll-behavior-x: contain;
-    scrollbar-width: thin;
+    scrollbar-width: none;
   }
   .performance-detail {
     overflow: visible;
@@ -4085,7 +4116,7 @@ dialog::backdrop {
     overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior: contain;
-    scrollbar-width: thin;
+    scrollbar-width: none;
   }
   .performance-category {
     flex: 0 0 auto;

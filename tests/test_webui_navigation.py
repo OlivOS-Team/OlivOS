@@ -7417,13 +7417,17 @@ def test_page_scroll_starts_below_header_and_uses_compact_scrollbar(browser, wid
           mainOverflow: getComputedStyle(main).overflowY,
         };
     """)
-    driver.execute_script("""
-        document.getElementById('page-scroll-probe')?.remove();
-    """)
     assert metrics['startsAtHeader'] is True, metrics
     assert metrics['contentTopGap'] == padding, metrics
     assert metrics['scrolls'] is True, metrics
-    assert metrics['thin'] == 'thin', metrics
+    browser.wait.until(lambda _: driver.execute_script(
+        "return Boolean(document.querySelector("
+        "'#overlay-scrollbars .overlay-scrollbar[data-axis=\"y\"][data-visible=\"true\"]'))"))
+    browser.wait.until(lambda _: driver.execute_script(
+        "return [...document.querySelectorAll('#overlay-scrollbars .overlay-scrollbar')]"
+        ".every((node) => node.hidden)"))
+    driver.execute_script("document.getElementById('page-scroll-probe')?.remove()")
+    assert metrics['thin'] == 'none', metrics
     assert metrics['headerOutside'] is True, metrics
     assert metrics['mainOverflow'] == 'hidden', metrics
     assert metrics['scrollPaddingLeft'] == padding, metrics
