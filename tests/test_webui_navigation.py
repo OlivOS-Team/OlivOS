@@ -7430,7 +7430,7 @@ def test_page_scroll_starts_below_header_and_uses_compact_scrollbar(browser, wid
     assert metrics['scrollPaddingRight'] == padding, metrics
     assert metrics['pageMarginRight'] == 0, metrics
     assert metrics['scrollRightEdge'] is True, metrics
-    assert metrics['connectionMarginRight'] == 0, metrics
+    assert metrics['connectionMarginRight'] == 48, metrics
 
 
 @pytest.mark.browser

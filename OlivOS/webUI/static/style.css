@@ -1379,6 +1379,8 @@ header h1 {
 }
 #connection {
   flex: 0 0 auto;
+  /* 单独为右上角托盘悬浮控件让出空间，不影响页面其它退让。 */
+  margin-right: 48px;
   font-size: 12px;
   color: var(--muted);
 }
