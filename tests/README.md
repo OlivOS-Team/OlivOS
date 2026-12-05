@@ -144,6 +144,8 @@ V8 block 分支参考 **92.53%**（1401/1514）。报告识别并去除了 106 �
 | QQ 官方机器人分享链接 | `test_qqguildv2_share_links.py` | 请求构造、输入限制与服务端失败响应 |
 | QQ 官方机器人公共 SDK | `test_qqguildv2_common_contracts.py` | 同一 AppID 换密钥后重新取令牌，新凭据请求失败不回退到旧令牌，同一凭据仅回退到未过期令牌；payload/API 模板、查询与撤回、消息缓存、分片上传参数、键盘/卡片校验和原始响应包装 |
 | QQ 官方机器人 Markdown 图片 | `test_qqguildv2_media_images.py`, `test_qqguildv2_markdown_images.py` | 素材接口请求、重复图片去重、自动图文转 Markdown、临时素材清理、不确定发送结果与上传失败回退 |
+| QQ 官方机器人 Markdown 图片显示尺寸 | `test_qqguildv2_markdown_images.py` | CQ/OP 尺寸搬运、单边按比例补齐、非法值警告但正常发送、逐图覆盖与原图上传、无像素上限、上传失败回退、显式 image_sizes 校验不变 |
+| 图片尺寸兼容性 | `test_qqguildv2_markdown_images.py` | 不带尺寸的 CQ/OP/PARA/OBV12 输出逐字不变、OneBot V11 msg/para 出口置空显示尺寸 |
 | QQ 官方机器人 Markdown 排版 | `test_qqguildv2_markdown_blank_lines.py` | 空行补 U+200B 占位（引用/列表/围栏/分割线/标题不补，表格两侧补）、围栏闭合口径、无外层竖线的表格、幂等、日志预览与三条回退路径不残留占位 |
 | QQ 官方机器人入群申请 | `test_qqguildv2_join_request.py` | 入群申请标志解析与构造、审批接口参数校验、星号导入下私有工具函数的可见性 |
 | 协议启动器 | `test_protocol_booters.py` | Windows 启动器日志路由、NapCat 配置生成，不运行外部程序 |
