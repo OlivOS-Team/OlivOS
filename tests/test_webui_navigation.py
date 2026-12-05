@@ -7377,9 +7377,12 @@ def test_language_switch_localizes_static_and_dynamic_text(browser):
 
 
 @pytest.mark.browser
-def test_page_scroll_starts_below_header_and_uses_compact_scrollbar(browser):
+@pytest.mark.parametrize('width,height,padding', [(1280, 520, 24), (390, 640, 14)])
+def test_page_scroll_starts_below_header_and_uses_compact_scrollbar(browser, width, height, padding):
     driver = browser.driver
-    set_viewport(browser, 1280, 520)
+    set_viewport(browser, width, height, mobile_device=width <= 800)
+    if width <= 800:
+        browser.open_sidebar()
     browser.click('[data-page="dashboard"]')
     browser.wait.until(lambda _: browser.find('#dashboard').is_displayed())
     driver.execute_script("""
@@ -7423,8 +7426,8 @@ def test_page_scroll_starts_below_header_and_uses_compact_scrollbar(browser):
     assert metrics['thin'] == 'thin', metrics
     assert metrics['headerOutside'] is True, metrics
     assert metrics['mainOverflow'] == 'hidden', metrics
-    assert metrics['scrollPaddingLeft'] == 24, metrics
-    assert metrics['scrollPaddingRight'] == 24, metrics
+    assert metrics['scrollPaddingLeft'] == padding, metrics
+    assert metrics['scrollPaddingRight'] == padding, metrics
     assert metrics['pageMarginRight'] == 0, metrics
     assert metrics['scrollRightEdge'] is True, metrics
     assert metrics['connectionMarginRight'] == 0, metrics
