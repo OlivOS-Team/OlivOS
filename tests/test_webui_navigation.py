@@ -6989,8 +6989,13 @@ def test_language_switch_localizes_static_and_dynamic_text(browser):
 
 
 @pytest.mark.browser
-def test_sidebar_and_page_header_dividers_align(browser):
+@pytest.mark.parametrize('width,height', [(1280, 900), (1280, 700), (1080, 710)])
+def test_sidebar_and_page_header_dividers_align(browser, width, height):
     driver = browser.driver
+    driver.execute_script("localStorage.setItem('olivos.webui.language', 'zh-CN')")
+    set_viewport(browser, width, height)
+    driver.refresh()
+    browser.wait.until(lambda _: browser.find('#shell').is_displayed())
 
     def metrics():
         return driver.execute_script("""
@@ -7014,6 +7019,7 @@ def test_sidebar_and_page_header_dividers_align(browser):
     english = metrics()
     assert english['subtitleVisible'] is False, english
     assert abs(english['sidebarBottom'] - english['headerBottom']) <= 1, english
+    driver.execute_script("localStorage.setItem('olivos.webui.language', 'zh-CN')")
 
 
 @pytest.mark.browser

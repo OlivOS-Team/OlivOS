@@ -4001,6 +4001,10 @@ dialog::backdrop {
     padding-top: calc(16px + var(--safe-area-top, 0px));
     padding-bottom: 10px;
   }
+  /* 同步收紧页面头部，保持侧栏与内容区的首根分隔线等高。 */
+  #shell > main > header {
+    padding-bottom: 6px;
+  }
   .sidebar-scroll {
     --sidebar-scroll-gap: 12px;
     gap: var(--sidebar-scroll-gap);
