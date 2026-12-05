@@ -832,8 +832,9 @@ def formatMessage(data: str, msgType: str = 'para'):
     )
     for data_obj_this in data_obj.data:
         if type(data_obj_this) is OlivOS.messageAPI.PARA.image:
-            data_obj_this.data['width'] = None
-            data_obj_this.data['height'] = None
+            # width/height 只服务 QQ 官方 Markdown 显示尺寸；删掉键，保持协议端收到的图片字段与改动前一致。
+            data_obj_this.data.pop('width', None)
+            data_obj_this.data.pop('height', None)
             if data_obj_this.data['url'] is not None:
                 data_obj_this.data['file'] = data_obj_this.data['url']
                 data_obj_this.data['url'] = None

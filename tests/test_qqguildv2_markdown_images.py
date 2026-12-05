@@ -1288,6 +1288,36 @@ def test_upload_markdown_images_accepts_single_edge(markdown_size_transport, siz
     assert upload.call_args.args[1]['bytes'] == b'image-demo'
 
 
+@pytest.mark.parametrize('size_request', [
+    (10 ** 5000, None),
+    (None, 10 ** 5000),
+    (10 ** 4300, 128),
+])
+def test_unformattable_image_size_falls_back_to_original_pixels(markdown_size_transport, size_request):
+    # 不设像素上限；但超出整数转字符串位数限制的值写不进 Markdown，应回退原图像素并告警，不中止发送。
+    logs = []
+
+    replacements, _, error = SDK.event_action._upload_markdown_images(
+        _target_event_with_logger(logs), {'x': 'images/a.png'}, image_sizes={'x': size_request}
+    )
+
+    assert error is None
+    assert replacements['x'] == '![x #500px #500px](qqbot-media://image/v1/demo)'
+    assert len(logs) == 1
+    assert logs[0][0] == 3
+
+
+def test_large_formattable_image_size_is_kept(markdown_size_transport):
+    edge = 10 ** 4000
+
+    replacements, _, error = SDK.event_action._upload_markdown_images(
+        _target_event(), {'x': 'images/a.png'}, image_sizes={'x': (edge, None)}
+    )
+
+    assert error is None
+    assert replacements['x'] == '![x #%spx #%spx](qqbot-media://image/v1/demo)' % (edge, edge)
+
+
 @pytest.mark.parametrize('chat_type', ['qq_group', 'qq_private'])
 def test_mixed_images_apply_each_segment_size_independently(markdown_size_transport, chat_type):
     upload, send, cleanup = markdown_size_transport
@@ -1373,6 +1403,8 @@ def test_onebot_format_message_discards_markdown_image_sizes(msg_type):
     if msg_type == 'msg':
         assert result == '[CQ:image,file=images/a.png]'
     else:
-        assert result[0]['data']['width'] is None
-        assert result[0]['data']['height'] is None
+        # para 模式会序列化整个 data；键必须被删掉，协议端收到的图片字段与改动前一致。
+        assert 'width' not in result[0]['data']
+        assert 'height' not in result[0]['data']
+        assert set(result[0]['data']) == {'file', 'type', 'url', 'cache', 'proxy', 'timeout'}
         assert result[0]['data']['file'] == 'images/a.png'

@@ -7562,12 +7562,21 @@ class event_action_common(object):
                 }
             image = uploaded[digest]
             override_size = None if not image_sizes else image_sizes.get(name)
+            width, height = image['width'], image['height']
             if override_size is not None:
-                width, height = event_action._resolve_markdown_image_size(
-                    image['width'], image['height'], override_size[0], override_size[1]
-                )
-            else:
-                width, height = image['width'], image['height']
+                try:
+                    req_width, req_height = event_action._resolve_markdown_image_size(
+                        image['width'], image['height'], override_size[0], override_size[1]
+                    )
+                    # 不设像素上限，但超出解释器整数转字符串位数限制的值无法写进 Markdown。
+                    width, height = str(req_width), str(req_height)
+                except (ValueError, OverflowError):
+                    event_action._log_markdown_image(
+                        target_event,
+                        OlivOS.L10NAPI.t(
+                            'Invalid Markdown image width/height ignored; valid edges or original pixels are used'
+                        )
+                    )
             replacements[name] = '![%s #%spx #%spx](%s)' % (
                 name,
                 width, height, image['url']
