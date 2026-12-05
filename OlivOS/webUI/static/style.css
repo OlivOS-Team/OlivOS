@@ -3389,6 +3389,17 @@ main:has(> #logs:not([hidden])) {
   background: var(--control-bg);
   color: var(--text);
 }
+.output-bubble-self {
+  align-self: flex-end;
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--line));
+  border-radius: 10px 10px 3px 10px;
+  background: var(--selected-bg);
+  color: var(--selected-text);
+}
+.output-bubble-self .output-bubble-head {
+  color: var(--selected-text);
+  opacity: 0.78;
+}
 .output-bubble-head {
   display: flex;
   align-items: baseline;

@@ -845,17 +845,17 @@
           <p id="terminal-empty" data-i18n="暂无已启动的终端。">暂无已启动的终端。</p>
           <div id="terminal-content" hidden>
             <div class="toolbar output-toolbar">
+              <div id="terminal-view-switch" class="segmented-switch output-view-switch"
+                   role="group" aria-label="终端显示方式" data-i18n-aria-label="终端显示方式">
+                <button type="button" data-terminal-view="bubbles" aria-pressed="true"
+                        data-i18n="气泡">气泡</button>
+                <button type="button" data-terminal-view="text" aria-pressed="false"
+                        data-i18n="纯文本">纯文本</button>
+              </div>
               <div class="segmented-switch output-toggle">
                 <button id="terminal-scroll" type="button" aria-pressed="true">
                   <span data-i18n="自动滚动">自动滚动</span>
                 </button>
-              </div>
-              <div id="terminal-view-switch" class="segmented-switch output-view-switch"
-                   role="group" aria-label="终端显示方式" data-i18n-aria-label="终端显示方式">
-                <button type="button" data-terminal-view="text" aria-pressed="true"
-                        data-i18n="纯文本">纯文本</button>
-                <button type="button" data-terminal-view="bubbles" aria-pressed="false"
-                        data-i18n="气泡">气泡</button>
               </div>
               <div id="terminal-qr-wrap" class="segmented-switch output-action" hidden>
                 <button id="terminal-qr" type="button" data-i18n="登录二维码">登录二维码</button>

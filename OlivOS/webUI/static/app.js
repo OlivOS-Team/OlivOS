@@ -68,9 +68,9 @@ function storedLogViewMode() {
 }
 function storedTerminalViewMode() {
   try {
-    return localStorage.getItem(terminalViewStorageKey) === 'bubbles' ? 'bubbles' : 'text';
+    return localStorage.getItem(terminalViewStorageKey) === 'text' ? 'text' : 'bubbles';
   } catch {
-    return 'text';
+    return 'bubbles';
   }
 }
 const state = {
@@ -4836,8 +4836,12 @@ async function openLogs() {
 function renderTerminalBubbles(container, lines, follow) {
   const scrollTop = container.scrollTop;
   const fragment = document.createDocumentFragment();
+  const selfId = ($('virtual-user')?.value || '').trim();
   for (const line of lines) {
     const bubble = rawElement('article', null, {class: 'output-bubble'});
+    if (selfId && line.user_id != null && String(line.user_id) === selfId) {
+      bubble.classList.add('output-bubble-self');
+    }
     const time = logLineTime(line);
     if (line.name || time.display) {
       const head = element('header', null, {class: 'output-bubble-head'});
@@ -4871,7 +4875,7 @@ function updateTerminalViewControl() {
   });
 }
 function setTerminalViewMode(mode) {
-  state.terminalViewMode = mode === 'bubbles' ? 'bubbles' : 'text';
+  state.terminalViewMode = mode === 'text' ? 'text' : 'bubbles';
   try {
     localStorage.setItem(terminalViewStorageKey, state.terminalViewMode);
   } catch {
@@ -7338,6 +7342,9 @@ bind('terminal-view-switch', (ev) => {
   const button = ev.target.closest('[data-terminal-view]');
   if (button) setTerminalViewMode(button.dataset.terminalView);
 }, 'click');
+bind('virtual-user', () => {
+  if (state.terminalViewMode === 'bubbles') renderTerminalLogs();
+}, 'input');
 bind('terminal-qr', () => showQRCode(state.selected));
 bind(
   'terminal-form',

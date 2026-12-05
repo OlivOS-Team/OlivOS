@@ -572,9 +572,11 @@ class server(OlivOS.API.Proc_templet):
                     if pageAPI.safe_url(data.get('url', '')):
                         terminal['qrcode_url'] = data['url']
             if event == 'log':
+                user_conf = data.get('user_conf')
                 self.publish(f'{action}/{bot_hash}', {
                     'type': 'log', 'text': str(data.get('data', '')),
                     'name': data.get('name'), 'time': time.time(),
+                    'user_id': user_conf.get('user_id') if isinstance(user_conf, dict) else None,
                 })
             elif event in ('qrcode', 'qrcode_url', 'init'):
                 self.publish('events', {'type': event, 'model': action, 'hash': bot_hash,
