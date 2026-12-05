@@ -3094,7 +3094,7 @@ body.account-dragging-active {
   min-width: 0;
   max-width: 100%;
 }
-.log-view-switch,
+.output-view-switch,
 .log-message-mode-switch,
 .output-toggle,
 .output-action,
@@ -3375,6 +3375,48 @@ main:has(> #logs:not([hidden])) {
 }
 .terminal {
   height: calc(100dvh - 310px);
+}
+.output-bubbles {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.output-bubble {
+  max-width: min(82%, 760px);
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px 10px 10px 3px;
+  background: var(--control-bg);
+  color: var(--text);
+}
+.output-bubble-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 4px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.output-bubble-name {
+  font-weight: 600;
+}
+.output-bubble-time {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.output-bubble-text {
+  margin: 0;
+  font-family: Consolas, 'Microsoft YaHei', monospace;
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 480px) {
+  .output-bubble {
+    max-width: 92%;
+  }
 }
 .terminal-input {
   margin-top: 14px;

@@ -819,7 +819,7 @@
               <button type="button" data-log-level="4" aria-pressed="true">ERROR</button>
               <button type="button" data-log-level="5" aria-pressed="true">FATAL</button>
             </div>
-            <div id="log-view-switch" class="segmented-switch log-view-switch"
+            <div id="log-view-switch" class="segmented-switch output-view-switch"
                  role="group" aria-label="日志显示方式" data-i18n-aria-label="日志显示方式">
               <button type="button" data-log-view="cards" aria-pressed="true" data-i18n="卡片">卡片</button>
               <button type="button" data-log-view="text" aria-pressed="false" data-i18n="纯文本">纯文本</button>
@@ -849,6 +849,13 @@
                 <button id="terminal-scroll" type="button" aria-pressed="true">
                   <span data-i18n="自动滚动">自动滚动</span>
                 </button>
+              </div>
+              <div id="terminal-view-switch" class="segmented-switch output-view-switch"
+                   role="group" aria-label="终端显示方式" data-i18n-aria-label="终端显示方式">
+                <button type="button" data-terminal-view="text" aria-pressed="true"
+                        data-i18n="纯文本">纯文本</button>
+                <button type="button" data-terminal-view="bubbles" aria-pressed="false"
+                        data-i18n="气泡">气泡</button>
               </div>
               <div id="terminal-qr-wrap" class="segmented-switch output-action" hidden>
                 <button id="terminal-qr" type="button" data-i18n="登录二维码">登录二维码</button>

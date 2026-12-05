@@ -111,6 +111,8 @@
       '选择日志级别': 'Select log level',
       '日志消息格式': 'Log message format',
       '日志显示方式': 'Log view',
+      '终端显示方式': 'Terminal view',
+      '气泡': 'Bubbles',
       '卡片': 'Cards',
       '纯文本': 'Plain text',
       '自动滚动': 'Auto-scroll',

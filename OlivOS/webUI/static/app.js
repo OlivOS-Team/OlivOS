@@ -5,6 +5,7 @@ const tokenStorageKey = 'olivos.webui.token';
 const pageStorageKey = 'olivos.webui.page';
 const sidebarStorageKey = 'olivos.webui.sidebarCollapsed';
 const logViewStorageKey = 'olivos.webui.logView';
+const terminalViewStorageKey = 'olivos.webui.terminalView';
 const mobileSidebarQuery = window.matchMedia('(max-width: 800px), (orientation: portrait)');
 const performanceNavMobileQuery = window.matchMedia('(max-width: 800px)');
 const performanceFactColumnsQuery = window.matchMedia('(max-width: 1030px)');
@@ -65,6 +66,13 @@ function storedLogViewMode() {
     return 'cards';
   }
 }
+function storedTerminalViewMode() {
+  try {
+    return localStorage.getItem(terminalViewStorageKey) === 'bubbles' ? 'bubbles' : 'text';
+  } catch {
+    return 'text';
+  }
+}
 const state = {
   token: '',
   session: '',
@@ -101,6 +109,7 @@ const state = {
   logMessageMode: 'op',
   logViewMode: storedLogViewMode(),
   terminalLogs: [],
+  terminalViewMode: storedTerminalViewMode(),
   limit: 500,
   dirty: false,
   accountEditGeneration: 0,
@@ -737,9 +746,7 @@ async function login(ev, token = null, ticket = null) {
     $('loading').hidden = true;
     $('shell').hidden = false;
     if (state.page === 'logs') renderLogs();
-    else if (state.page === 'terminals') {
-      renderOutput($('terminal-output'), state.terminalLogs, controlPressed('terminal-scroll'));
-    }
+    else if (state.page === 'terminals') renderTerminalLogs();
     startEventStream(result.cursor);
     clearInterval(state.timer);
     state.timer = setInterval(() => {
@@ -4826,6 +4833,53 @@ async function openLogs() {
     renderLogs();
   });
 }
+function renderTerminalBubbles(container, lines, follow) {
+  const scrollTop = container.scrollTop;
+  const fragment = document.createDocumentFragment();
+  for (const line of lines) {
+    const bubble = rawElement('article', null, {class: 'output-bubble'});
+    const time = logLineTime(line);
+    if (line.name || time.display) {
+      const head = element('header', null, {class: 'output-bubble-head'});
+      if (line.name) head.append(rawElement('span', line.name, {class: 'output-bubble-name'}));
+      if (time.display) {
+        const timeNode = rawElement('time', time.display, {class: 'output-bubble-time'});
+        if (time.datetime) timeNode.setAttribute('datetime', time.datetime);
+        head.append(timeNode);
+      }
+      bubble.append(head);
+    }
+    bubble.append(rawElement('pre', stripAnsi(line.text ?? ''), {class: 'output-bubble-text'}));
+    fragment.append(bubble);
+  }
+  container.replaceChildren(fragment);
+  container.classList.add('output-bubbles');
+  container.scrollTop = follow ? container.scrollHeight : scrollTop;
+}
+function renderTerminalLogs() {
+  const output = $('terminal-output');
+  if (state.terminalViewMode === 'bubbles') {
+    renderTerminalBubbles(output, state.terminalLogs, controlPressed('terminal-scroll'));
+  } else {
+    output.classList.remove('output-bubbles');
+    renderOutput(output, state.terminalLogs, controlPressed('terminal-scroll'));
+  }
+}
+function updateTerminalViewControl() {
+  document.querySelectorAll('#terminal-view-switch [data-terminal-view]').forEach((button) => {
+    button.setAttribute('aria-pressed', String(button.dataset.terminalView === state.terminalViewMode));
+  });
+}
+function setTerminalViewMode(mode) {
+  state.terminalViewMode = mode === 'bubbles' ? 'bubbles' : 'text';
+  try {
+    localStorage.setItem(terminalViewStorageKey, state.terminalViewMode);
+  } catch {
+    // 存储不可用时仅对当前页面生效。
+  }
+  updateTerminalViewControl();
+  renderTerminalLogs();
+}
 async function loadTerminals() {
   const previous = state.selected;
   const result = await api('/api/terminals');
@@ -4870,7 +4924,7 @@ function openTerminal(terminal) {
     (items, history) => {
       if (history) state.terminalLogs = [];
       appendBounded(state.terminalLogs, items);
-      renderOutput($('terminal-output'), state.terminalLogs, controlPressed('terminal-scroll'));
+      renderTerminalLogs();
     },
     (text) => {
       $('terminal-state').textContent = text;
@@ -6906,7 +6960,9 @@ function redrawLocalizedUi() {
   updateLogFilter();
   updateLogViewControl();
   updateLogFormatControl();
+  updateTerminalViewControl();
   renderLogs();
+  renderTerminalLogs();
   renderTerminals();
   if (state.accounts.length || state.savedAccounts.length) {
     renderAccounts();
@@ -7272,10 +7328,15 @@ bind('log-scroll', (ev) => {
 updateLogFilter();
 updateLogViewControl();
 updateLogFormatControl();
+updateTerminalViewControl();
 bind('terminal-scroll', (ev) => {
   const button = ev.currentTarget;
   button.setAttribute('aria-pressed', String(button.getAttribute('aria-pressed') !== 'true'));
-  renderOutput($('terminal-output'), state.terminalLogs, controlPressed('terminal-scroll'));
+  renderTerminalLogs();
+}, 'click');
+bind('terminal-view-switch', (ev) => {
+  const button = ev.target.closest('[data-terminal-view]');
+  if (button) setTerminalViewMode(button.dataset.terminalView);
 }, 'click');
 bind('terminal-qr', () => showQRCode(state.selected));
 bind(

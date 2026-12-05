@@ -1270,42 +1270,70 @@ def test_terminal_toolbar_reuses_output_controls(browser):
         const toolbar = document.querySelector('#terminals .output-toolbar');
         const toggle = toolbar.querySelector('.output-toggle');
         const status = toolbar.querySelector('.output-status');
+        const view = document.getElementById('terminal-view-switch');
         const scroll = document.getElementById('terminal-scroll');
         return {
           toggleTag: scroll.tagName,
           togglePressed: scroll.getAttribute('aria-pressed'),
           toggleHeight: toggle.getBoundingClientRect().height,
           statusHeight: status.getBoundingClientRect().height,
-          toggleRadius: getComputedStyle(toggle).borderRadius,
+          viewHeight: view.getBoundingClientRect().height,
+          viewRadius: getComputedStyle(view).borderRadius,
+          textPressed: view.querySelector('[data-terminal-view="text"]')
+            .getAttribute('aria-pressed'),
+          bubblesPressed: view.querySelector('[data-terminal-view="bubbles"]')
+            .getAttribute('aria-pressed'),
           hasCheckbox: Boolean(toolbar.querySelector('input[type="checkbox"]')),
           stateText: document.getElementById('terminal-state').textContent,
         };
     """)
     assert metrics['toggleTag'] == 'BUTTON', metrics
     assert metrics['togglePressed'] == 'true', metrics
-    assert abs(metrics['toggleHeight'] - 34) <= 1, metrics
-    assert abs(metrics['statusHeight'] - 34) <= 1, metrics
-    assert metrics['toggleRadius'] == '7px', metrics
+    for key in ('toggleHeight', 'statusHeight', 'viewHeight'):
+        assert abs(metrics[key] - 34) <= 1, metrics
+    assert metrics['viewRadius'] == '7px', metrics
+    assert metrics['textPressed'] == 'true', metrics
+    assert metrics['bubblesPressed'] == 'false', metrics
     assert metrics['hasCheckbox'] is False, metrics
     assert metrics['stateText'], metrics
 
     driver.execute_script("""
         state.terminalLogs = Array.from({length: 60}, (_, index) => ({
-          name: 'NapCat', text: `terminal line ${index} ` + 'x'.repeat(80),
+          name: 'NapCat', time: 1764892800 + index,
+          text: `terminal line ${index} ` + 'x'.repeat(80),
         }));
         renderOutput($('terminal-output'), state.terminalLogs, controlPressed('terminal-scroll'));
     """)
     assert len(driver.find_elements('css selector', '#terminal-output .log-line')) == 60
     assert not driver.find_elements('css selector', '#terminal-output .log-card')
 
+    browser.click('#terminal-view-switch [data-terminal-view="bubbles"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.terminalViewMode') == 'bubbles')
+    assert metrics['togglePressed'] == 'true'
+    bubbles = driver.find_elements('css selector', '#terminal-output .output-bubble')
+    assert len(bubbles) == 60
+    assert not driver.find_elements('css selector', '#terminal-output .log-line')
+    first = bubbles[0]
+    assert first.find_element('css selector', '.output-bubble-name').text == 'NapCat'
+    assert first.find_element('css selector', '.output-bubble-time').get_attribute('datetime')
+    assert 'terminal line 0' in first.find_element('css selector', '.output-bubble-text').text
+    assert driver.execute_script(
+        "return localStorage.getItem('olivos.webui.terminalView')") == 'bubbles'
+
     browser.click('#terminal-scroll')
     browser.wait.until(lambda _: driver.execute_script(
         "return document.getElementById('terminal-scroll').getAttribute('aria-pressed')") == 'false')
     driver.execute_script("document.getElementById('terminal-output').scrollTop = 0")
-    driver.execute_script(
-        "renderOutput($('terminal-output'), state.terminalLogs, controlPressed('terminal-scroll'))")
+    driver.execute_script('renderTerminalLogs()')
     assert driver.execute_script(
         "return document.getElementById('terminal-output').scrollTop") <= 1
+
+    browser.click('#terminal-view-switch [data-terminal-view="text"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.terminalViewMode') == 'text')
+    assert len(driver.find_elements('css selector', '#terminal-output .log-line')) == 60
+    assert not driver.find_elements('css selector', '#terminal-output .output-bubble')
+    assert driver.execute_script(
+        "return localStorage.getItem('olivos.webui.terminalView')") == 'text'
 
     browser.click('#terminal-scroll')
     browser.wait.until(lambda _: driver.execute_script(
