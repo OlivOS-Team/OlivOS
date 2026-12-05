@@ -6182,7 +6182,11 @@ def test_performance_process_detail_groups_reconcile_by_key(browser):
     browser.click('[data-performance-category=processes]')
     browser.wait.until(lambda _: driver.execute_script(
         r'''return document.querySelectorAll('#performance-process-tree .process-thread').length === 3'''))
-    browser.click('#performance-process-tree .process-detail-button')
+    driver.execute_script("""
+        const button = document.querySelector('#performance-process-tree .process-detail-button');
+        button.scrollIntoView({block: 'center'});
+        button.click();
+    """)
     browser.wait.until(lambda _: driver.execute_script(
         """return document.querySelector('.process-detail [data-process-detail-group="files"]') !== null"""))
     driver.execute_script('''
