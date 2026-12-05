@@ -1273,7 +1273,16 @@ def test_terminal_toolbar_reuses_output_controls(browser):
         const view = document.getElementById('terminal-view-switch');
         const scroll = document.getElementById('terminal-scroll');
         const form = document.getElementById('terminal-form');
+        const tabs = document.getElementById('terminal-tabs');
+        const selectedTab = tabs.querySelector('button[aria-selected="true"]');
+        const selectedView = view.querySelector('[aria-pressed="true"]');
         return {
+          tabsSegmented: tabs.classList.contains('segmented-switch'),
+          tabsHeight: tabs.getBoundingClientRect().height,
+          tabsRadius: getComputedStyle(tabs).borderRadius,
+          selectedTab: selectedTab.getAttribute('aria-selected'),
+          tabBackground: getComputedStyle(selectedTab).backgroundColor,
+          viewBackground: getComputedStyle(selectedView).backgroundColor,
           toggleTag: scroll.tagName,
           togglePressed: scroll.getAttribute('aria-pressed'),
           toggleHeight: toggle.getBoundingClientRect().height,
@@ -1300,6 +1309,11 @@ def test_terminal_toolbar_reuses_output_controls(browser):
     assert metrics['bubblesPressed'] == 'true', metrics
     assert metrics['hasCheckbox'] is False, metrics
     assert metrics['stateText'], metrics
+    assert metrics['tabsSegmented'] is True, metrics
+    assert abs(metrics['tabsHeight'] - 34) <= 1, metrics
+    assert metrics['tabsRadius'] == '7px', metrics
+    assert metrics['selectedTab'] == 'true', metrics
+    assert metrics['tabBackground'] == metrics['viewBackground'], metrics
     assert abs(metrics['inputHeight'] - metrics['optionsHeight']) <= 1, metrics
     assert abs(metrics['sendHeight'] - metrics['optionsHeight']) <= 1, metrics
     order = driver.execute_script("""
