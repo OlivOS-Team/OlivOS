@@ -4522,26 +4522,32 @@ dialog::backdrop {
 
 @media (max-width: 800px) {
   .log-card {
-    grid-template-columns: auto minmax(0, 1fr);
-  }
-  .log-card::before {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    border-top: 1px solid var(--line);
-    content: '';
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
   }
   .log-card-meta {
     grid-column: 1;
     grid-row: 1;
   }
   .log-card-times {
-    grid-column: 2;
-    grid-row: 1;
+    grid-column: 1;
+    grid-row: 2;
     justify-self: end;
   }
-  .log-card-message {
-    grid-column: 1 / -1;
+  .log-card::before {
+    grid-column: 1;
     grid-row: 3;
+    border-top: 1px solid var(--line);
+    content: '';
+  }
+  .log-card-message {
+    grid-column: 1;
+    grid-row: 4;
+  }
+  .log-card-tag {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    white-space: normal;
   }
 }
 @media (max-width: 480px) {

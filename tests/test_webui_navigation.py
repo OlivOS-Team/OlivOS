@@ -1837,7 +1837,9 @@ def test_log_toolbar_and_cards_fit_mobile_width(browser):
         {'level': 2, 'time': 1764892800, 'text': 'short',
          'op_text': 'short', 'cq_text': 'short'},
         {'level': 4, 'time': 1764892860, 'text': 'long',
-         'op_text': 'https://example.com/' + 'segment/' * 60, 'cq_text': 'long'},
+         'op_text': '[NapCat] - [2026/12/5 15:19:39] - <group> - '
+                    + 'https://example.com/' + 'segment/' * 60,
+         'cq_text': 'long'},
     ])
 
     for width, height in ((800, 720), (390, 844), (320, 640)):
@@ -1860,6 +1862,10 @@ def test_log_toolbar_and_cards_fit_mobile_width(browser):
               return {left: rect.left, right: rect.right};
             });
             const levelSwitch = document.getElementById('log-level-filter');
+            const tagged = output.querySelectorAll('.log-card')[1];
+            const meta = tagged.querySelector('.log-card-meta').getBoundingClientRect();
+            const times = tagged.querySelector('.log-card-times').getBoundingClientRect();
+            const taggedRect = tagged.getBoundingClientRect();
             return {
               scrollWidth: document.documentElement.scrollWidth,
               innerWidth,
@@ -1868,6 +1874,10 @@ def test_log_toolbar_and_cards_fit_mobile_width(browser):
               controls,
               cards,
               levelOverflow: levelSwitch.scrollWidth > levelSwitch.clientWidth,
+              metaWithinCard: meta.left >= taggedRect.left - 0.5 &&
+                meta.right <= taggedRect.right + 0.5,
+              timesBelowMeta: times.top >= meta.bottom - 1,
+              timesWithinCard: times.right <= taggedRect.right + 0.5,
             };
         """)
         label = f'{width}x{height}'
@@ -1878,6 +1888,9 @@ def test_log_toolbar_and_cards_fit_mobile_width(browser):
         for card in layout['cards']:
             assert card['left'] >= layout['outputLeft'] - 0.5, (label, card)
             assert card['right'] <= layout['outputRight'] + 0.5, (label, card)
+        assert layout['metaWithinCard'] is True, (label, layout)
+        assert layout['timesBelowMeta'] is True, (label, layout)
+        assert layout['timesWithinCard'] is True, (label, layout)
         if width == 320:
             assert layout['levelOverflow'], (label, layout)
         if width <= 800:
