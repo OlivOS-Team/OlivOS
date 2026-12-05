@@ -3415,7 +3415,8 @@ td .actions button {
   gap: 6px;
   min-width: 0;
 }
-.log-card-tag {
+.log-card-tag,
+.output-bubble-tag {
   max-width: 12em;
   padding: 1px 6px;
   overflow: hidden;
@@ -3427,6 +3428,19 @@ td .actions button {
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.log-card-tag[data-kind='angle'],
+.output-bubble-tag[data-kind='angle'] {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent);
+}
+.log-card-tag[data-kind='plain'],
+.output-bubble-tag[data-kind='plain'] {
+  padding: 0;
+  border: 0;
+  background: transparent;
 }
 .log-card-times {
   display: flex;
@@ -3638,10 +3652,6 @@ td .actions button {
   font-size: 11px;
 }
 .output-bubble-name {
-  font-weight: 600;
-}
-.output-bubble-tag {
-  color: var(--muted);
   font-weight: 600;
 }
 .output-bubble-time {
@@ -4544,7 +4554,8 @@ dialog::backdrop {
     grid-column: 1 / -1;
     grid-row: 3;
   }
-  .log-card-tag {
+  .log-card-tag,
+  .output-bubble-tag {
     max-width: 100%;
     overflow-wrap: anywhere;
     white-space: normal;

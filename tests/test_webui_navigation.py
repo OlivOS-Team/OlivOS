@@ -1389,7 +1389,7 @@ def test_terminal_toolbar_reuses_output_controls(browser):
           rawText: cards[1].querySelector('.log-card-message').textContent,
           rawLabels: cards[1].querySelectorAll('.log-card-level').length,
           rawTags: [...cards[1].querySelectorAll('.log-card-tag')]
-            .map((item) => item.textContent),
+            .map((item) => [item.textContent, item.dataset.kind]),
           rawTimes: cards[1].querySelectorAll('.log-card-time').length,
           count: document.getElementById('terminal-count').textContent,
           bubbles: document.querySelectorAll('#terminal-output .output-bubble').length,
@@ -1400,7 +1400,9 @@ def test_terminal_toolbar_reuses_output_controls(browser):
     assert log_card['datetime'], log_card
     assert log_card['rawText'] == 'raw terminal line', log_card
     assert log_card['rawLabels'] == 0, log_card
-    assert log_card['rawTags'] == ['NapCat', '2026/12/5 15:19:39'], log_card
+    assert log_card['rawTags'] == [
+        ['NapCat', 'bracket'], ['2026/12/5 15:19:39', 'bracket'],
+    ], log_card
     assert log_card['rawTimes'] == 1, log_card
     assert log_card['count'] == '2 / 500 条', log_card
     assert log_card['bubbles'] == 0, log_card
@@ -1479,13 +1481,13 @@ def test_terminal_toolbar_reuses_output_controls(browser):
           selfRight: selfBubble.getBoundingClientRect().right,
           contentRight,
           bubbleTags: [...bubbles[1].querySelectorAll('.output-bubble-tag')]
-            .map((node) => node.textContent),
+            .map((node) => [node.textContent, node.dataset.kind]),
           bubbleText: bubbles[1].querySelector('.output-bubble-text').textContent,
         };
     """)
     assert max(geometry['widths']) < geometry['available'] * 0.5, geometry
     assert abs(geometry['selfRight'] - geometry['contentRight']) <= 1, geometry
-    assert geometry['bubbleTags'] == ['A', 'B'], geometry
+    assert geometry['bubbleTags'] == [['A', 'bracket'], ['B', 'angle']], geometry
     assert geometry['bubbleText'] == 'other', geometry
     driver.execute_script("""
         const field = document.getElementById('virtual-user');
@@ -1725,9 +1727,12 @@ def test_log_cards_parse_prefixed_source_and_time(browser):
     card = driver.execute_script("""
         const node = document.querySelector('#log-output .log-card');
         const times = [...node.querySelectorAll('.log-card-time')];
+        const tags = [...node.querySelectorAll('.log-card-tag')];
         return {
           label: node.querySelector('.log-card-level').textContent,
-          tags: [...node.querySelectorAll('.log-card-tag')].map((item) => item.textContent),
+          tags: tags.map((item) => item.textContent),
+          tagKinds: tags.map((item) => item.dataset.kind),
+          tagBorders: tags.map((item) => getComputedStyle(item).borderTopStyle),
           message: node.querySelector('.log-card-message').textContent,
           times: times.map((item) => item.textContent),
           datetime: times.map((item) => item.getAttribute('datetime')).filter(Boolean).length,
@@ -1735,6 +1740,8 @@ def test_log_cards_parse_prefixed_source_and_time(browser):
     """)
     assert card['label'] == 'INFO', card
     assert card['tags'] == ['NapCat', '2026/12/5 15:19:39', 'group'], card
+    assert card['tagKinds'] == ['bracket', 'bracket', 'angle'], card
+    assert card['tagBorders'] == ['solid', 'solid', 'dashed'], card
     assert card['message'] == 'plugin started', card
     assert len(card['times']) == 1 and card['datetime'] == 1, card
     driver.execute_script("localStorage.removeItem('olivos.webui.logView')")

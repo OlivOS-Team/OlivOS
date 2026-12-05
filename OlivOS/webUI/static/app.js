@@ -4729,8 +4729,11 @@ const LOG_SEPARATOR_PATTERN = /\s+-\s+/g;
 
 function logTagLabel(segment) {
   const trimmed = segment.trim();
-  const wrapped = trimmed.match(/^\[([\s\S]*)\]$/) || trimmed.match(/^<([\s\S]*)>$/);
-  return (wrapped ? wrapped[1] : trimmed).trim();
+  const square = trimmed.match(/^\[([\s\S]*)\]$/);
+  if (square) return { text: square[1].trim(), kind: 'bracket' };
+  const angle = trimmed.match(/^<([\s\S]*)>$/);
+  if (angle) return { text: angle[1].trim(), kind: 'angle' };
+  return { text: trimmed, kind: 'plain' };
 }
 
 function splitPrefixedLog(text) {
@@ -4739,7 +4742,7 @@ function splitPrefixedLog(text) {
   const last = matches[matches.length - 1];
   if (!last || last.index <= 0) return null;
   const labels = value.slice(0, last.index).split(LOG_SEPARATOR_PATTERN)
-    .map(logTagLabel).filter(Boolean);
+    .map(logTagLabel).filter((label) => label.text);
   if (!labels.length) return null;
   return { labels, body: value.slice(last.index + last[0].length).trimStart() };
 }
@@ -4770,7 +4773,10 @@ function renderLogCards(container, lines, follow) {
     const meta = element('span', null, {class: 'log-card-meta'});
     meta.append(rawElement('span', level, {class: 'log-card-level'}));
     for (const label of prefixed?.labels || []) {
-      meta.append(rawElement('span', label, {class: 'log-card-tag'}));
+      meta.append(rawElement('span', label.text, {
+        class: 'log-card-tag',
+        'data-kind': label.kind,
+      }));
     }
     card.append(meta);
     card.append(rawElement('pre', prefixed?.body ?? text, {class: 'log-card-message'}));
@@ -4886,7 +4892,10 @@ function renderTerminalBubbles(container, lines, follow) {
       const head = element('header', null, {class: 'output-bubble-head'});
       if (line.name) head.append(rawElement('span', line.name, {class: 'output-bubble-name'}));
       for (const label of prefixed?.labels || []) {
-        head.append(rawElement('span', label, {class: 'output-bubble-tag'}));
+        head.append(rawElement('span', label.text, {
+          class: 'output-bubble-tag',
+          'data-kind': label.kind,
+        }));
       }
       if (time.display) {
         const timeNode = rawElement('time', time.display, {class: 'output-bubble-time'});
@@ -4915,7 +4924,10 @@ function renderOutputCards(container, lines, follow) {
       meta.append(rawElement('span', line.name, {class: 'log-card-level'}));
     }
     for (const label of prefixed?.labels || []) {
-      meta.append(rawElement('span', label, {class: 'log-card-tag'}));
+      meta.append(rawElement('span', label.text, {
+        class: 'log-card-tag',
+        'data-kind': label.kind,
+      }));
     }
     if (meta.childElementCount) card.append(meta);
     card.append(rawElement('pre', prefixed?.body ?? text, {class: 'log-card-message'}));
