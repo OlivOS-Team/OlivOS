@@ -1507,6 +1507,8 @@ def test_terminal_toolbar_reuses_output_controls(browser):
         set_viewport(browser, width, height, mobile_device=width <= 800)
         geometry = driver.execute_script("""
             const main = document.getElementById('page-scroll');
+            const mainStyle = getComputedStyle(main);
+            const pageStyle = getComputedStyle(document.querySelector('#page-scroll > .page:not([hidden])'));
             const output = document.getElementById('terminal-output');
             const form = document.getElementById('terminal-form');
             const rect = output.getBoundingClientRect();
@@ -1514,8 +1516,8 @@ def test_terminal_toolbar_reuses_output_controls(browser):
             return {
               rightGap: innerWidth - rect.right,
               formBottomGap: innerHeight - formRect.bottom,
-              inlinePadding: parseFloat(getComputedStyle(main).paddingRight),
-              blockPadding: parseFloat(getComputedStyle(main).paddingBottom),
+              inlinePadding: parseFloat(mainStyle.paddingRight) + parseFloat(pageStyle.marginRight),
+              blockPadding: parseFloat(mainStyle.paddingBottom),
               height: rect.height,
               scrollWidth: document.documentElement.scrollWidth,
               mainOverflow: main.scrollHeight - main.clientHeight,
@@ -1839,19 +1841,21 @@ def test_log_output_keeps_bottom_gap_aligned_with_inline_padding(browser):
         set_viewport(browser, width, height, mobile_device=width <= 800)
         geometry = driver.execute_script("""
             const main = document.getElementById('page-scroll');
+            const mainStyle = getComputedStyle(main);
+            const pageStyle = getComputedStyle(document.querySelector('#page-scroll > .page:not([hidden])'));
             const output = document.getElementById('log-output');
             const rect = output.getBoundingClientRect();
             return {
               rightGap: innerWidth - rect.right,
               bottomGap: innerHeight - rect.bottom,
-              inlinePadding: parseFloat(getComputedStyle(main).paddingRight),
-              blockPadding: parseFloat(getComputedStyle(main).paddingBottom),
+              inlinePadding: parseFloat(mainStyle.paddingRight) + parseFloat(pageStyle.marginRight),
+              blockPadding: parseFloat(mainStyle.paddingBottom),
               height: rect.height,
             };
         """)
         label = f'{width}x{height}'
         assert abs(geometry['rightGap'] - geometry['inlinePadding']) <= 1, (label, geometry)
-        assert abs(geometry['bottomGap'] - geometry['inlinePadding']) <= 1, (label, geometry)
+        assert abs(geometry['bottomGap'] - geometry['blockPadding']) <= 1, (label, geometry)
         assert geometry['height'] > 250, (label, geometry)
 
 
@@ -7390,12 +7394,19 @@ def test_page_scroll_starts_below_header_and_uses_compact_scrollbar(browser):
         const header = document.querySelector('#shell > main > header');
         const scrollRect = scroll.getBoundingClientRect();
         const headerRect = header.getBoundingClientRect();
-        const statusRect = document.getElementById('connection').getBoundingClientRect();
+        const scrollStyle = getComputedStyle(scroll);
+        const page = document.querySelector('#page-scroll > .page:not([hidden])');
+        const pageStyle = getComputedStyle(page);
+        const contentTopGap = page.getBoundingClientRect().top - headerRect.bottom;
         scroll.scrollTop = scroll.scrollHeight;
         return {
-          startsBelowHeader: scrollRect.top >= headerRect.bottom + 8,
-          statusRightGap: innerWidth - statusRect.right,
-          headerPaddingRight: parseFloat(getComputedStyle(header).paddingRight),
+          startsAtHeader: Math.abs(scrollRect.top - headerRect.bottom) <= 0.5,
+          contentTopGap,
+          scrollPaddingRight: parseFloat(scrollStyle.paddingRight),
+          pageMarginRight: parseFloat(pageStyle.marginRight),
+          scrollRightEdge: Math.abs(scrollRect.right - innerWidth) <= 1,
+          connectionMarginRight: parseFloat(
+            getComputedStyle(document.getElementById('connection')).marginRight),
           scrolls: scroll.scrollTop > 0,
           thin: getComputedStyle(scroll).scrollbarWidth,
           headerOutside: !scroll.contains(header),
@@ -7405,12 +7416,16 @@ def test_page_scroll_starts_below_header_and_uses_compact_scrollbar(browser):
     driver.execute_script("""
         document.getElementById('page-scroll-probe')?.remove();
     """)
-    assert metrics['startsBelowHeader'] is True, metrics
+    assert metrics['startsAtHeader'] is True, metrics
+    assert metrics['contentTopGap'] >= 8, metrics
     assert metrics['scrolls'] is True, metrics
     assert metrics['thin'] == 'thin', metrics
     assert metrics['headerOutside'] is True, metrics
     assert metrics['mainOverflow'] == 'hidden', metrics
-    assert metrics['statusRightGap'] >= metrics['headerPaddingRight'] + 20, metrics
+    assert metrics['scrollPaddingRight'] == 24, metrics
+    assert metrics['pageMarginRight'] == 24, metrics
+    assert metrics['scrollRightEdge'] is True, metrics
+    assert metrics['connectionMarginRight'] == 0, metrics
 
 
 @pytest.mark.browser

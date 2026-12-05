@@ -1319,7 +1319,7 @@ main {
 #page-scroll {
   flex: 1 1 auto;
   min-height: 0;
-  padding: 0 var(--page-padding-inline) var(--page-padding-block);
+  padding: 9px var(--page-padding-inline) var(--page-padding-block);
   overflow-y: auto;
   overscroll-behavior-y: contain;
   scrollbar-width: thin;
@@ -1332,7 +1332,7 @@ main {
   flex: 0 0 auto;
   align-items: center;
   gap: 12px;
-  margin: 0 0 9px;
+  margin: 0;
   padding: calc(var(--page-padding-block) + var(--safe-area-top, 0px)) var(--page-padding-inline) 10px;
   border-bottom: 1px solid var(--line);
   background: var(--bg);
@@ -1379,8 +1379,6 @@ header h1 {
 }
 #connection {
   flex: 0 0 auto;
-  /* 为右上角托盘悬浮控件留出固定退让距离。 */
-  margin-right: 24px;
   font-size: 12px;
   color: var(--muted);
 }
@@ -2634,7 +2632,7 @@ body.performance-nav-open .performance-nav-toggle svg {
   }
   .process-facts {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
     gap: 6px;
   }
   .process-fact {
@@ -2813,6 +2811,10 @@ body.performance-nav-open .performance-nav-toggle svg {
 }
 #accounts {
   --account-handle-size: 30px;
+}
+#page-scroll > .page {
+  /* 托盘悬浮控件退让属于页面内容，随内容一起滚动。 */
+  margin-right: 24px;
 }
 #page-scroll:has(> #accounts:not([hidden])),
 html:has(#shell:not([hidden]) #accounts:not([hidden])) {
