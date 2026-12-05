@@ -93,6 +93,8 @@
 }
 * {
   box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
 }
 body {
   margin: 0;
@@ -1306,22 +1308,31 @@ nav h2 {
   padding-top: 16px;
 }
 main {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  isolation: isolate;
+}
+#page-scroll {
+  flex: 1 1 auto;
   min-height: 0;
   padding: 0 var(--page-padding-inline) var(--page-padding-block);
   overflow-y: auto;
   overscroll-behavior-y: contain;
-  isolation: isolate;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
 }
 #shell > main > header {
-  position: sticky;
-  top: 0;
+  position: relative;
   z-index: 9;
   display: flex;
   flex: 0 0 auto;
   align-items: center;
   gap: 12px;
-  margin: 0 calc(-1 * var(--page-padding-inline)) 9px;
+  margin: 0;
   padding: calc(var(--page-padding-block) + var(--safe-area-top, 0px)) var(--page-padding-inline) 10px;
   border-bottom: 1px solid var(--line);
   background: var(--bg);
@@ -2801,7 +2812,7 @@ body.performance-nav-open .performance-nav-toggle svg {
 #accounts {
   --account-handle-size: 30px;
 }
-main:has(> #accounts:not([hidden])),
+#page-scroll:has(> #accounts:not([hidden])),
 html:has(#shell:not([hidden]) #accounts:not([hidden])) {
   overflow-anchor: none;
 }
@@ -3207,8 +3218,8 @@ td .actions button {
 }
 /* 日志页占满页头以下的内容区：高度交给弹性布局和页面内边距分配，
    不再按视口高度硬算；工具栏换行时由输出面板吸收高度变化，底部留白恒等于页面内边距。
-   只在日志页把 main 变成纵向弹性容器，其它页面的布局与滚动方式保持不变。 */
-main:has(> #logs:not([hidden])) {
+   只在日志页把 #page-scroll 变成纵向弹性容器，其它页面的布局与滚动方式保持不变。 */
+#page-scroll:has(> #logs:not([hidden])) {
   display: flex;
   flex-direction: column;
 }
@@ -3229,7 +3240,7 @@ main:has(> #logs:not([hidden])) {
   min-height: 0;
 }
 /* 终端页与日志页共用同一套自适应高度策略：页头和输入区固定，输出面板吸收剩余高度。 */
-main:has(> #terminals:not([hidden])) {
+#page-scroll:has(> #terminals:not([hidden])) {
   display: flex;
   flex-direction: column;
 }
@@ -4066,7 +4077,7 @@ dialog::backdrop {
     overscroll-behavior-x: contain;
   }
   #shell > main > header,
-  #shell > main:not(:has(> #plugin-page:not([hidden]))),
+  #page-scroll:not(:has(> #plugin-page:not([hidden]))),
   #sidebar,
   #sidebar .sidebar-scroll,
   #sidebar-backdrop {
@@ -4131,8 +4142,8 @@ dialog::backdrop {
   #shell {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
-    height: auto;
-    min-height: 100dvh;
+    height: 100dvh;
+    min-height: 0;
   }
   aside {
     position: fixed;
@@ -4230,15 +4241,8 @@ dialog::backdrop {
   #plugin-links .plugin-link-close {
     width: 26px;
   }
-  main {
+  #page-scroll {
     padding-bottom: var(--page-padding-inline);
-    overflow: visible;
-    overscroll-behavior-y: auto;
-  }
-  /* 窄屏下 main 高度随内容自适应，弹性布局分不到剩余高度，
-     所以只在日志页把 main 撑成一屏高，其余页面继续走整页滚动。 */
-  main:has(> #logs:not([hidden])) {
-    height: 100dvh;
   }
   .cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));

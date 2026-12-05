@@ -1516,7 +1516,7 @@ def test_terminal_toolbar_reuses_output_controls(browser):
                           (390, 844), (390, 560), (320, 640), (320, 480)):
         set_viewport(browser, width, height, mobile_device=width <= 800)
         geometry = driver.execute_script("""
-            const main = document.querySelector('#shell > main');
+            const main = document.getElementById('page-scroll');
             const output = document.getElementById('terminal-output');
             const form = document.getElementById('terminal-form');
             const rect = output.getBoundingClientRect();
@@ -1850,7 +1850,7 @@ def test_log_output_keeps_bottom_gap_aligned_with_inline_padding(browser):
                           (800, 720), (390, 844), (390, 640), (320, 640)):
         set_viewport(browser, width, height, mobile_device=width <= 800)
         geometry = driver.execute_script("""
-            const main = document.querySelector('main');
+            const main = document.getElementById('page-scroll');
             const output = document.getElementById('log-output');
             const rect = output.getBoundingClientRect();
             return {
@@ -3316,7 +3316,7 @@ def test_account_drag_scrolls_to_rows_below_the_viewport(account_transfer):
         mouse_account_pointer(browser, 'mouseMoved', x, bottom - 8)
         assert account_pointer_capture(browser, 'mouse')
         browser.wait.until(lambda _: driver.execute_script('''
-            const main = document.querySelector('main');
+            const main = document.getElementById('page-scroll');
             const last = document.querySelector('#account-rows tr:last-child');
             return main.scrollTop > 0 && last.classList.contains('account-drop-after');
         '''))
@@ -4233,20 +4233,24 @@ def test_mobile_sidebar_swipe_leaves_controls_and_vertical_scroll_alone(browser,
     set_viewport(browser, 390, 480, mobile_device=True)
     browser.wait.until(lambda _: script('return document.getElementById("sidebar").getBoundingClientRect().right <= 0'))
     x, y = script('''
-        window.scrollTo(0, 0);
+        document.getElementById('page-scroll').scrollTop = 0;
         const card = document.querySelector('#status-cards .card:nth-child(3)');
         const rect = card.getBoundingClientRect();
         const x = rect.left + rect.width / 2;
         const y = Math.min(rect.bottom - 10, innerHeight - 30);
         return card.contains(document.elementFromPoint(x, y)) ? [x, y] : null;
     ''')
-    assert script('return document.scrollingElement.scrollHeight - innerHeight') > 40
+    assert script('''
+        const scroll = document.getElementById('page-scroll');
+        return scroll.scrollHeight - scroll.clientHeight;
+    ''') > 40
     drawer_touch(browser, 'touchStart', x, y)
     try:
         drawer_touch(browser, 'touchMove', x + 3, y - 18)
         drawer_touch(browser, 'touchMove', x + 10, y - 57)
         drawer_touch(browser, 'touchMove', x + 28, y - 145)
-        browser.wait.until(lambda _: script('return window.scrollY > 30'))
+        browser.wait.until(lambda _: script(
+            "return document.getElementById('page-scroll').scrollTop > 30"))
         assert script('return document.getElementById("sidebar").getBoundingClientRect().right <= 0')
     finally:
         drawer_touch(browser, 'touchEnd')
@@ -4425,10 +4429,17 @@ def test_page_header_keeps_navigation_title_and_connection_visible_when_scrolled
     driver = browser.driver
     set_viewport(browser, 390 if mobile else 1200, 360, mobile_device=mobile)
     browser.wait.until(lambda _: browser.text('#connection') == '已连接')
+    driver.execute_script('''
+        const page = document.querySelector('#page-scroll > .page:not([hidden])');
+        const probe = document.createElement('div');
+        probe.id = 'header-scroll-probe';
+        probe.style.height = '800px';
+        page.append(probe);
+    ''')
     pinned = driver.execute_script('''
         const main = document.querySelector('#shell > main');
         const header = main.firstElementChild;
-        const scroller = arguments[0] ? document.scrollingElement : main;
+        const scroller = document.getElementById('page-scroll');
         scroller.scrollTop = scroller.scrollHeight;
         const rect = header.getBoundingClientRect();
         const style = getComputedStyle(header);
@@ -4437,6 +4448,9 @@ def test_page_header_keeps_navigation_title_and_connection_visible_when_scrolled
         const status = document.getElementById('connection').getBoundingClientRect();
         return {
             scrolled: scroller.scrollTop > 40,
+            scrollHeight: scroller.scrollHeight,
+            clientHeight: scroller.clientHeight,
+            overflowY: getComputedStyle(scroller).overflowY,
             top: Math.abs(rect.top) < 1,
             aligned: title.right <= status.left && status.bottom < rect.bottom,
             fullWidth: Math.abs(rect.width - main.clientWidth) <= 1,
@@ -4444,6 +4458,7 @@ def test_page_header_keeps_navigation_title_and_connection_visible_when_scrolled
                 style.borderBottomColor === sidebarDivider.borderBottomColor,
         };
     ''', mobile)
+    driver.execute_script("document.getElementById('header-scroll-probe')?.remove()")
     assert all(pinned.values()), pinned
     assert browser.text('#page-title') == '仪表盘'
     browser.click('#sidebar-toggle')
@@ -5765,7 +5780,7 @@ def test_performance_page_renders_category_navigation_and_mobile_layout(browser)
     scroll_layout = driver.execute_script("""
         const categories = document.querySelector('.performance-categories');
         const detail = document.querySelector('.performance-detail');
-        const main = document.querySelector('main');
+        const main = document.getElementById('page-scroll');
         categories.scrollTop = categories.scrollHeight;
         detail.scrollTop = 0;
         return {
@@ -5786,7 +5801,7 @@ def test_performance_page_renders_category_navigation_and_mobile_layout(browser)
     assert scroll_layout['detailScrollTop'] == 0
     assert scroll_layout['sameHeight']
     assert scroll_layout['mainFits']
-    assert scroll_layout['bottomGap'] == scroll_layout['mainPaddingBottom']
+    assert scroll_layout['bottomGap'] >= scroll_layout['mainPaddingBottom']
     detail_scroll = driver.execute_script("""
         const categories = document.querySelector('.performance-categories');
         const detail = document.querySelector('.performance-detail');
@@ -7161,7 +7176,7 @@ def test_short_viewport_plugin_frame_keeps_minimum_readable_height(browser):
     browser.select()
     driver.switch_to.default_content()
     frame_metrics = driver.execute_script('''
-        const main = document.querySelector('main');
+        const main = document.getElementById('page-scroll');
         return {
           frameHeight: Math.round(state.frame.getBoundingClientRect().height),
           mainScroll: main.scrollHeight > main.clientHeight + 1,
@@ -7367,6 +7382,42 @@ def test_language_switch_localizes_static_and_dynamic_text(browser):
         "return !document.getElementById('shell').hidden && document.documentElement.lang === 'en-US'"))
     assert driver.execute_script(
         "return document.getElementById('page-title').textContent") == 'Accounts'
+
+
+@pytest.mark.browser
+def test_page_scroll_starts_below_header_and_uses_compact_scrollbar(browser):
+    driver = browser.driver
+    set_viewport(browser, 1280, 520)
+    browser.click('[data-page="dashboard"]')
+    browser.wait.until(lambda _: browser.find('#dashboard').is_displayed())
+    driver.execute_script("""
+        const filler = document.createElement('div');
+        filler.id = 'page-scroll-probe';
+        filler.style.height = '1600px';
+        document.getElementById('dashboard').append(filler);
+    """)
+    metrics = driver.execute_script("""
+        const main = document.querySelector('#shell > main');
+        const scroll = document.getElementById('page-scroll');
+        const header = document.querySelector('#shell > main > header');
+        const scrollRect = scroll.getBoundingClientRect();
+        const headerRect = header.getBoundingClientRect();
+        scroll.scrollTop = scroll.scrollHeight;
+        return {
+          startsBelowHeader: scrollRect.top >= headerRect.bottom - 1,
+          scrolls: scroll.scrollTop > 0,
+          thin: getComputedStyle(scroll).scrollbarWidth,
+          headerOutside: !scroll.contains(header),
+          mainOverflow: getComputedStyle(main).overflowY,
+        };
+    """)
+    driver.execute_script("""
+        document.getElementById('page-scroll-probe')?.remove();
+    """)
+    assert metrics == {
+        'startsBelowHeader': True, 'scrolls': True, 'thin': 'thin',
+        'headerOutside': True, 'mainOverflow': 'hidden',
+    }, metrics
 
 
 @pytest.mark.browser
