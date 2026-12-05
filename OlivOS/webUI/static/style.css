@@ -1332,7 +1332,7 @@ main {
   flex: 0 0 auto;
   align-items: center;
   gap: 12px;
-  margin: 0;
+  margin: 0 0 9px;
   padding: calc(var(--page-padding-block) + var(--safe-area-top, 0px)) var(--page-padding-inline) 10px;
   border-bottom: 1px solid var(--line);
   background: var(--bg);

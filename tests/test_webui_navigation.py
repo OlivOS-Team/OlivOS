@@ -7404,7 +7404,7 @@ def test_page_scroll_starts_below_header_and_uses_compact_scrollbar(browser):
         const headerRect = header.getBoundingClientRect();
         scroll.scrollTop = scroll.scrollHeight;
         return {
-          startsBelowHeader: scrollRect.top >= headerRect.bottom - 1,
+          startsBelowHeader: scrollRect.top >= headerRect.bottom + 8,
           scrolls: scroll.scrollTop > 0,
           thin: getComputedStyle(scroll).scrollbarWidth,
           headerOutside: !scroll.contains(header),
