@@ -2528,6 +2528,25 @@ body.performance-nav-open .performance-nav-toggle svg {
     --performance-fact-columns: 2;
   }
 }
+@media (min-width: 1101px) {
+  /* 桌面性能页把剩余高度交给工作台，页面本身不滚动，避免出现额外滚动条。 */
+  #page-scroll:has(> #performance:not([hidden])) {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  #performance:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+  #performance-content {
+    flex: 1 1 auto;
+    height: auto;
+    min-height: 0;
+  }
+}
 @media (max-width: 1100px) {
   .performance-workbench {
     grid-template-columns: minmax(0, 1fr);
