@@ -4725,12 +4725,23 @@ function logLineText(line) {
   return stripAnsi(formatted ?? line.text ?? '');
 }
 
-const LOG_PREFIX_PATTERN = /^\[([^\]]+)\]\s*-\s*\[([^\]]+)\]\s*([\s\S]*)$/;
+const LOG_SEPARATOR_PATTERN = /\s+-\s+/g;
+
+function logTagLabel(segment) {
+  const trimmed = segment.trim();
+  const wrapped = trimmed.match(/^\[([\s\S]*)\]$/) || trimmed.match(/^<([\s\S]*)>$/);
+  return (wrapped ? wrapped[1] : trimmed).trim();
+}
 
 function splitPrefixedLog(text) {
-  const match = String(text).match(LOG_PREFIX_PATTERN);
-  if (!match) return null;
-  return { label: match[1].trim(), time: match[2].trim(), body: match[3] };
+  const value = String(text);
+  const matches = [...value.matchAll(LOG_SEPARATOR_PATTERN)];
+  const last = matches[matches.length - 1];
+  if (!last || last.index <= 0) return null;
+  const labels = value.slice(0, last.index).split(LOG_SEPARATOR_PATTERN)
+    .map(logTagLabel).filter(Boolean);
+  if (!labels.length) return null;
+  return { labels, body: value.slice(last.index + last[0].length).trimStart() };
 }
 
 function logLineTime(line) {
@@ -4758,8 +4769,8 @@ function renderLogCards(container, lines, follow) {
     });
     const meta = element('span', null, {class: 'log-card-meta'});
     meta.append(rawElement('span', level, {class: 'log-card-level'}));
-    if (prefixed?.label && prefixed.label !== level) {
-      meta.append(rawElement('span', prefixed.label, {class: 'log-card-source'}));
+    for (const label of prefixed?.labels || []) {
+      meta.append(rawElement('span', label, {class: 'log-card-tag'}));
     }
     card.append(meta);
     card.append(rawElement('pre', prefixed?.body ?? text, {class: 'log-card-message'}));
@@ -4768,9 +4779,6 @@ function renderLogCards(container, lines, follow) {
       const timeNode = rawElement('time', time.display, {class: 'log-card-time'});
       if (time.datetime) timeNode.setAttribute('datetime', time.datetime);
       times.append(timeNode);
-    }
-    if (prefixed?.time) {
-      times.append(rawElement('time', prefixed.time, {class: 'log-card-time'}));
     }
     if (times.childElementCount) card.append(times);
     fragment.append(card);
@@ -4874,19 +4882,16 @@ function renderTerminalBubbles(container, lines, follow) {
     const time = logLineTime(line);
     const text = stripAnsi(line.text ?? '');
     const prefixed = splitPrefixedLog(text);
-    if (line.name || time.display || prefixed?.label || prefixed?.time) {
+    if (line.name || time.display || prefixed?.labels.length) {
       const head = element('header', null, {class: 'output-bubble-head'});
       if (line.name) head.append(rawElement('span', line.name, {class: 'output-bubble-name'}));
-      if (prefixed?.label && prefixed.label !== line.name) {
-        head.append(rawElement('span', prefixed.label, {class: 'output-bubble-source'}));
+      for (const label of prefixed?.labels || []) {
+        head.append(rawElement('span', label, {class: 'output-bubble-tag'}));
       }
       if (time.display) {
         const timeNode = rawElement('time', time.display, {class: 'output-bubble-time'});
         if (time.datetime) timeNode.setAttribute('datetime', time.datetime);
         head.append(timeNode);
-      }
-      if (prefixed?.time) {
-        head.append(rawElement('time', prefixed.time, {class: 'output-bubble-time'}));
       }
       bubble.append(head);
     }
@@ -4909,8 +4914,8 @@ function renderOutputCards(container, lines, follow) {
     if (line.name) {
       meta.append(rawElement('span', line.name, {class: 'log-card-level'}));
     }
-    if (prefixed?.label && prefixed.label !== line.name) {
-      meta.append(rawElement('span', prefixed.label, {class: 'log-card-source'}));
+    for (const label of prefixed?.labels || []) {
+      meta.append(rawElement('span', label, {class: 'log-card-tag'}));
     }
     if (meta.childElementCount) card.append(meta);
     card.append(rawElement('pre', prefixed?.body ?? text, {class: 'log-card-message'}));
@@ -4919,9 +4924,6 @@ function renderOutputCards(container, lines, follow) {
       const timeNode = rawElement('time', time.display, {class: 'log-card-time'});
       if (time.datetime) timeNode.setAttribute('datetime', time.datetime);
       times.append(timeNode);
-    }
-    if (prefixed?.time) {
-      times.append(rawElement('time', prefixed.time, {class: 'log-card-time'}));
     }
     if (times.childElementCount) card.append(times);
     fragment.append(card);

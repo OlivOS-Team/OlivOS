@@ -3415,7 +3415,7 @@ td .actions button {
   gap: 6px;
   min-width: 0;
 }
-.log-card-source {
+.log-card-tag {
   max-width: 12em;
   padding: 1px 6px;
   overflow: hidden;
@@ -3630,6 +3630,7 @@ td .actions button {
 }
 .output-bubble-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 8px;
   margin-bottom: 4px;
@@ -3639,7 +3640,7 @@ td .actions button {
 .output-bubble-name {
   font-weight: 600;
 }
-.output-bubble-source {
+.output-bubble-tag {
   color: var(--muted);
   font-weight: 600;
 }

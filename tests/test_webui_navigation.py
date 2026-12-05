@@ -1374,7 +1374,7 @@ def test_terminal_toolbar_reuses_output_controls(browser):
         state.terminalLogs = [
           {name: 'NapCat', time: 1764892800, text: 'terminal card line'},
           {name: '', time: 1764892801,
-           text: '[NapCat] - [2026/12/5 15:19:39] raw terminal line'},
+           text: '[NapCat] - [2026/12/5 15:19:39] - raw terminal line'},
         ];
         renderTerminalLogs();
     """)
@@ -1388,7 +1388,8 @@ def test_terminal_toolbar_reuses_output_controls(browser):
           datetime: cards[0].querySelector('.log-card-time').getAttribute('datetime'),
           rawText: cards[1].querySelector('.log-card-message').textContent,
           rawLabels: cards[1].querySelectorAll('.log-card-level').length,
-          rawSources: cards[1].querySelectorAll('.log-card-source').length,
+          rawTags: [...cards[1].querySelectorAll('.log-card-tag')]
+            .map((item) => item.textContent),
           rawTimes: cards[1].querySelectorAll('.log-card-time').length,
           count: document.getElementById('terminal-count').textContent,
           bubbles: document.querySelectorAll('#terminal-output .output-bubble').length,
@@ -1399,8 +1400,8 @@ def test_terminal_toolbar_reuses_output_controls(browser):
     assert log_card['datetime'], log_card
     assert log_card['rawText'] == 'raw terminal line', log_card
     assert log_card['rawLabels'] == 0, log_card
-    assert log_card['rawSources'] == 1, log_card
-    assert log_card['rawTimes'] == 2, log_card
+    assert log_card['rawTags'] == ['NapCat', '2026/12/5 15:19:39'], log_card
+    assert log_card['rawTimes'] == 1, log_card
     assert log_card['count'] == '2 / 500 条', log_card
     assert log_card['bubbles'] == 0, log_card
 
@@ -1460,7 +1461,7 @@ def test_terminal_toolbar_reuses_output_controls(browser):
     driver.execute_script("""
         state.terminalLogs = [
           {name: '甲', time: 1764892800, user_id: '88888888', text: 'self one'},
-          {name: '乙', time: 1764892801, user_id: '99999999', text: 'other'},
+          {name: '乙', time: 1764892801, user_id: '99999999', text: '[A] - <B> - other'},
           {name: 'BOT', time: 1764892802, text: 'bot'},
         ];
         renderTerminalLogs();
@@ -1477,10 +1478,15 @@ def test_terminal_toolbar_reuses_output_controls(browser):
           widths: bubbles.map((node) => node.getBoundingClientRect().width),
           selfRight: selfBubble.getBoundingClientRect().right,
           contentRight,
+          bubbleTags: [...bubbles[1].querySelectorAll('.output-bubble-tag')]
+            .map((node) => node.textContent),
+          bubbleText: bubbles[1].querySelector('.output-bubble-text').textContent,
         };
     """)
     assert max(geometry['widths']) < geometry['available'] * 0.5, geometry
     assert abs(geometry['selfRight'] - geometry['contentRight']) <= 1, geometry
+    assert geometry['bubbleTags'] == ['A', 'B'], geometry
+    assert geometry['bubbleText'] == 'other', geometry
     driver.execute_script("""
         const field = document.getElementById('virtual-user');
         field.value = '99999999';
@@ -1713,25 +1719,24 @@ def test_log_cards_parse_prefixed_source_and_time(browser):
         'level': 2,
         'time': 1764892800,
         'text': 'fallback',
-        'op_text': '[NapCat] - [2026/12/5 15:19:39] plugin started',
-        'cq_text': '[NapCat] - [2026/12/5 15:19:39] plugin started',
+        'op_text': '[NapCat] - [2026/12/5 15:19:39] - <group> - plugin started',
+        'cq_text': '[NapCat] - [2026/12/5 15:19:39] - <group> - plugin started',
     }])
     card = driver.execute_script("""
         const node = document.querySelector('#log-output .log-card');
         const times = [...node.querySelectorAll('.log-card-time')];
         return {
           label: node.querySelector('.log-card-level').textContent,
-          source: node.querySelector('.log-card-source')?.textContent,
+          tags: [...node.querySelectorAll('.log-card-tag')].map((item) => item.textContent),
           message: node.querySelector('.log-card-message').textContent,
           times: times.map((item) => item.textContent),
           datetime: times.map((item) => item.getAttribute('datetime')).filter(Boolean).length,
         };
     """)
     assert card['label'] == 'INFO', card
-    assert card['source'] == 'NapCat', card
+    assert card['tags'] == ['NapCat', '2026/12/5 15:19:39', 'group'], card
     assert card['message'] == 'plugin started', card
-    assert len(card['times']) == 2 and '2026/12/5 15:19:39' in card['times'], card
-    assert card['datetime'] == 1, card
+    assert len(card['times']) == 1 and card['datetime'] == 1, card
     driver.execute_script("localStorage.removeItem('olivos.webui.logView')")
 
 
