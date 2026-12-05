@@ -1261,9 +1261,6 @@ def test_terminal_toolbar_reuses_output_controls(browser):
 
     browser.click('[data-page="terminals"]')
     browser.wait.until(lambda _: browser.find('#terminals').is_displayed())
-    browser.wait.until(lambda _: len(driver.find_elements(
-        'css selector', '#terminal-tabs button')) == 1)
-    browser.find('#terminal-tabs button').click()
     browser.wait.until(lambda _: browser.find('#terminal-content').is_displayed())
 
     metrics = driver.execute_script("""
@@ -1273,16 +1270,11 @@ def test_terminal_toolbar_reuses_output_controls(browser):
         const view = document.getElementById('terminal-view-switch');
         const scroll = document.getElementById('terminal-scroll');
         const form = document.getElementById('terminal-form');
-        const tabs = document.getElementById('terminal-tabs');
-        const selectedTab = tabs.querySelector('button[aria-selected="true"]');
-        const selectedView = view.querySelector('[aria-pressed="true"]');
+        const picker = document.getElementById('terminal-picker');
         return {
-          tabsSegmented: tabs.classList.contains('segmented-switch'),
-          tabsHeight: tabs.getBoundingClientRect().height,
-          tabsRadius: getComputedStyle(tabs).borderRadius,
-          selectedTab: selectedTab.getAttribute('aria-selected'),
-          tabBackground: getComputedStyle(selectedTab).backgroundColor,
-          viewBackground: getComputedStyle(selectedView).backgroundColor,
+          pickerVisible: !picker.hidden,
+          pickerExpanded: picker.getAttribute('aria-expanded'),
+          pickerLabel: document.getElementById('terminal-picker-current').textContent,
           toggleTag: scroll.tagName,
           togglePressed: scroll.getAttribute('aria-pressed'),
           toggleHeight: toggle.getBoundingClientRect().height,
@@ -1309,11 +1301,9 @@ def test_terminal_toolbar_reuses_output_controls(browser):
     assert metrics['bubblesPressed'] == 'true', metrics
     assert metrics['hasCheckbox'] is False, metrics
     assert metrics['stateText'], metrics
-    assert metrics['tabsSegmented'] is True, metrics
-    assert abs(metrics['tabsHeight'] - 34) <= 1, metrics
-    assert metrics['tabsRadius'] == '7px', metrics
-    assert metrics['selectedTab'] == 'true', metrics
-    assert metrics['tabBackground'] == metrics['viewBackground'], metrics
+    assert metrics['pickerVisible'] is True, metrics
+    assert metrics['pickerExpanded'] == 'false', metrics
+    assert metrics['pickerLabel'] == '虚拟终端 · 34567', metrics
     assert abs(metrics['inputHeight'] - metrics['optionsHeight']) <= 1, metrics
     assert abs(metrics['sendHeight'] - metrics['optionsHeight']) <= 1, metrics
     order = driver.execute_script("""
@@ -1558,14 +1548,12 @@ def test_terminal_picker_uses_drawer_for_many_terminals(browser):
     layout = driver.execute_script("""
         const items = [...document.querySelectorAll('#terminal-drawer-list [role="option"]')];
         return {
-          tabsHidden: document.getElementById('terminal-tabs').hidden,
           pickerHidden: document.getElementById('terminal-picker').hidden,
           current: document.getElementById('terminal-picker-current').textContent,
           items: items.map((node) => node.textContent),
           selected: items.filter((node) => node.getAttribute('aria-selected') === 'true').length,
         };
     """)
-    assert layout['tabsHidden'] is True, layout
     assert layout['pickerHidden'] is False, layout
     assert layout['current'] == 'NapCat · 100000', layout
     assert layout['items'] == [f'NapCat · {100000 + index}' for index in range(6)], layout

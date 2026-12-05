@@ -6,7 +6,6 @@ const pageStorageKey = 'olivos.webui.page';
 const sidebarStorageKey = 'olivos.webui.sidebarCollapsed';
 const logViewStorageKey = 'olivos.webui.logView';
 const terminalViewStorageKey = 'olivos.webui.terminalView';
-const terminalTabsLimit = 4;
 const mobileSidebarQuery = window.matchMedia('(max-width: 800px), (orientation: portrait)');
 const performanceNavMobileQuery = window.matchMedia('(max-width: 800px)');
 const performanceFactColumnsQuery = window.matchMedia('(max-width: 1030px)');
@@ -4994,33 +4993,26 @@ function trapTerminalDrawerFocus(event) {
   }
 }
 function renderTerminals() {
-  const tabs = $('terminal-tabs');
   const list = $('terminal-drawer-list');
-  tabs.replaceChildren();
   list.replaceChildren();
   for (const terminal of state.terminals) {
-    const label = terminalLabel(terminal);
-    const selected = terminal === state.selected ? 'true' : 'false';
-    const tab = button(label, () => openTerminal(terminal));
-    tab.setAttribute('role', 'tab');
-    tab.setAttribute('aria-selected', selected);
-    tabs.append(tab);
-    const item = button(label, () => {
+    const item = button(terminalLabel(terminal), () => {
       setTerminalDrawerOpen(false, { restoreFocus: false });
       openTerminal(terminal);
     });
     item.setAttribute('role', 'option');
-    item.setAttribute('aria-selected', selected);
+    item.setAttribute('aria-selected', terminal === state.selected ? 'true' : 'false');
     list.append(item);
   }
-  const usePicker = state.terminals.length > terminalTabsLimit;
-  tabs.hidden = usePicker;
-  $('terminal-picker').hidden = !usePicker;
-  $('terminal-picker-current').textContent = state.selected ? terminalLabel(state.selected) : '';
-  if (!usePicker) setTerminalDrawerOpen(false, { restoreFocus: false });
-  $('terminal-empty').hidden = !!state.selected;
-  $('terminal-content').hidden = !state.selected;
-  if (!state.selected) closeStream('terminal');
+  const selected = Boolean(state.selected);
+  $('terminal-picker').hidden = !selected;
+  $('terminal-picker-current').textContent = selected ? terminalLabel(state.selected) : '';
+  $('terminal-empty').hidden = selected;
+  $('terminal-content').hidden = !selected;
+  if (!selected) {
+    setTerminalDrawerOpen(false, { restoreFocus: false });
+    closeStream('terminal');
+  }
 }
 function updateTerminalOptions(terminal = state.selected) {
   const virtual = terminal?.model === 'virtual_terminal';

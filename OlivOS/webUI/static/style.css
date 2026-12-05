@@ -3250,7 +3250,6 @@ td .actions button {
   flex: 1 1 0;
   min-height: 0;
 }
-#terminal-tabs,
 #terminal-content > .toolbar,
 #terminal-form {
   flex: 0 0 auto;
@@ -3391,10 +3390,6 @@ td .actions button {
 }
 :root[data-theme='dark'] .level-4 {
   color: #ff9090;
-}
-.terminal-tabs {
-  align-self: flex-start;
-  margin-bottom: 14px;
 }
 .terminal-picker {
   display: inline-flex;
