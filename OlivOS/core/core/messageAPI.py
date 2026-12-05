@@ -604,7 +604,9 @@ class Message_templet(object):
                         tmp_para_this = PARA.image(
                             file=str(self.get_from_dict(tmp_code_data_dict, ['file'])),
                             type=self.get_from_dict(tmp_code_data_dict, ['type'], None),
-                            url=self.get_from_dict(tmp_code_data_dict, ['url'], None)
+                            url=self.get_from_dict(tmp_code_data_dict, ['url'], None),
+                            width=self.get_from_dict(tmp_code_data_dict, ['width'], None),
+                            height=self.get_from_dict(tmp_code_data_dict, ['height'], None)
                         )
                     elif tmp_data_type_key == 'record':
                         tmp_para_this = PARA.record(
@@ -1226,17 +1228,19 @@ class PARA(object):
                 self['ext'] = ext
 
     class image(PARA_templet):
-        def __init__(self, file, type=None, url=None, cache=None, proxy=None, timeout=None):
-            PARA_templet.__init__(self, 'image', self.data_T(file, type, url, cache, proxy, timeout))
+        def __init__(self, file, type=None, url=None, cache=None, proxy=None, timeout=None, width=None, height=None):
+            PARA_templet.__init__(self, 'image', self.data_T(file, type, url, cache, proxy, timeout, width, height))
 
         class data_T(dict):
-            def __init__(self, file, type, url, cache, proxy, timeout):
+            def __init__(self, file, type, url, cache, proxy, timeout, width=None, height=None):
                 self['file'] = file
                 self['type'] = type
                 self['url'] = url
                 self['cache'] = cache
                 self['proxy'] = proxy
                 self['timeout'] = timeout
+                self['width'] = width
+                self['height'] = height
 
         def get_string_by_key(self, code_key):
             code_tmp = '[' + code_key + ':' + self.type
