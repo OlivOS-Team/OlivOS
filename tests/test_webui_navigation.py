@@ -7390,9 +7390,12 @@ def test_page_scroll_starts_below_header_and_uses_compact_scrollbar(browser):
         const header = document.querySelector('#shell > main > header');
         const scrollRect = scroll.getBoundingClientRect();
         const headerRect = header.getBoundingClientRect();
+        const statusRect = document.getElementById('connection').getBoundingClientRect();
         scroll.scrollTop = scroll.scrollHeight;
         return {
           startsBelowHeader: scrollRect.top >= headerRect.bottom + 8,
+          statusRightGap: innerWidth - statusRect.right,
+          headerPaddingRight: parseFloat(getComputedStyle(header).paddingRight),
           scrolls: scroll.scrollTop > 0,
           thin: getComputedStyle(scroll).scrollbarWidth,
           headerOutside: !scroll.contains(header),
@@ -7402,10 +7405,12 @@ def test_page_scroll_starts_below_header_and_uses_compact_scrollbar(browser):
     driver.execute_script("""
         document.getElementById('page-scroll-probe')?.remove();
     """)
-    assert metrics == {
-        'startsBelowHeader': True, 'scrolls': True, 'thin': 'thin',
-        'headerOutside': True, 'mainOverflow': 'hidden',
-    }, metrics
+    assert metrics['startsBelowHeader'] is True, metrics
+    assert metrics['scrolls'] is True, metrics
+    assert metrics['thin'] == 'thin', metrics
+    assert metrics['headerOutside'] is True, metrics
+    assert metrics['mainOverflow'] == 'hidden', metrics
+    assert metrics['statusRightGap'] >= metrics['headerPaddingRight'] + 20, metrics
 
 
 @pytest.mark.browser

@@ -1379,6 +1379,8 @@ header h1 {
 }
 #connection {
   flex: 0 0 auto;
+  /* 为右上角托盘悬浮控件留出固定退让距离。 */
+  margin-right: 24px;
   font-size: 12px;
   color: var(--muted);
 }
