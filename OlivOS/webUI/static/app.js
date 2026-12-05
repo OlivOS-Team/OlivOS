@@ -68,10 +68,19 @@ function storedLogViewMode() {
 }
 function storedTerminalViewMode() {
   try {
-    return localStorage.getItem(terminalViewStorageKey) === 'text' ? 'text' : 'bubbles';
+    const value = localStorage.getItem(terminalViewStorageKey);
+    return ['bubbles', 'cards', 'text'].includes(value) ? value : '';
   } catch {
-    return 'bubbles';
+    return '';
   }
+}
+function terminalUsesConversation(terminal = state.selected) {
+  return terminal?.model === 'virtual_terminal';
+}
+function terminalViewModeFor(terminal = state.selected) {
+  const allowed = terminalUsesConversation(terminal) ? ['bubbles', 'text'] : ['cards', 'text'];
+  const stored = storedTerminalViewMode();
+  return allowed.includes(stored) ? stored : allowed[0];
 }
 const state = {
   token: '',
@@ -109,7 +118,7 @@ const state = {
   logMessageMode: 'op',
   logViewMode: storedLogViewMode(),
   terminalLogs: [],
-  terminalViewMode: storedTerminalViewMode(),
+  terminalViewMode: 'cards',
   limit: 500,
   dirty: false,
   accountEditGeneration: 0,
@@ -4860,22 +4869,54 @@ function renderTerminalBubbles(container, lines, follow) {
   container.classList.add('output-bubbles');
   container.scrollTop = follow ? container.scrollHeight : scrollTop;
 }
+function renderOutputCards(container, lines, follow) {
+  const scrollTop = container.scrollTop;
+  const fragment = document.createDocumentFragment();
+  for (const line of lines) {
+    const card = rawElement('article', null, {class: 'log-card output-card'});
+    const time = logLineTime(line);
+    card.append(rawElement('span', line.name || t('终端'), {class: 'log-card-level'}));
+    card.append(rawElement('pre', stripAnsi(line.text ?? ''), {class: 'log-card-message'}));
+    if (time.display) {
+      const timeNode = rawElement('time', time.display, {class: 'log-card-time'});
+      if (time.datetime) timeNode.setAttribute('datetime', time.datetime);
+      card.append(timeNode);
+    }
+    fragment.append(card);
+  }
+  container.replaceChildren(fragment);
+  container.classList.remove('output-bubbles');
+  container.scrollTop = follow ? container.scrollHeight : scrollTop;
+}
 function renderTerminalLogs() {
   const output = $('terminal-output');
-  if (state.terminalViewMode === 'bubbles') {
-    renderTerminalBubbles(output, state.terminalLogs, controlPressed('terminal-scroll'));
+  const follow = controlPressed('terminal-scroll');
+  const conversation = terminalUsesConversation();
+  if (conversation && state.terminalViewMode === 'bubbles') {
+    renderTerminalBubbles(output, state.terminalLogs, follow);
+  } else if (!conversation && state.terminalViewMode === 'cards') {
+    renderOutputCards(output, state.terminalLogs, follow);
   } else {
     output.classList.remove('output-bubbles');
-    renderOutput(output, state.terminalLogs, controlPressed('terminal-scroll'));
+    renderOutput(output, state.terminalLogs, follow);
   }
-}
-function updateTerminalViewControl() {
-  document.querySelectorAll('#terminal-view-switch [data-terminal-view]').forEach((button) => {
-    button.setAttribute('aria-pressed', String(button.dataset.terminalView === state.terminalViewMode));
+  $('terminal-count').textContent = t('{0} / {1} 条', {
+    0: state.terminalLogs.length,
+    1: state.limit,
   });
 }
+function updateTerminalViewControl() {
+  const conversation = terminalUsesConversation();
+  $('terminal-view-switch').hidden = !conversation;
+  $('terminal-log-view-switch').hidden = conversation;
+  document.querySelectorAll('[data-terminal-view]').forEach((button) => {
+    button.setAttribute('aria-pressed', String(button.dataset.terminalView === state.terminalViewMode));
+  });
+  $('terminal-count-wrap').hidden = conversation;
+}
 function setTerminalViewMode(mode) {
-  state.terminalViewMode = mode === 'text' ? 'text' : 'bubbles';
+  const allowed = terminalUsesConversation() ? ['bubbles', 'text'] : ['cards', 'text'];
+  state.terminalViewMode = allowed.includes(mode) ? mode : allowed[0];
   try {
     localStorage.setItem(terminalViewStorageKey, state.terminalViewMode);
   } catch {
@@ -4913,18 +4954,23 @@ function renderTerminals() {
   $('terminal-content').hidden = !state.selected;
   if (!state.selected) closeStream('terminal');
 }
+function updateTerminalOptions(terminal = state.selected) {
+  const virtual = terminal?.model === 'virtual_terminal';
+  $('terminal-options').open = false;
+  $('virtual-options-fields').hidden = !virtual;
+  $('terminal-options-empty').hidden = Boolean(virtual);
+}
 function openTerminal(terminal) {
   state.selected = terminal;
   rememberPage();
   state.terminalLogs = [];
+  state.terminalViewMode = terminalViewModeFor(terminal);
   renderTerminals();
+  updateTerminalViewControl();
+  updateTerminalOptions(terminal);
   $('terminal-output').replaceChildren();
   $('terminal-state').textContent = t('正在连接…');
   $('terminal-qr-wrap').hidden = !(terminal.qrcode || terminal.qrcode_url);
-  const virtual = terminal.model === 'virtual_terminal';
-  $('terminal-options').open = false;
-  $('virtual-options-fields').hidden = !virtual;
-  $('terminal-options-empty').hidden = virtual;
   stream(
     'terminal',
     `/ws/terminal/${encodeURIComponent(terminal.model)}/${encodeURIComponent(terminal.hash)}`,
@@ -7342,6 +7388,10 @@ bind('terminal-scroll', (ev) => {
   renderTerminalLogs();
 }, 'click');
 bind('terminal-view-switch', (ev) => {
+  const button = ev.target.closest('[data-terminal-view]');
+  if (button) setTerminalViewMode(button.dataset.terminalView);
+}, 'click');
+bind('terminal-log-view-switch', (ev) => {
   const button = ev.target.closest('[data-terminal-view]');
   if (button) setTerminalViewMode(button.dataset.terminalView);
 }, 'click');

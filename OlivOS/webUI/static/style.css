@@ -3327,6 +3327,11 @@ main:has(> #terminals:not([hidden])) {
   background: var(--log-level-color);
   color: #fff;
 }
+.output-card .log-card-level {
+  max-width: 12em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .log-card-time {
   grid-column: 3;
   grid-row: 1;

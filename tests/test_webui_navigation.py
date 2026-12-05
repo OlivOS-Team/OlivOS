@@ -1298,12 +1298,17 @@ def test_terminal_toolbar_reuses_output_controls(browser):
     assert metrics['stateText'], metrics
     order = driver.execute_script("""
         const view = document.getElementById('terminal-view-switch');
+        const toggle = document.querySelector('#terminal-content .output-toolbar .output-toggle');
         return {
           first: view.querySelector('[data-terminal-view]').dataset.terminalView,
-          beforeToggle: view.nextElementSibling?.classList.contains('output-toggle'),
+          logSwitchAfter: view.nextElementSibling?.id === 'terminal-log-view-switch',
+          beforeToggle: Boolean(
+            view.compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING),
         };
     """)
-    assert order == {'first': 'bubbles', 'beforeToggle': True}, order
+    assert order == {
+        'first': 'bubbles', 'logSwitchAfter': True, 'beforeToggle': True,
+    }, order
 
     options = driver.execute_script("""
         const options = document.getElementById('terminal-options');
@@ -1332,19 +1337,65 @@ def test_terminal_toolbar_reuses_output_controls(browser):
     driver.execute_script("document.getElementById('terminal-options').open = false;")
 
     driver.execute_script("""
-        state.terminals[0].model = 'napcat';
-        openTerminal(state.terminals[0]);
+        state.selected.model = 'napcat';
+        state.terminalViewMode = terminalViewModeFor(state.selected);
+        updateTerminalViewControl();
+        updateTerminalOptions(state.selected);
     """)
     fallback = driver.execute_script("""
         return {
           fields: document.getElementById('virtual-options-fields').hidden,
           empty: document.getElementById('terminal-options-empty').hidden,
+          bubblesHidden: document.getElementById('terminal-view-switch').hidden,
+          cardsVisible: !document.getElementById('terminal-log-view-switch').hidden,
+          cardsPressed: document.querySelector(
+            '#terminal-log-view-switch [data-terminal-view="cards"]').getAttribute('aria-pressed'),
+          textPressed: document.querySelector(
+            '#terminal-log-view-switch [data-terminal-view="text"]').getAttribute('aria-pressed'),
+          countVisible: !document.getElementById('terminal-count-wrap').hidden,
         };
     """)
-    assert fallback == {'fields': True, 'empty': False}, fallback
+    assert fallback == {
+        'fields': True, 'empty': False, 'bubblesHidden': True, 'cardsVisible': True,
+        'cardsPressed': 'true', 'textPressed': 'false', 'countVisible': True,
+    }, fallback
     driver.execute_script("""
-        state.terminals[0].model = 'virtual_terminal';
-        openTerminal(state.terminals[0]);
+        closeStream('terminal');
+        state.terminalLogs = [
+          {name: 'NapCat', time: 1764892800, text: 'terminal card line'},
+        ];
+        renderTerminalLogs();
+    """)
+    log_cards = driver.find_elements('css selector', '#terminal-output .log-card')
+    assert len(log_cards) == 1
+    log_card = driver.execute_script("""
+        const card = document.querySelector('#terminal-output .log-card');
+        return {
+          label: card.querySelector('.log-card-level').textContent,
+          text: card.querySelector('.log-card-message').textContent,
+          datetime: card.querySelector('.log-card-time').getAttribute('datetime'),
+          count: document.getElementById('terminal-count').textContent,
+          bubbles: document.querySelectorAll('#terminal-output .output-bubble').length,
+        };
+    """)
+    assert log_card['label'] == 'NapCat', log_card
+    assert log_card['text'] == 'terminal card line', log_card
+    assert log_card['datetime'], log_card
+    assert log_card['count'] == '1 / 500 条', log_card
+    assert log_card['bubbles'] == 0, log_card
+
+    browser.click('#terminal-log-view-switch [data-terminal-view="text"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.terminalViewMode') == 'text')
+    assert len(driver.find_elements('css selector', '#terminal-output .log-line')) == 1
+    assert not driver.find_elements('css selector', '#terminal-output .log-card')
+    browser.click('#terminal-log-view-switch [data-terminal-view="cards"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.terminalViewMode') == 'cards')
+
+    driver.execute_script("""
+        state.selected.model = 'virtual_terminal';
+        state.terminalViewMode = terminalViewModeFor(state.selected);
+        updateTerminalViewControl();
+        updateTerminalOptions(state.selected);
     """)
 
     driver.execute_script("""

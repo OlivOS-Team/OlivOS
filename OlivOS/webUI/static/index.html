@@ -852,6 +852,13 @@
                 <button type="button" data-terminal-view="text" aria-pressed="false"
                         data-i18n="纯文本">纯文本</button>
               </div>
+              <div id="terminal-log-view-switch" class="segmented-switch output-view-switch"
+                   role="group" aria-label="终端显示方式" data-i18n-aria-label="终端显示方式" hidden>
+                <button type="button" data-terminal-view="cards" aria-pressed="true"
+                        data-i18n="卡片">卡片</button>
+                <button type="button" data-terminal-view="text" aria-pressed="false"
+                        data-i18n="纯文本">纯文本</button>
+              </div>
               <div class="segmented-switch output-toggle">
                 <button id="terminal-scroll" type="button" aria-pressed="true">
                   <span data-i18n="自动滚动">自动滚动</span>
@@ -862,6 +869,9 @@
               </div>
               <div class="segmented-switch output-status">
                 <span id="terminal-state"></span>
+              </div>
+              <div id="terminal-count-wrap" class="segmented-switch output-status" hidden>
+                <span id="terminal-count"></span>
               </div>
             </div>
             <div
