@@ -3379,6 +3379,7 @@ main:has(> #logs:not([hidden])) {
 .output-bubbles {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: 10px;
 }
 .output-bubble {

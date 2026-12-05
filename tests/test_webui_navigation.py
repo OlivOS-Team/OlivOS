@@ -1306,6 +1306,7 @@ def test_terminal_toolbar_reuses_output_controls(browser):
     assert order == {'first': 'bubbles', 'beforeToggle': True}, order
 
     driver.execute_script("""
+        closeStream('terminal');
         state.terminalLogs = Array.from({length: 60}, (_, index) => ({
           name: 'NapCat', time: 1764892800 + index,
           text: `terminal line ${index} ` + 'x'.repeat(80),
@@ -1317,10 +1318,17 @@ def test_terminal_toolbar_reuses_output_controls(browser):
     assert len(bubbles) == 60
     assert not driver.find_elements('css selector', '#terminal-output .log-line')
     assert not driver.find_elements('css selector', '#terminal-output .log-card')
-    first = bubbles[0]
-    assert first.find_element('css selector', '.output-bubble-name').text == 'NapCat'
-    assert first.find_element('css selector', '.output-bubble-time').get_attribute('datetime')
-    assert 'terminal line 0' in first.find_element('css selector', '.output-bubble-text').text
+    first = driver.execute_script("""
+        const bubble = document.querySelector('#terminal-output .output-bubble');
+        return {
+          name: bubble.querySelector('.output-bubble-name').textContent,
+          datetime: bubble.querySelector('.output-bubble-time').getAttribute('datetime'),
+          text: bubble.querySelector('.output-bubble-text').textContent,
+        };
+    """)
+    assert first['name'] == 'NapCat', first
+    assert first['datetime'], first
+    assert 'terminal line 0' in first['text'], first
 
     browser.click('#terminal-scroll')
     browser.wait.until(lambda _: driver.execute_script(
@@ -1345,6 +1353,21 @@ def test_terminal_toolbar_reuses_output_controls(browser):
         renderTerminalLogs();
     """)
     assert self_flags() == [True, False, False], self_flags()
+    geometry = driver.execute_script("""
+        const output = document.getElementById('terminal-output');
+        const bubbles = [...output.querySelectorAll('.output-bubble')];
+        const selfBubble = output.querySelector('.output-bubble-self');
+        const contentRight = output.getBoundingClientRect().right -
+          parseFloat(getComputedStyle(output).paddingRight);
+        return {
+          available: output.clientWidth,
+          widths: bubbles.map((node) => node.getBoundingClientRect().width),
+          selfRight: selfBubble.getBoundingClientRect().right,
+          contentRight,
+        };
+    """)
+    assert max(geometry['widths']) < geometry['available'] * 0.5, geometry
+    assert abs(geometry['selfRight'] - geometry['contentRight']) <= 1, geometry
     driver.execute_script("""
         const field = document.getElementById('virtual-user');
         field.value = '99999999';
