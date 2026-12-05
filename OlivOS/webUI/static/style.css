@@ -355,6 +355,9 @@ p {
   font-size: 12px;
   white-space: nowrap;
 }
+[data-i18n-only][hidden] {
+  display: none !important;
+}
 .brand-logo {
   display: block;
   width: 64px;
@@ -424,7 +427,7 @@ aside {
 }
 .sidebar-head {
   flex: 0 0 auto;
-  padding: calc(24px + var(--safe-area-top, 0px)) 16px 12px;
+  padding: calc(15px + var(--safe-area-top, 0px)) 16px 15px;
   border-bottom: 1px solid var(--line);
   background: var(--panel);
   display: flex;
@@ -440,6 +443,13 @@ aside .brand {
 aside .brand-logo {
   width: 44px;
   height: 44px;
+}
+aside .brand-text strong {
+  line-height: 1.1;
+}
+aside .brand-text span {
+  margin-top: 2px;
+  line-height: 1.2;
 }
 .sidebar-close {
   display: none;
@@ -1007,8 +1017,14 @@ nav h2 {
       color 120ms ease,
       box-shadow 120ms ease;
   }
+  .sidebar-footer {
+    gap: 4px;
+    padding-top: 8px;
+    padding-bottom: 12px;
+  }
   .sidebar-footer > .sidebar-action {
-    min-height: 39px;
+    min-height: 35px;
+    padding-block: 6px;
     overflow: hidden;
     transition:
       padding-inline 180ms ease,
@@ -3676,9 +3692,6 @@ dialog::backdrop {
       transform 180ms ease,
       visibility 0s linear 180ms;
   }
-  .sidebar-head {
-    padding: calc(16px + var(--safe-area-top, 0px)) 16px 12px;
-  }
   .sidebar-scroll {
     gap: 20px;
     padding: 12px 16px 12px;
@@ -3911,4 +3924,18 @@ dialog::backdrop {
   margin-top: 4px;
   color: var(--muted);
   font-size: 12px;
+}
+
+/* 极矮的桌面视口优先保证插件页仍可完整滚入视野；底栏压缩为三行紧凑操作。 */
+@media (min-width: 801px) and (orientation: landscape) and (max-height: 600px) {
+  .sidebar-footer {
+    gap: 2px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+  }
+  .sidebar-footer > .sidebar-action {
+    min-height: 30px;
+    padding-block: 3px;
+    font-size: 12px;
+  }
 }

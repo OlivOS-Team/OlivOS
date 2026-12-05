@@ -16,6 +16,7 @@ from flask import abort, g, jsonify, request
 
 from OlivOS.core.core import opkAPI
 from . import resourceAPI
+from OlivOS.core.L10N import L10NAPI
 
 STAGE_URL = '/api/plugins/upload/stage'
 STAGE_TTL = 15 * 60
@@ -74,7 +75,7 @@ class StageStore:
             path = path / part
             path.mkdir(exist_ok=True)
             if not _directory(self.root, path):
-                raise ValueError('插件上传暂存目录不可用：目录或其上级不能是链接')
+                raise ValueError(L10NAPI.t('The plugin upload staging directory is unavailable: neither it nor its parent may be a link'))  # noqa: E501
 
     def _staged_bytes(self):
         return sum(item.get('size', 0) for item in self.active().values())
@@ -82,10 +83,12 @@ class StageStore:
     def save(self, stream):
         self.expire()
         if len(self.items) >= MAX_STAGE_ITEMS:
-            raise ValueError(f'同时暂存的上传文件过多（上限 {MAX_STAGE_ITEMS} 个），请先提交或清空草稿')
+            raise ValueError(L10NAPI.t(
+                'Too many upload files are staged at once (limit {0}); submit or clear the draft first',
+                MAX_STAGE_ITEMS))
         remaining = MAX_STAGE_BYTES - self._staged_bytes()
         if remaining <= 0:
-            raise ValueError('上传暂存空间已达上限，请先提交或清空草稿')
+            raise ValueError(L10NAPI.t('Upload staging space is full; submit or clear the draft first'))
         self._prepare()
         upload_id = uuid4().hex
         directory = self.path / upload_id
@@ -101,7 +104,7 @@ class StageStore:
                         break
                     written += len(chunk)
                     if written > max_bytes:
-                        raise ValueError('上传文件超过单文件或暂存总空间上限')
+                        raise ValueError(L10NAPI.t('The uploaded file exceeds the per-file or total staging limit'))
                     output.write(chunk)
         except BaseException:
             # 即使磁盘满或文件被锁定，也保留原始写入错误。
@@ -131,7 +134,7 @@ class StageStore:
         if (_directory(self.root, path.parent) and _stamp(_stat(path)) == item['stamp']
                 and not resourceAPI.is_link(path)):
             return path
-        raise ValueError('暂存文件已被修改或移除，请重新上传')
+        raise ValueError(L10NAPI.t('The staged file was modified or removed; upload it again'))
 
     def discard(self, upload_id):
         if upload_id not in self.items:
@@ -193,7 +196,7 @@ def _file_metadata(path, *, packed, fallback):
             manifest, namespace, nested = package['manifest'], package['namespace'], package['nested']
         else:
             if _stat(path) is not None and (resourceAPI.is_link(path) or not path.is_file()):
-                raise ValueError('app.json 必须为普通文件，不能是链接')
+                raise ValueError(L10NAPI.t('app.json must be a regular file, not a link'))
             manifest = opkAPI.load_app_json_file(path)
             namespace, _ = opkAPI.validate_manifest(manifest, fallback)
         metadata = _metadata(manifest, namespace)
@@ -281,7 +284,7 @@ def _placement(files, namespace, target):
     errors, existing = [], []
     folders = {item['path'] for item in files['folders']}
     if not isinstance(target, str) or target not in folders:
-        errors.append('上传目标必须是现有分类目录，不能选择源码插件目录或链接')
+        errors.append(L10NAPI.t('The upload target must be an existing category directory, not a source plugin directory or link'))  # noqa: E501
     if namespace is None:
         return errors, existing, []
     folded = namespace.casefold()
@@ -293,15 +296,20 @@ def _placement(files, namespace, target):
             path = item['path'] or 'plugin/app'
             clashes = dict.fromkeys(name for name in identities if name.casefold() == folded and name != namespace)
             if clashes:
-                errors.append(f'{namespace} 与现有插件 {" / ".join(clashes)}（{path}）大小写冲突；'
-                              'namespace 和文件名必须与现有插件大小写完全一致')
+                errors.append(L10NAPI.t(
+                    '"{0}" conflicts with existing plugin "{1}" ({2}) case-insensitively; '
+                    'namespace and filename must match the existing plugin exactly',
+                    namespace, ' / '.join(clashes), path))
             if not packed and item['namespace'] == namespace:
-                errors.append(f'已存在同 namespace 的源码插件：{path}')
+                errors.append(L10NAPI.t(
+                    'A source plugin with the same namespace already exists: {0}', path))
             if packed and item['namespace'] == namespace:
                 existing.append(item)
             elif (packed and isinstance(target, str) and item['parent_dir'] == target
                   and item['filename'].casefold() == f'{namespace}.opk'.casefold()):
-                errors.append(f'目标位置已被不同 namespace 的 OPK 占用：{path}（{item["namespace"]}）')
+                errors.append(L10NAPI.t(
+                    'The target is occupied by an OPK with a different namespace: {0} ({1})',
+                    path, item['namespace']))
     options = []
     if isinstance(target, str) and any(item['parent_dir'] != target for item in existing):
         options = list(dict.fromkeys([target, *(item['parent_dir'] for item in existing)]))
@@ -341,19 +349,19 @@ def _opk_path(host, relative, expected):
     root = host.root / 'plugin/app'
     path = root / relative
     if not _directory(host.root, path.parent):
-        raise ValueError('插件文件所在目录不存在，或目录路径包含链接')
+        raise ValueError(L10NAPI.t('The plugin file directory does not exist or contains a link'))
     parent = path.parent
     while True:
         if _stat(parent / 'app.json') is not None:
-            raise ValueError('不能写入或删除源码插件目录中的文件')
+            raise ValueError(L10NAPI.t('Cannot write or delete files in a source plugin directory'))
         if parent == root:
             break
         parent = parent.parent
     info = _stat(path)
     if info is not None and (not stat.S_ISREG(info.st_mode) or resourceAPI.is_link(path)):
-        raise ValueError('目标必须是普通 .opk 文件，不能是目录或链接')
+        raise ValueError(L10NAPI.t('The target must be a regular .opk file, not a directory or link'))
     if _stamp(info) != expected:
-        raise ValueError('插件文件已在本次操作期间被修改，请刷新目录后重试')
+        raise ValueError(L10NAPI.t('Plugin files changed during this operation; refresh the directory and retry'))
     return path
 
 
@@ -364,30 +372,30 @@ def _validate(host, body, files, stamps):
     errors = result['errors']
     item_errors = result['item_errors']
     if not isinstance(body, dict) or not isinstance(body.get('revision'), str):
-        errors.append('请先读取插件文件列表及 revision')
+        errors.append(L10NAPI.t('Read the plugin file list and revision first'))
         return result, writes, deletes, dedup
     if body['revision'] != files['revision']:
-        message = '磁盘插件文件已变更，请刷新目录并重新检查待执行变更'
+        message = L10NAPI.t('Disk plugin files changed; refresh the directory and review pending changes again')
         result.update(conflict=True, error=message)
         errors.append(message)
         return result, writes, deletes, dedup
     uploads, removals = body.get('uploads', []), body.get('deletes', [])
     if not isinstance(uploads, list) or not isinstance(removals, list):
-        errors.append('上传和删除操作必须是列表')
+        errors.append(L10NAPI.t('Upload and delete operations must be lists'))
         return result, writes, deletes, dedup
     if not uploads and not removals:
-        errors.append('至少需要一个上传或删除操作')
+        errors.append(L10NAPI.t('At least one upload or delete operation is required'))
     active = host.plugin_stage.active()
     by_path = {item['path']: item for item in files['opks']}
     by_filename = {(item['parent_dir'], item['filename'].casefold()): item['path'] for item in by_path.values()}
     names = {}
     for index, upload in enumerate(uploads, 1):
         if not isinstance(upload, dict) or not isinstance(upload.get('upload_id'), str):
-            errors.append(f'第 {index} 个上传项目缺少 upload_id')
+            errors.append(L10NAPI.t('Upload item {0} is missing upload_id', index))
             continue
         upload_id = upload['upload_id']
         if upload_id not in active:
-            item_errors[upload_id] = ['上传暂存不存在或已过期，请重新上传']
+            item_errors[upload_id] = [L10NAPI.t('The upload staging does not exist or expired; upload again')]
             continue
         item = active[upload_id]
         summary = item['summary']
@@ -400,20 +408,22 @@ def _validate(host, body, files, stamps):
         key = namespace.casefold()
         if key in names:
             previous, old_name = names[key]
-            message = (f'同批次不能重复上传 {namespace}' if old_name == namespace else
-                       f'同批次上传存在大小写冲突：{old_name} / {namespace}')
+            message = (L10NAPI.t('The same batch cannot upload {0} twice', namespace)
+                       if old_name == namespace else
+                       L10NAPI.t('The same batch has a case-insensitive upload conflict: {0} / {1}',
+                                 old_name, namespace))
             failures.append(message)
             if previous != upload_id:
                 item_errors.setdefault(previous, []).append(message)
         else:
             names[key] = upload_id, namespace
         if summary['binary_warnings'] and upload.get('confirm_binaries') is not True:
-            failures.append('请确认允许安装含二进制文件或脚本的插件')
+            failures.append(L10NAPI.t('Confirm that plugins containing binaries or scripts may be installed'))
         final_dir = target
         if options:
             final_dir = upload.get('keep_dir')
             if final_dir not in options:
-                failures.append('请选择最终保留目录；其他位置的同名 OPK 将被删除')
+                failures.append(L10NAPI.t('Choose the final directory to keep; same-name OPKs elsewhere will be deleted'))  # noqa: E501
         if failures:
             item_errors.setdefault(upload_id, []).extend(failures)
             continue
@@ -425,7 +435,9 @@ def _validate(host, body, files, stamps):
             # 在不区分后缀大小写的文件系统上，显式识别同一个文件，而不是写入后将其再删除。
             actual = _stamp(_stat(host.root / 'plugin/app' / destination))
             if actual is not None and other not in matching:
-                raise ValueError(f'目标文件已被其他插件、目录或链接占用：{other or destination}')
+                raise ValueError(L10NAPI.t(
+                    'The target file is occupied by another plugin, directory, or link: {0}',
+                    other or destination))
             same_file = other if other and actual == stamps[other] else destination
             pending_dedup = matching - {same_file}
             host.plugin_stage.source(item)
@@ -438,15 +450,17 @@ def _validate(host, body, files, stamps):
         writes[same_file] = item
         plan['will_overwrite' if same_file in stamps else 'will_write'].append(same_file)
         plan['warnings'].extend(f'{summary["filename"]}：{warning}' for warning in summary['warnings'])
-        plan['warnings'].extend(f'{summary["filename"]} 含敏感文件：{name}' for name in summary['binary_warnings'])
+        plan['warnings'].extend(L10NAPI.t(
+            '{0} contains sensitive files: {1}', summary['filename'], name)
+            for name in summary['binary_warnings'])
         for path in pending_dedup:
             dedup[path] = upload_id
     for path in removals:
         if not isinstance(path, str):
-            errors.append('待删除项必须是相对于 plugin/app 的 .opk 文件路径')
+            errors.append(L10NAPI.t('Delete targets must be .opk paths relative to plugin/app'))
             continue
         if path not in by_path:
-            item_errors[path] = ['只允许删除真实存在的 .opk 文件，不能删除源码插件、目录或链接']
+            item_errors[path] = [L10NAPI.t('Only existing .opk files may be deleted; source plugins, directories and links are not allowed')]  # noqa: E501
             continue
         try:
             _opk_path(host, path, stamps[path])
@@ -458,10 +472,10 @@ def _validate(host, body, files, stamps):
     plan['will_delete'] = list(deletes)
     plan['will_dedup_delete'] = sorted(dedup)
     for path in writes.keys() & dedup.keys():
-        item_errors.setdefault(writes[path]['upload_id'], []).append(f'其他上传操作也会删除此文件：{path}')
+        item_errors.setdefault(writes[path]['upload_id'], []).append(L10NAPI.t('Other upload operations will also delete this file: {0}', path))  # noqa: E501
     result['ok'] = not errors and not item_errors
     if not result['ok']:
-        result.setdefault('error', errors[0] if errors else '待执行变更存在错误')
+        result.setdefault('error', errors[0] if errors else L10NAPI.t('Pending changes contain errors'))
     return result, writes, deletes, dedup
 
 
@@ -476,7 +490,7 @@ def _commit(host, writes, deletes, dedup, files, stamps):
             source = host.plugin_stage.source(item)
             destination = _opk_path(host, relative, stamps.get(relative))
             opkAPI.rebuild_opk_file(source, destination)
-            host.log(2, f'WebUI 已安装 OPK [{namespace}]：{relative}')
+            host.log(2, L10NAPI.t('WebUI installed OPK [{0}]: {1}', namespace, relative))
             entry['ok'] = True
             installed.add(upload_id)
         except (OSError, ValueError) as error:
@@ -486,11 +500,11 @@ def _commit(host, writes, deletes, dedup, files, stamps):
     for relative in sorted(set(dedup) | deletes.keys()):
         entry = {'action': 'delete', 'path': relative, 'ok': False}
         if relative in dedup and dedup[relative] not in installed:
-            entry['error'] = '新 OPK 写入失败，已保留原副本'
+            entry['error'] = L10NAPI.t('Failed to write the new OPK; the original copy was preserved')
         else:
             try:
                 _opk_path(host, relative, stamps[relative]).unlink()
-                host.log(2, f'WebUI 已删除 OPK [{namespaces[relative]}]：{relative}')
+                host.log(2, L10NAPI.t('WebUI deleted OPK [{0}]: {1}', namespaces[relative], relative))
                 entry['ok'] = True
             except (OSError, ValueError) as error:
                 entry['error'] = str(error)
@@ -502,12 +516,12 @@ def _commit(host, writes, deletes, dedup, files, stamps):
         try:
             host.plugin_stage.discard(upload_id)
         except OSError as error:
-            host.log(3, f'无法清理已提交的 OPK 暂存 [{upload_id}]：{error.strerror}')
+            host.log(3, L10NAPI.t('Unable to clean the submitted OPK staging [{0}]: {1}', upload_id, error.strerror))
             host.plugin_stage.items[upload_id]['deadline'] = 0  # 后续维护再次清理，不能再次提交。
     try:
         snapshot, _ = _scan(host)
     except OSError:
-        return {'ok': False, 'error': '操作已执行，但无法读取最新目录快照，请刷新目录', 'applied': applied,
+        return {'ok': False, 'error': L10NAPI.t('The operation completed but the latest directory snapshot could not be read; refresh the directory'), 'applied': applied,  # noqa: E501
                 'revision': None, 'reload_required': bool(host.plugin_files_changed_at)}
     return {'ok': all(item['ok'] for item in applied), 'applied': applied, 'revision': snapshot['revision'],
             'reload_required': snapshot['reload_required']}
@@ -532,21 +546,21 @@ def register_routes(host):
     def stage():
         upload = request.files.get('file')
         if upload is None or not upload.filename or not upload.filename.lower().endswith('.opk'):
-            return jsonify(error='仅支持 .opk 文件，不接受 .zip'), 400
+            return jsonify(error=L10NAPI.t('Only .opk files are supported; .zip is not accepted')), 400
         if not _safe_name(upload.filename):
-            return jsonify(error='上传的 .opk 文件名无效，请先重命名'), 400
+            return jsonify(error=L10NAPI.t('The uploaded .opk filename is invalid; rename it first')), 400
         source = request.form.get('source', 'manual')
         if source not in ('manual', 'market'):
-            return jsonify(error='上传来源无效'), 400
+            return jsonify(error=L10NAPI.t('Invalid upload source')), 400
         market_meta = None
         raw_market_meta = request.form.get('market_meta')
         if raw_market_meta is not None and raw_market_meta.strip():
             try:
                 market_meta = json.loads(raw_market_meta)
             except (ValueError, RecursionError):
-                return jsonify(error='market_meta 必须是合法的 JSON 对象'), 400
+                return jsonify(error=L10NAPI.t('market_meta must be a valid JSON object')), 400
             if not isinstance(market_meta, dict):
-                return jsonify(error='market_meta 必须是合法的 JSON 对象'), 400
+                return jsonify(error=L10NAPI.t('market_meta must be a valid JSON object')), 400
         with host.plugin_fs_lock:
             check_auth_revision()
             host.plugin_stage.expire()
@@ -557,7 +571,7 @@ def register_routes(host):
         with host.plugin_fs_lock:
             check_auth_revision()
             if not host.plugin_stage.discard(upload_id):
-                return jsonify(error='上传暂存不存在或已过期'), 404
+                return jsonify(error=L10NAPI.t('The upload staging does not exist or expired')), 404
             return jsonify(ok=True)
 
     @app.delete(STAGE_URL)

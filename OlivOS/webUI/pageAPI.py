@@ -36,6 +36,12 @@ import OlivOS
 from . import pluginFileAPI, resourceAPI, tkBridgeAPI
 
 MASK = '********'
+# WebUI 前端与 PWA manifest 支持的语言；默认仍为简体中文。
+WEBUI_LANGUAGES = ('zh-CN', 'en-US')
+WEBUI_MANIFEST_DESCRIPTIONS = {
+    'zh-CN': 'OlivOS 青果核心交互栈 WebUI',
+    'en-US': 'OlivOS Core Interaction Stack WebUI',
+}
 # 轮询与上报类协议没有长连接，超过该时间未收到活动即视为离线。
 ACTIVITY_ONLINE_WINDOW = 180
 SECRET_KEY = re.compile(r'password|token|secret|(?:^|_)key$|cookie|authorization', re.I)
@@ -85,19 +91,20 @@ def open_directory(path):
     else:
         # 没有桌面会话时 xdg-open 必然失败，提前给出原因而不是假装打开成功
         if not os.environ.get('DISPLAY') and not os.environ.get('WAYLAND_DISPLAY'):
-            raise OSError('运行 OlivOS 的环境没有可用的桌面会话，无法打开文件管理器')
+            raise OSError(OlivOS.L10NAPI.t('The environment running OlivOS has no desktop session; cannot open the file manager'))  # noqa: E501
         command = ['xdg-open', target]
     try:
         process = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except OSError as error:
-        raise OSError(f'无法调用系统文件管理器：{error}') from error
+        raise OSError(OlivOS.L10NAPI.t('Unable to open the system file manager: {0}', error)) from error
     try:
         # 失败时 opener 会立刻返回非 0；成功时它可能驻留为文件管理器本身，故超时即视为已交付
         code = process.wait(timeout=1)
     except subprocess.TimeoutExpired:
         return
     if code != 0:
-        raise OSError(f'系统文件管理器返回 {code}，可能没有可用的桌面环境')
+        raise OSError(OlivOS.L10NAPI.t(
+            'The system file manager returned {0}; a desktop environment may be unavailable', code))
 
 
 def safe_url(value):
@@ -127,7 +134,7 @@ def redact(value, key=''):
 def restore(value, previous=None):
     if value == MASK:
         if previous is None:
-            raise ValueError('新增账号不能使用脱敏占位符')
+            raise ValueError(OlivOS.L10NAPI.t('New accounts cannot use masked placeholders'))
         return copy.deepcopy(previous)
     if isinstance(value, dict):
         previous = previous if isinstance(previous, dict) else {}
@@ -143,7 +150,7 @@ def restore(value, previous=None):
         for i, item in enumerate(value):
             source_index = item.get('_source_index', i) if isinstance(item, dict) else i
             if isinstance(source_index, bool) or not isinstance(source_index, int) or source_index < -1:
-                raise ValueError('签名服务器来源索引无效')
+                raise ValueError(OlivOS.L10NAPI.t('Invalid signing server source index'))
             old = previous[source_index] if 0 <= source_index < len(previous) else None
             result.append(restore(item, old))
         return result
@@ -189,7 +196,9 @@ def load_accounts(host):
             if not isinstance(raw.get('account'), list):
                 raise ValueError
         except (ValueError, AttributeError) as error:
-            raise ValueError('账号文件格式错误，请先修复原文件') from error
+            raise ValueError(OlivOS.L10NAPI.t(
+                'The account file format is invalid; repair the original file first'
+            )) from error
         return OlivOS.accountAPI.Account.load(str(host.account_path), _AccountReadLogger(host), strict=True)
     return copy.deepcopy(host.accounts)
 
@@ -209,13 +218,19 @@ def account_schema():
         if model not in models:
             models.append(model)
         slots = metadata['type_mapping_list_Entry_slot'].get(title, {})
+        slot_labels = metadata['type_mapping_list_Entry_slot_label'].get(title, {})
         presets.append({
-            'title': title, 'platform_type': platform, 'sdk_type': sdk, 'model_type': model,
+            'title': title,
+            'label': metadata['type_label_list'].get(title, title),
+            'platform_type': platform, 'sdk_type': sdk, 'model_type': model,
             'server': {'auto': auto == 'True', 'type': connection},
-            'fields': [{'name': ENTRY_FIELDS[value], 'title': label} for label, value in slots.items()],
-            'extends': [{'name': name, 'title': label} for label, name in
-                        metadata['type_extends_note_list'].get(title, {}).items()],
+            'fields': [{'name': ENTRY_FIELDS[value], 'title': label,
+                        'label': slot_labels.get(label, label)} for label, value in slots.items()],
+            'extends': [{'name': name, 'title': label,
+                         'label': metadata['type_extends_note_label_list'].get(title, {}).get(label, label)}
+                        for label, name in metadata['type_extends_note_list'].get(title, {}).items()],
             'note': metadata['type_note_list'].get(title, ''),
+            'note_label': metadata['type_note_label_list'].get(title, ''),
             'qsign': title in metadata['type_qsign_array_note_list'],
             'webhook': sdk == 'qqGuildv2_link' and connection == 'post',
         })
@@ -223,6 +238,8 @@ def account_schema():
             'qqguild_qr_account': OlivOS.qqGuildv2QrBindAPI.build_qqguild_v2_ws_account('', ''),
             'server_types': OlivOS.accountMetadataAPI.accountTypeDataList_server_type,
             'qsign_protocols': OlivOS.accountMetadataAPI.accountQsignProtocols,
+            'qsign_protocol_labels': metadata['qsign_protocol_label_list'],
+            'custom_label': metadata['type_label_list'].get('自定义', '自定义'),
             'qsign_limit': 10,
             'fields': [{'name': 'id', 'title': 'ID'}, {'name': 'password', 'title': 'PASSWORD'},
                        {'name': 'server.host', 'title': 'HOST'}, {'name': 'server.port', 'title': 'PORT'},
@@ -231,45 +248,45 @@ def account_schema():
 
 def _parse_account_row(row, previous, hierarchy, replace_hashes=()):
     if not isinstance(row, dict):
-        raise ValueError('账号必须为对象')
+        raise ValueError(OlivOS.L10NAPI.t('Account must be an object'))
     old = None
     replacing = False
     if previous is not None:
         old_hash = row.get('hash')
         if old_hash is not None and not isinstance(old_hash, str):
-            raise ValueError('账号 hash 必须为字符串')
+            raise ValueError(OlivOS.L10NAPI.t('The account hash must be a string'))
         old = previous.get(old_hash)
         if old_hash and old is None:
-            raise ValueError('原账号不存在，请刷新后重试')
+            raise ValueError(OlivOS.L10NAPI.t('The original account does not exist; refresh and retry'))
         replacing = old_hash in replace_hashes
     row = restore(row, account_dict(old) if old is not None and not replacing else None)
     connection = row.get('server', {})
     if not isinstance(connection, dict):
-        raise ValueError('server 必须为对象')
+        raise ValueError(OlivOS.L10NAPI.t('server must be an object'))
     sdk, platform, model = (row.get(key) for key in ('sdk_type', 'platform_type', 'model_type'))
     if not all(isinstance(value, str) for value in (sdk, platform, model)):
-        raise ValueError('SDK、平台与型号必须为字符串')
+        raise ValueError(OlivOS.L10NAPI.t('SDK, platform and model must be strings'))
     if model not in hierarchy.get(sdk, {}).get(platform, []):
         if not old or (sdk, platform, model) != tuple(old.platform[key] for key in ('sdk', 'platform', 'model')):
-            raise ValueError('SDK、平台与型号组合无效')
+            raise ValueError(OlivOS.L10NAPI.t('The SDK, platform and model combination is invalid'))
     for value in (row.get('enable', True), row.get('debug', False), connection.get('auto', False)):
         if not isinstance(value, bool):
-            raise ValueError('启用、调试和自动配置必须为布尔值')
+            raise ValueError(OlivOS.L10NAPI.t('enable, debug and auto must be booleans'))
     if connection.get('type') not in OlivOS.accountMetadataAPI.accountTypeDataList_server_type:
-        raise ValueError('连接类型无效')
+        raise ValueError(OlivOS.L10NAPI.t('Invalid connection type'))
     raw_id = row.get('id', '')
     raw_password = row.get('password', '')
     raw_host = connection.get('host', '')
     raw_port = connection.get('port', '')
     raw_token = connection.get('access_token', '')
     if not isinstance(raw_host, str):
-        raise ValueError('主机地址必须为字符串')
+        raise ValueError(OlivOS.L10NAPI.t('Host address must be a string'))
     if (any(isinstance(value, bool) for value in (raw_id, raw_password, raw_port, raw_token))
             or not isinstance(raw_id, (str, int))
             or not isinstance(raw_password, (str, int))
             or not isinstance(raw_port, (str, int))
             or (raw_token is not None and not isinstance(raw_token, (str, int)))):
-        raise ValueError('账号字段必须为字符串或整数')
+        raise ValueError(OlivOS.L10NAPI.t('Account fields must be strings or integers'))
     try:
         fields = OlivOS.accountAPI.normalizeAccountFields({
             'id': str(raw_id), 'password': raw_password,
@@ -279,19 +296,19 @@ def _parse_account_row(row, previous, hierarchy, replace_hashes=()):
             'platform_sdk': sdk, 'platform_platform': platform, 'platform_model': model,
         })
     except (AttributeError, UnicodeError) as error:
-        raise ValueError('账号字段格式无效') from error
+        raise ValueError(OlivOS.L10NAPI.t('The account field format is invalid')) from error
     if (previous is None or replacing) and MASK in fields.values():
-        raise ValueError('新增账号不能使用脱敏占位符')
+        raise ValueError(OlivOS.L10NAPI.t('New accounts cannot use masked placeholders'))
     if (fields['id'] == '' or (isinstance(fields['id'], str) and not fields['id'].strip())
             or not fields['host'] or fields['port'] == '' or not fields['access_token']):
-        raise ValueError('请填写账号、主机和端口等必要字段')
+        raise ValueError(OlivOS.L10NAPI.t('Fill in the required fields such as account, host and port'))
     try:
         port = int(fields['port'])
     except (ValueError, TypeError) as error:
-        raise ValueError('端口或 intents 必须为整数') from error
+        raise ValueError(OlivOS.L10NAPI.t('Port or intents must be integers')) from error
     is_intents = model.endswith('intents') or (sdk == 'mhyVila_link' and model == 'sandbox')
     if port < 0 or (not is_intents and port > 65535):
-        raise ValueError('端口应在 0–65535 之间')
+        raise ValueError(OlivOS.L10NAPI.t('Port must be between 0 and 65535'))
     account_id = fields['id']
     try:
         account_id = int(account_id)
@@ -305,16 +322,16 @@ def _parse_account_row(row, previous, hierarchy, replace_hashes=()):
             platform_sdk=sdk, platform_platform=platform, platform_model=model,
         )
     except UnicodeError as error:
-        raise ValueError('账号 ID 格式无效') from error
+        raise ValueError(OlivOS.L10NAPI.t('The account ID format is invalid')) from error
     bot.extends = row.get('extends', {})
     if not isinstance(bot.extends, dict):
-        raise ValueError('extends 必须为 JSON 对象')
+        raise ValueError(OlivOS.L10NAPI.t('extends must be a JSON object'))
     qsign = bot.extends.get('qsign-server', [])
     if not isinstance(qsign, list) or len(qsign) > 10 or any(
         not isinstance(item, dict) or not all(isinstance(item.get(key, ''), str) for key in ('addr', 'key'))
         for item in qsign
     ):
-        raise ValueError('签名服务器必须为不超过 10 项的地址与 KEY 列表')
+        raise ValueError(OlivOS.L10NAPI.t('Signing servers must be a list of at most 10 address and KEY entries'))
     bot.enable, bot.debug_mode = row.get('enable', True), row.get('debug', False)
     errors = OlivOS.accountAPI._validate_account_config(account_dict(bot))
     if errors:
@@ -333,17 +350,17 @@ def _parse_account_row(row, previous, hierarchy, replace_hashes=()):
 
 def parse_accounts(body, previous):
     if not isinstance(body, dict) or not isinstance(body.get('account'), list):
-        raise ValueError('请求必须包含 account 数组')
+        raise ValueError(OlivOS.L10NAPI.t('Request must contain an account array'))
     replace_hashes = body.get('replace_hashes', [])
     if not isinstance(replace_hashes, list) or not all(isinstance(key, str) for key in replace_hashes):
-        raise ValueError('replace_hashes 必须为字符串数组')
+        raise ValueError(OlivOS.L10NAPI.t('replace_hashes must be an array of strings'))
     replace_hashes = set(replace_hashes)
     result = {}
     hierarchy = account_schema()['hierarchy']
     for row in body['account']:
         bot = _parse_account_row(row, previous, hierarchy, replace_hashes)
         if bot.hash in result:
-            raise ValueError('同一 SDK 和平台不能添加重复账号 ID')
+            raise ValueError(OlivOS.L10NAPI.t('Duplicate account IDs under the same SDK and platform are not allowed'))
         result[bot.hash] = bot
     return result
 
@@ -371,7 +388,7 @@ def preview_import_accounts(payload):
     else:
         rows = payload
     if not isinstance(rows, list) or not rows:
-        raise ValueError('导入内容必须为账号对象或非空账号数组')
+        raise ValueError(OlivOS.L10NAPI.t('Import content must be an account object or a non-empty account array'))
 
     hierarchy = account_schema()['hierarchy']
     items, last_valid = [], {}
@@ -383,7 +400,7 @@ def preview_import_accounts(payload):
         except ValueError as error:
             item['error'] = str(error)
         except RecursionError:
-            item['error'] = '账号字段嵌套过深'
+            item['error'] = OlivOS.L10NAPI.t('Account fields are nested too deeply')
         else:
             item.update(valid=True, key=bot.hash, account=account)
             last_valid[bot.hash] = source_index
@@ -398,9 +415,9 @@ def parse_log_levels(value):
     try:
         selected = tuple(sorted({int(item) for item in value.split(',')}))
     except (ValueError, AttributeError) as error:
-        raise ValueError('日志级别无效') from error
+        raise ValueError(OlivOS.L10NAPI.t('Invalid log level')) from error
     if any(level not in OlivOS.diagnoseAPI.level_dict for level in selected):
-        raise ValueError('日志级别无效')
+        raise ValueError(OlivOS.L10NAPI.t('Invalid log level'))
     return selected
 
 
@@ -641,7 +658,7 @@ def load_plugin_priority_document(host):
         if not isinstance(document, dict) or not isinstance(document.get('plugins', {}), dict):
             raise ValueError
     except (OSError, ValueError):
-        return None, '插件优先级文件格式错误，请先修复 conf/plugin_priority.json'
+        return None, OlivOS.L10NAPI.t('The plugin priority file is invalid; repair conf/plugin_priority.json first')
     document.setdefault('version', 1)
     document.setdefault('plugins', {})
     return document, None
@@ -693,21 +710,27 @@ def register_routes(host):
             if not host.session_valid(request.cookies.get(cookie_name())):
                 if request.headers.get('Sec-Fetch-Dest') in ('iframe', 'document'):
                     # 沙箱页不能读 Cookie，由父页面验证身份并最多重试一次。
-                    return ('''<!doctype html><html lang="zh-CN"><meta charset="utf-8">
-<p>插件页面登录已失效，正在尝试恢复；若未恢复，请关闭此插件页后重新打开。</p>
-<script>window.parent.postMessage({type: 'olivos:plugin_auth_required'}, '*');</script>
-</html>''', 401, {'Content-Type': 'text/html; charset=utf-8'})
-                return jsonify(error='请先登录 WebUI'), 401
+                    message = OlivOS.L10NAPI.t(
+                        'The plugin page login has expired; attempting to restore it. '
+                        'If it does not recover, close this plugin page and open it again')
+                    return ((
+                        '<!doctype html><html lang="%s"><meta charset="utf-8">\n'
+                        '<p>%s</p>\n'
+                        "<script>window.parent.postMessage({type: 'olivos:plugin_auth_required'}, '*');</script>\n"
+                        '</html>'
+                    ) % (OlivOS.L10NAPI.get_language(), message), 401,
+                        {'Content-Type': 'text/html; charset=utf-8'})
+                return jsonify(error=OlivOS.L10NAPI.t('Please sign in to WebUI')), 401
             return None
         if request.path.startswith('/api/'):
             token = request.headers.get('X-Auth-Token', '')
             password = ticket = None
             if request.path == '/api/login' and request.method == 'POST':
                 if request.content_length and not request.is_json:
-                    return jsonify(error='登录请求必须使用 application/json'), 415
+                    return jsonify(error=OlivOS.L10NAPI.t('The login request must use application/json')), 415
                 body = request.get_json(silent=True) if request.is_json else {}
                 if not isinstance(body, dict) or ('password' in body and 'ticket' in body):
-                    return jsonify(error='登录请求格式不正确'), 400
+                    return jsonify(error=OlivOS.L10NAPI.t('The login request format is invalid')), 400
                 password = body.get('password')
                 ticket = body.get('ticket')
             with host.lock:
@@ -715,9 +738,15 @@ def register_routes(host):
                 g.webui_auth_revision = host.credentials['revision'] if host.credentials else None
             if status != 200:
                 if ticket is not None and status != 429:
-                    g.webui_auth_error = '一次性登录凭证无效、已使用或已过期，请从托盘重新打开 WebUI'
+                    g.webui_auth_error = OlivOS.L10NAPI.t(
+                        'The one-time login ticket is invalid, used, or expired; '
+                        'open WebUI again from the tray'
+                    )
                 elif password is not None and status != 429:
-                    g.webui_auth_error = 'WebUI 密码不正确，请重新输入；忘记密码可从本机托盘或终端重置'
+                    g.webui_auth_error = OlivOS.L10NAPI.t(
+                        'The WebUI password is incorrect; try again. '
+                        'Forgot your password? Reset it from the local tray or terminal'
+                    )
                 else:
                     g.webui_auth_error = host.authentication_error(status, token)
                 response = jsonify(error=g.webui_auth_error)
@@ -762,14 +791,38 @@ def register_routes(host):
 
     @app.errorhandler(OSError)
     def io_error(error):
-        return jsonify(error='无法读取文件，请检查路径和权限'), 500
+        return jsonify(error=OlivOS.L10NAPI.t('Unable to read the file; check the path and permissions')), 500
 
     @app.get('/')
     def index():
         return send_from_directory(str(host.static_path), host.static_assets['entry'])
 
+    def manifest_language():
+        # 前端会把当前语言写进查询参数；直接访问时按浏览器 Accept-Language 协商。
+        requested = request.args.get('lang')
+        if requested in WEBUI_LANGUAGES:
+            return requested
+        negotiated = request.accept_languages.best_match(list(WEBUI_LANGUAGES))
+        return negotiated or WEBUI_LANGUAGES[0]
+
+    def manifest_response(name, config):
+        path = Path(host.static_path) / name
+        manifest = json.loads(path.read_text(encoding='utf-8'))
+        language = manifest_language()
+        manifest['lang'] = language
+        manifest['description'] = WEBUI_MANIFEST_DESCRIPTIONS[language]
+        response = app.response_class(
+            json.dumps(manifest, ensure_ascii=False),
+            mimetype=config['mimetype'],
+        )
+        response.headers['Content-Language'] = language
+        response.headers['Vary'] = 'Accept-Language'
+        return response
+
     def root_asset(name):
         config = host.static_assets['root'][name]
+        if name == 'manifest.webmanifest':
+            return manifest_response(name, config)
         response = send_from_directory(str(host.static_path), name, mimetype=config['mimetype'])
         response.headers.update(config.get('headers', {}))
         return response
@@ -788,13 +841,14 @@ def register_routes(host):
     def health():
         # 登录页需要在认证前展示版本，因此公开接口只增量暴露静态版本信息。
         return jsonify(status='OK', version=OlivOS.infoAPI.OlivOS_Version_Short,
-                       version_slogan=OlivOS.infoAPI.OlivOS_Version_Slogan)
+                       version_slogan=OlivOS.infoAPI.OlivOS_Version_Slogan,
+                       language=OlivOS.L10NDataAPI.flagL10NSelection)
 
     @app.post('/api/login')
     def login():
         with host.lock:
             if g.webui_auth_revision != host.credentials['revision']:
-                return jsonify(error='密码已更新，请重新登录'), 401
+                return jsonify(error=OlivOS.L10NAPI.t('The password has been updated; please sign in again')), 401
             token = request.headers.get('X-Auth-Token', '')
             if not host.browser_valid(token):
                 token = host.new_browser_token()
@@ -808,10 +862,13 @@ def register_routes(host):
         session = body.get('session') if isinstance(body, dict) else None
         with host.lock:
             if g.webui_auth_revision != host.credentials['revision']:
-                return jsonify(error='密码已更新，请重新登录'), 401
+                return jsonify(error=OlivOS.L10NAPI.t('The password has been updated; please sign in again')), 401
             token = request.headers.get('X-Auth-Token', '')
             if not host.renew_browser_token(token):
-                return jsonify(error='浏览器登录凭据已失效，请使用 WebUI 密码重新登录'), 401
+                return jsonify(error=OlivOS.L10NAPI.t(
+                    'The browser login credential has expired; '
+                    'sign in again with the WebUI password'
+                )), 401
             if isinstance(session, str) and session in host.sessions:
                 host.sessions[session] = time.monotonic() + 12 * 3600
             else:
@@ -851,7 +908,7 @@ def register_routes(host):
                 return jsonify(account_response(load_accounts(host)))
         body = request.get_json()
         if not isinstance(body, dict) or not isinstance(body.get('revision'), str):
-            raise ValueError('提交前请读取账号列表及 revision')
+            raise ValueError(OlivOS.L10NAPI.t('Read the account list and revision before saving'))
         with host.lock:
             parse_accounts(body, load_accounts(host))
         result, code = host.submit_accounts(body)
@@ -862,7 +919,7 @@ def register_routes(host):
         with host.lock:
             token = request.headers.get('X-Auth-Token', '')
             if not host.browser_valid(token) or g.webui_auth_revision != host.credentials['revision']:
-                return jsonify(error='登录已失效，请重新登录'), 401
+                return jsonify(error=OlivOS.L10NAPI.t('The login has expired; please sign in again')), 401
             online, _ = _account_connection_state(host)
             host._request_account_nicknames(host.credential_key(token), online)
         return jsonify(ok=True), 202
@@ -872,7 +929,7 @@ def register_routes(host):
         try:
             payload = request.get_json(silent=True)
         except RecursionError as error:
-            raise ValueError('导入 JSON 嵌套过深') from error
+            raise ValueError(OlivOS.L10NAPI.t('Imported JSON is nested too deeply')) from error
         return jsonify(preview_import_accounts(payload))
 
     @app.post('/api/accounts/qqguild/qr-bind')
@@ -881,7 +938,7 @@ def register_routes(host):
         with host.lock:
             if not host.browser_valid(request.headers['X-Auth-Token']):
                 host.qr_bind_manager.cancel_session(session['bind_id'])
-                return jsonify(error='登录已失效，请重新登录'), 401
+                return jsonify(error=OlivOS.L10NAPI.t('The login has expired; please sign in again')), 401
         return jsonify(session)
 
     @app.get('/api/accounts/qqguild/qr-bind/<bind_id>/qrcode')
@@ -889,7 +946,7 @@ def register_routes(host):
         try:
             png = host.qr_bind_manager.get_qr_png(bind_id)
         except KeyError:
-            return jsonify(error='二维码已失效，请刷新'), 404
+            return jsonify(error=OlivOS.L10NAPI.t('The QR code has expired; refresh')), 404
         return app.response_class(png, mimetype='image/png')
 
     @app.route('/api/accounts/qqguild/qr-bind/<bind_id>', methods=['GET', 'DELETE'])
@@ -901,7 +958,7 @@ def register_routes(host):
         # 上游请求返回前用户可能已退出或重置密码；勿向已撤销的登录交付凭据。
         with host.lock:
             if not host.browser_valid(request.headers['X-Auth-Token']):
-                return jsonify(error='登录已失效，请重新登录'), 401
+                return jsonify(error=OlivOS.L10NAPI.t('The login has expired; please sign in again')), 401
         return jsonify(result)
 
     @app.get('/api/accounts/schema')
@@ -920,7 +977,7 @@ def register_routes(host):
             limit = max(1, min(int(request.args.get('tail', host.limit)), host.limit))
             level = parse_log_levels(request.args.get('level', ''))
         except ValueError as error:
-            raise ValueError('日志级别与条数必须为整数') from error
+            raise ValueError(OlivOS.L10NAPI.t('Log level and limit must be integers')) from error
         with host.lock:
             items = host.snapshot('logs', level=level)[-limit:]
             cursor = host.sequence
@@ -986,7 +1043,7 @@ def register_routes(host):
     def save_plugin_schedule():
         body = request.get_json()
         if not isinstance(body, dict) or not isinstance(body.get('revision'), str):
-            raise ValueError('提交前请读取定时任务时区设置')
+            raise ValueError(OlivOS.L10NAPI.t('Read the scheduled task timezone before saving'))
         with host.lock:
             if g.webui_auth_revision != host.credentials['revision']:
                 abort(401)
@@ -995,7 +1052,9 @@ def register_routes(host):
             except OlivOS.scheduleAPI.ScheduleConflict as error:
                 return jsonify(error=str(error)), 409
             except OSError:
-                return jsonify(error='定时任务时区保存失败，请检查文件权限和磁盘空间'), 500
+                return jsonify(error=OlivOS.L10NAPI.t(
+                    'Failed to save the scheduled task timezone; check file permissions and disk space'
+                )), 500
             active = host.plugin_schedule_status
         return jsonify(settings=settings, active=active, choices=OlivOS.scheduleAPI.timezone_choices())
 
@@ -1006,22 +1065,24 @@ def register_routes(host):
     def plugin_priority():
         body = request.get_json()
         if not isinstance(body, dict) or not isinstance(body.get('revision'), str):
-            raise ValueError('提交前请读取插件列表及 revision')
+            raise ValueError(OlivOS.L10NAPI.t('Read the plugin list and revision before saving'))
         changes = body.get('plugins')
         if not isinstance(changes, dict) or not changes:
-            raise ValueError('没有需要保存的优先级修改')
+            raise ValueError(OlivOS.L10NAPI.t('There are no priority changes to save'))
         for namespace, priority in changes.items():
             if not isinstance(namespace, str) or not namespace:
-                raise ValueError('插件 namespace 无效')
+                raise ValueError(OlivOS.L10NAPI.t('Invalid plugin namespace'))
             if priority is not None and (
                 type(priority) is not int or not 0 <= priority <= PLUGIN_PRIORITY_LIMIT
             ):
-                raise ValueError('优先级必须是非负整数')
+                raise ValueError(OlivOS.L10NAPI.t('Priority must be a non-negative integer'))
         document, error = load_plugin_priority_document(host)
         if document is None:
             return jsonify(error=error), 409
         if body['revision'] != plugin_priority_revision(document):
-            return jsonify(error='插件优先级已被其他窗口修改，请刷新后重试'), 409
+            return jsonify(error=OlivOS.L10NAPI.t(
+                'Plugin priorities were changed by another window; refresh and retry'
+            )), 409
         entries = document['plugins']
         for namespace, priority in changes.items():
             if priority is None:
@@ -1044,7 +1105,7 @@ def register_routes(host):
         # 固定打开插件目录，不接受客户端路径，避免越界读取宿主文件系统。
         directory = (host.root / 'plugin/app').resolve()
         if not directory.is_dir():
-            raise ValueError('插件目录不存在')
+            raise ValueError(OlivOS.L10NAPI.t('The plugin directory does not exist'))
         try:
             open_directory(directory)
         except OSError as error:
@@ -1062,19 +1123,19 @@ def register_routes(host):
     def plugin_event():
         body = request.get_json()
         if not isinstance(body, dict):
-            raise ValueError('插件事件必须为对象')
+            raise ValueError(OlivOS.L10NAPI.t('The plugin event must be an object'))
         namespace, event = body.get('namespace'), body.get('event')
         if not isinstance(namespace, str) or namespace not in host.plugins:
-            raise ValueError('插件不存在')
+            raise ValueError(OlivOS.L10NAPI.t('The plugin does not exist'))
         if not isinstance(event, str) or not event or len(event) > 256:
-            raise ValueError('事件名称无效')
+            raise ValueError(OlivOS.L10NAPI.t('Invalid event name'))
         data = {'action': 'plugin_menu', 'namespace': namespace, 'event': event}
         if 'session' in body:
             if not host.session_valid(body['session']):
                 abort(401)
             request_id = body.get('request_id', '')
             if not isinstance(request_id, str) or len(request_id) > 128:
-                raise ValueError('request_id 无效')
+                raise ValueError(OlivOS.L10NAPI.t('Invalid request_id'))
             data['webui'] = {'session': body['session'], 'request_id': request_id, 'payload': body.get('payload')}
         host.send_control('send', {'target': {'type': 'plugin', 'fliter': 'rx_only'}, 'data': data})
         return jsonify(ok=True), 202

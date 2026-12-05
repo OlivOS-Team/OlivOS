@@ -20,6 +20,11 @@ jobs:
     - name: Run Flake8 Check
       run: |
         python ./tools/lint/flake8_check.py
+
+    - name: Run L10N Check
+      run: |
+        python ./tools/lint/l10n_check.py --hardcoded
+
     - name: Upload Flake8 Output
       if: failure()
       uses: actions/upload-artifact@v6

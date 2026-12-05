@@ -159,6 +159,7 @@ V8 block 分支参考 **92.53%**（1401/1514）。报告识别并去除了 106 �
 | 架构门禁 | `test_boot_architecture.py` | 45 个 handler 覆盖契约矩阵、无内联 type/action 分支、handler 不绕过生命周期 seam |
 | 启动运行时 | `test_boot_runtime.py` | 启动装配、按账号/模型创建进程、控制包路由、停止与清理，全部使用假进程和假队列 |
 | 启动 CLI 与入口 | `test_boot_cli.py`, `test_main_entry_baseline.py`, `test_startup_error.py` | argparse/未知参数/`--version`、main.py 参数透传、import 失败兜底、`python -m OlivOS` 与 pip console script 元数据 |
+| 本地化 | `test_l10n.py`, `tools/lint/l10n_check.py` | 目录键/占位符/重复源、语言切换与回退、`--lang`/环境变量/配置、子进程语言传播、CLI 中英文帮助 |
 | 日志 | `test_logging.py` | 文本清理、队列满、等级过滤、文件批量写入、GUI 转发 |
 | 原生终端 | `test_native_terminal.py` | 坏历史记录、特殊字符串、控件异常、限频与轮转、后续记录继续显示 |
 | 原生账号管理 | `test_native_accounts.py` | 托盘入口、编辑草稿隔离、新建/修改/删除、保存与热重载总线 |

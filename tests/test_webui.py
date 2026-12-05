@@ -76,12 +76,26 @@ def send(host, data):
     host.consume(OlivOS.API.Control.packet('send', {'data': data}))
 
 
+def test_api_errors_follow_request_language(host):
+    client = host.app.test_client()
+    english = client.post('/api/login', json={'password': 'wrong'},
+                          headers={'X-OlivOS-Language': 'en-US'})
+    assert english.status_code == 401
+    assert 'incorrect' in english.json['error']
+    chinese = client.post('/api/login', json={'password': 'wrong'},
+                          headers={'Accept-Language': 'zh-CN'})
+    assert chinese.status_code == 401
+    assert '不正确' in chinese.json['error']
+    assert OlivOS.L10NAPI.get_language() == 'zh-CN'
+
+
 def test_auth_and_rate_limit(host):
     client = host.app.test_client()
     assert client.get('/api/health').json == {
         'status': 'OK',
         'version': OlivOS.infoAPI.OlivOS_Version_Short,
         'version_slogan': OlivOS.infoAPI.OlivOS_Version_Slogan,
+        'language': 'zh-CN',
     }
     assert client.get('/').status_code == 200
     for _ in range(10):

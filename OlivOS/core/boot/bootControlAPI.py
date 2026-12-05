@@ -56,7 +56,9 @@ def handle_restart_do(ctx, packet):
     elif packet.action == 'restart_do':
         proc_this = boot.get_proc_for_restart(ctx.procs, request)
         if proc_this is None or request not in ctx.proc_handles:
-            boot.logG(4, f'组件 [{request}] 不在运行中，已忽略重载请求')
+            boot.logG(4, OlivOS.L10NAPI.t(
+                             'Component [{0}] is not running; ignored restart request',
+                             request))
         elif proc_this.Proc_type == 'plugin':
             boot.request_plugin_lifecycle(proc_this, 'restart_do')
         else:
@@ -72,7 +74,11 @@ def handle_plugin_lifecycle_rejected(ctx, packet):
     request = packet.key
     proc_this = ctx.procs.get(request['name'])
     if request['generation'] == getattr(proc_this, 'schedule_generation', None):
-        boot.logG(3, f'组件 [{request["name"]}] 取消 {request["operation"]}: {request["reason"]}')
+        boot.logG(3, OlivOS.L10NAPI.t(
+                         'Component [{0}] cancelled {1}: {2}',
+                         request['name'],
+                         request['operation'],
+                         request['reason']))
     return ControlResult.HANDLED
 
 
@@ -88,11 +94,10 @@ def handle_restart_send(ctx, packet):
             if proc_this is None:
                 # WebUI 按钮与原生托盘菜单发同一个包，连点两下就会打在
                 # dead_interval 真空期里：此时忽略请求，不能让核心崩掉。
-                boot.logG(4, OlivOS.L10NAPI.getTrans(
-                    '组件 [{0}] 正在重载，已忽略重复的重载请求',
-                    [model_conf['name']],
-                    modelName,
-                ))
+                boot.logG(4, OlivOS.L10NAPI.t(
+                                 'Component [{0}] is restarting; duplicate restart request ignored',
+                                 model_conf['name'],
+                                 prefix=modelName))
                 continue
             if proc_this.Proc_type == 'plugin':
                 boot.request_plugin_lifecycle(proc_this, 'restart_do', started_at)
@@ -247,8 +252,7 @@ def handle_init_type(ctx, packet):
         if model_conf['type'] == packet.key:
             ctx.control.control_queue.put(
                 ctx.control.packet('init', model_conf['name']), block=False)
-            boot.logG(1, OlivOS.L10NAPI.getTrans(
-                'OlivOS model [{0}] type init', [model_name], modelName))
+            boot.logG(1, OlivOS.L10NAPI.t('OlivOS model [{0}] type init', model_name, prefix=modelName))
     return ControlResult.HANDLED
 
 
@@ -265,7 +269,7 @@ def handle_stop(ctx, packet):
             boot.request_plugin_lifecycle(proc, 'plugin_stop')
         else:
             ctx.stop_component(name)
-            boot.logG(1, f'OlivOS model [{name}] will stop')
+            boot.logG(1, OlivOS.L10NAPI.t('OlivOS model [{0}] will stop', name))
             if (getattr(proc, 'Proc_type', None) == 'plugin'
                     and ctx.schedule_status_packet is not None
                     and ctx.schedule_status_packet.key['schedule_source']['name'] == name):

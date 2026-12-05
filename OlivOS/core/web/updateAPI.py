@@ -81,7 +81,7 @@ def OlivOSUpdateGet(
             down_dir_name = './tmp/tmp/'
             down_name = down_dir_name + exe_name
             target_name = './resource/' + exe_name
-            logger_proc.log(2, L10NAPI.getTrans('check OlivOS update ......', [], modelName))
+            logger_proc.log(2, L10NAPI.t('check OlivOS update ......', prefix=modelName))
             down_url_obj = GETHttpJson2Dict('https://api.oliva.icu/olivosver/')
             down_url = None
             if down_url_obj is not None:
@@ -94,7 +94,7 @@ def OlivOSUpdateGet(
                         check_status = 'available'
                         if flagChackOnly:
                             logger_proc.log(
-                                3, L10NAPI.getTrans('OlivOS update found, please try update.', [], modelName)
+                                3, L10NAPI.t('OlivOS update found, please try update.', prefix=modelName)
                             )
                             if control_queue is not None:
                                 control_queue.put(
@@ -111,16 +111,16 @@ def OlivOSUpdateGet(
                                     block=False
                                 )
                         else:
-                            logger_proc.log(3, L10NAPI.getTrans('OlivOS update found.', [], modelName))
+                            logger_proc.log(3, L10NAPI.t('OlivOS update found.', prefix=modelName))
                     else:
                         check_status = 'latest'
                         down_url_obj = None
-                        logger_proc.log(2, L10NAPI.getTrans('OlivOS already latest.', [], modelName))
+                        logger_proc.log(2, L10NAPI.t('OlivOS already latest.', prefix=modelName))
                 except Exception:
                     check_status = 'error'
                     down_url = None
                     logger_proc.log(
-                        3, L10NAPI.getTrans('check OlivOS update api error, skip update replace.', [], modelName)
+                        3, L10NAPI.t('check OlivOS update api error, skip update replace.', prefix=modelName)
                     )
             # flagChackOnly True时仅做检查，不进入后续流程
             if not flagChackOnly and down_url is not None:
@@ -133,23 +133,17 @@ def OlivOSUpdateGet(
                     if os.path.isfile(target_name):
                         res = True
                         logger_proc.log(
-                            2, L10NAPI.getTrans(
-                                'check OlivOS update file hit, will run update replace.', [], modelName
-                            )
+                            2, L10NAPI.t('check OlivOS update file hit, will run update replace.', prefix=modelName)
                         )
                     else:
                         logger_proc.log(
-                            3, L10NAPI.getTrans(
-                                'check OlivOS update file not hit, skip update replace.', [], modelName
-                            )
+                            3, L10NAPI.t('check OlivOS update file not hit, skip update replace.', prefix=modelName)
                         )
                 clearFile(down_file_name)
                 removeDir(down_dir_name)
         else:
             logger_proc.log(
-                3, L10NAPI.getTrans(
-                    'OlivOS running in src mode, skip update replace.', [], modelName
-                )
+                3, L10NAPI.t('OlivOS running in src mode, skip update replace.', prefix=modelName)
             )
     if flagChackOnly and control_queue is not None:
         control_queue.put(OlivOS.API.Control.packet('send', {
@@ -171,7 +165,7 @@ def checkResouceFile(
     sleepTime = 2
     architecture_num = platform.architecture()[0]
 
-    logger(2, L10NAPI.getTrans('will check {0} lib after {1}s ...', [resouce_name, sleepTime], modelName))
+    logger(2, L10NAPI.t('will check {0} lib after {1}s ...', resouce_name, sleepTime, prefix=modelName))
     time.sleep(sleepTime)
 
     for i in range(1):
@@ -180,13 +174,7 @@ def checkResouceFile(
         flagFORCESKIP = False
         flagAlreadyLatest = False
         fMD5 = checkFileMD5(filePath)
-        logger(2, L10NAPI.getTrans(
-            'check {0} lib patch [{1}] md5: [{2}]', [
-                resouce_name,
-                filePath,
-                str(fMD5)
-            ], modelName
-        ))
+        logger(2, L10NAPI.t('check {0} lib patch [{1}] md5: [{2}]', resouce_name, filePath, str(fMD5), prefix=modelName))  # noqa: E501
 
         flagFORCESKIP = os.path.exists(filePathFORCESKIP)
 
@@ -204,62 +192,60 @@ def checkResouceFile(
                 and fMD5UpdateTarget is not None
                 and fMD5UpdateUrl is not None
             ):
-                logger(2, L10NAPI.getTrans(
-                    'check {0} lib patch target md5: [{1}]', [
-                        resouce_name,
-                        str(fMD5UpdateTarget)
-                    ], modelName
-                ))
+                logger(2, L10NAPI.t(
+                              'check {0} lib patch target md5: [{1}]',
+                              resouce_name,
+                              str(fMD5UpdateTarget),
+                              prefix=modelName))
                 if fMD5UpdateTarget != fMD5:
-                    logger(2, L10NAPI.getTrans('download new {0} lib ...', [resouce_name], modelName))
+                    logger(2, L10NAPI.t('download new {0} lib ...', resouce_name, prefix=modelName))
                     if OlivOS.updateAPI.GETHttpFile(fMD5UpdateUrl, filePathUpdate):
-                        logger(2, L10NAPI.getTrans('download new {0} lib done', [resouce_name], modelName))
+                        logger(2, L10NAPI.t('download new {0} lib done', resouce_name, prefix=modelName))
                         fMD5Update = checkFileMD5(filePathUpdate)
-                        logger(2, L10NAPI.getTrans(
-                            'check {0} lib patch [{1}] md5: [{2}]', [
-                                resouce_name,
-                                filePathUpdate,
-                                str(fMD5Update)
-                            ], modelName
-                        ))
+                        logger(2, L10NAPI.t(
+                                      'check {0} lib patch [{1}] md5: [{2}]',
+                                      resouce_name,
+                                      filePathUpdate,
+                                      str(fMD5Update),
+                                      prefix=modelName))
                     else:
                         fMD5Update = None
                         logger(
-                            4, L10NAPI.getTrans(
-                                'download new {0} lib FAILED! md5 check FAILED!', [resouce_name], modelName
-                            )
+                            4, L10NAPI.t(
+                                   'download new {0} lib FAILED! md5 check FAILED!',
+                                   resouce_name,
+                                   prefix=modelName)
                         )
                 else:
                     flagAlreadyLatest = True
             else:
                 logger(
-                    4, L10NAPI.getTrans(
-                        'download {0} lib patch FAILED! try later please!', [resouce_name], modelName
-                    )
+                    4, L10NAPI.t('download {0} lib patch FAILED! try later please!', resouce_name, prefix=modelName)
                 )
                 fMD5Update = None
 
             if flagAlreadyLatest:
-                logger(2, L10NAPI.getTrans('{0} lib already latest!', [resouce_name], modelName))
+                logger(2, L10NAPI.t('{0} lib already latest!', resouce_name, prefix=modelName))
             elif fMD5UpdateTarget is not None and fMD5Update != fMD5UpdateTarget:
                 logger(
-                    4, L10NAPI.getTrans(
-                        'download {0} lib patch FAILED! try later please!', [resouce_name], modelName
-                    )
+                    4, L10NAPI.t('download {0} lib patch FAILED! try later please!', resouce_name, prefix=modelName)
                 )
             elif fMD5Update is not None and fMD5 != fMD5Update:
                 logger(
-                    3, L10NAPI.getTrans(
-                        'update {0} lib patch [{1}] -> [{2}]', [resouce_name, filePathUpdate, filePath], modelName
-                    )
+                    3, L10NAPI.t(
+                           'update {0} lib patch [{1}] -> [{2}]',
+                           resouce_name,
+                           filePathUpdate,
+                           filePath,
+                           prefix=modelName)
                 )
                 shutil.copyfile(src=filePathUpdate, dst=filePath)
                 os.remove(filePathUpdate)
-                logger(2, L10NAPI.getTrans('update {0} lib patch done!', [resouce_name], modelName))
+                logger(2, L10NAPI.t('update {0} lib patch done!', resouce_name, prefix=modelName))
             else:
-                logger(2, L10NAPI.getTrans('{0} lib already latest!', [resouce_name], modelName))
+                logger(2, L10NAPI.t('{0} lib already latest!', resouce_name, prefix=modelName))
         else:
-            logger(3, L10NAPI.getTrans('{0} lib update FORCESKIP!', [resouce_name], modelName))
+            logger(3, L10NAPI.t('{0} lib update FORCESKIP!', resouce_name, prefix=modelName))
         break
 
 

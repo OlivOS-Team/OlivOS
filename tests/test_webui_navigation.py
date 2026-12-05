@@ -1330,7 +1330,8 @@ def test_account_dialog_touch_select_opens_only_on_tap(browser, qr_device, from_
               bounds = text.getBoundingClientRect();
             }
             const x = (bounds.left + bounds.right) / 2, y = (bounds.top + bounds.bottom) / 2;
-            return document.elementFromPoint(x, y) === target ? [x, y] : null;
+            const hit = document.elementFromPoint(x, y);
+                return hit === target || target.contains(hit) ? [x, y] : null;
         ''', select, from_label, recenter)
 
     def touch(event_type, point=None):
@@ -3257,7 +3258,7 @@ def test_desktop_sidebar_collapses_and_persists(browser):
         'return document.documentElement.dataset.theme') != initial_theme)
     assert driver.execute_script('''
         const buttons = [...document.querySelectorAll('#sidebar .sidebar-footer > .sidebar-action')];
-        return buttons.length === 2 && buttons.every(button => {
+        return buttons.length === 3 && buttons.every(button => {
           const rect = button.getBoundingClientRect();
           return rect.width >= 44 && rect.height === 44 &&
             [...button.querySelectorAll('svg')].some(icon => icon.getBoundingClientRect().width > 0);
@@ -6665,3 +6666,54 @@ def test_plugin_files_renders_operable_opks_above_source_plugins(browser, width,
         'sourcesHidden': False,
         'noTopDividerWhenTableHidden': True,
     }, source_only_metrics
+
+
+@pytest.mark.browser
+def test_language_switch_localizes_static_and_dynamic_text(browser):
+    driver = browser.driver
+    assert browser.text('#sidebar [data-language-toggle]') == '简体中文'
+    assert browser.attribute('#sidebar [data-language-toggle]', 'aria-label') == '切换到英文'
+    driver.execute_script("document.querySelector('#sidebar [data-language-toggle]').click()")
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.documentElement.lang === 'en-US'"))
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.querySelector('#navigation [data-page=dashboard] .nav-label').textContent === 'Dashboard'"))
+    theme_label = driver.execute_script(
+        "return document.querySelector('#sidebar [data-theme-toggle]').getAttribute('aria-label')")
+    assert theme_label in ('Switch to dark mode', 'Switch to light mode')
+    browser.click('[data-page="accounts"]')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.getElementById('page-title').textContent === 'Accounts'"))
+    driver.refresh()
+    browser.wait.until(lambda _: driver.execute_script(
+        "return !document.getElementById('shell').hidden && document.documentElement.lang === 'en-US'"))
+    assert driver.execute_script(
+        "return document.getElementById('page-title').textContent") == 'Accounts'
+
+
+@pytest.mark.browser
+def test_sidebar_and_page_header_dividers_align(browser):
+    driver = browser.driver
+
+    def metrics():
+        return driver.execute_script("""
+            const sidebar = document.querySelector('#sidebar .sidebar-head').getBoundingClientRect();
+            const header = document.querySelector('#shell > main > header').getBoundingClientRect();
+            const subtitle = document.querySelector('#sidebar .brand-text span');
+            return {
+              sidebarBottom: sidebar.bottom,
+              headerBottom: header.bottom,
+              subtitleVisible: Boolean(subtitle && subtitle.getClientRects().length),
+            };
+        """)
+
+    chinese = metrics()
+    assert chinese['subtitleVisible'] is True, chinese
+    assert abs(chinese['sidebarBottom'] - chinese['headerBottom']) <= 1, chinese
+
+    driver.execute_script("document.querySelector('#sidebar [data-language-toggle]').click()")
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.documentElement.lang === 'en-US'"))
+    english = metrics()
+    assert english['subtitleVisible'] is False, english
+    assert abs(english['sidebarBottom'] - english['headerBottom']) <= 1, english

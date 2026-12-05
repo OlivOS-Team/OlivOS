@@ -18,6 +18,7 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 
 import json
 from pathlib import Path
+from OlivOS.core.L10N import L10NAPI
 
 MANIFEST_NAME = 'static-files.json'
 
@@ -40,27 +41,27 @@ def load(directory):
         root = document['root']
         static = document['static']
     except (OSError, ValueError, KeyError, TypeError) as exc:
-        raise ValueError('WebUI 静态资源清单损坏：' + MANIFEST_NAME) from exc
+        raise ValueError(L10NAPI.t('The WebUI static asset manifest is corrupted: ') + MANIFEST_NAME) from exc
     if not _filename(entry) or not isinstance(root, dict) or not isinstance(static, list):
-        raise ValueError('WebUI 静态资源清单格式不正确：' + MANIFEST_NAME)
+        raise ValueError(L10NAPI.t('The WebUI static asset manifest format is invalid: ') + MANIFEST_NAME)
 
     root_files = {}
     for name, config in root.items():
         if not _filename(name) or not isinstance(config, dict):
-            raise ValueError('WebUI 静态资源清单格式不正确：' + MANIFEST_NAME)
+            raise ValueError(L10NAPI.t('The WebUI static asset manifest format is invalid: ') + MANIFEST_NAME)
         mimetype = config.get('mimetype')
         headers = config.get('headers', {})
         if (not isinstance(mimetype, str) or not mimetype or not isinstance(headers, dict) or
                 not all(isinstance(key, str) and isinstance(value, str) for key, value in headers.items())):
-            raise ValueError('WebUI 静态资源清单格式不正确：' + MANIFEST_NAME)
+            raise ValueError(L10NAPI.t('The WebUI static asset manifest format is invalid: ') + MANIFEST_NAME)
         root_files[name] = {'mimetype': mimetype, 'headers': dict(headers)}
 
     static_files = tuple(static)
     if not all(_filename(name) for name in static_files):
-        raise ValueError('WebUI 静态资源清单格式不正确：' + MANIFEST_NAME)
+        raise ValueError(L10NAPI.t('The WebUI static asset manifest format is invalid: ') + MANIFEST_NAME)
     files = (entry, *root_files, *static_files)
     if len(files) != len(set(files)):
-        raise ValueError('WebUI 静态资源清单存在重复文件：' + MANIFEST_NAME)
+        raise ValueError(L10NAPI.t('The WebUI static asset manifest contains duplicate files: ') + MANIFEST_NAME)
     return {
         'entry': entry,
         'root': root_files,

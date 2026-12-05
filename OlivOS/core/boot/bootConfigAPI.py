@@ -21,6 +21,7 @@ import json
 import os
 
 from . import bootDataAPI
+from ..L10N import L10NAPI
 
 modelName = 'bootConfigAPI'
 
@@ -77,59 +78,89 @@ def model_required(model_conf, key, model_name=None):
         return model_conf[key]
     if model_name is None:
         model_name = model_conf.get('name') if isinstance(model_conf, dict) else '<unknown>'
-    raise ValueError('配置错误：模型 [%s] 缺少字段 %s' % (model_name, key))
+    raise ValueError(L10NAPI.t(
+                         'Configuration error: model [{0}] is missing field {1}',
+                         model_name,
+                         key))
+
+
+def apply_config_language(config, language=None):
+    system = config.get('system') if isinstance(config, dict) else None
+    candidates = [language, os.environ.get(L10NAPI.LANGUAGE_ENV)]
+    if isinstance(system, dict):
+        candidates.append(system.get('language'))
+    for candidate in candidates:
+        if candidate and L10NAPI.set_language(candidate):
+            return candidate
+    return L10NAPI.get_language()
 
 
 def validate_boot_config(config):
     '''启动前校验配置骨架；只校验结构，不改变字段语义。'''
     if not isinstance(config, dict):
-        raise ValueError('配置错误：基础配置必须是 JSON 对象')
+        raise ValueError(L10NAPI.t('Configuration error: base config must be a JSON object'))
     system = config.get('system')
     models = config.get('models')
     queues = config.get('queue')
     if not isinstance(system, dict):
-        raise ValueError('配置错误：system 必须是对象')
+        raise ValueError(L10NAPI.t('Configuration error: system must be an object'))
+    if 'language' in system and not isinstance(system['language'], str):
+        raise ValueError(L10NAPI.t('Configuration error: system.language must be a string'))
     if not isinstance(models, dict):
-        raise ValueError('配置错误：models 必须是对象')
+        raise ValueError(L10NAPI.t('Configuration error: models must be an object'))
     if not isinstance(queues, list) or not all(isinstance(item, str) for item in queues):
-        raise ValueError('配置错误：queue 必须是字符串列表')
+        raise ValueError(L10NAPI.t('Configuration error: queue must be a list of strings'))
     control_queue = system.get('control_queue')
     if control_queue is not None and control_queue not in queues:
-        raise ValueError('配置错误：system.control_queue [%s] 不在 queue 中' % control_queue)
+        raise ValueError(L10NAPI.t(
+                             'Configuration error: system.control_queue [{0}] is not in queue',
+                             control_queue))
     init_list = system.get('init', [])
     if not isinstance(init_list, list):
-        raise ValueError('配置错误：system.init 必须是列表')
+        raise ValueError(L10NAPI.t('Configuration error: system.init must be a list'))
     for name in init_list:
         model_conf = models.get(name)
         if not isinstance(model_conf, dict):
-            raise ValueError('配置错误：system.init 引用了不存在的模型 [%s]' % name)
+            raise ValueError(L10NAPI.t(
+                                 'Configuration error: system.init references missing model [{0}]',
+                                 name))
         model_name = model_option(model_conf, 'name', name)
         model_required(model_conf, 'name', model_name)
         model_required(model_conf, 'type', model_name)
         model_required(model_conf, 'enable', model_name)
         if not isinstance(model_conf['enable'], bool):
-            raise ValueError('配置错误：模型 [%s] 的 enable 必须是布尔值' % model_name)
+            raise ValueError(L10NAPI.t(
+                                 'Configuration error: model [{0}] field enable must be a boolean',
+                                 model_name))
         if not isinstance(model_conf['type'], str):
-            raise ValueError('配置错误：模型 [%s] 的 type 必须是字符串' % model_name)
+            raise ValueError(L10NAPI.t(
+                                 'Configuration error: model [{0}] field type must be a string',
+                                 model_name))
         logger_name = model_conf.get('logger_proc')
         if logger_name is not None and logger_name not in models:
-            raise ValueError(
-                '配置错误：模型 [%s] 的 logger_proc [%s] 不存在' % (model_name, logger_name))
+            raise ValueError(L10NAPI.t(
+                                 'Configuration error: model [{0}] logger_proc [{1}] does not exist',
+                                 model_name,
+                                 logger_name))
     for table_name in ('event', 'type_event'):
         table = system.get(table_name)
         if table is None:
             continue
         if not isinstance(table, dict):
-            raise ValueError('配置错误：system.%s 必须是对象' % table_name)
+            raise ValueError(L10NAPI.t(
+                                 'Configuration error: system.{0} must be an object',
+                                 table_name))
         for event_name, model_list in table.items():
             if not isinstance(model_list, list) or not all(
                     isinstance(item, str) for item in model_list):
-                raise ValueError(
-                    '配置错误：system.%s[%s] 必须是字符串列表' % (table_name, event_name))
+                raise ValueError(L10NAPI.t(
+                                     'Configuration error: system.{0}[{1}] must be a list of strings',
+                                     table_name,
+                                     event_name))
     return config
 
 
-def load_boot_config(basic_conf_path, patch_conf_path, preload_print=None):
+def load_boot_config(basic_conf_path, patch_conf_path, preload_print=None, language=None):
     '''按现有顺序读取基础/补丁配置；日志文案与默认配置引用语义保持不变。'''
     print_fn = preload_print or print
     basic_conf = None
@@ -174,6 +205,7 @@ def load_boot_config(basic_conf_path, patch_conf_path, preload_print=None):
         print_fn('patch config from [%s] ... done' % patch_conf_path)
 
     ensure_statistics_model(basic_conf)
+    apply_config_language(basic_conf, language)
     validate_boot_config(basic_conf)
     return basic_conf
 
@@ -188,6 +220,7 @@ def get_patch_config(basic_conf, patch_conf):
         ['system', 'control_queue'],
         ['system', 'interval'],
         ['system', 'proc_mode'],
+        ['system', 'language'],
         ['queue']
     ]
     for i in list_patch:
@@ -228,3 +261,5 @@ def patch_config_by_path(basic_conf, patch_conf, path):
                     basic_conf_this[conf_key].update(patch_conf_this[conf_key])
                 else:
                     basic_conf_this[conf_key] = patch_conf_this[conf_key]
+        elif path == ['system', 'language'] and conf_key in patch_conf_this:
+            basic_conf_this[conf_key] = patch_conf_this[conf_key]

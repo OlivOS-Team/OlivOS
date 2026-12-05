@@ -15,6 +15,7 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 '''
 
 from .qqGuildv2SDKCommon import *
+from OlivOS.core.L10N import L10NAPI
 
 from . import qqGuildv2Policy as _policy
 # 星号导入不会带出下划线开头的名字，这些私有工具函数必须显式导入，
@@ -146,7 +147,7 @@ class event_action_group(object):
                 if markdown_error is not None:
                     event_action._log_markdown_image(
                         target_event,
-                        '%s；回退到原有图文发送流程' % markdown_error
+                        L10NAPI.t('{0}; falling back to the original text/image send flow', markdown_error)
                     )
         send_results = []
         sent_texts = []
@@ -334,11 +335,12 @@ class event_action_group(object):
         try:
             target_event.log_func(
                 2 if flag_success else 3,
-                'OlivOS qqGuildv2SDK QQ %s %s消息响应: HTTP %s %s' % (
-                    '私聊' if chat_type == 'direct' else '群聊',
-                    '被动回复' if send_mode == 'reply' else '主动发送',
+                L10NAPI.t(
+                    'OlivOS qqGuildv2SDK QQ {0} {1} message response: HTTP {2} {3}',
+                    L10NAPI.t('private chat') if chat_type == 'direct' else L10NAPI.t('group chat'),
+                    L10NAPI.t('passive reply') if send_mode == 'reply' else L10NAPI.t('active send'),
                     res_code_text,
-                    res_text
+                    res_text,
                 ),
                 [
                     (target_event.getBotIDStr(), 'default'),

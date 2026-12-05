@@ -27,6 +27,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from OlivOS.core.info import infoAPI
+from OlivOS.core.L10N import L10NAPI
 
 MAX_ENTRIES = 5000
 MAX_TOTAL_SIZE = 512 * 1024 * 1024
@@ -59,7 +60,7 @@ def _reject_json_constant(value):
 
 def load_app_json_bytes(raw_bytes):
     if raw_bytes.startswith(b'\xef\xbb\xbf'):
-        raise OPKError('utf8_bom', 'app.json contains UTF-8 BOM，请保存为无 BOM 的 UTF-8 编码')
+        raise OPKError('utf8_bom', L10NAPI.t('app.json contains a UTF-8 BOM; save it as UTF-8 without BOM'))
     try:
         text = raw_bytes.decode('utf-8')
     except UnicodeDecodeError as error:

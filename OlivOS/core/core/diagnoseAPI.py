@@ -253,10 +253,10 @@ class logger(API.Proc_templet):
     def run(self):
         releaseDir(logfile_dir)
         self.log_output_shader_init()
-        self.log(2, OlivOS.L10NAPI.getTrans('Welcome to OlivOS {0}', [OlivOS.infoAPI.OlivOS_Version_Short], modelName))
+        self.log(2, OlivOS.L10NAPI.t('Welcome to OlivOS {0}', OlivOS.infoAPI.OlivOS_Version_Short, prefix=modelName))
         with open('%s/%s' % (logfile_dir, logfile_file_unity), 'w', encoding='utf-8'):
             pass
-        self.log(2, OlivOS.L10NAPI.getTrans('OlivOS diagnose logger [{0}] is running', [self.Proc_name], modelName))
+        self.log(2, OlivOS.L10NAPI.t('OlivOS diagnose logger [{0}] is running', self.Proc_name, prefix=modelName))
         flag_need_refresh = False
         while True:
             if self.Proc_data['logfile_count_out'] >= 0:

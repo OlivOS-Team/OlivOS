@@ -410,9 +410,15 @@ accountQsignProtocols = [
 ]
 
 
-def getAccountEditorMetadata():
+def getAccountLabel(source, language=None):
+    from . import accountMetadataL10N
+    return accountMetadataL10N.get_label(source, language)
+
+
+def getAccountEditorMetadata(language=None):
     """原生窗口与 WebUI 共享的字段、标签和联动元数据。"""
-    return {
+    from . import accountMetadataL10N
+    metadata = {
         'type_list': accountTypeList,
         'type_note_list': {
             'QQ/GoCq/安卓手表': '密码留空即尝试使用扫码登录',
@@ -854,3 +860,29 @@ def getAccountEditorMetadata():
         'platform_sdk_list': accountTypeDataList_platform_sdk,
         'platform_sdk_model_list': accountTypeDataList_platform_sdk_model,
     }
+    metadata['type_label_list'] = {
+        type_name: accountMetadataL10N.get_label(type_name, language)
+        for type_name in accountTypeList
+    }
+    metadata['type_note_label_list'] = accountMetadataL10N.value_label_map(
+        metadata['type_note_list'], language)
+    metadata['type_mapping_list_Entry_slot_label'] = {
+        type_name: {
+            label: accountMetadataL10N.get_label(label, language)
+            for label in slots
+        }
+        for type_name, slots in metadata['type_mapping_list_Entry_slot'].items()
+    }
+    metadata['type_extends_note_label_list'] = {
+        type_name: accountMetadataL10N.label_translation_map(labels, language)
+        for type_name, labels in metadata['type_extends_note_list'].items()
+    }
+    metadata['type_qsign_array_note_label_list'] = {
+        type_name: accountMetadataL10N.label_translation_map(labels, language)
+        for type_name, labels in metadata['type_qsign_array_note_list'].items()
+    }
+    metadata['qsign_protocol_label_list'] = {
+        protocol: accountMetadataL10N.get_label(protocol, language)
+        for protocol in accountQsignProtocols
+    }
+    return metadata

@@ -593,10 +593,10 @@ class server(OlivOS.API.Proc_templet):
         while self.flag_run:
             releaseDir('./lib')
             if not os.path.exists('./lib/go-cqhttp.exe'):
-                self.log(3, OlivOS.L10NAPI.getTrans(
-                    'OlivOS libEXEModel server [{0}] can`t found target lib',
-                    [self.Proc_name], modelName
-                ))
+                self.log(3, OlivOS.L10NAPI.t(
+                                'OlivOS libEXEModel server [{0}] can`t found target lib',
+                                self.Proc_name,
+                                prefix=modelName))
                 break
             releaseDir('./conf')
             releaseDir('./conf/gocqhttp')
@@ -613,10 +613,11 @@ class server(OlivOS.API.Proc_templet):
                 and type(self.Proc_data['bot_info_dict'].extends['qsign-server-protocal']) is str
                 and self.Proc_data['bot_info_dict'].extends['qsign-server-protocal'] in gProtocalEXECheckList
             ):
-                self.log(2, OlivOS.L10NAPI.getTrans(
-                    'OlivOS libEXEModel server [{0}] will run in {1}s...',
-                    [self.Proc_name, str(8)], modelName
-                ))
+                self.log(2, OlivOS.L10NAPI.t(
+                                'OlivOS libEXEModel server [{0}] will run in {1}s...',
+                                self.Proc_name,
+                                str(8),
+                                prefix=modelName))
                 self.check_protocalEXE(8, 0.25)
             if False and (self.Proc_data['bot_info_dict'].platform['model'] in ['gocqhttp', 'gocqhttp_hide']):
                 model_Proc = subprocess.Popen(
@@ -627,15 +628,12 @@ class server(OlivOS.API.Proc_templet):
                     stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE
                 )
-                self.log(2, OlivOS.L10NAPI.getTrans(
-                    'OlivOS libEXEModel server [{0}] is running',
-                    [self.Proc_name], modelName
-                ))
+                self.log(2, OlivOS.L10NAPI.t(
+                                'OlivOS libEXEModel server [{0}] is running',
+                                self.Proc_name,
+                                prefix=modelName))
                 model_Proc.communicate(timeout=None)
-                self.log(2, OlivOS.L10NAPI.getTrans(
-                    'OlivOS libEXEModel server [{0}] exited',
-                    [self.Proc_name], modelName
-                ))
+                self.log(2, OlivOS.L10NAPI.t('OlivOS libEXEModel server [{0}] exited', self.Proc_name, prefix=modelName))  # noqa: E501
             elif self.Proc_data['bot_info_dict'].platform['model'] in [
                 'gocqhttp',
                 'gocqhttp_show',
@@ -645,10 +643,10 @@ class server(OlivOS.API.Proc_templet):
                 'gocqhttp_show_iPad',
                 'gocqhttp_show_Android_Pad'
             ]:
-                self.log(2, OlivOS.L10NAPI.getTrans(
-                    'OlivOS libEXEModel server [{0}] will run under visiable mode',
-                    [self.Proc_name], modelName
-                ))
+                self.log(2, OlivOS.L10NAPI.t(
+                                'OlivOS libEXEModel server [{0}] will run under visiable mode',
+                                self.Proc_name,
+                                prefix=modelName))
                 self.clear_gocqhttp()
                 self.Proc_data['check_qrcode_flag'] = False
                 self.Proc_data['check_stdin'] = False
@@ -681,19 +679,19 @@ class server(OlivOS.API.Proc_templet):
                 ).start()
                 self.get_model_stdout(model_Proc)
                 # model_Proc.communicate(timeout = None)
-                self.log(3, OlivOS.L10NAPI.getTrans(
-                    'OlivOS libEXEModel server [{0}] will retry in 10s...',
-                    [self.Proc_name], modelName
-                ))
+                self.log(3, OlivOS.L10NAPI.t(
+                                'OlivOS libEXEModel server [{0}] will retry in 10s...',
+                                self.Proc_name,
+                                prefix=modelName))
                 self.Proc_data['model_Proc'] = None
                 time.sleep(8)
             elif self.Proc_data['bot_info_dict'].platform['model'] in [
                 'gocqhttp_show_old'
             ]:
-                self.log(2, OlivOS.L10NAPI.getTrans(
-                    'OlivOS libEXEModel server [{0}] will run under visiable mode',
-                    [self.Proc_name], modelName
-                ))
+                self.log(2, OlivOS.L10NAPI.t(
+                                'OlivOS libEXEModel server [{0}] will run under visiable mode',
+                                self.Proc_name,
+                                prefix=modelName))
                 tmp_env = dict(os.environ)
                 tmp_env['FORCE_TTY'] = ''
                 subprocess.call(
@@ -756,12 +754,11 @@ class server(OlivOS.API.Proc_templet):
                     ('onebot', 'default')
                 ])
             except Exception as e:
-                self.log(4, OlivOS.L10NAPI.getTrans('OlivOS libEXEModel failed: {0}\n{1}', [
-                        str(e),
-                        traceback.format_exc()
-                    ],
-                    modelName
-                ))
+                self.log(4, OlivOS.L10NAPI.t(
+                                'OlivOS libEXEModel failed: {0}\n{1}',
+                                str(e),
+                                traceback.format_exc(),
+                                prefix=modelName))
 
     def send_init_event(self):
         self.sendControlEventSend(

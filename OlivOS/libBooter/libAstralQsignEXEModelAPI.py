@@ -153,12 +153,11 @@ class server(OlivOS.API.Proc_templet):
                 log_data = re.sub(r'\033\[[\d;]*m?', '', log_data)
                 self.log(2, log_data, [('AstralQsign', 'default')])
             except Exception as e:
-                self.log(4, OlivOS.L10NAPI.getTrans('OlivOS libAstralQsignEXEModel failed: {0}\n{1}', [
-                        str(e),
-                        traceback.format_exc()
-                    ],
-                    modelName
-                ))
+                self.log(4, OlivOS.L10NAPI.t(
+                                'OlivOS libAstralQsignEXEModel failed: {0}\n{1}',
+                                str(e),
+                                traceback.format_exc(),
+                                prefix=modelName))
 
     def send_log_event(self, data):
         self.sendControlEventSend('send', {
@@ -204,22 +203,14 @@ class server(OlivOS.API.Proc_templet):
     def sendLog(self, log_level: int, log_message: str, log_message_list: list):
         self.log(
             log_level,
-            OlivOS.L10NAPI.getTrans(
-                log_message,
-                log_message_list,
-                modelName
-            ),
+            OlivOS.L10NAPI.t(log_message, *log_message_list, prefix=modelName),
             [('AstralQsign', 'default')]
         )
 
     def sendLogSim(self, log_level: int, log_message: str, log_message_list: list):
         self.log(
             log_level,
-            OlivOS.L10NAPI.getTrans(
-                log_message,
-                log_message_list,
-                modelName
-            ),
+            OlivOS.L10NAPI.t(log_message, *log_message_list, prefix=modelName),
             []
         )
 

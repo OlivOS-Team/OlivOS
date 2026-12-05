@@ -27,6 +27,7 @@ from urllib.parse import quote
 import requests
 
 from OlivOS.core.info.infoAPI import OlivOS_Header_UA
+from OlivOS.core.L10N import L10NAPI
 
 from . import qqGuildv2Policy as _policy
 
@@ -39,9 +40,17 @@ class QrBindStatus(IntEnum):
 
 
 _STATUS_TEXT = {
-    QrBindStatus.NONE: '尚未绑定', QrBindStatus.PENDING: '请使用手机 QQ 扫码并确认绑定',
-    QrBindStatus.COMPLETED: '绑定成功', QrBindStatus.EXPIRED: '扫码会话已过期或已取消',
+    QrBindStatus.NONE: 'Not bound yet',
+    QrBindStatus.PENDING: 'Scan with mobile QQ and confirm the binding',
+    QrBindStatus.COMPLETED: 'Binding successful',
+    QrBindStatus.EXPIRED: 'The QR session has expired or was canceled',
 }
+
+
+def _status_text(status):
+    return L10NAPI.t(_STATUS_TEXT[status])
+
+
 _QQ_API = 'https://q.qq.com/lite/'
 _CONNECT_URL = 'https://q.qq.com/qqbot/openclaw/connect.html'
 _DEFAULT_SOURCE = 'OlivOS'
@@ -69,11 +78,11 @@ class QrBindSession:
 
 class _SecretFields(dict):
     def __repr__(self):
-        return '<已隐藏凭据>'
+        return L10NAPI.t('<credentials hidden>')
 
 
 def _result(status):
-    return {'status': int(status), 'status_text': _STATUS_TEXT[status]}
+    return {'status': int(status), 'status_text': _status_text(status)}
 
 
 def _post(endpoint, payload):
@@ -89,11 +98,11 @@ def _post(endpoint, payload):
                     and isinstance(body.get('data'), dict)):
                 return body['data']
     except requests.Timeout:
-        error = QrBindError('QQ 扫码服务请求超时，请稍后重试', 504)
+        error = QrBindError(L10NAPI.t('The QQ QR service timed out; try again later'), 504)
     except (requests.RequestException, ValueError):
-        error = QrBindError('QQ 扫码服务请求失败，请稍后重试')
+        error = QrBindError(L10NAPI.t('The QQ QR service request failed; try again later'))
     else:
-        error = QrBindError('QQ 扫码服务返回异常，请刷新二维码')
+        error = QrBindError(L10NAPI.t('The QQ QR service returned an error; refresh the QR code'))
     raise error
 
 
@@ -106,23 +115,23 @@ def _decrypt_secret(encrypted, cipher):
             return cipher.decrypt(raw[:12], raw[12:], None).decode('utf-8')
     except (ValueError, InvalidTag):
         pass
-    raise QrBindError('无法解密 QQ 返回的机器人凭据，请刷新二维码')
+    raise QrBindError(L10NAPI.t('Unable to decrypt the bot credentials returned by QQ; refresh the QR code'))
 
 
 def _credentials(data, cipher):
     rows = data.get('credentials', [data])
     if not isinstance(rows, list) or not rows:
-        raise QrBindError('QQ 未返回机器人凭据，请刷新二维码')
+        raise QrBindError(L10NAPI.t('QQ did not return bot credentials; refresh the QR code'))
     credentials = []
     for row in rows:
         if not isinstance(row, dict):
-            raise QrBindError('QQ 返回的机器人凭据格式不正确，请刷新二维码')
+            raise QrBindError(L10NAPI.t('QQ returned malformed bot credentials; refresh the QR code'))
         app_id = row.get('bot_appid')
         encrypted = row.get('bot_encrypt_secret')
         openid = row.get('user_openid', data.get('user_openid', ''))
         if (type(app_id) not in (str, int) or str(app_id).strip() in ('', '0')
                 or not isinstance(encrypted, str) or not isinstance(openid, str)):
-            raise QrBindError('QQ 返回的机器人凭据不完整，请刷新二维码')
+            raise QrBindError(L10NAPI.t('QQ returned incomplete bot credentials; refresh the QR code'))
         credentials.append(_SecretFields(app_id=str(app_id), app_secret=_decrypt_secret(encrypted, cipher),
                                          user_openid=openid))
     return credentials
@@ -167,20 +176,20 @@ class QrBindManager:
         try:
             source_query = '&source=' + quote(source, safe='') if source else ''
         except (TypeError, UnicodeError):
-            raise QrBindError('扫码来源标识无效', 400) from None
+            raise QrBindError(L10NAPI.t('Invalid QR source identifier'), 400) from None
         with self._changed:
             if self._closed:
-                raise QrBindError('扫码绑定服务已关闭', 503)
+                raise QrBindError(L10NAPI.t('QR binding is closed'), 503)
             for bind_id in tuple(self._sessions):
                 self._lookup_locked(bind_id)
             if len(self._sessions.keys() | self._creating) >= self._max_sessions:
-                raise QrBindError('当前扫码会话过多，请稍后重试', 429)
+                raise QrBindError(L10NAPI.t('Too many QR sessions; try again later'), 429)
             if self._cleaner is None:
                 cleaner = threading.Thread(target=self._cleanup, name='qqGuildQrBindCleanup', daemon=True)
                 try:
                     cleaner.start()
                 except RuntimeError:
-                    raise QrBindError('无法启动扫码会话清理服务', 503) from None
+                    raise QrBindError(L10NAPI.t('Unable to start the QR session cleanup service'), 503) from None
                 self._cleaner = cleaner
             now = time.monotonic()
             bind_id = secrets.token_urlsafe(24)
@@ -193,14 +202,14 @@ class QrBindManager:
             data = _post('create_bind_task', {'key': encoded_key})
             task_id = data.get('task_id')
             if not isinstance(task_id, str) or not task_id.strip():
-                raise QrBindError('QQ 未返回有效的扫码任务，请重试')
+                raise QrBindError(L10NAPI.t('QQ did not return a valid QR task; try again'))
             try:
                 qr_url = '%s?task_id=%s&_wv=2%s' % (_CONNECT_URL, quote(task_id, safe=''), source_query)
             except UnicodeError:
-                raise QrBindError('QQ 未返回有效的扫码任务，请重试') from None
+                raise QrBindError(L10NAPI.t('QQ did not return a valid QR task; try again')) from None
             with self._changed:
                 if self._lookup_locked(bind_id) is not session:
-                    raise QrBindError(_STATUS_TEXT[QrBindStatus.EXPIRED], 410)
+                    raise QrBindError(_status_text(QrBindStatus.EXPIRED), 410)
                 session.created_at = time.monotonic()
                 session.expires_at = session.created_at + self._ttl
                 session.task_id, session.qr_url = task_id, qr_url
@@ -228,7 +237,7 @@ class QrBindManager:
             try:
                 data = _post('poll_bind_result', {'task_id': session.task_id})
                 if type(data.get('status')) is not int or data['status'] not in _STATUS_TEXT:
-                    raise QrBindError('QQ 返回的扫码状态无效，请刷新二维码')
+                    raise QrBindError(L10NAPI.t('QQ returned an invalid scan status; refresh the QR code'))
                 status = QrBindStatus(data['status'])
                 if status == QrBindStatus.COMPLETED:
                     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -263,16 +272,16 @@ class QrBindManager:
         with self._changed:
             session = self._lookup_locked(bind_id)
             if session is None or not session.qr_url:
-                raise KeyError(_STATUS_TEXT[QrBindStatus.EXPIRED])
+                raise KeyError(_status_text(QrBindStatus.EXPIRED))
         try:
             with io.BytesIO() as buffer:
                 qrcode.make(session.qr_url).save(buffer, format='PNG')
                 png = buffer.getvalue()
         except (DataOverflowError, ValueError, OSError):
-            raise QrBindError('无法生成扫码图片，请刷新二维码') from None
+            raise QrBindError(L10NAPI.t('Unable to generate the QR image; refresh the QR code')) from None
         with self._changed:
             if self._lookup_locked(bind_id) is not session:
-                raise KeyError(_STATUS_TEXT[QrBindStatus.EXPIRED])
+                raise KeyError(_status_text(QrBindStatus.EXPIRED))
         return png
 
     def cancel_session(self, bind_id):

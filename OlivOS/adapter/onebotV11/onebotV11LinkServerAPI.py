@@ -326,52 +326,46 @@ class server(OlivOS.API.Proc_templet):
         """连接建立时的处理"""
         self.log(
             2,
-            OlivOS.L10NAPI.getTrans(
+            OlivOS.L10NAPI.t(
                 'OlivOS onebotV11 link server [{0}] websocket link start',
-                [self.Proc_name],
-                modelName
-            )
+                self.Proc_name,
+                prefix=modelName)
         )
 
     def on_close(self) -> None:
         """连接关闭时的处理"""
         self.log(
             2,
-            OlivOS.L10NAPI.getTrans(
+            OlivOS.L10NAPI.t(
                 'OlivOS onebotV11 link server [{0}] websocket link close',
-                [self.Proc_name],
-                modelName
-            )
+                self.Proc_name,
+                prefix=modelName)
         )
 
     def on_retry(self) -> None:
         self.log(
             3,
-            OlivOS.L10NAPI.getTrans(
+            OlivOS.L10NAPI.t(
                 'OlivOS onebotV11 link server [{0}] websocket link will retry in {1}s',
-                [self.Proc_name, self.extra_conf.retry_interval],
-                modelName
-            )
+                self.Proc_name,
+                self.extra_conf.retry_interval,
+                prefix=modelName)
         )
 
     def on_lost(self) -> None:
         """连接丢失时的处理"""
         self.log(
             3,
-            OlivOS.L10NAPI.getTrans(
-                'OlivOS onebotV11 link server [{0}] websocket link lost',
-                [self.Proc_name],
-                modelName
-            )
+            OlivOS.L10NAPI.t('OlivOS onebotV11 link server [{0}] websocket link lost', self.Proc_name, prefix=modelName)
         )
 
     def on_error(self, error: Exception) -> None:
         """发生错误时的处理"""
         self.log(
             4,
-            OlivOS.L10NAPI.getTrans(
+            OlivOS.L10NAPI.t(
                 'OlivOS onebotV11 link server [{0}] websocket link error: \n{1}',
-                [self.Proc_name, traceback.format_exc()],
-                modelName
-            )
+                self.Proc_name,
+                traceback.format_exc(),
+                prefix=modelName)
         )

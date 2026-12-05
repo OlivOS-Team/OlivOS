@@ -28,11 +28,12 @@ from pathlib import Path
 import errno
 import socket
 import threading as _threading
+from OlivOS.core.L10N import L10NAPI
 
 PASSWORD_MIN_LENGTH = 8
 _INSTANCE_LOCKS_GUARD = _threading.Lock()
 _ACTIVE_INSTANCE_LOCKS = set()
-_LOCK_BUSY_MESSAGE = 'WebUI 正在进行其他本机操作或实例仍在运行，请稍后重试'
+_LOCK_BUSY_MESSAGE = L10NAPI.t('WebUI is busy with another local operation or the instance is still running; try again later')  # noqa: E501
 _LINK_FALLBACK_ERRNOS = {
     getattr(errno, name, None)
     for name in ('EPERM', 'EXDEV', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EACCES')
@@ -63,7 +64,7 @@ def private_path(path):
             None, None, acl, None,
         )
     except pywintypes.error:
-        raise OSError('无法为 WebUI 认证文件设置当前用户专用权限') from None
+        raise OSError(L10NAPI.t('Unable to restrict the WebUI auth file to the current user')) from None
 
 
 def _instance_lock_identity(root):
@@ -221,18 +222,18 @@ def credential_lock(path, timeout=5.0):
 def password_validation_error(password, confirmation):
     """返回新密码输入的校验提示；None 表示可以提交。"""
     if len(password) < PASSWORD_MIN_LENGTH:
-        return '密码至少需要 %d 个字符。' % PASSWORD_MIN_LENGTH
+        return L10NAPI.t('The password must be at least %d characters.') % PASSWORD_MIN_LENGTH
     if password != confirmation:
-        return '两次输入的密码不一致。'
+        return L10NAPI.t('The passwords do not match.')
     return None
 
 
 def password_record(password, enforce_strength=True):
     if not isinstance(password, str) or not password or len(password.encode('utf-8')) > 1024:
-        raise ValueError('密码不能为空，且 UTF-8 长度不能超过 1024 字节')
+        raise ValueError(L10NAPI.t('The password must not be empty and must not exceed 1024 UTF-8 bytes'))
     if enforce_strength and len(password) < PASSWORD_MIN_LENGTH:
         # 登录限流是每来源每分钟 10 次，过短的密码在这道限流面前等于没有强度。
-        raise ValueError('密码至少需要 %d 个字符' % PASSWORD_MIN_LENGTH)
+        raise ValueError(L10NAPI.t('The password must be at least %d characters') % PASSWORD_MIN_LENGTH)
     salt = secrets.token_bytes(16)
     digest = hashlib.scrypt(password.encode('utf-8'), salt=salt, n=16384, r=8, p=1, dklen=32)
     return {'version': 1, 'algorithm': 'scrypt', 'n': 16384, 'r': 8, 'p': 1,
@@ -248,7 +249,7 @@ def validate_record(record):
                        for key, length in (('salt', 16), ('hash', 32), ('revision', 16)))):
             raise ValueError
     except (ValueError, TypeError):
-        raise ValueError('WebUI 认证文件格式无效，请从本机重置密码') from None
+        raise ValueError(L10NAPI.t('The WebUI auth file format is invalid; reset the password locally')) from None
     return record
 
 
@@ -271,7 +272,7 @@ def secure_path(path):
         if stat.S_IMODE(os.stat(path).st_mode) & 0o077:
             os.chmod(path, 0o600)
             if stat.S_IMODE(os.stat(path).st_mode) & 0o077:
-                raise OSError('WebUI 认证文件权限过宽且无法收紧，请从本机重置密码')
+                raise OSError(L10NAPI.t('The WebUI auth file permissions are too broad and cannot be tightened; reset the password locally'))  # noqa: E501
         return
     # Windows 上受保护 DACL 是幂等的；继承来的宽松 ACL 会在这一步被覆盖。
     private_path(path)
@@ -283,7 +284,7 @@ def read_record(path):
         with Path(path).open('r', encoding='utf-8') as source:
             return validate_record(json.loads(source.read(8193)))
     except (ValueError, UnicodeError):
-        raise ValueError('WebUI 认证文件损坏，请从本机重置密码') from None
+        raise ValueError(L10NAPI.t('The WebUI auth file is corrupted; reset the password locally')) from None
 
 
 def _publish_record(temporary, path, overwrite=True):
@@ -321,7 +322,7 @@ def write_record(path, record, overwrite=True):
             output.flush()
             os.fsync(output.fileno())
         if read_record(temporary) != record:
-            raise OSError('WebUI 认证文件写入校验失败')
+            raise OSError(L10NAPI.t('WebUI auth file write verification failed'))
         _publish_record(temporary, path, overwrite=overwrite)
         if os.name != 'nt':
             directory = os.open(str(path.parent), os.O_RDONLY)
@@ -352,7 +353,7 @@ def report_runtime_failure(source='webUI.auth'):
 
 def display_password(password, migrated=False, password_display=None):
     # 只显示在本机交互界面，不进入日志队列、文件或重定向的 stdout。
-    message = ('WebUI 旧令牌已迁移。' if migrated else 'WebUI 初始密码已生成。') + '\n当前 WebUI 密码：' + password
+    message = (L10NAPI.t('The legacy WebUI token was migrated.') if migrated else L10NAPI.t('The initial WebUI password was generated.')) + L10NAPI.t('\nCurrent WebUI password: ') + password  # noqa: E501
     if password_display is not None:
         try:
             return password_display(password, migrated=migrated)
@@ -381,7 +382,7 @@ def initialize(root, config, password_display=None):
     path = auth_path(root, config)
     legacy = Path(root) / config.get('token_path', './conf/webui_token.txt')
     if path.resolve() == legacy.resolve():
-        raise ValueError('WebUI 新认证文件不能与旧令牌文件使用同一路径')
+        raise ValueError(L10NAPI.t('The new WebUI auth file and the legacy token file must not use the same path'))
     with credential_lock(path):
         if path.exists():
             record = read_record(path)
@@ -398,7 +399,7 @@ def initialize(root, config, password_display=None):
             record = password_record(password, enforce_strength=False)
             write_record(path, record)
             if not verify(password, read_record(path)):
-                raise OSError('WebUI 密码迁移校验失败')
+                raise OSError(L10NAPI.t('WebUI password migration verification failed'))
             # 迁移后密码与原令牌一致：展示失败时保留旧令牌，它是该密码唯一可读的副本。
             if display_once(password, migrated=True, password_display=password_display) is not False:
                 legacy.unlink()
@@ -406,14 +407,14 @@ def initialize(root, config, password_display=None):
         # 后台实例不能把新生成的密码写进服务日志。
         can_display = interactive_output() or password_display is not None
         if not can_display:
-            raise ValueError('尚未设置 WebUI 密码，请在实例目录执行 --reset-webui-password 后再启用 WebUI')
+            raise ValueError(L10NAPI.t('WebUI password is not set; run --reset-webui-password in the instance directory before enabling WebUI'))  # noqa: E501
         password = secrets.token_urlsafe(24)
         record = password_record(password)
         write_record(path, record)
         if display_once(password, password_display=password_display) is False:
             # 没人看到的密码等于不可登录，撤销本次生成，下次启动重新生成。
             path.unlink(missing_ok=True)
-            raise OSError('无法显示 WebUI 初始密码，已撤销本次生成的密码，请重启或从本机重置密码')
+            raise OSError(L10NAPI.t('Unable to display the initial WebUI password; the generated password was revoked. Restart or reset it locally'))  # noqa: E501
         return record
 
 
@@ -421,7 +422,7 @@ def reset_offline(root, config, record):
     path = auth_path(root, config)
     legacy = Path(root) / config.get('token_path', './conf/webui_token.txt')
     if path.resolve() == legacy.resolve():
-        raise ValueError('WebUI 新认证文件不能与旧令牌文件使用同一路径')
+        raise ValueError(L10NAPI.t('The new WebUI auth file and the legacy token file must not use the same path'))
     with credential_lock(path):
         write_record(path, record)
         if legacy.exists():
@@ -443,7 +444,7 @@ def set_local_password(root, record):
         # 运行期互斥覆盖整个服务生命周期，不能因管理入口/监听元数据缺失而误判为离线。
         with instance_lock(root):
             if serverAPI.active_listener(root) is not None:
-                raise OSError('WebUI 正在运行但无法连接本机管理入口，未修改密码') from None
+                raise OSError(L10NAPI.t('WebUI is running but the local management endpoint is unreachable; the password was not changed')) from None  # noqa: E501
             reset_offline(root, config, record)
         return False
     return True
@@ -453,11 +454,11 @@ def reset_command(root=None):
     """本机交互命令；在线走权限受限的 IPC，离线仅更新当前实例文件。"""
     root = Path(root or os.getcwd()).resolve()
     if not sys.stdin or not sys.stdin.isatty():
-        raise ValueError('请在本机交互式终端运行密码重置命令')
-    password = getpass.getpass('请输入新 WebUI 密码：')
-    if password != getpass.getpass('请再次输入：'):
-        raise ValueError('两次输入的密码不一致，未修改密码')
+        raise ValueError(L10NAPI.t('Run the password reset command in a local interactive terminal'))
+    password = getpass.getpass(L10NAPI.t('Enter the new WebUI password: '))
+    if password != getpass.getpass(L10NAPI.t('Enter it again: ')):
+        raise ValueError(L10NAPI.t('The passwords do not match; the password was not changed'))
     record = password_record(password)
     del password
     online = set_local_password(root, record)
-    print('WebUI 密码已更新，原有登录已失效，无需重启 OlivOS。' if online else 'WebUI 密码已更新，下次启动生效。')
+    print(L10NAPI.t('The WebUI password was updated; existing logins are invalid and OlivOS does not need a restart.') if online else L10NAPI.t('The WebUI password was updated and will take effect on the next start.'))  # noqa: E501

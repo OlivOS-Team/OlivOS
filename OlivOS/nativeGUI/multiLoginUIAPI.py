@@ -31,6 +31,9 @@ from tkinter import messagebox, ttk
 from PIL import Image, ImageTk
 
 import OlivOS
+from OlivOS.core.L10N import L10NAPI
+
+t = L10NAPI.t
 
 dictColorContext = {
     'color_001': '#00A0EA',
@@ -161,7 +164,7 @@ def _run_qr_bind(manager, stopped, events):
     except OlivOS.qqGuildv2QrBindAPI.QrBindError as error:
         events.put(('error', str(error)))
     except KeyError:
-        events.put(('error', '二维码已过期，请关闭后重新扫码。'))
+        events.put(('error', t('The QR code has expired; close and scan again.')))
     finally:
         if bind_id is not None:
             manager.cancel_session(bind_id)
@@ -171,7 +174,7 @@ class QrBindDialog(tkinter.Toplevel):
     def __init__(self, parent, on_complete):
         super().__init__(parent)
         self.transient(parent)
-        self.title('QQ 官方扫码绑定')
+        self.title(t('QQ Official QR binding'))
         self.resizable(False, False)
         self.on_complete = on_complete
         self.manager = OlivOS.qqGuildv2QrBindAPI.QrBindManager()
@@ -189,15 +192,15 @@ class QrBindDialog(tkinter.Toplevel):
         panel.pack_propagate(False)
         self.image_label = tkinter.Label(panel, bg='white', borderwidth=0)
         self.image_label.pack(expand=True, fill='both')
-        self.status_label = ttk.Label(body, text='正在获取二维码…', anchor='center', wraplength=264)
+        self.status_label = ttk.Label(body, text=t('Getting QR code…'), anchor='center', wraplength=264)
         self.status_label.pack(fill='x', pady=(10, 12))
         actions = ttk.Frame(body)
         actions.pack()
-        self.copy_button = ttk.Button(actions, text='复制链接', command=self._copy_link, state='disabled')
+        self.copy_button = ttk.Button(actions, text=t('Copy link'), command=self._copy_link, state='disabled')
         self.copy_button.pack(side='left')
-        self.open_button = ttk.Button(actions, text='浏览器打开', command=self._open_link, state='disabled')
+        self.open_button = ttk.Button(actions, text=t('Open in browser'), command=self._open_link, state='disabled')
         self.open_button.pack(side='left', padx=6)
-        ttk.Button(actions, text='关闭', command=self.destroy).pack(side='left')
+        ttk.Button(actions, text=t('Close'), command=self.destroy).pack(side='left')
 
         self.protocol('WM_DELETE_WINDOW', self.destroy)
         self.bind('<Escape>', lambda _event: self.destroy())
@@ -218,13 +221,13 @@ class QrBindDialog(tkinter.Toplevel):
             return
         self.clipboard_clear()
         self.clipboard_append(self.qr_url)
-        self.status_label.configure(text='已复制链接，请在 QQ 中打开。')
+        self.status_label.configure(text=t('Link copied; open it in QQ.'))
 
     def _open_link(self):
         if not self.qr_url:
             return
         if not webbrowser.open(self.qr_url):
-            self.status_label.configure(text='未能打开浏览器，请复制链接。')
+            self.status_label.configure(text=t('Unable to open the browser; copy the link.'))
 
     def _update_status(self):
         self.after_id = None
@@ -242,9 +245,11 @@ class QrBindDialog(tkinter.Toplevel):
                 self.image_label.configure(image=self.photo)
                 self.copy_button.state(['!disabled'])
                 self.open_button.state(['!disabled'])
-                self.status_label.configure(text='请使用手机 QQ 扫码并确认绑定。')
+                self.status_label.configure(text=t('Scan with mobile QQ and confirm the binding.'))
             elif kind == 'error' or data['status'] == 3:
-                self.status_label.configure(text=data if kind == 'error' else '二维码已过期，请关闭后重新扫码。')
+                self.status_label.configure(
+                    text=data if kind == 'error' else t('The QR code has expired; close and scan again.')
+                )
                 self.image_label.configure(image='')
                 self.photo = None
                 self.copy_button.state(['disabled'])
@@ -257,7 +262,7 @@ class QrBindDialog(tkinter.Toplevel):
                 callback(credentials)
                 return
             else:
-                self.status_label.configure(text='等待手机 QQ 扫码确认…')
+                self.status_label.configure(text=t('Waiting for mobile QQ confirmation…'))
         self.after_id = self.after(200, self._update_status)
 
     def _on_destroy(self, event):
@@ -339,7 +344,7 @@ class HostUI(object):
         else:
             self.UIObject['root'] = tkinter.Toplevel(name='account_manager')
         self.UIObject['root']._olivos_host_ui = self
-        self.UIObject['root'].title('OlivOS 登录管理器 - %s' % OlivOS.infoAPI.OlivOS_Version_Title)
+        self.UIObject['root'].title(t('OlivOS Login Manager - %s') % OlivOS.infoAPI.OlivOS_Version_Title)
         self.UIObject['root'].geometry('518x400')
         self.UIObject['root'].resizable(
             width=False,
@@ -377,9 +382,9 @@ class HostUI(object):
         # self.UIObject['tree'].column('PLATFORM', width=100)
         # self.UIObject['tree'].column('SDK', width=100)
         # self.UIObject['tree'].column('MODEL', width=100)
-        self.UIObject['tree'].heading('ENABLE', text='启用')
+        self.UIObject['tree'].heading('ENABLE', text=t('Enabled'))
         self.UIObject['tree'].heading('ID', text='ID')
-        self.UIObject['tree'].heading('TYPE', text='账号类型')
+        self.UIObject['tree'].heading('TYPE', text=t('Account type'))
         self.UIObject['tree'].tag_configure('account_disabled', foreground='#888888')
         self.UIObject['tree'].bind('<<TreeviewSelect>>', self.tree_update_selected_color)
         self.UIObject['tree'].bind('<Configure>', self.tree_switch_scroll, add='+')
@@ -413,7 +418,7 @@ class HostUI(object):
 
         self.tree_UI_Button_init(
             name='root_Button_NEW',
-            text='新增账号',
+            text=t('New account'),
             command=lambda: self.tree_edit('create'),
             x=10,
             y=358,
@@ -425,13 +430,13 @@ class HostUI(object):
             x=98, y=358, width=29, height=34
         )
         menu = tkinter.Menu(self.UIObject['root'], tearoff=False)
-        menu.add_command(label='新增账号（通用）', command=lambda: self.tree_edit('create'))
-        menu.add_command(label='QQ 官方扫码创建', command=self._quick_qr_create)
+        menu.add_command(label=t('New account (general)'), command=lambda: self.tree_edit('create'))
+        menu.add_command(label=t('QQ Official QR creation'), command=self._quick_qr_create)
         self.UIObject['root_new_menu'] = menu
 
         self.tree_UI_Button_init(
             name='root_Button_EDIT',
-            text='编辑',
+            text=t('Edit'),
             command=lambda: self.tree_edit('update'),
             x=137,
             y=358,
@@ -441,7 +446,7 @@ class HostUI(object):
 
         self.tree_UI_Button_init(
             name='root_Button_DEL',
-            text='删除',
+            text=t('Delete'),
             command=lambda: self.tree_edit('delete'),
             x=264,
             y=358,
@@ -451,7 +456,7 @@ class HostUI(object):
 
         self.tree_UI_Button_init(
             name='root_Button_COMMIT',
-            text='启动 OlivOS',
+            text=t('Start OlivOS'),
             command=lambda: self.account_data_commit(),
             x=391,
             y=358,
@@ -479,9 +484,9 @@ class HostUI(object):
             self.UIObject['root_frame_first_root'],
             text='\n'.join(
                 [
-                    '欢迎使用 OlivOS',
+                    t('Welcome to OlivOS'),
                     '',
-                    '你可以在这里创建你的第一个账号'
+                    t('You can create your first account here')
                 ]
             )
         )
@@ -499,7 +504,7 @@ class HostUI(object):
 
         self.tree_UI_Button_init(
             name='root_frame_first_root_Button_FIRST_NEW',
-            text='创建一个账号',
+            text=t('Create an account'),
             command=lambda: self.tree_edit('create'),
             x=int(518 / 2 - 250 / 2),
             y=int(400 / 2 + 20 - 48 / 2),
@@ -509,7 +514,8 @@ class HostUI(object):
         )
         self.UIObject['root_frame_first_root_Button_FIRST_NEW'].configure(font='等线 16 bold')
         self.tree_UI_Button_init(
-            name='root_frame_first_root_Button_QR_NEW', text='QQ 官方扫码创建', command=self._quick_qr_create,
+            name='root_frame_first_root_Button_QR_NEW', text=t('QQ Official QR creation'),
+            command=self._quick_qr_create,
             x=134, y=258, width=250, height=48, root='root_frame_first_root'
         )
         self.UIObject['root_frame_first_root_Button_QR_NEW'].configure(font='等线 16 bold')
@@ -518,7 +524,7 @@ class HostUI(object):
             self.UIObject['root_frame_first_root'],
             text='\n'.join(
                 [
-                    '或者你也可以'
+                    t('Or you can')
                 ]
             )
         )
@@ -536,7 +542,7 @@ class HostUI(object):
 
         self.tree_UI_Button_init(
             name='root_frame_first_root_Button_FIRST_COMMIT',
-            text='直接启动',
+            text=t('Launch directly'),
             command=lambda: self.frame_show('root_frame_skip_root'),
             x=391,
             y=358,
@@ -565,12 +571,12 @@ class HostUI(object):
             self.UIObject['root_frame_skip_root'],
             text='\n'.join(
                 [
-                    'OlivOS 的大部分功能都是基于账号进行的',
+                    t('Most OlivOS features are based on accounts'),
                     '',
-                    '无账号的确可以正常运行',
-                    '但请确保你真的明白你要做什么',
+                    t('OlivOS can run without any account'),
+                    t('But make sure you really know what you are doing'),
                     '',
-                    '你真的要这么做吗？'
+                    t('Do you really want to do this?')
                 ]
             )
         )
@@ -588,7 +594,7 @@ class HostUI(object):
 
         self.tree_UI_Button_init(
             name='root_frame_skip_root_Button_FIRST_COMMIT',
-            text='是的，我要直接启动',
+            text=t('Yes, launch directly'),
             command=lambda: self.account_data_commit(),
             x=int(518 / 2 - 250 / 2),
             y=int(400 / 2 + 20 - 48 / 2),
@@ -600,7 +606,7 @@ class HostUI(object):
 
         self.tree_UI_Button_init(
             name='root_frame_skip_root_Button_FIRST_COMMIT_BACK',
-            text='我点错了，让我回去',
+            text=t('I clicked wrong, take me back'),
             command=lambda: self.frame_hide('root_frame_skip_root'),
             x=int(518 / 2 - 250 / 2),
             y=int(400 / 2 + 20 + 48 * 1 + 15 - 48 / 2),
@@ -664,7 +670,9 @@ class HostUI(object):
     def _quick_qr_create(self):
         root = self.UIObject['root']
         if self.UIData['account_dirty'] and not messagebox.askyesno(
-            '保存账号修改', '当前有尚未提交的账号修改，扫码创建会一并保存并应用。是否继续？', parent=root
+            t('Save account changes'),
+            t('Current unsubmitted account changes will also be saved and applied by QR creation. Continue?'),
+            parent=root
         ):
             return
         QrBindDialog(root, self._commit_qr_account)
@@ -687,7 +695,9 @@ class HostUI(object):
             # bot.hash 的身份键是 ID + SDK + 平台，不含模型或连接类型。
             if bot.hash in accounts:
                 if not messagebox.askyesno(
-                    '更新已有账号', f'账号 {bot.id} 已存在。是否仅更新 AppSecret 并保存？', parent=self.UIObject['root']
+                    t('Update existing account'),
+                    t('Account %s already exists. Update only AppSecret and save?') % bot.id,
+                    parent=self.UIObject['root'],
                 ):
                     continue
                 accounts[bot.hash].post_info.access_token = server['access_token']
@@ -699,10 +709,10 @@ class HostUI(object):
 
     def tree_rightKey(self, event):
         self.UIObject['tree_rightkey_menu'].delete(0, tkinter.END)
-        self.UIObject['tree_rightkey_menu'].add_command(label='新建', command=lambda: self.tree_edit('create'))
-        self.UIObject['tree_rightkey_menu'].add_command(label='编辑', command=lambda: self.tree_edit('update'))
-        self.UIObject['tree_rightkey_menu'].add_command(label='删除', command=lambda: self.tree_edit('delete'))
-        self.UIObject['tree_rightkey_menu'].add_command(label='确认', command=lambda: self.account_data_commit())
+        self.UIObject['tree_rightkey_menu'].add_command(label=t('New'), command=lambda: self.tree_edit('create'))
+        self.UIObject['tree_rightkey_menu'].add_command(label=t('Edit'), command=lambda: self.tree_edit('update'))
+        self.UIObject['tree_rightkey_menu'].add_command(label=t('Delete'), command=lambda: self.tree_edit('delete'))
+        self.UIObject['tree_rightkey_menu'].add_command(label=t('Confirm'), command=lambda: self.account_data_commit())
         self.UIObject['tree_rightkey_menu'].post(event.x_root, event.y_root)
 
     def tree_load(self):
@@ -993,7 +1003,8 @@ class HostUI(object):
 
     def account_data_commit(self):
         if self.UIData.get('external_updated') and not messagebox.askyesno(
-            '账号已被其他窗口修改', '账号列表在打开期间已被外部更新，是否仍以当前草稿覆盖保存？',
+            t('Account changed by another window'),
+            t('The account list was updated externally while open. Overwrite it with the current draft anyway?'),
             parent=self.UIObject['root']
         ):
             return
@@ -1032,7 +1043,7 @@ class HostUI(object):
                 break
         if flag_hit:
             res = type_this
-        return res
+        return OlivOS.accountMetadataAPI.getAccountLabel(res)
 
 
 class TreeEditUI(object):
@@ -1090,6 +1101,12 @@ class TreeEditUI(object):
             'edit_root_Combobox_Server_auto_list': OlivOS.accountMetadataAPI.accountTypeDataList_server_auto,
             'edit_root_Combobox_Server_type_list': OlivOS.accountMetadataAPI.accountTypeDataList_server_type
         }
+        # 下拉框显示本地化标签，提交时仍使用稳定的账号类型 ID。
+        tmp_labels = self.UIData['edit_root_Combobox_dict']['type_label_list']
+        tmp_type_list = self.UIData['edit_root_Combobox_dict']['type_list']
+        tmp_display_list = [tmp_labels.get(item, item) for item in tmp_type_list]
+        self.UIData['edit_root_Combobox_dict']['type_display_list'] = tmp_display_list
+        self.UIData['edit_root_Combobox_dict']['type_display_to_id'] = dict(zip(tmp_display_list, tmp_type_list))
         # 此处进行type_mapping_list的拼合
         tmp_type_mapping_list = {}
         for key_this in OlivOS.accountMetadataAPI.accountTypeMappingList:
@@ -1166,7 +1183,10 @@ class TreeEditUI(object):
                 try:
                     port = int(tmp_port)
                 except ValueError:
-                    messagebox.showwarning('警告', '端口或 Intents 必须为整数。', parent=self.UIObject['edit_root'])
+                    messagebox.showwarning(
+                        t('Warning'), t('Port or Intents must be integers.'),
+                        parent=self.UIObject['edit_root'],
+                    )
                     return
                 tmp_res_bot_info = OlivOS.API.bot_info_T(
                     id=tmp_id_last,
@@ -1273,8 +1293,8 @@ class TreeEditUI(object):
         if self.action == 'create' or self.action == 'update':
             if miss_key_list is not None:
                 if type(miss_key_list) is list:
-                    tmp_messagebox_str = '发现未填写条目！请确认完成填写。'
-                    messagebox.showwarning('警告', tmp_messagebox_str)
+                    tmp_messagebox_str = t('Incomplete fields found! Complete them before continuing.')
+                    messagebox.showwarning(t('Warning'), tmp_messagebox_str)
             else:
                 self.UIObject['edit_root'].destroy()
 
@@ -1287,7 +1307,7 @@ class TreeEditUI(object):
     def tree_edit_UI(self):
         self.UIObject['edit_root'] = tkinter.Toplevel(self.parent)
         self._webhook_id_trace = None
-        self.UIObject['edit_root'].title('OlivOS 账号编辑器')
+        self.UIObject['edit_root'].title(t('OlivOS Account Editor'))
         self.UIObject['edit_root'].geometry('400x370')
         self.UIObject['edit_root'].resizable(
             width=False,
@@ -1297,7 +1317,7 @@ class TreeEditUI(object):
 
         self.tree_UI_Button_init(
             name='edit_root_Button_commit',
-            text='保存',
+            text=t('Save'),
             command=self.tree_edit_commit,
             x=310,
             y=40,
@@ -1305,7 +1325,7 @@ class TreeEditUI(object):
             height=54
         )
         self.tree_UI_Button_init(
-            name='edit_root_Button_qqguild_qr_bind', text='扫码填入',
+            name='edit_root_Button_qqguild_qr_bind', text=t('Fill from QR'),
             command=lambda: QrBindDialog(self.UIObject['edit_root'], self._fill_qr_credentials),
             x=310, y=100, width=70, height=24
         )
@@ -1322,7 +1342,7 @@ class TreeEditUI(object):
             width=200,
             height=24,
             action=self.action,
-            title='账号类型'
+            title=t('Account type')
         )
 
         self.tree_edit_UI_Entry_update(self.action, 'init')
@@ -1358,17 +1378,19 @@ class TreeEditUI(object):
             # Webhook 预设已在 ID 变量上绑定刷新；自定义组合使用同一刷新流程。
             if self._webhook_id_trace is None:
                 self.tree_edit_UI_webhook_callback_refresh()
-            hint = '已填入凭据，请核对回调地址后点击保存。'
+            hint = t('Credentials filled; verify the callback URL and click Save.')
         elif server_type != 'websocket':
-            hint = '已填入凭据，请核对连接类型后点击保存。'
+            hint = t('Credentials filled; verify the connection type and click Save.')
         elif is_intents and (not port_text or not port_text.isdigit()):
-            hint = '已填入凭据，请填写有效的 Intents 后点击保存。'
+            hint = t('Credentials filled; enter valid Intents and click Save.')
         elif port_text and (not port_text.isdigit() or (not is_intents and int(port_text) > 65535)):
-            hint = '已填入凭据，请核对端口后点击保存。'
+            hint = t('Credentials filled; verify the port and click Save.')
         elif has_collision:
-            hint = f'已填入凭据，但账号 {app_id} 已存在，请核对后再点击保存。'
+            hint = t('Credentials filled, but account %s already exists; verify and click Save.') % app_id
         elif extra_ids:
-            hint = f'已填入 {app_id}，其余账号（{"、".join(extra_ids)}）请使用快捷扫码创建。'
+            hint = t('Filled %s; for the other accounts (%s), use quick QR creation.') % (
+                app_id, t('、').join(extra_ids)
+            )
         else:
             self.tree_edit_commit()
             return
@@ -1525,7 +1547,7 @@ class TreeEditUI(object):
                 tmp_show_appid = str(tmp_appid).strip()
             if 'edit_root_Label_type_note_3' in self.UIObject:
                 self.UIObject['edit_root_Label_type_note_3'].configure(
-                    text='请将证书放到 %s/%s/' % (str(tmp_certdir), tmp_show_appid)
+                    text=t('Place the certificate in %s/%s/') % (str(tmp_certdir), tmp_show_appid)
                 )
         except Exception:
             pass
@@ -1599,9 +1621,10 @@ class TreeEditUI(object):
                 self.UIObject[item_this + '=Label'].place_forget()
             except Exception:
                 pass
-        tmp_list_type = self.UIData['edit_root_Combobox_dict']['type_list']
         if con_action == 'init':
-            self.UIObject['edit_root_Combobox_Account_type']['value'] = tuple(tmp_list_type)
+            self.UIObject['edit_root_Combobox_Account_type']['value'] = tuple(
+                self.UIData['edit_root_Combobox_dict']['type_display_list']
+            )
             if action == 'create':
                 self.UIObject['edit_root_Combobox_Account_type'].current(0)
             if action == 'update':
@@ -1638,6 +1661,7 @@ class TreeEditUI(object):
                         self.UIData['edit_root_Combobox_dict']['type_list'].index('自定义')
                     )
         tmp_type = self.UIObject['edit_root_Combobox_Account_type'].get()
+        tmp_type = self.UIData['edit_root_Combobox_dict']['type_display_to_id'].get(tmp_type, tmp_type)
         if con_action in ['init', 'type', 'platform', 'sdk', 'model', 'qsign_protocal']:
             if tmp_type in self.UIData['edit_root_Combobox_dict']['type_mapping_list']:
                 count = 1
@@ -1705,12 +1729,12 @@ class TreeEditUI(object):
                         width=200,
                         height=24,
                         action=self.action,
-                        title='回调',
+                        title=t('Callback'),
                         mode='READONLY'
                     )
                     self.tree_UI_Button_init(
                         name='edit_root_Button_Webhook_copy',
-                        text='复制',
+                        text=t('Copy'),
                         command=self.tree_edit_UI_webhook_copy,
                         x=310,
                         y=tmp_webhook_y,
@@ -1792,7 +1816,7 @@ class TreeEditUI(object):
                         y=40 + count * (24 + 6),
                         width=400 - 15 * 2,
                         height=24,
-                        title='请将0.0.0.0改为公网服务器地址'
+                        title=t('Replace 0.0.0.0 with the public server address')
                     )
                     self.UIObject['edit_root'].geometry('400x%s' % (count * (24 + 6) + 100 + 10))
                     count += 1
@@ -1803,7 +1827,7 @@ class TreeEditUI(object):
                         y=40 + count * (24 + 6),
                         width=400 - 15 * 2,
                         height=24,
-                        title='请将证书放到 %s/{AppID}/' % str(tmp_certdir)
+                        title=t('Place the certificate in %s/{AppID}/') % str(tmp_certdir)
                     )
                     self.UIObject['edit_root'].geometry('400x%s' % (count * (24 + 6) + 100 + 10))
                     count += 1
@@ -1814,7 +1838,7 @@ class TreeEditUI(object):
                         y=40 + count * (24 + 6),
                         width=400 - 15 * 2,
                         height=24,
-                        title='建议使用域名并自动续期'
+                        title=t('Use a domain name and automatic renewal')
                     )
                     self.UIObject['edit_root'].geometry('400x%s' % (count * (24 + 6) + 100 + 10))
                     count += 1
@@ -1822,7 +1846,7 @@ class TreeEditUI(object):
                 if tmp_type in self.UIData['edit_root_Combobox_dict']['type_clear_note_list']:
                     self.tree_UI_Button_init(
                         name='edit_root_Button_type_clear_note',
-                        text='重置数据',
+                        text=t('Reset data'),
                         command=self.tree_edit_UI_type_clear_note_GEN(tmp_type),
                         x=310,
                         y=40 + 2 * (24 + 6),
@@ -1841,7 +1865,7 @@ class TreeEditUI(object):
                         y=40 + count * (24 + 6),
                         width=200,
                         height=24,
-                        title='Qsign 服务器设置'
+                        title=t('Qsign server settings')
                     )
                     count += 1
                     self.tree_edit_UI_Combobox_init(
@@ -1853,7 +1877,7 @@ class TreeEditUI(object):
                         width=200,
                         height=24,
                         action=self.action,
-                        title='协议版本'
+                        title=t('Protocol version')
                     )
                     self.UIObject['edit_root_Combobox_qsign_protocal']['value'] = tuple(
                         self.UIData['edit_root_Combobox_qsign_protocal_list']
@@ -1898,13 +1922,13 @@ class TreeEditUI(object):
                             y=40 + count * (24 + 6),
                             width=400 - 15 * 2,
                             height=24,
-                            title='OlivOS 将会同步为你自动配置本地 AstralQsign 服务'
+                            title=t('OlivOS will automatically configure a local AstralQsign service for you')
                         )
                         count += 1
                     else:
                         self.tree_UI_Button_init(
                             name='edit_root_Button_qsign_list_set_+',
-                            text='增加一行',
+                            text=t('Add a row'),
                             command=self.tree_edit_UI_qsign_list_set_GEN('+'),
                             x=310,
                             y=40 + 5 * (24 + 6),
@@ -1913,7 +1937,7 @@ class TreeEditUI(object):
                         )
                         self.tree_UI_Button_init(
                             name='edit_root_Button_qsign_list_set_-',
-                            text='减少一行',
+                            text=t('Remove a row'),
                             command=self.tree_edit_UI_qsign_list_set_GEN('-'),
                             x=310,
                             y=40 + 6 * (24 + 6),
@@ -1941,7 +1965,7 @@ class TreeEditUI(object):
                                 width=200,
                                 height=24,
                                 action=self.action,
-                                title='地址',
+                                title=t('Address'),
                                 mode='NONE'
                             )
                             count += 1
@@ -2151,7 +2175,7 @@ class TreeEditUI(object):
                 break
         if flag_hit:
             res = type_this
-        return res
+        return OlivOS.accountMetadataAPI.getAccountLabel(res)
 
 
 def get_tree_force(tree_obj):

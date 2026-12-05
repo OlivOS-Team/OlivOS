@@ -80,7 +80,7 @@ def get_Event_from_SDK(target_event):
         if message_obj.active:
             target_event.active = True
             tmp_user_conf = {
-                "user_name": "未知",
+                "user_name": OlivOS.L10NAPI.t('Unknown'),
                 "user_id": "-1",
                 "flag_group": True,
                 "target_id": "-1",

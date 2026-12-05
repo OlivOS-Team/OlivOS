@@ -308,6 +308,12 @@ CI 顺序为 **Lint → Test → Build**（`.github/workflows/build.yml`），�
 
 ## 8. 配置系统
 
+- 界面语言按 `--lang` > `OLIVOS_LANGUAGE` > `system.language` 选择，默认 `zh-CN`，可用 `en-US`；
+  子进程通过 `OLIVOS_LANGUAGE` 继承。源码文本用 `L10NAPI.t('English source', ...)`，目录在
+  `OlivOS/core/L10N/L10NDataAPI.py` 的 `dictL10NSTR`，默认语言 `en-US`，中文翻译键值必须成对补齐。
+  `python tools/lint/l10n_check.py` 校验目录完整性与静态翻译源；新增动态包装函数需登记到
+  `DYNAMIC_SOURCE_ALLOWLIST`。账号类型等稳定 ID 不得翻译，显示名走
+  `accountMetadataAPI.getAccountLabel` / `accountMetadataL10N.get_label`。
 - `conf/basic.json` 是基础配置；`conf/config.json` 是补丁配置，启动时由 `bootAPI.get_patch_config`
   深合并；两者不存在时退化为 `bootDataAPI.default_Conf`。
 - 启动时 `bootConfigAPI.load_boot_config` 会调用 `validate_boot_config` 校验 `system`/`models`/`queue`、
@@ -416,6 +422,7 @@ CI 顺序为 **Lint → Test → Build**（`.github/workflows/build.yml`），�
 | 改动 | 建议命令 |
 | --- | --- |
 | 任意改动 | `python tools/lint/flake8_check.py` |
+| 本地化目录 / 文案 | `python tools/lint/l10n_check.py`、`python -m pytest tests/test_l10n.py` |
 | adapter / SDK / 事件映射 / 消息 | `python -m pytest tests/test_sdk_events.py tests/test_adapters.py tests/test_messages.py` |
 | 插件加载、调度、插件 WebUI 资源 | `python -m pytest tests/test_plugin_dispatch.py tests/test_opk_webui_lifecycle.py tests/test_webui_plugin_template.py` |
 | 启动、配置合并、账号 | `python -m pytest tests/test_boot_and_metadata.py tests/test_accounts.py tests/test_legacy_config.py` |

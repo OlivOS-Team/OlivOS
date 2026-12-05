@@ -115,7 +115,9 @@ const state = {
   uptimeSnapshot: null,
   uptimeClock: null,
   statistics: null,
+  statisticsReason: '',
   performanceStatistics: null,
+  performanceStatisticsReason: '',
   performanceProcesses: null,
   performanceProcessDetails: {},
   performanceProcessOpen: {},
@@ -131,6 +133,7 @@ const state = {
   sessionCheckedAt: 0,
   sidebarCollapsed: false,
   sidebarOpen: false,
+  connectionStatus: '',
   actions: { reload: null, update: null },
   pluginReload: null,
   pluginListGeneration: 0,
@@ -167,7 +170,23 @@ const terminalNames = {
 };
 const clone = (value) => JSON.parse(JSON.stringify(value));
 
+// 统一走 i18n.js 的 t；语言切换后由 olivos:language-changed 重新渲染动态内容。
+const t = (source, params = {}) => (window.OlivOSI18N?.t(source, params) ?? source);
+const locale = () => window.OlivOSI18N?.getLocale?.() || 'zh-CN';
+const translatedAttributes = new Set(['aria-label', 'title', 'placeholder', 'alt']);
+
 function element(tag, text, attrs = {}) {
+  const node = document.createElement(tag);
+  if (text !== null && text !== undefined) {
+    node.textContent = typeof text === 'string' ? t(text) : text;
+  }
+  for (const [key, value] of Object.entries(attrs)) {
+    node.setAttribute(key, translatedAttributes.has(key) && typeof value === 'string' ? t(value) : value);
+  }
+  return node;
+}
+// 用户名、插件名、路径、日志等运行时内容必须原样显示，不能因为恰好命中词典而被翻译。
+function rawElement(tag, text, attrs = {}) {
   const node = document.createElement(tag);
   if (text !== null && text !== undefined) node.textContent = text;
   for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
@@ -175,6 +194,11 @@ function element(tag, text, attrs = {}) {
 }
 function button(text, action, className = '') {
   const node = element('button', text, { type: 'button', class: className });
+  node.addEventListener('click', () => Promise.resolve().then(action).catch(notifyError));
+  return node;
+}
+function rawButton(text, action, className = '') {
+  const node = rawElement('button', text, { type: 'button', class: className });
   node.addEventListener('click', () => Promise.resolve().then(action).catch(notifyError));
   return node;
 }
@@ -187,7 +211,7 @@ function hideNotice() {
 }
 function notify(message, { reveal = false } = {}) {
   hideNotice();
-  $('notice-message').textContent = message;
+  $('notice-message').textContent = typeof message === 'string' ? t(message) : message;
   $('notice').hidden = false;
   if (reveal) $('notice').scrollIntoView?.({ block: 'nearest' });
   noticeTimer = setTimeout(hideNotice, reveal ? 8000 : 5000);
@@ -199,7 +223,12 @@ function notifyError(error) {
 async function api(path, options = {}, discardObsolete = null) {
   const generation = state.authGeneration;
   const { authMessage, jsonText, ...requestOptions } = options;
-  const headers = { 'X-Auth-Token': state.token, ...requestOptions.headers };
+  const headers = {
+    'X-Auth-Token': state.token,
+    'Accept-Language': locale(),
+    'X-OlivOS-Language': locale(),
+    ...requestOptions.headers,
+  };
   if (jsonText !== undefined || (requestOptions.body !== undefined && !(requestOptions.body instanceof FormData))) {
     headers['Content-Type'] = 'application/json';
     requestOptions.body = jsonText ?? JSON.stringify(requestOptions.body);
@@ -211,15 +240,15 @@ async function api(path, options = {}, discardObsolete = null) {
     if (generation !== state.authGeneration) error.authObsolete = true;
     throw error;
   }
-  const data = await response.json().catch(() => ({ error: `请求失败 (${response.status})` }));
+  const data = await response.json().catch(() => ({ error: t('请求失败 ({0})', { 0: response.status }) }));
   // 旧登录状态的响应不再改变当前页面，避免覆盖失效提示或打断重新登录。
   if (generation !== state.authGeneration) {
     if (response.ok && discardObsolete) discardObsolete(data);
-    throw Object.assign(new Error('登录状态已改变'), { authObsolete: true });
+    throw Object.assign(new Error(t('登录状态已改变')), { authObsolete: true });
   }
   if (!response.ok) {
     const authHandled = response.status === 401 || response.status === 403;
-    let message = data.error || `请求失败 (${response.status})`;
+    let message = data.error || t('请求失败 ({0})', { 0: response.status });
     if (authHandled) {
       // 登录请求展示具体原因；其他请求认证失效时静默退回登录页。
       if (path !== '/api/login') {
@@ -247,6 +276,9 @@ async function loadPublicVersion() {
     const response = await fetch('/api/health', { headers: { Accept: 'application/json' } });
     if (!response.ok) return;
     const data = await response.json();
+    if (!window.OlivOSI18N?.hasPreference?.() && data.language) {
+      window.OlivOSI18N?.setLanguage(data.language);
+    }
     const number = typeof data.version === 'string' ? data.version.trim() : '';
     const slogan = typeof data.version_slogan === 'string' ? data.version_slogan.trim() : '';
     if (!number) return;
@@ -387,9 +419,9 @@ function updateSidebarToggle() {
   const sidebar = $('sidebar');
   const mobile = sidebarIsMobile();
   const expanded = mobile ? state.sidebarOpen : !state.sidebarCollapsed;
-  const label = mobile
+  const label = t(mobile
     ? state.sidebarOpen ? '关闭侧边栏' : '打开侧边栏'
-    : state.sidebarCollapsed ? '展开侧边栏' : '收起侧边栏';
+    : state.sidebarCollapsed ? '展开侧边栏' : '收起侧边栏');
   document.querySelectorAll('[data-sidebar-toggle]').forEach((toggle) => {
     toggle.setAttribute('aria-expanded', String(expanded));
     toggle.setAttribute('aria-label', label);
@@ -577,6 +609,10 @@ function stream(name, path, onBatch, onStatus = () => {}) {
   closeStream(name);
   const entry = { closed: false, attempts: 0, socket: null, timer: null };
   state.streams.set(name, entry);
+  const reportStatus = (text) => {
+    state.connectionStatus = text;
+    onStatus(typeof text === 'string' ? t(text) : text);
+  };
   const connect = async () => {
     if (entry.closed || !state.token) return;
     if (name === 'events') {
@@ -594,7 +630,7 @@ function stream(name, path, onBatch, onStatus = () => {}) {
     entry.socket = socket;
     socket.onopen = () => {
       entry.attempts = 0;
-      onStatus('已连接');
+      reportStatus('已连接');
     };
     socket.onmessage = (ev) => {
       if (entry.closed) return;
@@ -613,10 +649,10 @@ function stream(name, path, onBatch, onStatus = () => {}) {
     socket.onclose = () => {
       if (entry.closed) return;
       checkAuthentication();
-      onStatus('连接断开，正在重连…');
+      reportStatus('连接断开，正在重连…');
       entry.timer = setTimeout(connect, Math.min(1000 * 2 ** entry.attempts++, 15000));
     };
-    socket.onerror = () => onStatus('连接失败');
+    socket.onerror = () => reportStatus('连接失败');
   };
   connect();
   return entry;
@@ -881,6 +917,7 @@ async function restorePage() {
   await navigate(Object.keys(titles).includes(saved?.page) ? saved.page : 'dashboard');
 }
 function setPageTitle(title) {
+  // 调用方负责翻译固定标题；插件页标题属于插件内容，必须原样显示。
   $('page-title').textContent = title;
 }
 async function navigate(page) {
@@ -910,7 +947,7 @@ async function navigate(page) {
       if (active) node.setAttribute('aria-current', 'page');
       else node.removeAttribute('aria-current');
     });
-  setPageTitle(titles[page] || '插件页面');
+  setPageTitle(t(titles[page] || '插件页面'));
   if (page !== 'plugin-page') hideFrames();
   if (page !== 'logs') closeStream('logs');
   if (page !== 'terminals') closeStream('terminal');
@@ -935,13 +972,13 @@ async function navigate(page) {
 function versionCard(version, slogan) {
   const card = element('div', null, { class: 'panel card card-version' });
   card.append(element('span', '版本'));
-  card.append(element('strong', version, { class: 'version-value' }));
-  if (slogan) card.append(element('span', slogan, { class: 'version-slogan', title: slogan }));
+  card.append(rawElement('strong', version, { class: 'version-value' }));
+  if (slogan) card.append(rawElement('span', slogan, { class: 'version-slogan', title: slogan }));
   return card;
 }
 function formatCount(value) {
   const number = Number(value);
-  return (Number.isFinite(number) ? Math.max(0, number) : 0).toLocaleString('zh-CN');
+  return (Number.isFinite(number) ? Math.max(0, number) : 0).toLocaleString(locale());
 }
 function formatSignedCount(value) {
   const number = Number(value);
@@ -970,7 +1007,7 @@ function formatCpuTime(value) {
   if (!Number.isFinite(seconds) || seconds <= 0) return '0 ms';
   if (seconds < 1) return `${Math.round(seconds * 1000)} ms`;
   if (seconds < 60) return `${seconds.toFixed(2)} s`;
-  return `${Math.floor(seconds / 60)} 分 ${Math.round(seconds % 60)} 秒`;
+  return t('{0} 分 {1} 秒', { 0: Math.floor(seconds / 60), 1: Math.round(seconds % 60) });
 }
 function formatDuration(value) {
   const total = Math.max(0, Math.floor(Number(value) || 0));
@@ -978,12 +1015,12 @@ function formatDuration(value) {
   const hours = String(Math.floor((total % 86400) / 3600)).padStart(2, '0');
   const minutes = String(Math.floor((total % 3600) / 60)).padStart(2, '0');
   const seconds = String(total % 60).padStart(2, '0');
-  return days ? `${days} 天 ${hours}:${minutes}:${seconds}` : `${hours}:${minutes}:${seconds}`;
+  return days ? t('{0} 天 {1}:{2}:{3}', { 0: days, 1: hours, 2: minutes, 3: seconds }) : `${hours}:${minutes}:${seconds}`;
 }
 function formatDateTime(timestamp) {
   const date = new Date(Number(timestamp) * 1000);
   if (!Number.isFinite(date.getTime())) return '—';
-  return date.toLocaleString('zh-CN', { hour12: false });
+  return date.toLocaleString(locale(), { hour12: false });
 }
 function formatOptionalPercent(value) {
   return value === null || value === undefined ? '—' : formatPercent(value);
@@ -991,7 +1028,7 @@ function formatOptionalPercent(value) {
 function sampledAtText(timestamp) {
   const date = new Date(Number(timestamp) * 1000);
   if (!Number.isFinite(date.getTime())) return '';
-  return `更新于 ${date.toLocaleTimeString('zh-CN', { hour12: false })}`;
+  return t('更新于 {0}', { 0: date.toLocaleTimeString(locale(), { hour12: false }) });
 }
 function metricChart(options = {}) {
   return element('div', null, {
@@ -1100,7 +1137,7 @@ function formatLoad(value) {
 function formatCpuCores(value) {
   if (value === null || value === undefined || value === '') return '—';
   const number = Number(value);
-  return Number.isFinite(number) ? `${(Math.max(0, number) / 100).toFixed(2)} 核心` : '—';
+  return Number.isFinite(number) ? t('{0} 核心', { 0: (Math.max(0, number) / 100).toFixed(2) }) : '—';
 }
 function formatOptionalBytes(value) {
   return value === null || value === undefined ? '—' : formatBytes(value);
@@ -1113,7 +1150,7 @@ function formatOptionalDecimal(value, digits = 2) {
 function formatOptionalPerSecond(value, unit = '个') {
   if (value === null || value === undefined || value === '') return '—';
   const number = Number(value);
-  return Number.isFinite(number) ? `${number.toFixed(1)} ${unit}/秒` : '—';
+  return Number.isFinite(number) ? t('{0} {1}/秒', { 0: number.toFixed(1), 1: t(unit) }) : '—';
 }
 function formatOptionalLatency(value) {
   if (value === null || value === undefined || value === '') return '—';
@@ -1133,12 +1170,12 @@ function failureRatePercent(traffic) {
   return Math.min(100, failed * 100 / events);
 }
 const performanceWindowLabels = {
-  '1m': '1 分钟',
-  '5m': '5 分钟',
-  '15m': '15 分钟',
-  '1h': '1 小时',
-  '6h': '6 小时',
-  '24h': '24 小时',
+  '1m': window.OlivOSI18N?.t('1 分钟') || '1 分钟',
+  '5m': window.OlivOSI18N?.t('5 分钟') || '5 分钟',
+  '15m': window.OlivOSI18N?.t('15 分钟') || '15 分钟',
+  '1h': window.OlivOSI18N?.t('1 小时') || '1 小时',
+  '6h': window.OlivOSI18N?.t('6 小时') || '6 小时',
+  '24h': window.OlivOSI18N?.t('24 小时') || '24 小时',
 };
 const performanceWindowKeys = ['1m', '5m', '15m', '1h', '6h', '24h'];
 const performanceWindowUsesDate = new Set(['6h', '24h']);
@@ -1171,12 +1208,12 @@ function trafficBucketValues(traffic, key, history = null) {
 function formatBucketInterval(seconds) {
   const number = Number(seconds);
   if (!Number.isFinite(number) || number <= 0) return '';
-  if (number < 60) return `${Math.round(number)} 秒`;
+  if (number < 60) return t('{0} 秒', { 0: Math.round(number) });
   const minutes = number / 60;
-  return `${Number.isInteger(minutes) ? minutes : minutes.toFixed(1)} 分钟`;
+  return t('{0} 分钟', { 0: Number.isInteger(minutes) ? minutes : minutes.toFixed(1) });
 }
 function formatTrafficBucket(value, intervalSeconds = null) {
-  const count = `${formatCount(value)} 条`;
+  const count = t('{0} 条', { 0: formatCount(value) });
   const interval = formatBucketInterval(intervalSeconds);
   return interval ? `${count} / ${interval}` : count;
 }
@@ -1185,7 +1222,7 @@ function chartTimeText(timestamp, slotFromRight, options = {}) {
     const date = new Date(Number(timestamp) * 1000);
     if (Number.isFinite(date.getTime())) {
       if (options.includeDate) {
-        return date.toLocaleString('zh-CN', {
+        return date.toLocaleString(locale(), {
           month: '2-digit',
           day: '2-digit',
           hour: '2-digit',
@@ -1194,10 +1231,10 @@ function chartTimeText(timestamp, slotFromRight, options = {}) {
           hour12: false,
         });
       }
-      return date.toLocaleTimeString('zh-CN', { hour12: false });
+      return date.toLocaleTimeString(locale(), { hour12: false });
     }
   }
-  return `第 ${slotFromRight} 个采样点`;
+  return t('第 {0} 个采样点', { 0: slotFromRight });
 }
 function setMetrics(container, items) {
   container.replaceChildren(...items.map(([label, value, detail, options = {}]) => (
@@ -1466,11 +1503,12 @@ function renderTrend(container, series, fixedMaximum = null, capacity = null, op
 }
 function showStatisticsUnavailable(reason) {
   state.statistics = null;
+  state.statisticsReason = reason || '';
   $('statistics-content').hidden = true;
   $('statistics-note').hidden = false;
   $('statistics-note').textContent = reason === 'statistics_warming_up'
-    ? '监测组件正在启动，稍后自动重试。'
-    : '性能与流量统计暂不可用，不影响其他功能。';
+    ? t('监测组件正在启动，稍后自动重试。')
+    : t('性能与流量统计暂不可用，不影响其他功能。');
   $('statistics-sampled').textContent = '';
 }
 function renderStatistics(data) {
@@ -1494,15 +1532,15 @@ function renderStatistics(data) {
   const diskDetail = [
     `${formatBytes(disk.used)} / ${formatBytes(disk.total)}`,
     Number.isFinite(Number(disk.volume_count)) && Number(disk.volume_count) > 0
-      ? `${formatCount(disk.volume_count)} 个卷`
+      ? t('{0} 个卷', { 0: formatCount(disk.volume_count) })
       : '',
-    `读取 ${formatRate(disk.read_bps)} · 写入 ${formatRate(disk.write_bps)}`,
+    t('读取 {0} · 写入 {1}', { 0: formatRate(disk.read_bps), 1: formatRate(disk.write_bps) }),
   ].filter(Boolean).join(' · ');
   const loadValue = formatLoad(cpu.load_1);
-  const load = loadValue === '—' ? '' : ` · 负载 ${loadValue}`;
+  const load = loadValue === '—' ? '' : t(' · 负载 {0}', { 0: loadValue });
   const threadDetail = process.threads === null || process.threads === undefined
-    ? '— 线程'
-    : `${formatCount(process.threads)} 线程`;
+    ? t('— 线程')
+    : t('{0} 线程', { 0: formatCount(process.threads) });
   const cpuCount = Number(cpu.count);
   const processCpuValue = Number(process.cpu_percent);
   const processCpuShare = process.cpu_percent !== null && process.cpu_percent !== undefined &&
@@ -1512,14 +1550,17 @@ function renderStatistics(data) {
   const processCpu = process.cpu_percent === null || process.cpu_percent === undefined
     ? ''
     : ` · ${formatCpuCores(processCpuValue)}`;
-  const cpuDetail = `${formatCount(cpu.count)} 逻辑核心${load} | ` +
-    `OlivOS ${formatOptionalCount(process.count)} 进程 · ${threadDetail}${processCpu}`;
+  const cpuDetail = t('{0} 逻辑核心{1} | ', {
+    0: formatCount(cpu.count), 1: load,
+  }) + t('OlivOS {0} 进程 · {1}{2}', {
+    0: formatOptionalCount(process.count), 1: threadDetail, 2: processCpu,
+  });
   const memoryTotal = Number(memory.total);
   const processMemoryPercent = Number.isFinite(memoryTotal) && memoryTotal > 0
     ? Math.max(0, Number(process.rss) || 0) * 100 / memoryTotal
     : 0;
   const memoryDetail = `${formatBytes(memory.used)} / ${formatBytes(memory.total)} | ` +
-    `OlivOS ${formatBytes(process.rss)} (${formatPercent(processMemoryPercent)})`;
+    t('OlivOS {0} ({1})', { 0: formatBytes(process.rss), 1: formatPercent(processMemoryPercent) });
   setMetrics($('performance-metrics'), [
     ['CPU', cpu.percent, cpuDetail, {
       ring: true, tone: 'cpu', secondaryPercent: processCpuShare,
@@ -1534,18 +1575,24 @@ function renderStatistics(data) {
       chart: { id: 'dashboard-disk-chart', label: '磁盘读取与写入速率趋势' },
     }],
     ['网络', `↓ ${formatRate(network.recv_bps)} · ↑ ${formatRate(network.sent_bps)}`,
-      `下行 ${formatCount(network.packets_recv_per_second)} 包/秒 · ` +
-      `上行 ${formatCount(network.packets_sent_per_second)} 包/秒`, {
+      t('下行 {0} 包/秒 · 上行 {1} 包/秒', {
+        0: formatCount(network.packets_recv_per_second),
+        1: formatCount(network.packets_sent_per_second),
+      }), {
         chart: { id: 'dashboard-network-chart', label: '网络下行与上行速率趋势' },
       }],
     ['收发消息',
-      `↓ ${formatCount(traffic.inbound_per_minute)} 条/分钟 · ` +
-      `↑ ${formatCount(traffic.outbound_per_minute)} 条/分钟`,
-      `累计 收 ${formatCount(traffic.inbound_total)} · 发 ${formatCount(traffic.outbound_total)}`, {
+      t('↓ {0} 条/分钟 · ↑ {1} 条/分钟', {
+        0: formatCount(traffic.inbound_per_minute),
+        1: formatCount(traffic.outbound_per_minute),
+      }),
+      t('累计 收 {0} · 发 {1}', {
+        0: formatCount(traffic.inbound_total), 1: formatCount(traffic.outbound_total),
+      }), {
         chart: { id: 'dashboard-traffic-chart', label: '收发消息趋势' },
       }],
-    ['失败事件', `${formatCount(traffic.failed_per_minute)} 条/分钟`,
-      `累计 ${formatCount(traffic.failed_total)} 条`, {
+    ['失败事件', t('{0} 条/分钟', { 0: formatCount(traffic.failed_per_minute) }),
+      t('累计 {0} 条', { 0: formatCount(traffic.failed_total) }), {
         chart: { id: 'dashboard-failure-chart', label: '失败事件趋势' },
       }],
   ]);
@@ -1657,7 +1704,7 @@ function renderPerformanceCores(values) {
     const item = element('div', null, { class: 'performance-core-item', role: 'listitem' });
     const head = element('div', null, { class: 'performance-core-head' });
     head.append(
-      element('span', `核心 ${index + 1}`, { class: 'performance-core-name' }),
+      element('span', t('核心 {0}', { 0: index + 1 }), { class: 'performance-core-name' }),
       element('span', formatPercent(percent), { class: 'performance-core-value' }),
     );
     const meter = element('div', null, { class: 'performance-meter', 'aria-hidden': 'true' });
@@ -1686,7 +1733,7 @@ function renderPerformanceVolumes(volumes) {
     const item = element('div', null, { class: 'performance-volume-item' });
     const head = element('div', null, { class: 'performance-volume-head' });
     head.append(
-      element('span', name, { class: 'performance-volume-name', title: name }),
+      rawElement('span', name, { class: 'performance-volume-name', title: name }),
       element('span', formatPercent(percent), { class: 'performance-volume-value' }),
     );
     const meter = element('div', null, { class: 'performance-meter', 'aria-hidden': 'true' });
@@ -1698,8 +1745,10 @@ function renderPerformanceVolumes(volumes) {
       head,
       meter,
       element('div',
-        `${formatBytes(used)} / ${formatBytes(total)} · 剩余 ${formatBytes(Math.max(0, total - used))}` +
-          device,
+        t('{0} / {1} · 剩余 {2}', {
+          0: formatBytes(used), 1: formatBytes(total),
+          2: formatBytes(Math.max(0, total - used)),
+        }) + device,
         { class: 'performance-volume-meta' }),
     );
     return item;
@@ -1720,19 +1769,23 @@ function renderPerformanceInterfaces(interfaces) {
     const item = element('div', null, { class: 'performance-interface-item' });
     const head = element('div', null, { class: 'performance-interface-head' });
     head.append(
-      element('span', name, { class: 'performance-interface-name', title: name }),
+      rawElement('span', name, { class: 'performance-interface-name', title: name }),
       element('span',
         `↓ ${formatRate(networkInterface?.recv_bps)} · ↑ ${formatRate(networkInterface?.sent_bps)}`,
         { class: 'performance-interface-value' }),
     );
     const details = [];
     if (networkInterface?.errin_per_second !== null || networkInterface?.errout_per_second !== null) {
-      details.push(`错误 收 ${formatOptionalPerSecond(networkInterface?.errin_per_second)} / ` +
-        `发 ${formatOptionalPerSecond(networkInterface?.errout_per_second)}`);
+      details.push(t('错误 收 {0} / 发 {1}', {
+        0: formatOptionalPerSecond(networkInterface?.errin_per_second),
+        1: formatOptionalPerSecond(networkInterface?.errout_per_second),
+      }));
     }
     if (networkInterface?.dropin_per_second !== null || networkInterface?.dropout_per_second !== null) {
-      details.push(`丢包 收 ${formatOptionalPerSecond(networkInterface?.dropin_per_second)} / ` +
-        `发 ${formatOptionalPerSecond(networkInterface?.dropout_per_second)}`);
+      details.push(t('丢包 收 {0} / 发 {1}', {
+        0: formatOptionalPerSecond(networkInterface?.dropin_per_second),
+        1: formatOptionalPerSecond(networkInterface?.dropout_per_second),
+      }));
     }
     if (details.length) {
       item.append(element('div', details.join(' · '), { class: 'performance-interface-meta' }));
@@ -1834,7 +1887,7 @@ function processFact(label, value) {
   const fact = element('span', null, { class: 'process-fact' });
   fact.append(
     element('span', label, { class: 'process-fact-label' }),
-    element('span', value, { class: 'process-fact-value' }),
+    rawElement('span', value, { class: 'process-fact-value' }),
   );
   return fact;
 }
@@ -1842,7 +1895,7 @@ function processCommand(label, value) {
   const row = element('div', null, { class: 'process-command' });
   row.append(
     element('span', label, { class: 'process-command-label' }),
-    element('span', value || '—', { class: 'process-command-value' }),
+    rawElement('span', value || '—', { class: 'process-command-value' }),
   );
   return row;
 }
@@ -1864,30 +1917,38 @@ function formatAffinity(value) {
     end = number;
   }
   ranges.push(start === end ? String(start) : `${start}-${end}`);
-  return `${ranges.join(', ')}（${numbers.length}）`;
+  return t('{0}（{1}）', { 0: ranges.join(', '), 1: numbers.length });
 }
 function formatContextSwitches(value) {
   if (!value) return '—';
-  return `自愿 ${formatCount(value.voluntary)} / 非自愿 ${formatCount(value.involuntary)}`;
+  return t('自愿 {0} / 非自愿 {1}', {
+    0: formatCount(value.voluntary), 1: formatCount(value.involuntary),
+  });
 }
 function formatIoCounters(value) {
   if (!value) return '—';
   const parts = [];
   if (value.read_bytes !== undefined) {
-    parts.push(`读 ${formatBytes(value.read_bytes)}（${formatCount(value.read_count)} 次）`);
+    parts.push(t('读 {0}（{1} 次）', {
+      0: formatBytes(value.read_bytes), 1: formatCount(value.read_count),
+    }));
   }
   if (value.write_bytes !== undefined) {
-    parts.push(`写 ${formatBytes(value.write_bytes)}（${formatCount(value.write_count)} 次）`);
+    parts.push(t('写 {0}（{1} 次）', {
+      0: formatBytes(value.write_bytes), 1: formatCount(value.write_count),
+    }));
   }
   if (value.other_bytes !== undefined) {
-    parts.push(`其他 ${formatBytes(value.other_bytes)}（${formatCount(value.other_count)} 次）`);
+    parts.push(t('其他 {0}（{1} 次）', {
+      0: formatBytes(value.other_bytes), 1: formatCount(value.other_count),
+    }));
   }
   return parts.length ? parts.join(' · ') : '—';
 }
 function formatIoPriority(value) {
   if (!value || value.class === null || value.class === undefined) return '—';
   return value.value === null || value.value === undefined
-    ? `等级 ${value.class}` : `等级 ${value.class}:${value.value}`;
+    ? t('等级 {0}', { 0: value.class }) : t('等级 {0}:{1}', { 0: value.class, 1: value.value });
 }
 function processThreadKey(thread) {
   const id = thread && thread.id !== null && thread.id !== undefined ? thread.id : '?';
@@ -1904,37 +1965,37 @@ function processThreadElement(thread) {
   if (thread.name) names.push(thread.name);
   if (thread.python_name && thread.python_name !== thread.name) names.push(thread.python_name);
   const name = names.length ? ` · ${names.join(' / ')}` : '';
-  row.append(element('span', `线程 ${formatCount(thread.id)}${name}`, {
+  row.append(element('span', t('线程 {0}{1}', { 0: formatCount(thread.id), 1: name }), {
     class: 'process-thread-id',
   }));
   if (thread.state) {
     row.append(element('span', threadStateLabels[thread.state] || thread.state, {
       class: 'process-thread-state',
-      title: `状态 ${thread.state}`,
+      title: t('状态 {0}', { 0: thread.state }),
     }));
   }
   const meta = [];
   if (thread.cpu_percent !== null && thread.cpu_percent !== undefined) {
     meta.push(`CPU ${formatPercent(thread.cpu_percent)}`);
   }
-  meta.push(`用户 ${formatCpuTime(thread.user)}`);
-  meta.push(`内核 ${formatCpuTime(thread.system)}`);
+  meta.push(t('用户 {0}', { 0: formatCpuTime(thread.user) }));
+  meta.push(t('内核 {0}', { 0: formatCpuTime(thread.system) }));
   if (thread.priority !== null && thread.priority !== undefined) {
-    meta.push(`优先级 ${formatSignedCount(thread.priority)}`);
+    meta.push(t('优先级 {0}', { 0: formatSignedCount(thread.priority) }));
   }
   if (thread.nice !== null && thread.nice !== undefined) {
     meta.push(`Nice ${formatSignedCount(thread.nice)}`);
   }
   if (thread.processor !== null && thread.processor !== undefined) {
-    meta.push(`处理器 ${formatCount(thread.processor)}`);
+    meta.push(t('处理器 {0}', { 0: formatCount(thread.processor) }));
   }
-  if (thread.ctx_switches) meta.push(`切换 ${formatContextSwitches(thread.ctx_switches)}`);
-  if (thread.wchan) meta.push(`等待 ${thread.wchan}`);
+  if (thread.ctx_switches) meta.push(t('切换 {0}', { 0: formatContextSwitches(thread.ctx_switches) }));
+  if (thread.wchan) meta.push(t('等待 {0}', { 0: thread.wchan }));
   if (thread.start_time !== null && thread.start_time !== undefined) {
-    meta.push(`启动 ${formatDateTime(thread.start_time)}`);
+    meta.push(t('启动 {0}', { 0: formatDateTime(thread.start_time) }));
   }
-  if (thread.start_module) meta.push(`起始 ${thread.start_module}`);
-  row.append(element('span', meta.join(' · '), { class: 'process-thread-cpu' }));
+  if (thread.start_module) meta.push(t('起始 {0}', { 0: thread.start_module }));
+  row.append(rawElement('span', meta.join(' · '), { class: 'process-thread-cpu' }));
   return row;
 }
 function processNodeElement(process, level, rootPid, sampledAt) {
@@ -1955,7 +2016,7 @@ function processNodeElement(process, level, rootPid, sampledAt) {
     state.performanceProcessOpen[processKey] = branch.open;
   });
   const row = element('summary', null, { class: 'process-row' });
-  row.append(element('span', process.name || `PID ${formatCount(process.pid)}`, {
+  row.append(rawElement('span', process.name || `PID ${formatCount(process.pid)}`, {
     class: 'process-name',
   }));
   if (process.pid === rootPid) {
@@ -1965,21 +2026,21 @@ function processNodeElement(process, level, rootPid, sampledAt) {
   const meta = [
     process.status || '',
     process.thread_count === null || process.thread_count === undefined
-      ? '线程 —'
-      : `${formatCount(process.thread_count)} 线程`,
+      ? t('线程 —')
+      : t('{0} 线程', { 0: formatCount(process.thread_count) }),
     `CPU ${formatPercent(process.cpu_percent)}`,
-    `内存 ${formatBytes(process.memory_rss)}`,
+    t('内存 {0}', { 0: formatBytes(process.memory_rss) }),
   ].filter(Boolean);
   if (process.memory_percent !== null && process.memory_percent !== undefined) {
-    meta.push(`${formatPercent(process.memory_percent)} 内存占比`);
+    meta.push(t('{0} 内存占比', { 0: formatPercent(process.memory_percent) }));
   }
   if (process.handles !== null && process.handles !== undefined) {
-    meta.push(`句柄 ${formatCount(process.handles)}`);
+    meta.push(t('句柄 {0}', { 0: formatCount(process.handles) }));
   }
   if (process.num_fds !== null && process.num_fds !== undefined) {
-    meta.push(`文件描述符 ${formatCount(process.num_fds)}`);
+    meta.push(t('文件描述符 {0}', { 0: formatCount(process.num_fds) }));
   }
-  row.append(element('span', meta.join(' · '), { class: 'process-meta' }));
+  row.append(rawElement('span', meta.join(' · '), { class: 'process-meta' }));
   const body = element('div', null, { class: 'process-body' });
   const facts = element('div', null, {
     class: 'process-facts',
@@ -1995,7 +2056,9 @@ function processNodeElement(process, level, rootPid, sampledAt) {
     processFact('虚拟内存', formatBytes(process.memory_vms)),
     processFact('内存占比', formatOptionalPercent(process.memory_percent)),
     processFact('CPU 时间',
-      `用户 ${formatCpuTime(process.cpu_user)} / 内核 ${formatCpuTime(process.cpu_system)}`),
+      t('用户 {0} / 内核 {1}', {
+        0: formatCpuTime(process.cpu_user), 1: formatCpuTime(process.cpu_system),
+      })),
   );
   if (process.memory_peak !== null && process.memory_peak !== undefined) {
     facts.append(processFact('峰值内存', formatBytes(process.memory_peak)));
@@ -2008,8 +2071,10 @@ function processNodeElement(process, level, rootPid, sampledAt) {
   }
   if (process.cpu_children_user !== null || process.cpu_children_system !== null) {
     facts.append(processFact('子进程 CPU',
-      `用户 ${formatCpuTime(process.cpu_children_user)} / ` +
-      `内核 ${formatCpuTime(process.cpu_children_system)}`));
+      t('用户 {0} / 内核 {1}', {
+        0: formatCpuTime(process.cpu_children_user),
+        1: formatCpuTime(process.cpu_children_system),
+      })));
   }
   if (process.cpu_iowait !== null && process.cpu_iowait !== undefined) {
     facts.append(processFact('I/O 等待', formatCpuTime(process.cpu_iowait)));
@@ -2039,7 +2104,7 @@ function processNodeElement(process, level, rootPid, sampledAt) {
       const threads = element('ul', null, {
         class: 'process-threads',
         role: 'group',
-        'aria-label': `PID ${formatCount(process.pid)} 的线程`,
+        'aria-label': t('PID {0} 的线程', { 0: formatCount(process.pid) }),
         'data-process-section': 'threads',
       });
       for (const thread of process.threads) threads.append(processThreadElement(thread));
@@ -2073,7 +2138,7 @@ function processNodeElement(process, level, rootPid, sampledAt) {
     const children = element('ul', null, {
       class: 'process-children',
       role: 'group',
-      'aria-label': `PID ${formatCount(process.pid)} 的子进程`,
+      'aria-label': t('PID {0} 的子进程', { 0: formatCount(process.pid) }),
       'data-process-section': 'children',
     });
     for (const child of process.children) {
@@ -2101,7 +2166,9 @@ function processDetailList(process, groupKey, title, collection, itemText) {
     groupStates[groupKey] = group.open;
     state.performanceProcessDetailGroups[processKey] = groupStates;
   });
-  group.append(element('summary', `${title}（${formatCount(collection ? collection.count : 0)}）`));
+  group.append(element('summary', t('{0}（{1}）', {
+    0: t(title), 1: formatCount(collection ? collection.count : 0),
+  })));
   if (!collection) {
     group.append(element('p', '不可用', { class: 'process-empty' }));
     return group;
@@ -2111,9 +2178,11 @@ function processDetailList(process, groupKey, title, collection, itemText) {
     return group;
   }
   const list = element('ul', null, { class: 'process-detail-list' });
-  for (const item of collection.items) list.append(element('li', itemText(item)));
+  for (const item of collection.items) list.append(rawElement('li', itemText(item)));
   if (collection.truncated) {
-    list.append(element('li', `仅显示前 ${formatCount(collection.items.length)} 项`, {
+    list.append(element('li', t('仅显示前 {0} 项', {
+      0: formatCount(collection.items.length),
+    }), {
       class: 'process-empty',
     }));
   }
@@ -2131,12 +2200,12 @@ function renderProcessDetail(container, process) {
     return;
   }
   if (entry.loading) {
-    container.replaceChildren(element('p', '正在读取进程详情…', { class: 'process-empty' }));
+    container.replaceChildren(element('p', t('正在读取进程详情…'), { class: 'process-empty' }));
     return;
   }
   if (entry.error) {
     container.replaceChildren(
-      element('p', `读取进程详情失败：${entry.error}`, { class: 'process-empty' }),
+      element('p', t('读取进程详情失败：{0}', { 0: entry.error }), { class: 'process-empty' }),
       button('重试', () => loadProcessDetail(process, container), 'process-detail-button'),
     );
     return;
@@ -2144,16 +2213,16 @@ function renderProcessDetail(container, process) {
   const data = entry.data;
   if (!data || !data.available) {
     const message = data && data.reason === 'process_changed'
-      ? '进程已重启或 PID 已复用，请刷新进程树。'
-      : data && data.reason === 'process_not_found' ? '进程已退出。' : '进程详情暂不可用。';
+      ? t('进程已重启或 PID 已复用，请刷新进程树。')
+      : data && data.reason === 'process_not_found' ? t('进程已退出。') : t('进程详情暂不可用。');
     container.replaceChildren(element('p', message, { class: 'process-empty' }));
     return;
   }
   const summary = element('div', null, { class: 'process-detail-summary' });
   summary.append(
-    element('span', `打开文件 ${formatCount(data.open_files ? data.open_files.count : 0)}`),
-    element('span', `网络连接 ${formatCount(data.connections ? data.connections.count : 0)}`),
-    element('span', `内存映射 ${formatCount(data.memory_maps ? data.memory_maps.count : 0)}`),
+    element('span', t('打开文件 {0}', { 0: formatCount(data.open_files ? data.open_files.count : 0) })),
+    element('span', t('网络连接 {0}', { 0: formatCount(data.connections ? data.connections.count : 0) })),
+    element('span', t('内存映射 {0}', { 0: formatCount(data.memory_maps ? data.memory_maps.count : 0) })),
   );
   container.replaceChildren(summary);
   if (data.memory_full) {
@@ -2180,10 +2249,12 @@ function renderProcessDetail(container, process) {
     const metrics = item.metrics || {};
     const rss = metrics.rss === undefined ? '—' : formatBytes(metrics.rss);
     const size = metrics.size === undefined ? '—' : formatBytes(metrics.size);
-    return `${item.path || '[匿名]'} · RSS ${rss} · 大小 ${size}`;
+    return t('{0} · RSS {1} · 大小 {2}', { 0: item.path || t('[匿名]'), 1: rss, 2: size });
   }));
   if (Array.isArray(data.errors) && data.errors.length) {
-    container.append(element('p', `部分详情不可用：${data.errors.join('、')}`, {
+    container.append(element('p', t('部分详情不可用：{0}', {
+      0: data.errors.join(t('、')),
+    }), {
       class: 'process-empty',
     }));
   }
@@ -2204,7 +2275,7 @@ async function loadProcessDetail(process, container) {
     state.performanceProcessDetails[key] = { data };
   } catch (error) {
     if (error.authHandled || error.authObsolete) throw error;
-    state.performanceProcessDetails[key] = { error: error.message || '网络请求失败' };
+    state.performanceProcessDetails[key] = { error: error.message || t('网络请求失败') };
   }
   const current = document.querySelector(`[data-process-detail="${key}"]`) || initial;
   renderProcessDetail(current, process);
@@ -2315,7 +2386,7 @@ function renderProcessTree(data) {
   if (!data) {
     if (note) {
       note.hidden = false;
-      note.textContent = '正在读取 OlivOS 进程树…';
+      note.textContent = t('正在读取 OlivOS 进程树…');
     }
     if (readout) readout.textContent = '';
     container.replaceChildren();
@@ -2325,8 +2396,8 @@ function renderProcessTree(data) {
     if (note) {
       note.hidden = false;
       note.textContent = data.reason === 'statistics_unavailable'
-        ? '统计组件暂不可用，无法读取进程树。'
-        : 'OlivOS 进程树暂不可用。';
+        ? t('统计组件暂不可用，无法读取进程树。')
+        : t('OlivOS 进程树暂不可用。');
     }
     if (readout) readout.textContent = '';
     container.replaceChildren();
@@ -2337,8 +2408,11 @@ function renderProcessTree(data) {
     note.textContent = '';
   }
   if (readout) {
-    readout.textContent = `${formatCount(data.process_count)} 个进程 · ` +
-      `${formatCount(data.thread_count)} 个线程 · ${sampledAtText(data.sampled_at)}`;
+    readout.textContent = t('{0} 个进程 · {1} 个线程 · {2}', {
+      0: formatCount(data.process_count),
+      1: formatCount(data.thread_count),
+      2: sampledAtText(data.sampled_at),
+    });
   }
   let list = container.querySelector('.process-tree-list');
   if (!list) {
@@ -2417,6 +2491,7 @@ function renderPerformanceMini(container, values, { zeroPadding = false, capacit
 }
 function showPerformanceStatisticsUnavailable(reason) {
   state.performanceStatistics = null;
+  state.performanceStatisticsReason = reason || '';
   if (state.performanceNavOpen) setPerformanceNavOpen(false);
   const content = $('performance-content');
   const note = $('performance-statistics-note');
@@ -2425,8 +2500,8 @@ function showPerformanceStatisticsUnavailable(reason) {
   if (note) {
     note.hidden = false;
     note.textContent = reason === 'statistics_warming_up'
-      ? '监测组件正在启动，稍后自动重试。'
-      : '性能与流量统计暂不可用，不影响其他功能。';
+      ? t('监测组件正在启动，稍后自动重试。')
+      : t('性能与流量统计暂不可用，不影响其他功能。');
   }
   if (sampled) sampled.textContent = '';
 }
@@ -2473,19 +2548,20 @@ function renderPerformanceStatistics(data) {
   }
   const loadValue = formatLoad(cpu.load_1);
   const loadText = [cpu.load_1, cpu.load_5, cpu.load_15].map(formatLoad).join(' / ');
-  const systemLoad = loadValue === '—' ? '' : ` · 负载 ${loadValue}`;
+  const systemLoad = loadValue === '—' ? '' : t(' · 负载 {0}', { 0: loadValue });
   const processCpu = formatCpuCores(process.cpu_percent);
   const swap = memory.swap_percent === null || memory.swap_percent === undefined
     ? '—'
     : formatPercent(memory.swap_percent);
-  const processSummary = `${formatCount(process.count)} 进程 · ` +
-    `${formatOptionalCount(process.threads)} 线程`;
+  const processSummary = t('{0} 进程 · {1} 线程', {
+    0: formatCount(process.count), 1: formatOptionalCount(process.threads),
+  });
   const processScaleItems = [processSummary];
   if (process.handles !== null && process.handles !== undefined) {
-    processScaleItems.push(`${formatCount(process.handles)} 句柄`);
+    processScaleItems.push(t('{0} 句柄', { 0: formatCount(process.handles) }));
   }
   if (process.num_fds !== null && process.num_fds !== undefined) {
-    processScaleItems.push(`${formatCount(process.num_fds)} 文件描述符`);
+    processScaleItems.push(t('{0} 文件描述符', { 0: formatCount(process.num_fds) }));
   }
   const processScale = processScaleItems.join(' · ');
   const physicalCount = formatOptionalCount(cpu.physical_count);
@@ -2499,32 +2575,44 @@ function renderPerformanceStatistics(data) {
 
   setPerformanceReadout('performance-overview-readout', overviewSummary || '—');
   setPerformanceReadout('performance-cpu-readout',
-    `${formatPercent(cpu.percent)} · ${formatCount(cpu.count)} 逻辑核心 · ` +
-    `${physicalCount} 物理核心 · ${frequency}${systemLoad}`);
+    t('{0} · {1} 逻辑核心 · {2} 物理核心 · {3}{4}', {
+      0: formatPercent(cpu.percent), 1: formatCount(cpu.count), 2: physicalCount,
+      3: frequency, 4: systemLoad,
+    }));
   setPerformanceReadout('performance-memory-readout',
     `${formatPercent(memory.percent)} · ${formatBytes(memory.used)} / ${formatBytes(memory.total)} · Swap ${swap}`);
   setPerformanceReadout('performance-disk-usage-readout',
-    `${formatPercent(disk.percent)} · ${formatBytes(disk.used)} / ${formatBytes(disk.total)} · ` +
-    `${formatCount(disk.volume_count)} 个卷`);
+    t('{0} · {1} / {2} · {3} 个卷', {
+      0: formatPercent(disk.percent), 1: formatBytes(disk.used),
+      2: formatBytes(disk.total), 3: formatCount(disk.volume_count),
+    }));
   setPerformanceReadout('performance-disk-io-readout',
-    `读取 ${formatRate(disk.read_bps)}（${formatOptionalPerSecond(disk.read_iops, '次')}，` +
-    `${formatOptionalLatency(disk.read_latency_ms)}） · ` +
-    `写入 ${formatRate(disk.write_bps)}（${formatOptionalPerSecond(disk.write_iops, '次')}，` +
-    `${formatOptionalLatency(disk.write_latency_ms)}）`);
+    t('读取 {0}（{1}，{2}） · 写入 {3}（{4}，{5}）', {
+      0: formatRate(disk.read_bps), 1: formatOptionalPerSecond(disk.read_iops, '次'),
+      2: formatOptionalLatency(disk.read_latency_ms), 3: formatRate(disk.write_bps),
+      4: formatOptionalPerSecond(disk.write_iops, '次'),
+      5: formatOptionalLatency(disk.write_latency_ms),
+    }));
   setPerformanceReadout('performance-network-readout',
-    `下行 ${formatRate(network.recv_bps)} · 上行 ${formatRate(network.sent_bps)}`);
+    t('下行 {0} · 上行 {1}', {
+      0: formatRate(network.recv_bps), 1: formatRate(network.sent_bps),
+    }));
   setPerformanceReadout('performance-load-readout',
-    `OlivOS 负载 ${processCpu} · ${processScale}`);
+    t('OlivOS 负载 {0} · {1}', { 0: processCpu, 1: processScale }));
   setPerformanceReadout('performance-process-count-readout', processSummary);
   setPerformanceReadout('performance-process-memory-readout',
     `${formatBytes(process.rss)} · ${processScale}`);
   setPerformanceReadout('performance-traffic-readout',
-    `入站 ${formatCount(traffic.inbound_per_minute)} 条/分钟 · ` +
-    `出站 ${formatCount(traffic.outbound_per_minute)} 条/分钟 · ` +
-    `失败 ${formatCount(traffic.failed_per_minute)} 条/分钟`);
+    t('入站 {0} 条/分钟 · 出站 {1} 条/分钟 · 失败 {2} 条/分钟', {
+      0: formatCount(traffic.inbound_per_minute),
+      1: formatCount(traffic.outbound_per_minute),
+      2: formatCount(traffic.failed_per_minute),
+    }));
 
   setPerformanceSummary('cpu', formatPercent(cpu.percent));
-  setPerformanceSummary('overview', `${formatCount(cpu.count)} 核 · ${formatBytes(memory.total)}`);
+  setPerformanceSummary('overview', t('{0} 核 · {1}', {
+    0: formatCount(cpu.count), 1: formatBytes(memory.total),
+  }));
   setPerformanceSummary('memory', formatPercent(memory.percent));
   setPerformanceSummary('disk', formatPercent(disk.percent));
   setPerformanceSummary('network', `↓ ${formatRate(network.recv_bps)}`);
@@ -2580,7 +2668,7 @@ function renderPerformanceStatistics(data) {
   setPerformanceStat('disk-percent', formatPercent(disk.percent));
   setPerformanceStat('disk-used', formatBytes(disk.used));
   setPerformanceStat('disk-total', formatBytes(disk.total));
-  setPerformanceStat('disk-volumes', `${formatCount(disk.volume_count)} 个卷`);
+  setPerformanceStat('disk-volumes', t('{0} 个卷', { 0: formatCount(disk.volume_count) }));
   setPerformanceStat('disk-read', formatRate(disk.read_bps));
   setPerformanceStat('disk-write', formatRate(disk.write_bps));
   setPerformanceStat('disk-read-iops', formatOptionalPerSecond(disk.read_iops, '次'));
@@ -2590,23 +2678,27 @@ function renderPerformanceStatistics(data) {
   setPerformanceStat('network-recv', formatRate(network.recv_bps));
   setPerformanceStat('network-sent', formatRate(network.sent_bps));
   setPerformanceStat('network-packets-recv',
-    `${formatCount(network.packets_recv_per_second)} 个/秒`);
+    t('{0} 个/秒', { 0: formatCount(network.packets_recv_per_second) }));
   setPerformanceStat('network-packets-sent',
-    `${formatCount(network.packets_sent_per_second)} 个/秒`);
+    t('{0} 个/秒', { 0: formatCount(network.packets_sent_per_second) }));
   setPerformanceStat('network-errors',
-    `收 ${formatOptionalPerSecond(network.errin_per_second)} / ` +
-    `发 ${formatOptionalPerSecond(network.errout_per_second)}`);
+    t('收 {0} / 发 {1}', {
+      0: formatOptionalPerSecond(network.errin_per_second),
+      1: formatOptionalPerSecond(network.errout_per_second),
+    }));
   setPerformanceStat('network-drops',
-    `收 ${formatOptionalPerSecond(network.dropin_per_second)} / ` +
-    `发 ${formatOptionalPerSecond(network.dropout_per_second)}`);
+    t('收 {0} / 发 {1}', {
+      0: formatOptionalPerSecond(network.dropin_per_second),
+      1: formatOptionalPerSecond(network.dropout_per_second),
+    }));
   setPerformanceStat('network-connections', formatOptionalCount(network.connection_count));
   setPerformanceStat('network-tcp-states', tcpStatesText(network.tcp_states));
-  setPerformanceStat('traffic-in', `${formatCount(traffic.inbound_per_minute)} 条/分钟`);
-  setPerformanceStat('traffic-out', `${formatCount(traffic.outbound_per_minute)} 条/分钟`);
+  setPerformanceStat('traffic-in', t('{0} 条/分钟', { 0: formatCount(traffic.inbound_per_minute) }));
+  setPerformanceStat('traffic-out', t('{0} 条/分钟', { 0: formatCount(traffic.outbound_per_minute) }));
   setPerformanceStat('traffic-in-total', formatCount(traffic.inbound_total));
   setPerformanceStat('traffic-out-total', formatCount(traffic.outbound_total));
-  setPerformanceStat('traffic-events', `${formatCount(traffic.event_per_minute)} 条/分钟`);
-  setPerformanceStat('traffic-failed', `${formatCount(traffic.failed_per_minute)} 条/分钟`);
+  setPerformanceStat('traffic-events', t('{0} 条/分钟', { 0: formatCount(traffic.event_per_minute) }));
+  setPerformanceStat('traffic-failed', t('{0} 条/分钟', { 0: formatCount(traffic.failed_per_minute) }));
   setPerformanceStat('traffic-failed-rate', formatPercent(failedRate));
   setPerformanceStat('traffic-failed-total', formatCount(traffic.failed_total));
 
@@ -2744,7 +2836,9 @@ function uptimeText(milliseconds) {
   const minutes = Math.floor(total / 60) % 60;
   const seconds = total % 60;
   const pad = (value) => String(value).padStart(2, '0');
-  return `运行时长：${days} 天 ${pad(hours)} 时 ${pad(minutes)} 分 ${pad(seconds)} 秒`;
+  return t('运行时长：{0} 天 {1} 时 {2} 分 {3} 秒', {
+    0: days, 1: pad(hours), 2: pad(minutes), 3: pad(seconds),
+  });
 }
 // 服务端 uptime 只有整数秒，把它视为区间下界；本地用 performance.now() 推进，
 // 新心跳只收紧区间，超出区间时以有界速率追赶，避免回退、跳秒和抖动。
@@ -2828,27 +2922,27 @@ async function refreshStatus() {
     ['在线', status.online],
   ]) {
     const card = element('div', null, { class: 'panel card' });
-    card.append(element('span', label), element('strong', value));
+    card.append(element('span', label), rawElement('strong', value));
     cards.append(card);
   }
   applyUptimeStatus(status, startedAt, receivedAt);
   updateUptime(receivedAt);
   $('online-note').textContent = status.unknown
-    ? `${status.unknown} 个启用账号尚无可用的连接状态：`
+    ? t('{0} 个启用账号尚无可用的连接状态：', { 0: status.unknown })
     : '';
   $('unknown-status').hidden = !status.unknown;
   $('unknown-accounts').replaceChildren();
   for (const account of status.unknown_accounts) {
     const item = element('li');
     item.append(
-      element('strong', account.id),
-      element('span', `${account.platform_type} / ${account.sdk_type} / ${account.model_type}`),
+      rawElement('strong', account.id),
+      rawElement('span', `${account.platform_type} / ${account.sdk_type} / ${account.model_type}`),
     );
     $('unknown-accounts').append(item);
   }
   $('update-status').textContent = status.update_available
-    ? '发现可用更新。'
-    : '当前未收到新版本通知。';
+    ? t('发现可用更新。')
+    : t('当前未收到新版本通知。');
   if (state.page === 'performance') {
     renderPerformanceStatistics(status.statistics);
     if (state.performanceCategory === 'processes') {
@@ -2884,7 +2978,8 @@ function replaceAccount(index, account) {
 }
 
 function accountCategory(account) {
-  return presetFor(account)?.title || `${account.platform_type} / ${account.sdk_type} / ${account.model_type}`;
+  return presetLabel(presetFor(account)) ||
+    `${account.platform_type} / ${account.sdk_type} / ${account.model_type}`;
 }
 
 function accountNickname(account, saved) {
@@ -2915,13 +3010,13 @@ function accountListEntries() {
 
 function updateAccountCategories() {
   const select = $('account-category');
-  const categories = [...new Set(state.accounts.map(accountCategory))].sort((a, b) => a.localeCompare(b, 'zh-CN'));
+  const categories = [...new Set(state.accounts.map(accountCategory))].sort((a, b) => a.localeCompare(b, locale()));
   // 保留当前分类，即使删除了这类账号的最后一条，直到用户主动清除筛选。
   if (state.accountCategory && !categories.includes(state.accountCategory)) categories.push(state.accountCategory);
   if (categories.length + 1 === select.options.length &&
       categories.every((value, index) => value === select.options[index + 1].value)) return;
   if (selectMenuState.select === select) closeSelectMenu(true);
-  select.replaceChildren(new Option('全部分类', ''), ...categories.map((value) => new Option(value, value)));
+  select.replaceChildren(new Option(t('全部分类'), ''), ...categories.map((value) => new Option(value, value)));
   select.value = state.accountCategory;
 }
 
@@ -2956,7 +3051,7 @@ function openAccountDeletion(account) {
   const scroll = accountScrollContainer();
   const table = $('account-rows').closest('.table-wrap');
   accountDeleteRequest = { account, scroll, top: scroll.scrollTop, table, left: table.scrollLeft };
-  $('account-delete-message').textContent = `删除账号 ${account.id}？保存并应用后生效。`;
+  $('account-delete-message').textContent = t('删除账号 {0}？保存并应用后生效。', { 0: account.id });
   dialog.showModal();
   // 不依赖手机系统确认框恢复页面视口，也不让弹窗聚焦移动下面的列表。
   scroll.scrollTop = accountDeleteRequest.top;
@@ -2989,7 +3084,9 @@ function updateAccountSelection(entries) {
   all.checked = count > 0 && count === entries.length;
   all.indeterminate = count > 0 && !all.checked;
   const copy = $('export-accounts-copy');
-  copy.textContent = count ? `复制所选 (${count})` : '复制所选';
+  copy.textContent = count
+    ? t('复制所选 ({0})', { 0: count })
+    : t('复制所选');
   copy.disabled = $('export-accounts-menu-toggle').disabled = count === 0;
   if (!count && activeAccountMenu?.id === 'account-export-split') closeAccountMenu();
 }
@@ -3001,7 +3098,7 @@ function selectedAccounts() {
 function dirty() {
   state.dirty = true;
   state.accountEditGeneration += 1;
-  $('accounts-dirty').textContent = '有未应用的修改';
+  $('accounts-dirty').textContent = t('有未应用的修改');
 }
 async function loadAccounts() {
   const result = await api('/api/accounts');
@@ -3047,8 +3144,8 @@ function renderAccounts() {
     row.dataset.accountRowId = rowId;
     const controls = element('div', null, { class: 'account-row-controls' });
     const handle = element('button', '⠿', {
-      type: 'button', class: 'account-drag-handle', 'aria-label': `调整账号 ${account.id} 的顺序`,
-      title: filtering ? '筛选时不能调整顺序' : '拖动调整顺序，或按方向键上移 / 下移',
+      type: 'button', class: 'account-drag-handle', 'aria-label': t('调整账号 {0} 的顺序', { 0: account.id }),
+      title: t(filtering ? '筛选时不能调整顺序' : '拖动调整顺序，或按方向键上移 / 下移'),
     });
     handle.disabled = filtering;
     handle.onpointerdown = (event) => startAccountDrag(event, index);
@@ -3067,7 +3164,7 @@ function renderAccounts() {
       }
     };
     const select = element('input', null, {
-      type: 'checkbox', class: 'account-select', 'aria-label': `选择账号 ${account.id}`,
+      type: 'checkbox', class: 'account-select', 'aria-label': t('选择账号 {0}', { 0: account.id }),
     });
     select.checked = state.selectedAccounts.has(rowId);
     select.onchange = () => {
@@ -3083,7 +3180,7 @@ function renderAccounts() {
       type: 'checkbox',
       class: 'switch',
       role: 'switch',
-      'aria-label': `启用账号 ${account.id}`,
+      'aria-label': t('启用账号 {0}', { 0: account.id }),
     });
     enabled.checked = account.enable;
     enabled.onchange = () => {
@@ -3095,17 +3192,17 @@ function renderAccounts() {
     row.append(cell);
     const connection = state.accountConnections[account.hash];
     const accountText = account.enable && connection === 'offline'
-      ? `${account.id} (离线)`
+      ? t('{0} (离线)', { 0: account.id })
       : String(account.id);
-    const identity = element('td', accountText);
-    if (nickname) identity.append(' ', element('span', nickname, { class: 'muted account-detail account-nickname' }));
-    const protocol = element('td', `${account.sdk_type} / ${account.model_type}`);
+    const identity = rawElement('td', accountText);
+    if (nickname) identity.append(' ', rawElement('span', nickname, { class: 'muted account-detail account-nickname' }));
+    const protocol = rawElement('td', `${account.sdk_type} / ${account.model_type}`);
     if (category !== `${account.platform_type} / ${account.sdk_type} / ${account.model_type}`) {
-      protocol.append(element('span', category, { class: 'muted account-detail' }));
+      protocol.append(rawElement('span', category, { class: 'muted account-detail' }));
     }
     row.append(
       identity,
-      element('td', account.platform_type),
+      rawElement('td', account.platform_type),
       protocol,
     );
     const actions = element('div', null, { class: 'actions' });
@@ -3363,7 +3460,7 @@ async function copyAccounts(accounts) {
       return;
     }
   }
-  if (auth === state.authGeneration) notify(`已复制 ${accounts.length} 个账号。`);
+  if (auth === state.authGeneration) notify(t('已复制 {0} 个账号。', { 0: accounts.length }));
 }
 
 const exportBlobUrls = new Map();
@@ -3418,13 +3515,15 @@ function accountImportDiff(old, account) {
   const changed = [
     ['model_type', '型号'], ['password', '密码'], ['server', '连接配置'],
     ['extends', '扩展配置'], ['enable', '启用状态'], ['debug', '调试模式'],
-  ].filter(([key]) => ordered(local[key]) !== ordered(account[key])).map(([, label]) => label);
-  return changed.length ? `将替换：${changed.join('、')}` : '配置相同';
+  ].filter(([key]) => ordered(local[key]) !== ordered(account[key])).map(([, label]) => t(label));
+  return changed.length
+    ? t('将替换：{0}', { 0: changed.join(t('、')) })
+    : t('配置相同');
 }
 
 function accountImportMessage(text, focusSource = false) {
   const message = $('account-import-error');
-  message.textContent = text;
+  message.textContent = typeof text === 'string' ? t(text) : text;
   message.hidden = !text;
   if (focusSource) {
     $('account-import-source').open = true;
@@ -3441,7 +3540,7 @@ function updateAccountImportConfirm() {
     else added++;
   }
   const confirm = $('account-import-confirm');
-  confirm.textContent = `确认导入（新增 ${added}，覆盖 ${overwritten}）`;
+  confirm.textContent = t('确认导入（新增 {0}，覆盖 {1}）', { 0: added, 1: overwritten });
   confirm.disabled = added + overwritten === 0;
 }
 
@@ -3497,15 +3596,17 @@ function renderAccountImportPreview(session, matches) {
     title.append(
       select,
       element('span', !account ? '无效' : entry.old ? '重复 · 覆盖' : '新增', { class: 'account-import-badge' }),
-      element('strong', `账号 ${display('id')}`),
+      element('strong', t('账号 {0}', { 0: display('id') })),
     );
-    item.append(title, element('p', `${display('platform_type')} · ${display('sdk_type')} / ${display('model_type')}`));
-    if (error || entry.old) item.append(element('p', error || accountImportDiff(entry.old, account)));
+    item.append(title, rawElement('p', `${display('platform_type')} · ${display('sdk_type')} / ${display('model_type')}`));
+    if (error || entry.old) item.append(rawElement('p', error || accountImportDiff(entry.old, account)));
     list.append(item);
   }
-  const merged = session.duplicates ? ` · 已合并批内重复 ${session.duplicates} 条` : '';
-  $('account-import-counts').textContent =
-    `总数 ${session.items.length + session.duplicates} · 新增 ${added} · 重复 ${duplicates} · 无效 ${invalid}${merged}`;
+  const merged = session.duplicates ? t(' · 已合并批内重复 {0} 条', { 0: session.duplicates }) : '';
+  $('account-import-counts').textContent = t(
+    '总数 {0} · 新增 {1} · 重复 {2} · 无效 {3}{4}',
+    { 0: session.items.length + session.duplicates, 1: added, 2: duplicates, 3: invalid, 4: merged },
+  );
   $('account-import-summary').hidden = false;
   $('account-import-conflict-actions').hidden = !duplicates;
   updateAccountImportConfirm();
@@ -3544,7 +3645,7 @@ async function previewAccountImport(session, text) {
     accountImportMessage(valid ? '' : '没有可导入的账号。可修正 JSON 后重新解析。', !valid);
   } catch (error) {
     if (accountImportCurrent(session, request) && !error.authHandled && !error.authObsolete) {
-      accountImportMessage(`${error.message}。可粘贴账号 JSON 后点击「解析 JSON」。`, true);
+      accountImportMessage(t('{0}。可粘贴账号 JSON 后点击「解析 JSON」。', { 0: error.message }), true);
     }
   }
 }
@@ -3626,7 +3727,7 @@ function confirmAccountImport() {
   dirty();
   renderAccounts();
   $('account-import-dialog').close();
-  notify(`已将 ${imported} 个账号导入草稿。`);
+  notify(t('已将 {0} 个账号导入草稿。', { 0: imported }));
 }
 
 async function viewAccount(index) {
@@ -3639,7 +3740,7 @@ async function viewAccount(index) {
   details.replaceChildren();
   for (const [label, value] of [
     ['账号 ID', account.id],
-    ['账号类型', presetFor(account)?.title || '自定义'],
+    ['账号类型', presetLabel(presetFor(account)) || state.schema.custom_label || '自定义'],
     ['启用状态', account.enable ? '已启用' : '已停用'],
     ['连接状态', sameIdentity ? '正在读取…' : '待应用'],
     ['平台', account.platform_type],
@@ -3651,13 +3752,15 @@ async function viewAccount(index) {
     ['bot_hash', sameIdentity ? account.hash : '保存并应用后生成'],
   ]) {
     const valueNode = element('dd');
-    if (label === 'bot_hash' && sameIdentity) valueNode.append(element('code', value));
-    else valueNode.textContent = value;
+    const translatedValue = ['启用状态', '连接状态', '自动配置服务器', '调试模式', 'bot_hash']
+      .includes(label);
+    if (label === 'bot_hash' && sameIdentity) valueNode.append(rawElement('code', value));
+    else valueNode.textContent = translatedValue ? t(value) : value;
     if (label === '连接状态') {
       valueNode.id = 'account-connection';
       valueNode.setAttribute('role', 'status');
     }
-    details.append(element('dt', label), valueNode);
+    details.append(element('dt', window.OlivOSI18N?.t(label) || label), valueNode);
   }
   $('account-info-note').hidden = !state.dirty;
   $('account-info-dialog').showModal();
@@ -3665,14 +3768,14 @@ async function viewAccount(index) {
     const connection = $('account-connection');
     try {
       const status = await api('/api/status');
-      connection.textContent = {
+      connection.textContent = t({
         online: '在线',
         offline: '离线',
         unknown: '状态未知',
         disabled: '未启用',
-      }[status.account_connections[account.hash]] || '状态未知';
+      }[status.account_connections[account.hash]] || '状态未知');
     } catch (error) {
-      connection.textContent = '读取失败';
+      connection.textContent = t('读取失败');
       throw error;
     }
   }
@@ -3706,13 +3809,15 @@ function selectMenuLabel(select) {
   const aria = select.getAttribute('aria-label');
   if (aria) return aria;
   const label = select.labels && select.labels[0];
-  if (!label) return '选项';
+  if (!label) return t('选项');
+  const localized = label.querySelector('[data-i18n]');
+  if (localized) return localized.textContent.trim() || t('选项');
   const text = Array.from(label.childNodes)
     .filter((node) => node.nodeType === Node.TEXT_NODE)
     .map((node) => node.textContent)
     .join(' ')
     .trim();
-  return text || '选项';
+  return text || t('选项');
 }
 
 function selectMenuHost(select) {
@@ -4104,8 +4209,18 @@ function initializeSelectMenus() {
 
 function options(select, values, selected) {
   select.replaceChildren();
-  for (const value of values) select.append(element('option', value, { value }));
-  if (selected !== undefined && values.includes(selected)) select.value = selected;
+  for (const item of values) {
+    const value = item && typeof item === 'object' ? item.value : item;
+    const label = item && typeof item === 'object' ? item.label : item;
+    select.append(element('option', label, { value }));
+  }
+  const selectedValue = selected && typeof selected === 'object' ? selected.value : selected;
+  if (selectedValue !== undefined && values.some((item) => (
+    item && typeof item === 'object' ? item.value : item
+  ) === selectedValue)) select.value = selectedValue;
+}
+function presetLabel(preset) {
+  return preset ? (preset.label || preset.title) : '';
 }
 function presetFor(row) {
   return state.schema.presets.find(
@@ -4165,12 +4280,15 @@ function editAccount(index) {
   (row.extends['qsign-server'] || []).forEach((item, i) => {
     item._source_index = i;
   });
-  $('account-title').textContent = index === null ? '新增账号' : '编辑账号';
+  $('account-title').textContent = t(index === null ? '新增账号' : '编辑账号');
   $('account-error').textContent = '';
   $('account-status').textContent = '';
   options(
     $('account-preset'),
-    [...state.schema.presets.map((p) => p.title), '自定义'],
+    [
+      ...state.schema.presets.map((p) => ({ value: p.title, label: p.label || p.title })),
+      { value: '自定义', label: state.schema.custom_label || '自定义' },
+    ],
     presetFor(row)?.title || '自定义',
   );
   options($('account-server-type'), state.schema.server_types, row.server.type);
@@ -4205,7 +4323,7 @@ function collectFields() {
   row.debug = $('account-debug').checked;
   const extra = JSON.parse($('account-extends').value || '{}');
   if (!extra || typeof extra !== 'object' || Array.isArray(extra))
-    throw new Error('extends 必须是 JSON 对象');
+    throw new Error(t('extends 必须是 JSON 对象'));
   row.extends = { ...row.extends, ...extra };
   document.querySelectorAll('#account-form [data-extend]').forEach((input) => {
     row.extends[input.dataset.extend] = input.value;
@@ -4222,7 +4340,7 @@ function collectFields() {
   }
 }
 function fieldInput(field, parent, attribute = 'data-field') {
-  const label = element('label', field.title);
+  const label = element('label', field.label || field.title);
   const input = element('input', null, { [attribute]: field.name, autocomplete: 'off' });
   const secret = /password|token|secret|key$|cookie|authorization/i.test(field.name);
   input.type = secret ? 'password' : 'text';
@@ -4270,14 +4388,14 @@ function addSecretToggle(input) {
     const visible = input.type === 'password';
     input.type = visible ? 'text' : 'password';
     eye.replaceChildren(outline, visible ? slash : pupil);
-    const action = visible ? '隐藏内容' : '显示内容';
+    const action = t(visible ? '隐藏内容' : '显示内容');
     toggle.setAttribute('aria-label', action);
     toggle.title = action;
   });
   toggle.className = 'secret-toggle';
   toggle.append(eye);
-  toggle.setAttribute('aria-label', '显示内容');
-  toggle.title = '显示内容';
+  toggle.setAttribute('aria-label', t('显示内容'));
+  toggle.title = t('显示内容');
   wrapper.append(input, toggle);
 }
 
@@ -4293,7 +4411,7 @@ function renderAccountFields() {
   ))
     fieldInput(field, $('account-extra-fields'));
   (preset?.extends || []).forEach((field) => fieldInput(field, $('account-fields'), 'data-extend'));
-  $('account-note').textContent = preset?.note || '';
+  $('account-note').textContent = preset?.note_label || preset?.note || '';
   $('account-qr-bind-bar').hidden = !(
     state.draft.sdk_type === 'qqGuildv2_link' && state.draft.platform_type === 'qqGuild'
   );
@@ -4311,7 +4429,10 @@ function renderAccountFields() {
   $('qsign-fields').hidden = !preset?.qsign;
   options(
     $('qsign-protocol'),
-    state.schema.qsign_protocols,
+    state.schema.qsign_protocols.map((protocol) => ({
+      value: protocol,
+      label: state.schema.qsign_protocol_labels?.[protocol] || protocol,
+    })),
     state.draft.extends['qsign-server-protocal'] || 'AstralQsign',
   );
   renderQsign();
@@ -4361,7 +4482,9 @@ async function refreshWebhook() {
   const data = await api(`/api/accounts/webhook?id=${encodeURIComponent(accountId)}`);
   if (generation !== webhookGeneration) return;
   $('webhook-url').value = data.url;
-  $('webhook-cert').textContent = `请将证书放到 ${data.certdir}/${accountId || '{AppID}'}/`;
+  $('webhook-cert').textContent = t('请将证书放到 {0}/{1}/', {
+    0: data.certdir, 1: accountId || '{AppID}',
+  });
 }
 async function copyWebhook() {
   await refreshWebhook();
@@ -4369,9 +4492,9 @@ async function copyWebhook() {
     await navigator.clipboard.writeText($('webhook-url').value);
   } catch {
     $('webhook-url').select();
-    if (!document.execCommand('copy')) throw new Error('复制失败，请手动复制回调地址');
+    if (!document.execCommand('copy')) throw new Error(t('复制失败，请手动复制回调地址'));
   }
-  notify('回调地址已复制');
+  notify(t('回调地址已复制'));
 }
 async function createScannedAccount(credentials, options = {}) {
   const items = Array.isArray(credentials) ? credentials : [credentials];
@@ -4385,7 +4508,7 @@ async function createScannedAccount(credentials, options = {}) {
     if (existing) {
       const confirmed = options.confirmDuplicate
         ? await options.confirmDuplicate(app_id)
-        : confirm(`账号 ${app_id} 已存在。仅更新 AppSecret 并保存？`);
+        : confirm(t('账号 {0} 已存在。仅更新 AppSecret 并保存？', { 0: app_id }));
       if (!confirmed) {
         skippedIds.push(app_id);
         continue;
@@ -4402,7 +4525,9 @@ async function createScannedAccount(credentials, options = {}) {
   options.beforeSave?.();
   if (!addedIds.length && !updatedIds.length) {
     if (skippedIds.length) {
-      notify(`账号 ${skippedIds.join('、')} 已存在，未更新原有配置。`, { reveal: true });
+      notify(t('账号 {0} 已存在，未更新原有配置。', {
+        0: skippedIds.join(t('、')),
+      }), { reveal: true });
     }
     return;
   }
@@ -4411,10 +4536,14 @@ async function createScannedAccount(credentials, options = {}) {
   const saved = await saveAccounts();
   if (!saved) return;
   const parts = [];
-  if (addedIds.length) parts.push(`已添加并启用 QQ 官方账号 ${addedIds.join('、')}`);
-  if (updatedIds.length) parts.push(`已更新账号 ${updatedIds.join('、')} 的 AppSecret 并保存`);
-  if (skippedIds.length) parts.push(`已跳过 ${skippedIds.join('、')}`);
-  notify(`${parts.join('，')}，连接配置正在热更新。`, { reveal: true });
+  if (addedIds.length) {
+    parts.push(t('已添加并启用 QQ 官方账号 {0}', { 0: addedIds.join(t('、')) }));
+  }
+  if (updatedIds.length) {
+    parts.push(t('已更新账号 {0} 的 AppSecret 并保存', { 0: updatedIds.join(t('、')) }));
+  }
+  if (skippedIds.length) parts.push(t('已跳过 {0}', { 0: skippedIds.join(t('、')) }));
+  notify(t('{0}，连接配置正在热更新。', { 0: parts.join(t('，')) }), { reveal: true });
 }
 
 function fillScannedAccount(credentials) {
@@ -4426,30 +4555,34 @@ function fillScannedAccount(credentials) {
   form.querySelector('[data-field="id"]').value = state.draft.id = app_id;
   form.querySelector('[data-field="server.access_token"]').value = state.draft.server.access_token = app_secret;
   const multipleHint = extraIds.length
-    ? ` 扫码返回了多个机器人，仅填入 ${app_id}；其余账号（${extraIds.join('、')}）请使用「QQ 官方扫码创建」。`
+    ? t(' 扫码返回了多个机器人，仅填入 {0}；其余账号（{1}）请使用「QQ 官方扫码创建」。', {
+      0: app_id, 1: extraIds.join(t('、')),
+    })
     : '';
   const showFilled = (instruction) => {
     $('account-error').textContent = '';
-    $('account-status').textContent = `已填入凭据，${instruction}后点击「确定」。${multipleHint}`;
+    $('account-status').textContent = t('已填入凭据，{0}后点击「确定」。{1}', {
+      0: instruction, 1: multipleHint,
+    });
   };
   if (state.draft.server.type === 'post') {
-    showFilled('请核对 Webhook 回调地址');
+    showFilled(t('请核对 Webhook 回调地址'));
     return refreshWebhook();
   }
   if (state.draft.server.type !== 'websocket') {
-    showFilled('请核对连接类型');
+    showFilled(t('请核对连接类型'));
     return;
   }
   const port = form.querySelector('[data-field="server.port"]');
   const intents = state.draft.model_type.endsWith('intents');
   const number = port.value.trim();
   if ((intents && !number) || (number && (!/^\d+$/.test(number) || (!intents && Number(number) > 65535)))) {
-    showFilled(intents ? '请补全有效的 intents' : '请核对端口');
+    showFilled(t(intents ? '请补全有效的 intents' : '请核对端口'));
     if (port.closest('details')) port.closest('details').open = true;
     port.focus();
     return;
   }
-  showFilled('请核对账号配置');
+  showFilled(t('请核对账号配置'));
 }
 
 async function saveAccounts() {
@@ -4478,9 +4611,9 @@ async function saveAccounts() {
       state.selectedAccounts.clear();
       state.dirty = false;
       $('accounts-dirty').textContent = '';
-      notify('账号已保存，连接配置正在热更新。');
+      notify(t('账号已保存，连接配置正在热更新。'));
     } else {
-      notify('已保存先前的修改；保存期间有新的本地编辑，请再次点击「保存并应用」。');
+      notify(t('已保存先前的修改；保存期间有新的本地编辑，请再次点击「保存并应用」。'));
     }
     renderAccounts();
     return current;
@@ -4503,15 +4636,15 @@ function renderOutput(container, lines, follow, logMode = false) {
       text = formatted ?? text;
       const timestamp =
         typeof line.time === 'number'
-          ? new Date(line.time * 1000).toLocaleString()
+          ? new Date(line.time * 1000).toLocaleString(locale(), { hour12: false })
           : line.time || '';
       text = `${timestamp ? `[${timestamp}] ` : ''}[${levels[line.level] || 'INFO'}] ${text}`;
     } else if (line.name) {
-      text = `${line.name}：${text}`;
+      text = t('{0}：{1}', { 0: line.name, 1: text });
     }
     text = String(text).replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '');
     container.append(
-      element('div', text, {
+      rawElement('div', text, {
         class: `log-line ${logMode ? `level-${String(line.level).replace('-', 'n')}` : ''}`,
       }),
     );
@@ -4528,15 +4661,15 @@ function updateLogFilter() {
   const all = selected.length === Object.keys(levels).length;
   $('log-all').checked = all;
   $('log-all').indeterminate = selected.length > 0 && !all;
-  const title = all ? '全部' : selected.map((level) => levels[level]).join('、') || '未选择';
+  const title = all ? t('全部') : selected.map((level) => levels[level]).join(t('、')) || t('未选择');
   $('log-level').textContent = title;
-  $('log-level').setAttribute('aria-label', `日志级别：${title}`);
+  $('log-level').setAttribute('aria-label', t('日志级别：{0}', { 0: title }));
 }
 function renderLogs() {
   const selected = selectedLogLevels();
   const lines = state.logs.filter((line) => selected.includes(line.level));
   renderOutput($('log-output'), lines, $('log-scroll').checked, true);
-  $('log-count').textContent = `${lines.length} / ${state.limit} 条`;
+  $('log-count').textContent = t('{0} / {1} 条', { 0: lines.length, 1: state.limit });
 }
 let logGeneration = 0;
 async function loadLogDisplay() {
@@ -4590,7 +4723,7 @@ async function loadTerminals() {
 function renderTerminals() {
   $('terminal-tabs').replaceChildren();
   for (const terminal of state.terminals) {
-    const tab = button(`${terminalNames[terminal.model] || terminal.model} · ${terminal.id}`, () =>
+    const tab = button(`${t(terminalNames[terminal.model] || terminal.model)} · ${terminal.id}`, () =>
       openTerminal(terminal),
     );
     tab.setAttribute('role', 'tab');
@@ -4607,7 +4740,7 @@ function openTerminal(terminal) {
   state.terminalLogs = [];
   renderTerminals();
   $('terminal-output').replaceChildren();
-  $('terminal-state').textContent = '正在连接…';
+  $('terminal-state').textContent = t('正在连接…');
   $('terminal-qr').hidden = !(terminal.qrcode || terminal.qrcode_url);
   $('virtual-options').hidden = terminal.model !== 'virtual_terminal';
   stream(
@@ -4671,7 +4804,7 @@ function releaseQRCode() {
   $('qr-confirm-message').textContent = '';
   $('qr-code').hidden = false;
   $('qr-toggle-code').setAttribute('aria-expanded', 'false');
-  $('qr-toggle-code').textContent = '改用二维码';
+  $('qr-toggle-code').textContent = t('改用二维码');
   return removal;
 }
 
@@ -4689,7 +4822,7 @@ function openQRCode(title, apply = null) {
   $('qr-image').hidden = $('qr-link').hidden = true;
   $('qr-status').hidden = $('qr-actions').hidden = !apply;
   $('qr-status').textContent = apply
-    ? (prefersQQJumpLogin() ? '正在准备 QQ 登录…' : '正在获取二维码…')
+    ? t(prefersQQJumpLogin() ? '正在准备 QQ 登录…' : '正在获取二维码…')
     : '';
   if (!$('qr-dialog').open) $('qr-dialog').showModal();
   return qr;
@@ -4703,7 +4836,7 @@ async function loadQRImage(qr, path) {
   const response = await fetch(path, {
     headers: { 'X-Auth-Token': qr.token }, signal: qr.controller.signal, cache: 'no-store',
   });
-  if (!response.ok) throw new Error('二维码已失效或不可读取');
+  if (!response.ok) throw new Error(t('二维码已失效或不可读取'));
   const blob = await response.blob();
   if (!qrIsOpen(qr)) return;
   qr.imageURL = URL.createObjectURL(blob);
@@ -4720,7 +4853,7 @@ function setQRLink(url, origin = null) {
 async function showQRCode(terminal) {
   // 终端推送不能取代用户正在确认的官方绑定。
   if (state.qr?.apply && qrIsOpen(state.qr)) return;
-  const qr = openQRCode(`请使用账号 ${terminal.id || terminal.hash} 扫码`);
+  const qr = openQRCode(t('请使用账号 {0} 扫码', { 0: terminal.id || terminal.hash }));
   setQRLink(terminal.qrcode_url);
   if (!terminal.qrcode) return;
   try {
@@ -4746,10 +4879,10 @@ async function toggleQrBindCode() {
   const expanded = $('qr-code').hidden;
   $('qr-code').hidden = !expanded;
   $('qr-toggle-code').setAttribute('aria-expanded', String(expanded));
-  $('qr-toggle-code').textContent = expanded ? '收起二维码' : '改用二维码';
+  $('qr-toggle-code').textContent = t(expanded ? '收起二维码' : '改用二维码');
   if (!expanded || qr.imageURL || qr.loadingImage) return;
   qr.loadingImage = true;
-  $('qr-status').textContent = '正在加载二维码…';
+  $('qr-status').textContent = t('正在加载二维码…');
   try {
     await loadQRImage(qr, `${qr.path}/qrcode`);
     if (qrIsOpen(qr)) $('qr-status').textContent = qr.waitMessage;
@@ -4769,7 +4902,7 @@ function confirmQrDuplicate(qr, appId) {
   $('qr-code').hidden = true;
   $('qr-status').hidden = true;
   $('qr-actions').hidden = true;
-  $('qr-confirm-message').textContent = `账号 ${appId} 已存在。仅更新 AppSecret 并保存？`;
+  $('qr-confirm-message').textContent = t('账号 {0} 已存在。仅更新 AppSecret 并保存？', { 0: appId });
   $('qr-confirm').hidden = false;
   $('qr-confirm-accept').focus();
   return new Promise((resolve) => {
@@ -4828,17 +4961,17 @@ async function pollQrBind(qr) {
       const credentials = Array.isArray(result.credentials)
         ? result.credentials.filter((item) => item?.app_id && item?.app_secret)
         : [];
-      if (!credentials.length) throw new Error('未收到机器人凭据，请刷新二维码重试。');
+      if (!credentials.length) throw new Error(t('未收到机器人凭据，请刷新二维码重试。'));
       if (document.hidden) {
         qr.pendingCredentials = credentials;
-        $('qr-status').textContent = 'QQ 已确认授权，返回此页面后继续…';
+        $('qr-status').textContent = t('QQ 已确认授权，返回此页面后继续…');
         return;
       }
       await finishQrBind(qr, credentials);
     } else if (result.status === 0 || result.status === 1) {
       if (!qr.loadingImage) $('qr-status').textContent = qr.waitMessage;
     } else {
-      showQrBindError(qr, '二维码已过期，请刷新二维码。');
+      showQrBindError(qr, t('二维码已过期，请刷新二维码。'));
     }
   } catch (error) {
     if (qr.controller.signal.aborted || !qrIsOpen(qr)) return;
@@ -4863,7 +4996,7 @@ async function pollQrBind(qr) {
 }
 
 async function startQrBind(apply) {
-  const qr = openQRCode(apply === createScannedAccount ? 'QQ 官方扫码创建' : 'QQ 官方扫码填入', apply);
+  const qr = openQRCode(t(apply === createScannedAccount ? 'QQ 官方扫码创建' : 'QQ 官方扫码填入'), apply);
   const pathFor = (result) => `${qrBindPath}/${encodeURIComponent(result.bind_id)}`;
   try {
     // 不中断建单：即便用户已取消，也必须接收迟到的 bind_id 并释放服务端会话。
@@ -4873,7 +5006,7 @@ async function startQrBind(apply) {
     qr.path = pathFor(result);
     const jumpUrl = prefersQQJumpLogin() && buildQQForwardUrl(result.qr_url);
     qr.jumpMode = Boolean(jumpUrl);
-    qr.waitMessage = jumpUrl ? '请在 QQ 中确认绑定。' : '请使用手机 QQ 扫码并确认绑定。';
+    qr.waitMessage = t(jumpUrl ? '请在 QQ 中确认绑定。' : '请使用手机 QQ 扫码并确认绑定。');
     setQRLink(result.qr_url, qrBindOrigin);
     if (jumpUrl) {
       $('qr-code').hidden = true;
@@ -4925,7 +5058,7 @@ function newOpkDraft() {
 }
 
 function opkDir(path) {
-  return path ? `plugin/app/${path}` : 'plugin/app（根目录）';
+  return path ? `plugin/app/${path}` : t('plugin/app（根目录）');
 }
 
 function opkVersion(item) {
@@ -4934,7 +5067,7 @@ function opkVersion(item) {
 
 function opkMessages(messages, className = '') {
   const list = element('ul', null, { class: `opk-messages ${className}` });
-  for (const message of messages) list.append(element('li', message));
+  for (const message of messages) list.append(rawElement('li', message));
   return list;
 }
 
@@ -4946,7 +5079,7 @@ async function loadOpkFiles() {
     if (draft !== state.opk || request !== draft.request) return false;
     if (draft.plan && draft.plan.body.revision !== inventory.revision) {
       draft.plan = null;
-      draft.errors = ['插件文件清单已变化，请重新校验并审阅预览。'];
+      draft.errors = [t('插件文件清单已变化，请重新校验并审阅预览。')];
     }
     draft.inventory = inventory;
     draft.loadError = '';
@@ -4964,7 +5097,7 @@ async function loadOpkFiles() {
     return true;
   } catch (error) {
     if (draft === state.opk && request === draft.request && !error.authHandled && !error.authObsolete) {
-      draft.loadError = `无法读取插件文件：${error.message}`;
+      draft.loadError = t('无法读取插件文件：{0}', { 0: error.message });
     }
     return false;
   } finally {
@@ -4986,12 +5119,12 @@ function opkFolderOptions(select, target, inventory, filter) {
   const paths = new Set([...operable, ...sources]);
   if (filter) select.append(element('option', '所有目录', { value: '*' }));
   if (target !== '*' && !paths.has(target)) {
-    select.append(element('option', `${opkDir(target)} — 目录不可用`, { value: target, disabled: '' }));
+    select.append(element('option', t('{0} — 目录不可用', { 0: opkDir(target) }), { value: target, disabled: '' }));
   }
   for (const path of paths) {
     const source = sources.has(path);
-    const label = opkDir(path) + (source ? ' — 源码目录，不可操作' : '');
-    const option = element('option', label, { value: path });
+    const label = opkDir(path) + (source ? t(' — 源码目录，不可操作') : '');
+    const option = rawElement('option', label, { value: path });
     option.disabled = source;
     select.append(option);
   }
@@ -5004,13 +5137,13 @@ function renderOpkDuplicates(groups) {
   container.replaceChildren();
   for (const group of groups) {
     const section = element('div', null, { class: 'opk-duplicate-group' });
-    section.append(element('strong', group.namespaces.join(' / ')));
-    if (group.has_case_conflict) section.append(' · 命名空间大小写冲突');
+    section.append(rawElement('strong', group.namespaces.join(' / ')));
+    if (group.has_case_conflict) section.append(t(' · 命名空间大小写冲突'));
     for (const item of group.items) {
       const line = element('div', null, { class: 'opk-duplicate-entry' });
-      line.append(element('code', item.path, { class: 'opk-file-path' }),
+      line.append(rawElement('code', item.path, { class: 'opk-file-path' }),
         element('span', item.is_opk ? 'OPK' : '源码插件', { class: item.is_opk ? 'opk-badge' : 'opk-badge muted' }),
-        element('span', `${item.namespace} · ${opkVersion(item)}`));
+        rawElement('span', `${item.namespace} · ${opkVersion(item)}`));
       if (item.loaded || item.path === group.active_path) {
         line.append(element('span', '当前正在加载', { class: 'opk-badge' }));
       }
@@ -5022,7 +5155,7 @@ function renderOpkDuplicates(groups) {
           queueOpkDeletes(others.map((entry) => entry.path));
           return openOpkBatch();
         });
-        keep.setAttribute('aria-label', `保留此份：${item.path}`);
+        keep.setAttribute('aria-label', t('保留此份：{0}', { 0: item.path }));
         line.append(keep);
       }
       section.append(line);
@@ -5041,14 +5174,18 @@ function renderOpkSelection() {
   const draft = state.opk;
   const count = selectedOpks().length;
   $('plugin-files-delete-selected').disabled = !count || draft.busy;
-  $('plugin-files-delete-selected').textContent = count ? `删除所选 OPK（${count}）` : '删除所选 OPK';
+  $('plugin-files-delete-selected').textContent = count
+    ? t('删除所选 OPK（{0}）', { 0: count })
+    : t('删除所选 OPK');
 }
 
 function renderOpkFiles() {
   const draft = state.opk;
   const inventory = draft.inventory;
   $('plugin-files-pending').hidden = !inventory?.reload_required;
-  $('plugin-files-review').textContent = `查看待执行变更 (${draft.uploads.size + draft.deletes.size})`;
+  $('plugin-files-review').textContent = t('查看待执行变更 ({0})', {
+    0: draft.uploads.size + draft.deletes.size,
+  });
   renderOpkDuplicates(inventory?.duplicates || []);
   const filter = $('plugin-files-filter');
   filter.replaceChildren();
@@ -5060,7 +5197,7 @@ function renderOpkFiles() {
     if (draft.filter !== '*' && source.parent_dir !== draft.filter) continue;
     const entry = element('div', null, { class: 'opk-source' });
     entry.append(element('span', '源码插件', { class: 'opk-badge muted' }), ' ',
-      element('code', source.path), ' · 不可上传到此处或通过 WebUI 删除');
+      rawElement('code', source.path), t(' · 不可上传到此处或通过 WebUI 删除'));
     sources.append(entry);
   }
   sources.hidden = !sources.childElementCount;
@@ -5068,12 +5205,12 @@ function renderOpkFiles() {
   rows.replaceChildren();
   const files = (inventory?.opks || []).filter((item) => draft.filter === '*' || item.parent_dir === draft.filter);
   $('plugin-files-table').hidden = !files.length;
-  $('plugin-files-status').textContent = draft.loadError || (!inventory ? '正在读取插件文件…' :
-    files.length ? `${files.length} 个 OPK 文件` : '当前位置没有 OPK 文件。');
+  $('plugin-files-status').textContent = draft.loadError || (!inventory ? t('正在读取插件文件…') :
+    files.length ? t('{0} 个 OPK 文件', { 0: files.length }) : t('当前位置没有 OPK 文件。'));
   for (const item of files) {
     const row = element('tr');
     const selectCell = element('td');
-    const select = element('input', null, { type: 'checkbox', 'aria-label': `选择 ${item.path}` });
+    const select = element('input', null, { type: 'checkbox', 'aria-label': t('选择 {0}', { 0: item.path }) });
     const queued = draft.deletes.has(item.path);
     select.disabled = queued || draft.busy;
     select.checked = !queued && draft.selected.has(item.path);
@@ -5083,21 +5220,21 @@ function renderOpkFiles() {
       renderOpkSelection();
     };
     selectCell.append(select);
-    const identity = element('td', item.name || '—');
-    identity.append(element('code', item.path, { class: 'opk-file-path' }));
+    const identity = rawElement('td', item.name || '—');
+    identity.append(rawElement('code', item.path, { class: 'opk-file-path' }));
     const status = element('td');
     const states = [item.loaded ? '当前已加载' : '未加载'];
     if (queued) states.push('待删除');
     if (item.nested) states.push(item.nested === 'opk' ? '内嵌 OPK' : '目录嵌套');
     if (item.bom_error) states.push('app.json 含 UTF-8 BOM');
-    if (item.parse_error) states.push(`解析失败：${item.parse_error}`);
+    if (item.parse_error) states.push(t('解析失败：{0}', { 0: item.parse_error }));
     status.className = 'opk-file-status';
     for (const label of states) status.append(element('span', label, { class: 'opk-badge' }));
     const action = element('td');
     const remove = button('加入删除草稿', () => queueOpkDeletes([item.path]));
     remove.disabled = queued || draft.busy;
     action.append(remove);
-    row.append(selectCell, identity, element('td', item.namespace || '—'), element('td', opkVersion(item)), status, action);
+    row.append(selectCell, identity, rawElement('td', item.namespace || '—'), rawElement('td', opkVersion(item)), status, action);
     rows.append(row);
   }
   renderOpkSelection();
@@ -5140,7 +5277,7 @@ function opkLivePlacementErrors(item, inventory) {
   const errors = [...(summary.validation_errors || [])];
   const folders = new Set((inventory.folders || []).map((dir) => dir.path));
   if (!folders.has(item.target)) {
-    errors.push('上传目标必须是现有分类目录，不能选择源码插件目录或链接');
+    errors.push(t('上传目标必须是现有分类目录，不能选择源码插件目录或链接'));
   }
   const namespace = summary.namespace;
   if (!namespace) return errors;
@@ -5149,19 +5286,25 @@ function opkLivePlacementErrors(item, inventory) {
   for (const source of inventory.source_plugins || []) {
     const path = source.path || 'plugin/app';
     if (source.namespace?.toLowerCase() === folded && source.namespace !== namespace) {
-      errors.push(`${namespace} 与现有插件 ${source.namespace}（${path}）大小写冲突；namespace 和文件名必须与现有插件大小写完全一致`);
+      errors.push(t('{0} 与现有插件 {1}（{2}）大小写冲突；namespace 和文件名必须与现有插件大小写完全一致', {
+        0: namespace, 1: source.namespace, 2: path,
+      }));
     }
     if (source.namespace === namespace) {
-      errors.push(`已存在同 namespace 的源码插件：${path}`);
+      errors.push(t('已存在同 namespace 的源码插件：{0}', { 0: path }));
     }
   }
   for (const opk of inventory.opks || []) {
     const stem = opk.filename ? opk.filename.slice(0, -4) : '';
     const clashes = [opk.namespace, stem].filter((name) => name && name.toLowerCase() === folded && name !== namespace);
     if (clashes.length) {
-      errors.push(`${namespace} 与现有插件 ${[...new Set(clashes)].join(' / ')}（${opk.path}）大小写冲突；namespace 和文件名必须与现有插件大小写完全一致`);
+      errors.push(t('{0} 与现有插件 {1}（{2}）大小写冲突；namespace 和文件名必须与现有插件大小写完全一致', {
+        0: namespace, 1: [...new Set(clashes)].join(' / '), 2: opk.path,
+      }));
     } else if (opk.namespace !== namespace && opk.parent_dir === item.target && opk.filename?.toLowerCase() === targetName) {
-      errors.push(`目标位置已被不同 namespace 的 OPK 占用：${opk.path}（${opk.namespace}）`);
+      errors.push(t('目标位置已被不同 namespace 的 OPK 占用：{0}（{1}）', {
+        0: opk.path, 1: opk.namespace,
+      }));
     }
   }
   return errors;
@@ -5179,10 +5322,12 @@ function editOpkItem(draft, card, control, change) {
 function renderOpkUpload(item, draft, index) {
   const { summary } = item;
   const card = element('section', null, { class: 'opk-card', id: `opk-upload-${index}` });
-  card.append(element('h3', summary.filename),
-    element('p', `${summary.name || '—'} · ${summary.namespace || '—'} · ${opkVersion(summary)}`));
+  card.append(rawElement('h3', summary.filename),
+    rawElement('p', `${summary.name || '—'} · ${summary.namespace || '—'} · ${opkVersion(summary)}`));
   if (summary.nested) card.append(element('p',
-    `${summary.nested === 'opk' ? '内嵌 OPK' : '目录嵌套'}：提交时重建为标准 OPK。`));
+    t('{0}：提交时重建为标准 OPK。', {
+      0: t(summary.nested === 'opk' ? '内嵌 OPK' : '目录嵌套'),
+    })));
   if (summary.bom_error) card.append(element('p', 'app.json 含 UTF-8 BOM，请改为无 BOM 的 UTF-8 后重新上传。',
     { class: 'opk-errors' }));
   if (summary.warnings.length) card.append(opkMessages(summary.warnings));
@@ -5215,11 +5360,12 @@ function renderOpkUpload(item, draft, index) {
       const overwrites = existing.filter((opk) => opk.parent_dir === dir &&
         opk.path.toLowerCase() === destPath.toLowerCase()).map((opk) => opk.path);
       const deletes = existing.filter((opk) => !overwrites.includes(opk.path)).map((opk) => opk.path);
-      const effect = [opkDir(dir), ...overwrites.map((path) => `覆盖 ${path}`), ...deletes.map((path) => `删除 ${path}`)];
+      const effect = [opkDir(dir), ...overwrites.map((path) => t('覆盖 {0}', { 0: path })),
+        ...deletes.map((path) => t('删除 {0}', { 0: path }))];
       radio.onchange = () => editOpkItem(draft, card, radio, () => {
         item.keep = dir;
       });
-      choice.append(radio, element('span', effect.join(' · ')));
+      choice.append(radio, rawElement('span', effect.join(' · ')));
       choices.append(choice);
     }
     card.append(choices);
@@ -5227,12 +5373,14 @@ function renderOpkUpload(item, draft, index) {
     const destPath = item.target ? `${item.target}/${summary.namespace}.opk` : `${summary.namespace}.opk`;
     for (const opk of existing) {
       const verb = opk.path.toLowerCase() === destPath.toLowerCase() ? '将覆盖' : '将删除同命名空间旧副本';
-      card.append(element('p', `${verb} ${opk.path}（${opkVersion(opk)}）`));
+      card.append(element('p', `${t(verb)} ${opk.path}${t('（{0}）', { 0: opkVersion(opk) })}`));
     }
   }
   if (summary.binary_warnings.length) {
     const details = element('details', null, { class: 'opk-binary-warning', open: '' });
-    details.append(element('summary', `安全警告：包含 ${summary.binary_warnings.length} 个二进制文件或脚本`),
+    details.append(element('summary', t('安全警告：包含 {0} 个二进制文件或脚本', {
+      0: summary.binary_warnings.length,
+    })),
       opkMessages(summary.binary_warnings));
     const ack = element('label', null, { class: 'check' });
     const check = element('input', null, { type: 'checkbox' });
@@ -5241,7 +5389,7 @@ function renderOpkUpload(item, draft, index) {
     check.onchange = () => editOpkItem(draft, card, check, () => {
       item.confirmBinaries = check.checked;
     });
-    ack.append(check, '我已了解风险，确认安装包含二进制文件的插件');
+    ack.append(check, t('我已了解风险，确认安装包含二进制文件的插件'));
     card.append(details, ack);
   }
   const cancel = button('取消上传', () => discardOpkUploads(summary.upload_id));
@@ -5254,14 +5402,18 @@ function renderOpkBatch() {
   const draft = state.opk;
   const items = $('plugin-batch-items');
   const count = draft.uploads.size + draft.deletes.size;
-  $('plugin-batch-location').textContent = `新上传默认放入 ${opkDir(opkPreset(draft))}。关闭弹窗不会清空草稿。`;
+  $('plugin-batch-location').textContent = t('新上传默认放入 {0}。关闭弹窗不会清空草稿。', {
+    0: opkDir(opkPreset(draft)),
+  });
   $('plugin-batch-input').disabled = draft.busy;
   $('plugin-batch-clear').disabled = draft.busy || !count;
   $('plugin-batch-validate').disabled = draft.busy || !count;
   $('plugin-batch-validate').classList.toggle('primary', !draft.plan);
   $('plugin-batch-validate').textContent = draft.plan
-    ? '重新预检'
-    : `确认执行（上传 ${draft.uploads.size} / 删除 ${draft.deletes.size}）`;
+    ? t('重新预检')
+    : t('确认执行（上传 {0} / 删除 {1}）', {
+      0: draft.uploads.size, 1: draft.deletes.size,
+    });
   const feedback = $('plugin-batch-feedback');
   feedback.replaceChildren();
   if (draft.busy) feedback.append(element('p', '正在处理…'));
@@ -5279,8 +5431,8 @@ function renderOpkBatch() {
   for (const path of draft.deletes) {
     const card = element('section', null, { class: 'opk-card' });
     const item = draft.inventory?.opks.find((opk) => opk.path === path);
-    card.append(element('h3', item ? `${item.name || item.filename} · ${opkVersion(item)}` : '待删除 OPK'),
-      element('code', path, { class: 'opk-file-path' }));
+    card.append(rawElement('h3', item ? `${item.name || item.filename} · ${opkVersion(item)}` : t('待删除 OPK')),
+      rawElement('code', path, { class: 'opk-file-path' }));
     const errors = draft.itemErrors[path] || [];
     if (errors.length) {
       card.classList.add('has-errors');
@@ -5358,7 +5510,7 @@ function stageOpkFiles(files) {
     invalidateOpkPlan(draft);
     const accepted = [...files].filter((file) => /\.opk$/i.test(file.name));
     draft.feedback = [...files].filter((file) => !/\.opk$/i.test(file.name))
-      .map((file) => `${file.name}：只接受 .opk 文件`);
+      .map((file) => t('{0}：只接受 .opk 文件', { 0: file.name }));
     renderOpkBatch();
     for (const file of accepted) {
       const form = new FormData();
@@ -5428,14 +5580,16 @@ function reviewOpkBatch(commit) {
     if (!result.ok) {
       draft.itemErrors = result.item_errors || {};
       if (!result.applied) {
-        draft.errors = result.errors?.length ? result.errors : [result.error || '批次未通过，请检查标记的项目。'];
+        draft.errors = result.errors?.length ? result.errors : [result.error || t('批次未通过，请检查标记的项目。')];
         return;
       }
-      draft.errors = result.error ? [result.error] : ['部分变更执行失败，请检查下方详情：'];
+      draft.errors = result.error ? [result.error] : [t('部分变更执行失败，请检查下方详情：')];
       for (const item of result.applied) {
         if (item.ok && item.action === 'write') draft.uploads.delete(item.upload_id);
         if (item.ok && item.action === 'delete') draft.deletes.delete(item.path);
-        if (!item.ok) draft.errors.push(`${item.path}：${item.error || '操作失败'}`);
+        if (!item.ok) draft.errors.push(t('{0}：{1}', {
+          0: item.path, 1: item.error || t('操作失败'),
+        }));
       }
     } else if (commit) {
       draft.uploads.clear();
@@ -5449,7 +5603,7 @@ function reviewOpkBatch(commit) {
     await loadOpkFiles();
     if (draft === state.opk && result.ok) {
       $('plugin-batch-dialog').close();
-      notify('插件文件变更已提交。');
+      notify(t('插件文件变更已提交。'));
     }
   }).then(() => {
     if ($('plugin-batch-dialog').open && state.opk.plan) $('plugin-batch-plan').focus();
@@ -5464,7 +5618,7 @@ bind('manage-plugin-files', async () => {
 });
 bind('upload-plugin', () => openOpkBatch());
 bind('plugin-files-review', () => openOpkBatch());
-bind('reload-plugin-files', () => runAction('reload', '/api/plugins/reload', '正在重载插件…'));
+bind('reload-plugin-files', () => runAction('reload', '/api/plugins/reload', t('正在重载插件…')));
 bind('plugin-files-filter', () => {
   state.opk.filter = $('plugin-files-filter').value;
   renderOpkFiles();
@@ -5491,19 +5645,22 @@ bind('plugin-batch-drop', () => $('plugin-batch-drop').classList.remove('draggin
 
 
 function scheduleTimezoneLabel(zone) {
-  if (!zone) return '未知';
-  if (zone === 'UTC') return '协调世界时';
-  if (Object.hasOwn(timezoneCitiesZh, zone)) return timezoneCitiesZh[zone];
+  if (!zone) return t('未知');
+  if (zone === 'UTC') return t('协调世界时');
+  // 中文城市表只在中文界面使用；英文界面交给 Intl 生成当地时区名称。
+  const useCityTable = window.OlivOSI18N?.getLanguage?.() === 'zh-CN';
+  if (useCityTable && Object.hasOwn(timezoneCitiesZh, zone)) return timezoneCitiesZh[zone];
   try {
-    const format = new Intl.DateTimeFormat('zh-CN', { timeZone: zone, timeZoneName: 'longGeneric' });
+    const format = new Intl.DateTimeFormat(locale(), { timeZone: zone, timeZoneName: 'longGeneric' });
     const canonical = format.resolvedOptions().timeZone;
-    if (Object.hasOwn(timezoneCitiesZh, canonical)) return timezoneCitiesZh[canonical];
+    if (useCityTable && Object.hasOwn(timezoneCitiesZh, canonical)) return timezoneCitiesZh[canonical];
     const name = format.formatToParts(0).find((part) => part.type === 'timeZoneName')?.value;
+    if (!useCityTable) return name || t('时区 {0}', { 0: zone });
     if (name && /[\u3400-\u9fff]/.test(name)) return name;
-    return name ? `协调世界时偏移（${name}）` : `时区 ${zone}`;
+    return name ? t('协调世界时偏移（{0}）', { 0: name }) : t('时区 {0}', { 0: zone });
   } catch (error) {
     if (!(error instanceof RangeError)) throw error;
-    return `时区 ${zone}`;
+    return t('时区 {0}', { 0: zone });
   }
 }
 
@@ -5515,20 +5672,23 @@ function renderScheduleSettings(message = '') {
   select.disabled = !settings?.revision || state.scheduleSaving;
   $('plugin-schedule-save').disabled = select.disabled || !select.value || select.value === settings.timezone;
   if (message || !settings) {
-    status.textContent = message || '正在读取时区设置…';
+    status.textContent = message || t('正在读取时区设置…');
   } else if (settings.error) {
     status.textContent = settings.error;
   } else if (!result.active) {
-    status.textContent = '等待插件加载器报告生效时区。';
+    status.textContent = t('等待插件加载器报告生效时区。');
   } else {
     const active = result.active;
     const zone = active.effective_timezone;
-    const current = active.error || `当前生效：${scheduleTimezoneLabel(zone)}${zone ? `（${zone}）` : ''}`;
+    const current = active.error || t('当前生效：{0}{1}', {
+      0: scheduleTimezoneLabel(zone),
+      1: zone ? t('（{0}）', { 0: zone }) : '',
+    });
     status.textContent = active.revision === settings.revision
-      ? current : `${current}。已保存的设置将在重载插件后生效。`;
+      ? current : t('{0}。已保存的设置将在重载插件后生效。', { 0: current });
   }
 }
-function applyScheduleSettings(result, preserveDraft) {
+function applyScheduleSettings(result, preserveDraft, forceChoices = false) {
   const select = $('plugin-schedule-timezone');
   const previous = state.scheduleSettings;
   const draft = preserveDraft && previous?.settings.revision && select.value !== previous.settings.timezone
@@ -5538,11 +5698,11 @@ function applyScheduleSettings(result, preserveDraft) {
   const choicesChanged = previous?.choices.length !== result.choices.length ||
     result.choices.some((zone, index) => zone !== previous?.choices[index]);
   if ((choicesChanged || selected !== select.value) && selectMenuState.select === select) closeSelectMenu(true);
-  if (choicesChanged) {
-    const zones = element('optgroup', null, { label: '指定时区' });
+  if (choicesChanged || forceChoices) {
+    const zones = element('optgroup', null, { label: t('指定时区') });
     const aliases = [];
     for (const zone of result.choices) {
-      const option = element('option', scheduleTimezoneLabel(zone), { value: zone, 'data-detail': zone });
+      const option = rawElement('option', scheduleTimezoneLabel(zone), { value: zone, 'data-detail': zone });
       if (zone === 'UTC' || Object.hasOwn(timezoneCitiesZh, zone)) zones.append(option);
       else aliases.push(option);
     }
@@ -5554,7 +5714,7 @@ function applyScheduleSettings(result, preserveDraft) {
   if (draft && previous.settings.revision !== result.settings.revision) {
     // 保留编辑时的版本，避免后台刷新替用户接受另一标签页的改动。
     state.scheduleSettings = { ...result, settings: previous.settings };
-    renderScheduleSettings('其他窗口已修改时区。重新进入插件页以读取最新值。');
+    renderScheduleSettings(t('其他窗口已修改时区。重新进入插件页以读取最新值。'));
   } else {
     renderScheduleSettings();
   }
@@ -5566,7 +5726,7 @@ async function loadScheduleSettings(preserveDraft = false) {
     if (sequence === state.scheduleRequest) applyScheduleSettings(result, preserveDraft);
   } catch (error) {
     if (sequence === state.scheduleRequest && !error.authHandled && !error.authObsolete) {
-      renderScheduleSettings(`读取时区设置失败：${error.message}`);
+      renderScheduleSettings(t('读取时区设置失败：{0}', { 0: error.message }));
     }
   }
 }
@@ -5578,13 +5738,13 @@ async function saveScheduleSettings(event) {
   const generation = state.authGeneration;
   ++state.scheduleRequest;
   state.scheduleSaving = true;
-  renderScheduleSettings('正在保存时区…');
+  renderScheduleSettings(t('正在保存时区…'));
   let message = '';
   try {
     const result = await api('/api/plugins/schedule', { method: 'PUT', body: { timezone, revision: settings.revision } });
     ++state.scheduleRequest;
     applyScheduleSettings(result, false);
-    notify('时区设置已保存，重载插件后生效。');
+    notify(t('时区设置已保存，重载插件后生效。'));
   } catch (error) {
     if (!error.authHandled && !error.authObsolete) {
       if (error.status === 409) await loadScheduleSettings();
@@ -5604,7 +5764,7 @@ function renderTkBridgeSettings() {
   if (preview && settings) {
     const panel = panels.find((entry) => entry.namespace === preview.panel.namespace && entry.event === preview.panel.event);
     if (settings.generation !== preview.generation || !panel?.available || !panel.enabled || panel.closing) {
-      failTkPreview(preview, panel?.reason || '面板已关闭，请重新打开。');
+      failTkPreview(preview, panel?.reason || t('面板已关闭，请重新打开。'));
     }
   }
   const availablePanels = panels.filter((panel) => panel.available);
@@ -5618,7 +5778,7 @@ function renderTkBridgeSettings() {
     const label = element('label');
     label.append(toggle, ` ${panel.title} · ${panel.namespace}`);
     const launch = panel.enabled && panel.applied && !panel.closing
-      ? button(`${panel.title} · Tk 兼容`, () => openTkPreview(panel)) : null;
+      ? rawButton(`${panel.title} · ${t('Tk 兼容')}`, () => openTkPreview(panel)) : null;
     toggle.addEventListener('change', async () => {
       const sequence = ++state.tkBridgeRequest;
       toggle.disabled = true;
@@ -5691,7 +5851,7 @@ function renderTkSnapshot(preview, snapshot, sectionId) {
     const previous = preview.regions.get(section.id);
     const data = JSON.stringify(section);
     if (!sectionId && section.group && section.group !== previousGroup) {
-      regions.push(element('h3', section.group));
+      regions.push(rawElement('h3', section.group));
     }
     previousGroup = section.group;
     if (previous?.data === data && previous.partial === Boolean(sectionId)) {
@@ -5699,19 +5859,19 @@ function renderTkSnapshot(preview, snapshot, sectionId) {
       continue;
     }
     const region = element('section');
-    if (section.title) region.append(element(section.group ? 'h4' : 'h3', section.title));
+    if (section.title) region.append(rawElement(section.group ? 'h4' : 'h3', section.title));
     if (section.type === 'label' || section.type === 'text') {
-      region.append(element(section.type === 'text' ? 'pre' : 'p', section.text));
+      region.append(rawElement(section.type === 'text' ? 'pre' : 'p', section.text));
       if (section.truncated) region.append(element('p', '内容已截断。', { class: 'hint' }));
     } else if (section.type === 'table') {
       const wrap = element('div', null, { class: 'table-wrap' });
       const table = element('table');
       const header = element('tr');
-      for (const label of section.columns) header.append(element('th', label, { scope: 'col' }));
+      for (const label of section.columns) header.append(rawElement('th', label, { scope: 'col' }));
       table.createTHead().append(header);
       const body = table.createTBody();
       for (const row of section.rows) {
-        const cells = row.cells.map((value) => element('td', value));
+        const cells = row.cells.map((value) => rawElement('td', value));
         if (row.has_children && cells.length) {
           cells[0].append(button('展开', () => refreshTkPreview(preview, { section_id: section.id, node_id: row.id })));
         }
@@ -5754,7 +5914,7 @@ async function refreshTkPreview(preview, fields = null) {
       preview.detail = false;
       preview.revision = result.snapshot.revision;
     }
-    $('tk-bridge-status').textContent = '只读预览；编辑请使用桌面面板或原生 WebUI。';
+    $('tk-bridge-status').textContent = t('只读预览；编辑请使用桌面面板或原生 WebUI。');
     renderTkSnapshot(preview, result.snapshot, fields?.section_id);
   } catch (error) {
     if (state.tkBridge !== preview || preview.failed) return;
@@ -5767,7 +5927,7 @@ async function refreshTkPreview(preview, fields = null) {
       $('tk-bridge-status').textContent = error.message;
       return;
     }
-    failTkPreview(preview, error.message || '面板已关闭，请退出后重新打开。');
+    failTkPreview(preview, error.message || t('面板已关闭，请退出后重新打开。'));
   } finally {
     preview.busy = false;
   }
@@ -5778,8 +5938,8 @@ async function openTkPreview(panel) {
     generation: state.tkBridgeSettings.generation };
   state.tkBridge = preview;
   const authGeneration = state.authGeneration;
-  $('tk-bridge-title').textContent = `${panel.title} · Tk 兼容`;
-  $('tk-bridge-status').textContent = '正在打开只读面板…';
+  $('tk-bridge-title').textContent = `${panel.title} · ${t('Tk 兼容')}`;
+  $('tk-bridge-status').textContent = t('正在打开只读面板…');
   $('tk-bridge-dialog').showModal();
   try {
     const result = await tkRequest(preview, 'open');
@@ -5788,7 +5948,7 @@ async function openTkPreview(panel) {
       if (state.authGeneration === authGeneration) await tkRequest(preview, 'close');
       return;
     }
-    $('tk-bridge-status').textContent = '只读预览；编辑请使用桌面面板或原生 WebUI。';
+    $('tk-bridge-status').textContent = t('只读预览；编辑请使用桌面面板或原生 WebUI。');
     preview.revision = result.snapshot.revision;
     renderTkSnapshot(preview, result.snapshot);
     preview.timer = setInterval(() => refreshTkPreview(preview), 5000);
@@ -5811,7 +5971,7 @@ function suspendPluginPages() {
   state.pluginListGeneration++;
   if (state.frames.size) destroyFrames();
   $('menu-dialog').close();
-  if (state.page === 'plugin-page') setPageTitle('插件页面');
+  if (state.page === 'plugin-page') setPageTitle(t('插件页面'));
   state.plugins = {};
   state.pages = [];
   renderPlugins();
@@ -5831,16 +5991,16 @@ async function restorePluginsAfterReload(reloaded = true) {
     if (page) {
       try {
         await openPluginPage(page);
-        if (reloaded) notify('插件已重载，当前插件页面已自动重新打开；未保存的内容可能需要重新填写。');
+        if (reloaded) notify(t('插件已重载，当前插件页面已自动重新打开；未保存的内容可能需要重新填写。'));
       } catch (error) {
         notifyError(error);
       }
     } else {
       await navigate('plugins');
-      if (reloaded) notify('插件已重载，原插件页面已不可用，请从列表重新选择。');
+      if (reloaded) notify(t('插件已重载，原插件页面已不可用，请从列表重新选择。'));
     }
   } else if (hadFrames && reloaded) {
-    notify('插件已重载，缓存的插件页面已刷新。');
+    notify(t('插件已重载，缓存的插件页面已刷新。'));
   }
 }
 function pluginEffectivePriority(namespace, plugin) {
@@ -5851,8 +6011,10 @@ function pluginEffectivePriority(namespace, plugin) {
 function pluginPriorityText(namespace, plugin) {
   const info = state.pluginPriority[namespace] || {};
   const effective = pluginEffectivePriority(namespace, plugin);
-  if (!Number.isInteger(info.user)) return `${effective}（默认）`;
-  return `${effective}（用户 ${info.user} / 默认 ${info.default ?? effective}）`;
+  if (!Number.isInteger(info.user)) return t('{0}（默认）', { 0: effective });
+  return t('{0}（用户 {1} / 默认 {2}）', {
+    0: effective, 1: info.user, 2: info.default ?? effective,
+  });
 }
 // 与加载器的 (生效优先级, namespace) 排序保持一致。
 function namespaceCompare(a, b) {
@@ -5887,7 +6049,7 @@ function priorityCell(namespace, plugin, position) {
   input.min = '0';
   input.value = String(effective);
   input.className = 'priority-input';
-  input.setAttribute('aria-label', `${plugin[0]} 的优先级`);
+  input.setAttribute('aria-label', t('{0} 的优先级', { 0: plugin[0] }));
   input.disabled = !!state.priorityError;
   const current = () => {
     if (input.value === '') return null;
@@ -5907,17 +6069,17 @@ function priorityCell(namespace, plugin, position) {
   editor.append(input, apply, reset);
   cell.append(editor);
   const source = element('span', null, { class: 'priority-source' });
-  const rank = `第 ${position + 1} 位`;
+  const rank = t('第 {0} 位', { 0: position + 1 });
   source.textContent = user === null
-    ? `${rank} · 默认 ${info.default ?? effective}`
-    : `${rank} · 用户 ${user}（默认 ${info.default ?? '—'}）`;
+    ? t('{0} · 默认 {1}', { 0: rank, 1: info.default ?? effective })
+    : t('{0} · 用户 {1}（默认 {2}）', { 0: rank, 1: user, 2: info.default ?? '—' });
   cell.append(source);
   return cell;
 }
 async function savePluginPriority(namespace, priority) {
   if (priority !== null && (!Number.isSafeInteger(priority) || priority < 0))
-    throw new Error('优先级必须是非负整数');
-  if (!state.priorityRevision) throw new Error(state.priorityError || '插件优先级文件不可编辑');
+    throw new Error(t('优先级必须是非负整数'));
+  if (!state.priorityRevision) throw new Error(state.priorityError || t('插件优先级文件不可编辑'));
   const result = await api('/api/plugins/priority', {
     method: 'PUT',
     body: { revision: state.priorityRevision, plugins: { [namespace]: priority } },
@@ -5931,7 +6093,9 @@ async function savePluginPriority(namespace, priority) {
   state.pluginPriority[namespace] = info;
   state.pluginOrder = sortedPluginOrder();
   renderPlugins();
-  notify(priority === null ? '已恢复默认优先级' : `优先级已更新为 ${priority}，正在热生效`);
+  notify(priority === null
+    ? t('已恢复默认优先级')
+    : t('优先级已更新为 {0}，正在热生效', { 0: priority }));
 }
 // 优先级可能被其它会话改动，弹窗只会在打开时写一次文案；列表重渲染时同步刷新，
 // 避免已打开的菜单一直显示过期的生效优先级。
@@ -5972,9 +6136,9 @@ function renderPlugins() {
     if (state.showPath) {
       // plugin[5] 是插件所在的上级目录，Windows 分隔符统一成正斜杠再拼相对路径。
       const prefix = plugin[5] ? `${plugin[5].replaceAll('\\', '/')}/` : '';
-      row.append(element('td', `/${prefix}${namespace}`));
+      row.append(rawElement('td', `/${prefix}${namespace}`));
     }
-    row.append(element('td', plugin[0]), element('td', plugin[1]), element('td', plugin[2]));
+    row.append(rawElement('td', plugin[0]), rawElement('td', plugin[1]), rawElement('td', plugin[2]));
     row.append(priorityCell(namespace, plugin, position));
     const cell = element('td');
     cell.append(button('菜单', () => pluginMenu(namespace)));
@@ -5987,7 +6151,7 @@ function renderPlugins() {
     row.append(element('td', '暂无已加载的插件。', { colspan: state.showPath ? 6 : 5 }));
     $('plugin-rows').append(row);
   }
-  $('toggle-path').textContent = state.showPath ? '隐藏路径' : '显示路径';
+  $('toggle-path').textContent = t(state.showPath ? '隐藏路径' : '显示路径');
   refreshOpenMenuPriority();
 }
 function renderTkMenuStatus(namespace) {
@@ -5997,7 +6161,7 @@ function renderTkMenuStatus(namespace) {
   status.hidden = !settings || !hasMenu;
   if (status.hidden) return;
   const match = settings.panels.some((panel) => panel.namespace === namespace);
-  status.textContent = settings.error || (match
+  status.textContent = settings.error || t(match
     ? '在插件页的「可转换为 WebUI 的 GUI 面板」区域管理只读预览。'
     : '此插件版本没有已审核的 Tk 兼容描述，不能开启网页预览。原菜单不变。');
 }
@@ -6013,10 +6177,10 @@ function pluginMenu(namespace) {
   $('menu-items').replaceChildren();
   for (const item of plugin[3] || [])
     $('menu-items').append(
-      button(item[0], async () => {
+      rawButton(item[0], async () => {
         await api('/api/plugin_event', { method: 'POST', body: { namespace, event: item[2] } });
         $('menu-dialog').close();
-        notify(`已执行：${item[0]}`);
+        notify(t('已执行：{0}', { 0: item[0] }));
       }),
     );
   if (!plugin[3]?.length) $('menu-items').append(element('p', '此插件没有声明菜单。'));
@@ -6045,7 +6209,7 @@ function pluginPageLabel(page) {
       (state.plugins[item.namespace]?.[0] || item.namespace) === name,
   );
   const siblings = pages.filter((item) => item.namespace === page.namespace);
-  let label = duplicateName ? `${name}（${page.namespace}）` : name;
+  let label = duplicateName ? t('{0}（{1}）', { 0: name, 1: page.namespace }) : name;
   if (siblings.length > 1 || page.title !== name) label += ` / ${page.title}`;
   if (siblings.filter((item) => item.title === page.title).length > 1) {
     label += `（${page.type === 'iframe' ? page.path : page.url}）`;
@@ -6054,7 +6218,7 @@ function pluginPageLabel(page) {
 }
 function appendPluginPage(container, page) {
   if (page.type === 'link') {
-    const entry = element('a', page.title, {
+    const entry = rawElement('a', page.title, {
       href: page.url,
       target: '_blank',
       rel: 'noopener noreferrer',
@@ -6064,7 +6228,7 @@ function appendPluginPage(container, page) {
     return entry;
   }
   const row = element('div', null, { class: 'plugin-link-row' });
-  const entry = button(page.title, () => openPluginPage(page), 'plugin-link-entry');
+  const entry = rawButton(page.title, () => openPluginPage(page), 'plugin-link-entry');
   entry.dataset.pluginNamespace = page.namespace;
   entry.dataset.pluginPath = page.path;
   // 每个页面单独关闭；只有已保活（还在缓存里）的条目才显示这个 ×。
@@ -6072,8 +6236,8 @@ function appendPluginPage(container, page) {
   const label = pluginPageLabel(page);
   entry.title = page.title;
   entry.setAttribute('aria-label', page.title);
-  close.title = `关闭：${label}`;
-  close.setAttribute('aria-label', `关闭 ${label}`);
+  close.title = t('关闭：{0}', { 0: label });
+  close.setAttribute('aria-label', t('关闭 {0}', { 0: label }));
   row.append(entry, close);
   container.append(row);
   return entry;
@@ -6094,9 +6258,9 @@ function renderPluginNavigation() {
     group.dataset.pluginNamespace = namespace;
     const name = state.plugins[namespace]?.[0] || namespace;
     const label = element('span', null, { class: 'plugin-group-label' });
-    const groupName = element('span', name, { class: 'plugin-group-name' });
+    const groupName = rawElement('span', name, { class: 'plugin-group-name' });
     groupName.title = name;
-    const groupNamespace = element('span', namespace, { class: 'plugin-group-namespace' });
+    const groupNamespace = rawElement('span', namespace, { class: 'plugin-group-namespace' });
     groupNamespace.title = namespace;
     label.append(groupName, groupNamespace);
     if (pages.length === 1) {
@@ -6104,14 +6268,14 @@ function renderPluginNavigation() {
       const entry = appendPluginPage(group, page);
       entry.classList.add('plugin-single-entry');
       const pageLabel = element('span', null, { class: 'plugin-group-label' });
-      const pageName = element('span', page.title, { class: 'plugin-group-name' });
+      const pageName = rawElement('span', page.title, { class: 'plugin-group-name' });
       pageName.title = page.title;
-      const pageNamespace = element('span', namespace, { class: 'plugin-group-namespace' });
+      const pageNamespace = rawElement('span', namespace, { class: 'plugin-group-namespace' });
       pageNamespace.title = namespace;
       pageLabel.append(pageName, pageNamespace);
       entry.replaceChildren(pageLabel);
       entry.title = name;
-      entry.setAttribute('aria-label', `${page.title}（${namespace}）`);
+      entry.setAttribute('aria-label', t('{0}（{1}）', { 0: page.title, 1: namespace }));
       $('plugin-links').append(group);
       continue;
     }
@@ -6126,7 +6290,7 @@ function renderPluginNavigation() {
       label,
       element('span', String(pages.length), {
         class: 'plugin-group-count',
-        'aria-label': `${pages.length} 个页面`,
+        'aria-label': t('{0} 个页面', { 0: pages.length }),
       }),
     );
     const children = element('div', null, {
@@ -6140,12 +6304,14 @@ function renderPluginNavigation() {
     for (const page of pages) {
       const entry = appendPluginPage(children, page);
       entry.title = page.title;
-      entry.setAttribute('aria-label', `${page.title}（${namespace}）`);
+      entry.setAttribute('aria-label', t('{0}（{1}）', { 0: page.title, 1: namespace }));
       if (titles.get(page.title) > 1) {
         const path = page.type === 'iframe' ? page.path : page.url;
-        entry.setAttribute('aria-label', `${page.title}（${namespace}） / ${path}`);
+        entry.setAttribute('aria-label', t('{0}（{1}） / {2}', {
+          0: page.title, 1: namespace, 2: path,
+        }));
         entry.append(
-          element('span', path, {
+          rawElement('span', path, {
             class: 'plugin-entry-path',
           }),
         );
@@ -6162,7 +6328,7 @@ function renderPluginNavigation() {
     destroyFrame(key);
     unloaded = true;
   }
-  if (unloaded) notify('插件页面已卸载。');
+  if (unloaded) notify(t('插件页面已卸载。'));
   syncPluginSelection();
 }
 function setPluginGroupExpanded(group, expanded) {
@@ -6197,8 +6363,10 @@ function syncPluginSelection() {
   const close = $('plugin-pages-close');
   close.hidden = count === 0;
   close.title = count
-    ? `关闭全部插件页面（${framePluginCount()} 个插件，${count} 个页面）`
-    : '关闭全部插件页面';
+    ? t('关闭全部插件页面（{0} 个插件，{1} 个页面）', {
+      0: framePluginCount(), 1: count,
+    })
+    : t('关闭全部插件页面');
   close.setAttribute('aria-label', close.title);
 }
 function framePluginCount() {
@@ -6209,7 +6377,7 @@ function closePluginPage(page) {
   if (!state.frames.has(key)) return;
   const wasActive = state.frameNamespace === page.namespace && state.framePath === page.path;
   destroyFrame(key);
-  notify(`已关闭插件页面：${pluginPageLabel(page)}`);
+  notify(t('已关闭插件页面：{0}', { 0: pluginPageLabel(page) }));
   if (wasActive) navigate('plugins').catch(notifyError);
 }
 function closePluginPages() {
@@ -6217,7 +6385,9 @@ function closePluginPages() {
   if (!count) return;
   const pluginCount = framePluginCount();
   destroyFrames();
-  notify(`已关闭全部插件页面（${pluginCount} 个插件，共 ${count} 个页面）。`);
+  notify(t('已关闭全部插件页面（{0} 个插件，共 {1} 个页面）。', {
+    0: pluginCount, 1: count,
+  }));
   if (state.page === 'plugin-page') navigate('plugins').catch(notifyError);
 }
 function frameKey(namespace, path) {
@@ -6271,7 +6441,9 @@ function trimFrames() {
     destroyFrame(key);
     dropped += 1;
   }
-  if (dropped) notify(`插件页面超过保活上限 ${limit} 个，已释放最久未使用的 ${dropped} 个。`);
+  if (dropped) notify(t('插件页面超过保活上限 {0} 个，已释放最久未使用的 {1} 个。', {
+    0: limit, 1: dropped,
+  }));
 }
 function showFrame(entry) {
   for (const item of state.frames.values()) {
@@ -6326,8 +6498,8 @@ async function openPluginPage(page) {
     await ensureSession(true);
     if (navigation !== state.navigationGeneration) return;
     const filename = routePath.split('/').map(encodeURIComponent).join('/');
-    const frame = element('iframe', null, {
-      title: page.title,
+    const frame = rawElement('iframe', null, {
+      title: page.title || t('插件页面'),
       src: `/plugin/${encodeURIComponent(page.namespace)}/${filename}`,
       sandbox: pluginSandbox,
     });
@@ -6352,9 +6524,9 @@ async function openPluginPage(page) {
 async function openExternalPage(page) {
   await navigate('plugin-page');
   hideFrames();
-  const title = page.title || '插件页面';
+  const title = page.title || t('插件页面');
   state.externalPage = { url: page.url, title };
-  state.externalFrame = element('iframe', null, {
+  state.externalFrame = rawElement('iframe', null, {
     src: page.url,
     title,
     sandbox: externalSandbox,
@@ -6370,7 +6542,7 @@ window.addEventListener('message', async (ev) => {
   const data = ev.data;
   if (data?.type === 'olivos:plugin_auth_required') {
     if (entry.authRetried) {
-      notify('插件页面登录恢复失败，请关闭此插件页后重新打开。');
+      notify(t('插件页面登录恢复失败，请关闭此插件页后重新打开。'));
       return;
     }
     entry.authRetried = true;
@@ -6394,7 +6566,7 @@ window.addEventListener('message', async (ev) => {
   // 同一 request_id 仍在处理中时丢弃重复投递，避免插件页面重发导致事件被执行多次
   if (state.requests.has(data.request_id)) return;
   if (state.requests.size >= 128) {
-    notify('插件页面等待回包过多，请刷新页面。');
+    notify(t('插件页面等待回包过多，请刷新页面。'));
     return;
   }
   try {
@@ -6430,7 +6602,7 @@ function clearAction(kind) {
 }
 function showActionResult(kind, message) {
   // 结果用非阻塞提示条呈现，避免重载这类高频操作反复弹出模态窗口。
-  notify(`${kind === 'reload' ? '重载插件' : '检查更新'}：${message}`);
+  notify(t('{0}：{1}', { 0: t(kind === 'reload' ? '重载插件' : '检查更新'), 1: message }));
 }
 function finishAction(kind, result) {
   const pending = state.actions[kind];
@@ -6450,7 +6622,7 @@ async function runAction(kind, path, progress) {
   notify(progress);
   pending.timer = setTimeout(() => {
     clearAction(kind);
-    showActionResult(kind, '等待操作完成超时，请查看日志确认结果。');
+    showActionResult(kind, t('等待操作完成超时，请查看日志确认结果。'));
   }, 90000);
   try {
     const result = await api(path, { method: 'POST' });
@@ -6486,7 +6658,9 @@ async function onPluginsEvent(item) {
   if (state.page === 'plugins') await Promise.all([loadTkBridgeSettings(), loadScheduleSettings(true)]);
   finishAction('reload', {
     started_at: item.started_at,
-    message: `插件重载完成，当前已加载 ${Object.keys(state.plugins).length} 个插件。`,
+    message: t('插件重载完成，当前已加载 {0} 个插件。', {
+      0: Object.keys(state.plugins).length,
+    }),
   });
 }
 async function handleEvent(item) {
@@ -6502,9 +6676,11 @@ async function handleEvent(item) {
     const pending = state.actions.reload;
     if (pending && Number.isFinite(item.started_at) &&
         (pending.startedAt === null || item.started_at === pending.startedAt)) {
-      const tasks = (item.tasks || []).map((task) => `${task.namespace}/${task.task_id}`).join('、');
-      const reason = item.reason === 'timeout' ? '等待定时任务退出超时' : '插件加载器正忙';
-      finishAction('reload', { started_at: item.started_at, message: `${reason}${tasks ? `：${tasks}` : ''}，本次重载已取消。`, rejected: true });
+      const tasks = (item.tasks || []).map((task) => `${task.namespace}/${task.task_id}`).join(t('、'));
+      const reason = t(item.reason === 'timeout' ? '等待定时任务退出超时' : '插件加载器正忙');
+      finishAction('reload', { started_at: item.started_at, message: t('{0}{1}，本次重载已取消。', {
+        0: reason, 1: tasks ? t('：{0}', { 0: tasks }) : '',
+      }), rejected: true });
     }
   } else if (item.type === 'accounts') {
     if (!state.dirty) await loadAccounts();
@@ -6517,7 +6693,7 @@ async function handleEvent(item) {
     const terminal = state.terminals.find((t) => t.hash === item.hash && t.model === item.model);
     if (terminal) await showQRCode(terminal);
   } else if (item.type === 'update') {
-    notify('发现可用的 OlivOS 更新。');
+    notify(t('发现可用的 OlivOS 更新。'));
     await refreshStatus();
   } else if (item.type === 'update_check_result') {
     const messages = {
@@ -6528,7 +6704,7 @@ async function handleEvent(item) {
     };
     finishAction('update', {
       started_at: item.started_at,
-      message: messages[item.status] || messages.error,
+      message: t(messages[item.status] || messages.error),
     });
     await refreshStatus();
   } else if (item.type === 'plugin_reply' && state.requests.has(item.request_id)) {
@@ -6567,6 +6743,64 @@ function eventBatch(items) {
     if (state.page === 'accounts' && !state.accountDragging) renderAccounts();
   }
 }
+
+async function refreshLocalizedSchema() {
+  if (!state.token) return;
+  try {
+    const schema = await api('/api/accounts/schema');
+    if (state.token) state.schema = schema;
+  } catch (error) {
+    if (!error.authHandled && !error.authObsolete) throw error;
+  }
+}
+
+function localizedPageTitle() {
+  if (state.page === 'plugin-page') {
+    if (state.externalPage) return state.externalPage.title || t('插件页面');
+    const entry = state.frames.get(frameKey(state.frameNamespace, state.framePath));
+    return entry?.frame.title || t('插件页面');
+  }
+  return titles[state.page] ? t(titles[state.page]) : t('插件页面');
+}
+
+function redrawLocalizedUi() {
+  updateSidebarToggle();
+  setPageTitle(localizedPageTitle());
+  if (state.connectionStatus) $('connection').textContent = t(state.connectionStatus);
+  updateLogFilter();
+  renderLogs();
+  renderTerminals();
+  if (state.accounts.length || state.savedAccounts.length) {
+    renderAccounts();
+    updateAccountSelection(accountListEntries());
+  }
+  if (state.token) {
+    refreshLocalizedSchema().then(() => {
+      if (!state.token) return;
+      if (state.accounts.length || state.savedAccounts.length) {
+        renderAccounts();
+        updateAccountSelection(accountListEntries());
+      }
+    }).catch(notifyError);
+  }
+  renderPlugins();
+  renderPluginNavigation();
+  renderOpkFiles();
+  renderOpkBatch();
+  if (state.scheduleSettings) applyScheduleSettings(state.scheduleSettings, true, true);
+  else renderScheduleSettings();
+  renderTkBridgeSettings();
+  if (state.statistics) renderStatistics(state.statistics);
+  else if (state.statisticsReason) showStatisticsUnavailable(state.statisticsReason);
+  if (state.performanceStatistics) renderPerformanceStatistics(state.performanceStatistics);
+  else if (state.performanceStatisticsReason) {
+    showPerformanceStatisticsUnavailable(state.performanceStatisticsReason);
+  }
+  if (state.performanceProcesses) renderProcessTree(state.performanceProcesses);
+  if (state.uptimeClock) updateUptime(performance.now());
+  if (state.token && !$('shell').hidden) refreshStatus().catch(notifyError);
+}
+window.addEventListener('olivos:language-changed', redrawLocalizedUi);
 
 $('login-form').addEventListener('submit', login);
 bind('logout', logout);
@@ -6653,7 +6887,7 @@ bind('account-add-general', () => {
 });
 bind('account-add-qr', () => {
   closeAccountMenu(true);
-  if (state.dirty && !confirm('快捷扫码创建会一并保存并应用当前未提交的账号修改，是否继续？')) return;
+  if (state.dirty && !confirm(t('快捷扫码创建会一并保存并应用当前未提交的账号修改，是否继续？'))) return;
   return startQrBind(createScannedAccount);
 });
 bind('account-qr-fill', () => startQrBind(fillScannedAccount));
@@ -6756,7 +6990,7 @@ $('account-copy-fallback-dialog').addEventListener('close', () => {
   if (!$('account-copy-fallback-dialog').open) $('account-copy-fallback-text').value = '';
 });
 bind('refresh-accounts', async () => {
-  if (state.dirty && !confirm('放弃尚未应用的修改并刷新？')) return;
+  if (state.dirty && !confirm(t('放弃尚未应用的修改并刷新？'))) return;
   await loadAccounts();
   await loadAccountNicknames();
 });
@@ -6884,7 +7118,7 @@ bind(
   (ev) => {
     ev.preventDefault();
     const socket = state.streams.get('terminal')?.socket;
-    if (!socket || socket.readyState !== WebSocket.OPEN) throw new Error('终端未连接，请稍后重试');
+    if (!socket || socket.readyState !== WebSocket.OPEN) throw new Error(t('终端未连接，请稍后重试'));
     const packet = { data: $('terminal-input').value };
     if (state.selected.model === 'virtual_terminal')
       packet.user_conf = {
@@ -6905,7 +7139,7 @@ bind('toggle-path', () => {
 });
 bind('open-plugin-folder', async () => {
   const result = await api('/api/plugins/open', { method: 'POST' });
-  notify(`已在文件管理器中打开插件目录：${result.path}`);
+  notify(t('已在文件管理器中打开插件目录：{0}', { 0: result.path }));
 });
 bind('plugin-schedule-timezone', () => renderScheduleSettings(), 'change');
 bind('plugin-schedule-form', saveScheduleSettings, 'submit');
@@ -6945,18 +7179,18 @@ document.addEventListener('visibilitychange', () => {
 });
 for (const id of ['reload-plugins', 'dashboard-reload-plugins']) {
   bind(id, async () => {
-    if (confirm('重载全部插件？')) {
-      await runAction('reload', '/api/plugins/reload', '正在重载插件…');
+    if (confirm(t('重载全部插件？'))) {
+      await runAction('reload', '/api/plugins/reload', t('正在重载插件…'));
     }
   });
 }
 bind('check-update', async () => {
-  await runAction('update', '/api/update/check', '正在检查更新…');
+  await runAction('update', '/api/update/check', t('正在检查更新…'));
 });
 bind('exit', async () => {
-  if (confirm('退出 OlivOS 将停止所有账号与插件，确定退出？')) {
+  if (confirm(t('退出 OlivOS 将停止所有账号与插件，确定退出？'))) {
     await api('/api/exit', { method: 'POST' });
-    notify('正在退出 OlivOS…');
+    notify(t('正在退出 OlivOS…'));
   }
 });
 window.addEventListener('beforeunload', (ev) => {

@@ -119,10 +119,10 @@ class server(OlivOS.API.Proc_templet):
         while self.flag_run:
             releaseDir('./lib')
             if not os.path.exists('./lib/OPQBot.exe'):
-                self.log(3, OlivOS.L10NAPI.getTrans(
-                    'OlivOS libOPQBotEXEModel server [{0}] can`t found target lib',
-                    [self.Proc_name], modelName
-                ))
+                self.log(3, OlivOS.L10NAPI.t(
+                                'OlivOS libOPQBotEXEModel server [{0}] can`t found target lib',
+                                self.Proc_name,
+                                prefix=modelName))
                 break
             releaseDir('./conf')
             releaseDir('./conf/OPQBot')
@@ -135,10 +135,10 @@ class server(OlivOS.API.Proc_templet):
                 'opqbot_auto',
                 'opqbot_port',
             ]:
-                self.log(2, OlivOS.L10NAPI.getTrans(
-                    'OlivOS libOPQBotEXEModel server [{0}] will run under visiable mode',
-                    [self.Proc_name], modelName
-                ))
+                self.log(2, OlivOS.L10NAPI.t(
+                                'OlivOS libOPQBotEXEModel server [{0}] will run under visiable mode',
+                                self.Proc_name,
+                                prefix=modelName))
                 self.clear_OPQBot()
                 self.Proc_data['check_qrcode_flag'] = False
                 self.Proc_data['check_stdin'] = False
@@ -176,19 +176,19 @@ class server(OlivOS.API.Proc_templet):
                 ).start()
                 self.get_model_stdout(model_Proc)
                 # model_Proc.communicate(timeout = None)
-                self.log(3, OlivOS.L10NAPI.getTrans(
-                    'OlivOS libOPQBotEXEModel server [{0}] will retry in 10s...',
-                    [self.Proc_name], modelName
-                ))
+                self.log(3, OlivOS.L10NAPI.t(
+                                'OlivOS libOPQBotEXEModel server [{0}] will retry in 10s...',
+                                self.Proc_name,
+                                prefix=modelName))
                 self.Proc_data['model_Proc'] = None
                 time.sleep(8)
             elif self.Proc_data['bot_info_dict'].platform['model'] in [
                 'opqbot_port_old'
             ]:
-                self.log(2, OlivOS.L10NAPI.getTrans(
-                    'OlivOS libOPQBotEXEModel server [{0}] will run under visiable mode',
-                    [self.Proc_name], modelName
-                ))
+                self.log(2, OlivOS.L10NAPI.t(
+                                'OlivOS libOPQBotEXEModel server [{0}] will run under visiable mode',
+                                self.Proc_name,
+                                prefix=modelName))
                 tmp_env = dict(os.environ)
                 subprocess.call(
                     'start cmd /K "title OPQBot For OlivOS|.\\OPQBot.exe -port %s -token %s"' % (
@@ -255,12 +255,11 @@ class server(OlivOS.API.Proc_templet):
                 ])
                 self.check_model_stdout(log_data)
             except Exception as e:
-                self.log(4, OlivOS.L10NAPI.getTrans('OlivOS libOPQBotEXEModel failed: {0}\n{1}', [
-                        str(e),
-                        traceback.format_exc()
-                    ],
-                    modelName
-                ))
+                self.log(4, OlivOS.L10NAPI.t(
+                                'OlivOS libOPQBotEXEModel failed: {0}\n{1}',
+                                str(e),
+                                traceback.format_exc(),
+                                prefix=modelName))
 
     def check_model_stdout(self, line_data: str):
         if self.Proc_data['qrcode_flag']:

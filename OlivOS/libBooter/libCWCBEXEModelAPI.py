@@ -123,10 +123,10 @@ class server(OlivOS.API.Proc_templet):
         while self.flag_run:
             releaseDir('./lib')
             if not os.path.exists('./lib/ComWeChat-Client.exe'):
-                self.log(3, OlivOS.L10NAPI.getTrans(
-                    'OlivOS libCWCBEXEModel server [{0}] can`t found target lib',
-                    [self.Proc_name], modelName
-                ))
+                self.log(3, OlivOS.L10NAPI.t(
+                                'OlivOS libCWCBEXEModel server [{0}] can`t found target lib',
+                                self.Proc_name,
+                                prefix=modelName))
                 break
             releaseDir('./conf')
             releaseDir('./conf/ComWeChatBotClient')
@@ -135,10 +135,10 @@ class server(OlivOS.API.Proc_templet):
             if self.Proc_data['bot_info_dict'].platform['model'] in [
                 'ComWeChatBotClient'
             ]:
-                self.log(2, OlivOS.L10NAPI.getTrans(
-                    'OlivOS libCWCBEXEModel server [{0}] will run under visiable mode',
-                    [self.Proc_name], modelName
-                ))
+                self.log(2, OlivOS.L10NAPI.t(
+                                'OlivOS libCWCBEXEModel server [{0}] will run under visiable mode',
+                                self.Proc_name,
+                                prefix=modelName))
                 # self.clear_qrcode()
                 # self.Proc_data['check_qrcode_flag'] = False
                 self.Proc_data['check_stdin'] = False
@@ -180,10 +180,10 @@ class server(OlivOS.API.Proc_templet):
                 ).start()
                 self.get_model_stdout(model_Proc)
                 # model_Proc.communicate(timeout = None)
-                self.log(3, OlivOS.L10NAPI.getTrans(
-                    'OlivOS libCWCBEXEModel server [{0}] will retry in 10s...',
-                    [self.Proc_name], modelName
-                ))
+                self.log(3, OlivOS.L10NAPI.t(
+                                'OlivOS libCWCBEXEModel server [{0}] will retry in 10s...',
+                                self.Proc_name,
+                                prefix=modelName))
                 self.Proc_data['model_Proc'] = None
                 time.sleep(8)
 
@@ -239,12 +239,11 @@ class server(OlivOS.API.Proc_templet):
                     ('onebot', 'default')
                 ])
             except Exception as e:
-                self.log(4, OlivOS.L10NAPI.getTrans('OlivOS libCWCBEXEModel failed: {0}\n{1}', [
-                        str(e),
-                        traceback.format_exc()
-                    ],
-                    modelName
-                ))
+                self.log(4, OlivOS.L10NAPI.t(
+                                'OlivOS libCWCBEXEModel failed: {0}\n{1}',
+                                str(e),
+                                traceback.format_exc(),
+                                prefix=modelName))
 
     def send_init_event(self):
         self.sendControlEventSend(

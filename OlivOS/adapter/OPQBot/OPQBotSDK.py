@@ -221,7 +221,7 @@ def get_Event_from_SDK(target_event):
                 target_event.data.sender['user_id'] = str(
                     target_event.sdk_event.payload.EventData['MsgHead']['FromUin']
                 )
-                target_event.data.sender['nickname'] = '用户'
+                target_event.data.sender['nickname'] = OlivOS.L10NAPI.t('User')
                 target_event.data.sender['id'] = target_event.data.sender['user_id']
                 target_event.data.sender['name'] = target_event.data.sender['nickname']
                 target_event.data.sender['sex'] = 'unknown'

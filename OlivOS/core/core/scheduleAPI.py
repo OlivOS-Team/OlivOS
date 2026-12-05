@@ -25,6 +25,7 @@ from typing import NamedTuple
 
 import pytz
 import tzlocal
+from OlivOS.core.L10N import L10NAPI
 
 __all__ = ['interval', 'cron', 'date', 'read_settings', 'save_settings', 'timezone_choices', 'ScheduleConflict']
 
@@ -87,17 +88,17 @@ def _read_path(path):
     except FileNotFoundError:
         return _status('system', 'missing')
     except OSError:
-        return _status(None, 'unreadable', '无法读取 conf/plugin_schedule.json，请先检查文件权限')
+        return _status(None, 'unreadable', L10NAPI.t('Unable to read conf/plugin_schedule.json; check file permissions first'))  # noqa: E501
     revision = hashlib.sha256(data).hexdigest()
     try:
         settings = json.loads(data.decode('utf-8'))
     except (UnicodeError, ValueError, RecursionError):
         settings = None
     if not isinstance(settings, dict) or type(settings.get('version')) is not int or settings['version'] != 1:
-        return _status(None, revision, 'conf/plugin_schedule.json 格式错误，请先修复文件')
+        return _status(None, revision, L10NAPI.t('conf/plugin_schedule.json has an invalid format; repair the file first'))  # noqa: E501
     timezone = settings.get('timezone')
     if not _valid_timezone(timezone):
-        return _status(None, revision, 'conf/plugin_schedule.json 时区无效，请选择有效的 IANA 时区并重载插件')
+        return _status(None, revision, L10NAPI.t('conf/plugin_schedule.json has an invalid timezone; choose a valid IANA timezone and reload the plugin'))  # noqa: E501
     return _status(timezone, revision)
 
 
@@ -111,10 +112,10 @@ def save_settings(root, timezone, revision):
     path = Path(root) / _SETTINGS_PATH
     with _SETTINGS_LOCK:
         if not _valid_timezone(timezone) or not isinstance(revision, str):
-            raise ValueError('请选择系统时区或有效的 IANA 时区，并提交当前版本')
+            raise ValueError(L10NAPI.t('Choose the system timezone or a valid IANA timezone and submit the current revision'))  # noqa: E501
         current = _read_path(path)
         if current['revision'] != revision:
-            raise ScheduleConflict('时区设置已更新，请刷新后再保存')
+            raise ScheduleConflict(L10NAPI.t('Timezone settings were updated; refresh before saving'))
         if current['error']:
             raise ValueError(current['error'])
         if current['timezone'] == timezone:
@@ -144,7 +145,7 @@ def _effective_settings(root):
                 name = tzlocal.get_localzone_name()
             zone = pytz.timezone(name)
         except (OSError, ValueError, LookupError, AttributeError):
-            settings['error'] = '无法解析宿主调度时区，请选择有效的 IANA 时区并重载插件'
+            settings['error'] = L10NAPI.t('Unable to resolve the host scheduling timezone; choose a valid IANA timezone and reload the plugin')  # noqa: E501
         else:
             settings['effective_timezone'] = zone.zone
     return settings, zone

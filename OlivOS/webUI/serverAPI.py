@@ -33,7 +33,7 @@ from pathlib import Path
 
 from aiohttp import WSMsgType, web
 import psutil
-from flask import Flask
+from flask import Flask, g, request
 from werkzeug.test import EnvironBuilder
 from werkzeug.wrappers import Response
 
@@ -41,6 +41,7 @@ import OlivOS
 from OlivOS.core.core import accountAPI
 
 from . import assetAPI, authAPI, localAPI, pageAPI, pluginFileAPI, resourceAPI, tkBridgeAPI
+from OlivOS.core.L10N import L10NAPI
 BUFFER_LIMIT = 500
 HTTP_BODY_LIMIT = 10 * 1024 * 1024
 UPLOAD_BODY_LIMIT = 100 * 1024 * 1024
@@ -168,7 +169,7 @@ class server(OlivOS.API.Proc_templet):
                 self.credentials = authAPI.initialize(
                     self.root, self.config, password_display=password_display)
         except (OSError, ValueError):
-            self.error = 'WebUI 认证初始化失败，请检查认证文件权限或执行 --reset-webui-password；其他组件继续运行'
+            self.error = L10NAPI.t('WebUI auth initialization failed; check auth file permissions or run --reset-webui-password; other components will continue')  # noqa: E501
             authAPI.report_runtime_failure('webUI.auth')
         static_override = os.environ.get('OLIVOS_WEBUI_STATIC')
         if static_override:
@@ -176,7 +177,7 @@ class server(OlivOS.API.Proc_templet):
             try:
                 self.static_assets = assetAPI.load(self.static_path)
             except ValueError as exc:
-                raise ValueError('OLIVOS_WEBUI_STATIC 中缺少前端资源清单') from exc
+                raise ValueError(L10NAPI.t('The frontend asset manifest is missing from OLIVOS_WEBUI_STATIC')) from exc
         else:
             bundled_static = Path(__file__).resolve().parent / 'static'
             try:
@@ -193,10 +194,23 @@ class server(OlivOS.API.Proc_templet):
                 self.static_assets = assetAPI.load(self.static_path)
         incomplete = assetAPI.missing(self.static_path, self.static_assets)
         if incomplete:
-            prefix = 'OLIVOS_WEBUI_STATIC 中缺少前端资源' if static_override else 'WebUI 前端资源不完整'
+            prefix = L10NAPI.t('Frontend assets are missing from OLIVOS_WEBUI_STATIC') if static_override else L10NAPI.t('WebUI frontend assets are incomplete')  # noqa: E501
             raise ValueError(prefix + '：' + ', '.join(incomplete))
         self.app = Flask(__name__, static_folder=None)
         self.app.config['MAX_CONTENT_LENGTH'] = UPLOAD_BODY_LIMIT
+
+        @self.app.before_request
+        def select_request_language():
+            # 浏览器语言只影响本次 HTTP 请求的提示文本，不改变进程级配置。
+            requested = request.headers.get('X-OlivOS-Language')
+            if requested not in L10NAPI.available_languages():
+                requested = request.accept_languages.best_match(L10NAPI.available_languages())
+            g.olivos_language_token = L10NAPI.use_request_language(requested)
+
+        @self.app.teardown_request
+        def restore_process_language(_error):
+            L10NAPI.reset_request_language(g.pop('olivos_language_token', None))
+
         pageAPI.register_routes(self)
 
     def authenticate(self, token, address, origin=None, host=None, password=None, ticket=None):
@@ -234,12 +248,12 @@ class server(OlivOS.API.Proc_templet):
     @staticmethod
     def authentication_error(status, token=''):
         if status == 429:
-            return '尝试过多，请一分钟后重试'
+            return L10NAPI.t('Too many attempts; try again in one minute')
         if not token:
-            return '未提供登录凭据，请输入 WebUI 密码后重试'
+            return L10NAPI.t('No login credential was provided; enter the WebUI password and retry')
         if token.startswith('webui.'):
-            return '浏览器登录凭据已失效，请使用 WebUI 密码重新登录'
-        return '登录凭据无效，请重新登录'
+            return L10NAPI.t('The browser login credential has expired; sign in again with the WebUI password')
+        return L10NAPI.t('The login credential is invalid; please sign in again')
 
     @staticmethod
     def credential_key(value):
@@ -291,8 +305,8 @@ class server(OlivOS.API.Proc_templet):
                 ).result(timeout=5)
             except (TimeoutError, RuntimeError):
                 # 密码与登录状态已经提交，关连接慢只是收尾不及时，不能报成重置失败。
-                self.log(3, 'WebUI 旧连接关闭超时，密码已更新')
-        self.log(2, 'WebUI 密码已由本机更新，原有登录已失效')
+                self.log(3, L10NAPI.t('Timed out closing old WebUI connections; the password was updated'))
+        self.log(2, L10NAPI.t('The WebUI password was updated locally; existing logins are invalid'))
 
     def local_action(self, message):
         if message.get('action') == 'reset':
@@ -308,7 +322,7 @@ class server(OlivOS.API.Proc_templet):
                 ticket = secrets.token_urlsafe(32)
                 self.login_tickets[self.credential_key(ticket)] = now + 60
                 return {'url': listener_url(self.config) + '/#login_ticket=' + ticket}
-        raise ValueError('未知的本机管理操作')
+        raise ValueError(L10NAPI.t('Unknown local management operation'))
 
     def log_access(self, method, route, status, address, started_at, error=None, origin=None, host=None):
         if status < 400:
@@ -357,7 +371,7 @@ class server(OlivOS.API.Proc_templet):
 
     def send_control(self, action, key=None):
         if self.Proc_info.control_queue is None:
-            raise RuntimeError('Control 总线尚未就绪')
+            raise RuntimeError(L10NAPI.t('The Control bus is not ready'))
         self.Proc_info.control_queue.put(OlivOS.API.Control.packet(action, key), block=False)
 
     def _account_nickname_snapshot(self):
@@ -608,7 +622,7 @@ class server(OlivOS.API.Proc_templet):
         try:
             self.send_control('webui_accounts', {'name': self.Proc_name, 'request_id': request_id})
             if not pending['done'].wait(15):
-                return {'error': '账号提交等待超时，请刷新核对保存结果'}, 503
+                return {'error': L10NAPI.t('Timed out waiting for the account commit; refresh and verify the saved result')}, 503  # noqa: E501
             return pending['result']
         finally:
             with self.lock:
@@ -623,7 +637,7 @@ class server(OlivOS.API.Proc_templet):
             try:
                 current = pageAPI.load_accounts(self)
                 if pending['body'].get('revision') != pageAPI.account_revision(current):
-                    pending['result'] = ({'error': '账号已被其他窗口修改，请刷新后重试'}, 409)
+                    pending['result'] = ({'error': L10NAPI.t('The account was changed by another window; refresh and retry')}, 409)  # noqa: E501
                     return
                 accounts = pageAPI.parse_accounts(pending['body'], current)
                 accounts = OlivOS.accountAPI.accountFix(
@@ -652,23 +666,23 @@ class server(OlivOS.API.Proc_templet):
             except (ValueError, TypeError, KeyError) as error:
                 pending['result'] = ({'error': str(error)}, 400)
             except OSError:
-                pending['result'] = ({'error': '账号文件保存失败，请检查文件权限和磁盘空间'}, 500)
+                pending['result'] = ({'error': L10NAPI.t('Failed to save the account file; check file permissions and disk space')}, 500)  # noqa: E501
             finally:
                 pending['done'].set()
 
     def terminal_input(self, model, bot_hash, data):
         if (model, bot_hash) not in self.terminals or bot_hash not in self.accounts:
-            raise ValueError('终端不存在')
+            raise ValueError(L10NAPI.t('The terminal does not exist'))
         if not self.accounts[bot_hash].enable:
-            raise ValueError('账号已停用')
+            raise ValueError(L10NAPI.t('The account is disabled'))
         text = data.get('data')
         if not isinstance(text, str) or not text or len(text) > 8192:
-            raise ValueError('请输入 1–8192 字符的终端内容')
+            raise ValueError(L10NAPI.t('Terminal input must be 1–8192 characters'))
         packet = {'action': 'input', 'data': text}
         if model == 'virtual_terminal':
             packet['user_conf'] = data.get('user_conf') or {}
             if not isinstance(packet['user_conf'], dict):
-                raise ValueError('虚拟终端用户配置必须为对象')
+                raise ValueError(L10NAPI.t('The virtual terminal user config must be an object'))
         self.send_control('send', {'target': {'type': TERMINAL_TYPES[model], 'hash': bot_hash,
                                               'fliter': 'rx_only'}, 'data': packet})
 
@@ -697,19 +711,19 @@ class server(OlivOS.API.Proc_templet):
             if cursor < 0:
                 raise ValueError
         except ValueError:
-            return reject('订阅游标无效', 400)
+            return reject(L10NAPI.t('The subscription cursor is invalid'), 400)
         if parts == ['ws', 'logs']:
             stream = 'logs'
             try:
                 level = pageAPI.parse_log_levels(request.query.get('level', ''))
             except ValueError:
-                return reject('日志级别或游标无效', 400)
+                return reject(L10NAPI.t('The log level or cursor is invalid'), 400)
         elif parts == ['ws', 'events'] and self.session_valid(session):
             stream = 'events'
         elif len(parts) == 4 and parts[:2] == ['ws', 'terminal'] and tuple(parts[2:]) in self.terminals:
             stream = '/'.join(parts[2:])
         else:
-            return reject('订阅不存在', 404)
+            return reject(L10NAPI.t('The subscription does not exist'), 404)
         socket = web.WebSocketResponse(protocols=['olivos'], heartbeat=30, max_msg_size=16384)
         await socket.prepare(request)
         self.log_access(request.method, route, 101, request.remote, started_at)
@@ -748,10 +762,10 @@ class server(OlivOS.API.Proc_templet):
                     try:
                         data = json.loads(message.data)
                         if stream in ('logs', 'events') or not isinstance(data, dict):
-                            raise ValueError('该订阅不接受输入')
+                            raise ValueError(L10NAPI.t('This subscription does not accept input'))
                         self.terminal_input(parts[2], parts[3], data)
                     except (ValueError, RuntimeError):
-                        await socket.send_json({'type': 'error', 'error': '终端输入无效或账号已停用'})
+                        await socket.send_json({'type': 'error', 'error': L10NAPI.t('Terminal input is invalid or the account is disabled')})  # noqa: E501
                 elif message.type == WSMsgType.ERROR:
                     break
         finally:
@@ -766,7 +780,7 @@ class server(OlivOS.API.Proc_templet):
         started_at = time.monotonic()
         upload = request.method == 'POST' and request.path == pluginFileAPI.STAGE_URL
         limit = UPLOAD_BODY_LIMIT if upload else HTTP_BODY_LIMIT
-        too_large = {'error': f'请求体超过 {limit // (1024 * 1024)} MiB 上限'}
+        too_large = {'error': L10NAPI.t('Request body exceeds the {0} MiB limit', limit // (1024 * 1024))}
         route = pluginFileAPI.STAGE_URL if upload else '<body-limit>'
         remote = getattr(request, 'remote', '')
         host_header = getattr(request, 'host', None)
@@ -831,7 +845,7 @@ class server(OlivOS.API.Proc_templet):
                 self.credentials = authAPI.read_record(authAPI.auth_path(self.root, self.config))
             requested_port = int(self.config['port'])
             if not 0 <= requested_port <= 65535:
-                raise ValueError('WebUI 端口必须在 0–65535 之间')
+                raise ValueError(L10NAPI.t('The WebUI port must be between 0 and 65535'))
             for port in range(requested_port, 65536):
                 site = web.TCPSite(runner, self.config['host'], port)
                 try:
@@ -859,10 +873,9 @@ class server(OlivOS.API.Proc_templet):
                     os.unlink(temporary)
             ACTIVE_LISTENERS[self.root] = listener
             if requested_port != self.config['port']:
-                self.log(2, f"WebUI 监听端口由 {requested_port} 调整为 {self.config['port']}")
+                self.log(2, L10NAPI.t('WebUI listen port changed from {0} to {1}', requested_port, self.config['port']))
             self.ready.set()
-            self.log(2, f"WebUI 已启动：http://{self.config['host']}:{self.config['port']}；"
-                        f"认证文件：{self.config['auth_path']}")
+            self.log(2, L10NAPI.t('WebUI started: http://{0}:{1}; auth file: {2}', self.config['host'], self.config['port'], self.config['auth_path']))  # noqa: E501
             next_bridge_maintenance = time.monotonic()
             next_stage_maintenance = next_bridge_maintenance + 30
             while not self.stop_event.is_set():
@@ -912,7 +925,7 @@ class server(OlivOS.API.Proc_templet):
         bind_host = self.config['host']
         if bind_host not in ('127.0.0.1', 'localhost', '::1') and not bind_host.startswith('127.'):
             # 没有 TLS 终止时，绑定到非回环地址等于把密码和会话暴露在同网段上。
-            self.log(3, 'WebUI 绑定在非回环地址，登录密码与数据以明文 HTTP 传输，请只在可信网络使用')
+            self.log(3, L10NAPI.t('WebUI is bound to a non-loopback address; the password and data use plaintext HTTP; use only on a trusted network'))  # noqa: E501
         try:
             if os.name == 'nt':
                 # 仅 WebUI 使用 Selector，避开 Proactor 在浏览器刷新断连时的 shutdown 异常。
@@ -935,7 +948,7 @@ class server(OlivOS.API.Proc_templet):
                 asyncio.run(self.serve())
         except (OSError, ValueError) as error:
             self.error = str(error)
-            self.log(4, f'WebUI 启动失败：{self.error}')
+            self.log(4, L10NAPI.t('WebUI startup failed: {0}', self.error))
             self.ready.set()
 
     def on_terminate(self):
@@ -991,7 +1004,7 @@ def load_local_config(root, strict=False):
             continue
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             if strict:
-                raise ValueError('无法读取实例配置，未重置密码；请检查 conf/basic.json 和 conf/config.json') from None
+                raise ValueError(L10NAPI.t('Unable to read the instance config; the password was not reset. Check conf/basic.json and conf/config.json')) from None  # noqa: E501
     apply_environment_config(config)
     return config, enabled
 

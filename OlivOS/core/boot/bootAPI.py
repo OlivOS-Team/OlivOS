@@ -19,6 +19,7 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 import sys
 import os
 import time
+import threading
 import multiprocessing
 import psutil
 import atexit
@@ -57,8 +58,23 @@ def resolve_noblock(noblock=None, argv=None):
     return '--noblock' in argv
 
 
+_start_guard = threading.Lock()
+
+
+def single_start(method):
+    def wrapper(self, *args, **kwargs):
+        if not _start_guard.acquire(blocking=False):
+            raise RuntimeError(
+                'Concurrent Entity.start() is not supported: language state is process-wide')
+        try:
+            return method(self, *args, **kwargs)
+        finally:
+            _start_guard.release()
+    return wrapper
+
+
 class Entity(object):
-    def __init__(self, basic_conf=None, patch_conf=None, *, noblock=None, no_gui=None):
+    def __init__(self, basic_conf=None, patch_conf=None, *, noblock=None, no_gui=None, language=None):
         self.Config = {
             'basic_conf_path': './conf/basic.json',
             'patch_conf_path': './conf/config.json'
@@ -69,7 +85,9 @@ class Entity(object):
             self.Config['patch_conf_path'] = patch_conf
         self.noblock = noblock
         self.no_gui = no_gui
+        self.language = language
 
+    @single_start
     def start(self):
         # 兼容Win平台多进程，避免形成fork-bomb
         multiprocessing.freeze_support()
@@ -97,7 +115,8 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
         print('･ﾟ( ﾉヮ´ )(`ヮ´ )σ`∀´) ﾟ∀ﾟ)σ' + ' [OlivOS - Witness Union]\n')
 
         basic_conf = bootConfigAPI.load_boot_config(
-            basic_conf_path, patch_conf_path, preload_print=preLoadPrint)
+            basic_conf_path, patch_conf_path, preload_print=preLoadPrint,
+            language=self.language)
 
         preLoadPrint('init models from config ... ')
         if basic_conf is not None:
@@ -105,7 +124,23 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
             preLoadPrint('init models from config ... done')
         else:
             preLoadPrint('init models from config ... failed')
-            raise ValueError('基础配置为空，无法初始化组件，请检查 conf/basic.json')
+            raise ValueError(OlivOS.L10NAPI.t(
+                                 'Base config is empty; cannot initialize components. Check conf/basic.json'))
+
+        language_candidates = [
+            self.language,
+            os.environ.get(OlivOS.L10NAPI.LANGUAGE_ENV),
+            basic_conf['system'].get('language'),
+        ]
+        for language_candidate in language_candidates:
+            if not language_candidate:
+                continue
+            if OlivOS.L10NAPI.set_language(language_candidate):
+                break
+            preLoadPrint(OlivOS.L10NAPI.t(
+                             'Unknown language [{0}], fallback to {1}',
+                             language_candidate,
+                             OlivOS.L10NAPI.get_language()))
 
         multiprocessing_dict = bootRuntimeAPI.create_queues(basic_conf, preLoadPrint)
 
@@ -159,11 +194,10 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
                     basic_conf_models_this = basic_conf_models[rx_packet_data.key]
                     tmp_proc_mode = ctx.resolve_proc_mode(basic_conf_models_this)
                     if basic_conf_models_this['enable']:
-                        logG(1, OlivOS.L10NAPI.getTrans(
-                            'OlivOS model [{0}] will init',
-                            [basic_conf_models_this['name']],
-                            modelName
-                        ))
+                        logG(1, OlivOS.L10NAPI.t(
+                                    'OlivOS model [{0}] will init',
+                                    basic_conf_models_this['name'],
+                                    prefix=modelName))
                         result = bootModelAPI.dispatch(
                             ctx, basic_conf_models_this, tmp_proc_mode)
                         if result is bootModelAPI.ModelResult.SKIP:
@@ -176,11 +210,11 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
             except Exception:
                 # 单个异常包不能终结主控制循环：记录一次后继续处理后续包，
                 # 否则之后所有重载、优先级更新、插件事件都会投进没人消费的死队列。
-                logG(4, OlivOS.L10NAPI.getTrans(
-                    'OlivOS 主控制循环处理 [{0}] 包时出错，已跳过：{1}',
-                    [getattr(rx_packet_data, 'action', 'N/A'), traceback.format_exc()],
-                    modelName
-                ))
+                logG(4, OlivOS.L10NAPI.t(
+                            'OlivOS main control loop failed to handle packet [{0}], skipped: {1}',
+                            getattr(rx_packet_data, 'action', 'N/A'),
+                            traceback.format_exc(),
+                            prefix=modelName))
 
 
 def get_patch_config(basic_conf: dict, patch_conf: dict):
@@ -211,19 +245,11 @@ def bootMonitor(varDict: dict):
             for Proc_name in gMonitorReg['Proc_dict']['keys']:
                 if Proc_name not in varDict['Proc_dict']:
                     flagNeedRefresh = True
-                    logG(2, OlivOS.L10NAPI.getTrans('OlivOS model [{0}] stopped', [
-                        Proc_name
-                    ],
-                        modelName
-                    ))
+                    logG(2, OlivOS.L10NAPI.t('OlivOS model [{0}] stopped', Proc_name, prefix=modelName))
             for Proc_name in varDict['Proc_dict']:
                 if Proc_name not in gMonitorReg['Proc_dict']['keys']:
                     flagNeedRefresh = True
-                    logG(2, OlivOS.L10NAPI.getTrans('OlivOS model [{0}] init', [
-                        Proc_name
-                    ],
-                        modelName
-                    ))
+                    logG(2, OlivOS.L10NAPI.t('OlivOS model [{0}] init', Proc_name, prefix=modelName))
             if flagNeedRefresh:
                 gMonitorReg['Proc_dict']['keys'] = copy.deepcopy(list(varDict['Proc_dict'].keys()))
     except Exception:
