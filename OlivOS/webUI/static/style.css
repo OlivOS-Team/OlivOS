@@ -2530,6 +2530,19 @@ body.performance-nav-open .performance-nav-toggle svg {
     --performance-fact-columns: 2;
   }
 }
+@media (min-width: 801px) and (max-width: 1100px) {
+  /* 中等宽度下分类改为换行网格，避免窄横向滚动条带来的左右滑动负担。 */
+  .performance-categories {
+    flex-wrap: wrap;
+    overflow-x: visible;
+    overflow-y: visible;
+  }
+  .performance-category {
+    flex: 1 1 150px;
+    width: auto;
+    min-width: 150px;
+  }
+}
 @media (min-width: 1101px) {
   /* 桌面性能页把剩余高度交给工作台，页面本身不滚动，避免出现额外滚动条。 */
   #page-scroll:has(> #performance:not([hidden])) {
