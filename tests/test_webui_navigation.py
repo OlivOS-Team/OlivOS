@@ -1718,7 +1718,7 @@ def test_log_cards_parse_prefixed_source_and_time(browser):
     browser.wait.until(lambda _: driver.execute_script('return state.page') == 'logs')
     browser.wait.until(lambda _: browser.find('#logs').is_displayed())
     install_log_lines(driver, [{
-        'level': 2,
+        'level': 4,
         'time': 1764892800,
         'text': 'fallback',
         'op_text': '[NapCat] - [2026/12/5 15:19:39] - <group|1111111111111111> - plugin started',
@@ -1728,10 +1728,13 @@ def test_log_cards_parse_prefixed_source_and_time(browser):
         const node = document.querySelector('#log-output .log-card');
         const times = [...node.querySelectorAll('.log-card-time')];
         const tags = [...node.querySelectorAll('.log-card-tag')];
+        const level = node.querySelector('.log-card-level');
         return {
-          label: node.querySelector('.log-card-level').textContent,
+          label: level.textContent,
+          levelColor: getComputedStyle(level).color,
           tags: tags.map((item) => item.textContent),
           tagKinds: tags.map((item) => item.dataset.kind),
+          tagColors: tags.map((item) => getComputedStyle(item).color),
           tagBorders: tags.map((item) => getComputedStyle(item).borderTopStyle),
           tagTruncated: tags.map((item) => item.scrollWidth > item.clientWidth + 1),
           message: node.querySelector('.log-card-message').textContent,
@@ -1739,13 +1742,16 @@ def test_log_cards_parse_prefixed_source_and_time(browser):
           datetime: times.map((item) => item.getAttribute('datetime')).filter(Boolean).length,
         };
     """)
-    assert card['label'] == 'INFO', card
+    assert card['label'] == 'ERROR', card
     assert card['tags'] == [
         'NapCat', '2026/12/5 15:19:39', 'group|1111111111111111',
     ], card
     assert card['tagTruncated'] == [False, False, False], card
     assert card['tagKinds'] == ['bracket', 'bracket', 'angle'], card
     assert card['tagBorders'] == ['solid', 'solid', 'dashed'], card
+    assert card['tagColors'][0] == card['levelColor'], card
+    assert card['tagColors'][1] == card['levelColor'], card
+    assert card['tagColors'][2] != card['levelColor'], card
     assert card['message'] == 'plugin started', card
     assert len(card['times']) == 1 and card['datetime'] == 1, card
     driver.execute_script("localStorage.removeItem('olivos.webui.logView')")

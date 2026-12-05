@@ -3428,6 +3428,11 @@ td .actions button {
   overflow-wrap: anywhere;
   white-space: normal;
 }
+.log-card-tag[data-kind='bracket'] {
+  border-color: color-mix(in srgb, var(--log-level-color) 40%, var(--line));
+  background: color-mix(in srgb, var(--log-level-color) 12%, transparent);
+  color: var(--log-level-color);
+}
 .log-card-tag[data-kind='angle'],
 .output-bubble-tag[data-kind='angle'] {
   border-style: dashed;
