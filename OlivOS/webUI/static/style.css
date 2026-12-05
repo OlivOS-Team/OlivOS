@@ -1319,7 +1319,7 @@ main {
 #page-scroll {
   flex: 1 1 auto;
   min-height: 0;
-  padding: 9px var(--page-padding-inline) var(--page-padding-block);
+  padding: var(--page-padding-inline) var(--page-padding-inline) var(--page-padding-block);
   overflow-y: auto;
   overscroll-behavior-y: contain;
   scrollbar-width: thin;
@@ -1964,8 +1964,8 @@ header h1 {
   display: grid;
   grid-template-columns: minmax(190px, 230px) minmax(0, 1fr);
   gap: 16px;
-  height: calc(100dvh - 154px);
-  min-height: 260px;
+  height: calc(100dvh - 166px);
+  min-height: 240px;
   margin-top: 12px;
 }
 .performance-nav-toggle {

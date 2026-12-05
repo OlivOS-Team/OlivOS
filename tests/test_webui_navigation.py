@@ -5792,7 +5792,7 @@ def test_performance_page_renders_category_navigation_and_mobile_layout(browser)
     assert scroll_layout['categoriesScrollTop'] > 0
     assert scroll_layout['detailScrollTop'] == 0
     assert scroll_layout['sameHeight']
-    assert scroll_layout['mainFits']
+    assert scroll_layout['mainFits'], scroll_layout
     assert scroll_layout['bottomGap'] >= scroll_layout['mainPaddingBottom']
     detail_scroll = driver.execute_script("""
         const categories = document.querySelector('.performance-categories');
@@ -7421,7 +7421,7 @@ def test_page_scroll_starts_below_header_and_uses_compact_scrollbar(browser, wid
         document.getElementById('page-scroll-probe')?.remove();
     """)
     assert metrics['startsAtHeader'] is True, metrics
-    assert metrics['contentTopGap'] >= 8, metrics
+    assert metrics['contentTopGap'] == padding, metrics
     assert metrics['scrolls'] is True, metrics
     assert metrics['thin'] == 'thin', metrics
     assert metrics['headerOutside'] is True, metrics
