@@ -7402,6 +7402,7 @@ def test_page_scroll_starts_below_header_and_uses_compact_scrollbar(browser):
         return {
           startsAtHeader: Math.abs(scrollRect.top - headerRect.bottom) <= 0.5,
           contentTopGap,
+          scrollPaddingLeft: parseFloat(scrollStyle.paddingLeft),
           scrollPaddingRight: parseFloat(scrollStyle.paddingRight),
           pageMarginRight: parseFloat(pageStyle.marginRight),
           scrollRightEdge: Math.abs(scrollRect.right - innerWidth) <= 1,
@@ -7422,8 +7423,8 @@ def test_page_scroll_starts_below_header_and_uses_compact_scrollbar(browser):
     assert metrics['thin'] == 'thin', metrics
     assert metrics['headerOutside'] is True, metrics
     assert metrics['mainOverflow'] == 'hidden', metrics
-    assert metrics['scrollPaddingRight'] == 24, metrics
-    assert metrics['pageMarginRight'] == 24, metrics
+    assert metrics['scrollPaddingLeft'] == 48, metrics
+    assert metrics['scrollPaddingRight'] + metrics['pageMarginRight'] == 48, metrics
     assert metrics['scrollRightEdge'] is True, metrics
     assert metrics['connectionMarginRight'] == 0, metrics
 
