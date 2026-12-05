@@ -240,6 +240,7 @@
           </div>
           <span id="connection" role="status" data-i18n="正在连接…">正在连接…</span>
         </header>
+        <div id="page-scroll">
         <div id="notice" hidden>
           <span id="notice-message" role="status"></span>
           <button id="notice-close" type="button" aria-label="关闭提示" data-i18n-aria-label="关闭提示" title="关闭提示" data-i18n-title="关闭提示">×</button>
@@ -806,46 +807,91 @@
           </div>
         </section>
         <section id="logs" class="page" hidden>
-          <div class="toolbar">
-            <div class="log-filter-control">
-              <span data-i18n="日志级别">日志级别</span>
-              <details id="log-filter">
-                <summary id="log-level" aria-label="日志级别：INFO、WARN、ERROR、FATAL" data-i18n-aria-label="日志级别：INFO、WARN、ERROR、FATAL">
-                  INFO、WARN、ERROR、FATAL
-                </summary>
-                <div id="log-level-options" role="group" aria-label="选择日志级别" data-i18n-aria-label="选择日志级别">
-                  <label class="check"><input id="log-all" type="checkbox" /><span data-i18n="全部">全部</span></label>
-                  <label class="check"><input type="checkbox" value="-1" />TRACE</label>
-                  <label class="check"><input type="checkbox" value="0" />DEBUG</label>
-                  <label class="check"><input type="checkbox" value="1" />NOTE</label>
-                  <label class="check"><input type="checkbox" value="2" checked />INFO</label>
-                  <label class="check"><input type="checkbox" value="3" checked />WARN</label>
-                  <label class="check"><input type="checkbox" value="4" checked />ERROR</label>
-                  <label class="check"><input type="checkbox" value="5" checked />FATAL</label>
-                </div>
-              </details>
+          <div class="toolbar output-toolbar">
+            <div id="log-level-filter" class="segmented-switch log-level-switch"
+                 role="group" aria-label="选择日志级别" data-i18n-aria-label="选择日志级别">
+              <button type="button" data-log-level="all" data-partial="true" aria-pressed="false"
+                      data-i18n="全部">全部</button>
+              <button type="button" data-log-level="-1" aria-pressed="false">TRACE</button>
+              <button type="button" data-log-level="0" aria-pressed="false">DEBUG</button>
+              <button type="button" data-log-level="1" aria-pressed="false">NOTE</button>
+              <button type="button" data-log-level="2" aria-pressed="true">INFO</button>
+              <button type="button" data-log-level="3" aria-pressed="true">WARN</button>
+              <button type="button" data-log-level="4" aria-pressed="true">ERROR</button>
+              <button type="button" data-log-level="5" aria-pressed="true">FATAL</button>
             </div>
-            <label for="log-message-mode"><span data-i18n="消息格式">消息格式</span>
-              <select id="log-message-mode" aria-label="日志消息格式" data-i18n-aria-label="日志消息格式">
-                <option value="op">OP</option>
-                <option value="cq">CQ</option>
-              </select>
-            </label>
-            <label class="check"><input id="log-scroll" type="checkbox" checked /><span data-i18n="自动滚动">自动滚动</span></label>
-            <span id="log-count"></span>
+            <div id="log-view-switch" class="segmented-switch output-view-switch"
+                 role="group" aria-label="日志显示方式" data-i18n-aria-label="日志显示方式">
+              <button type="button" data-log-view="cards" aria-pressed="true" data-i18n="卡片">卡片</button>
+              <button type="button" data-log-view="text" aria-pressed="false" data-i18n="纯文本">纯文本</button>
+            </div>
+            <div id="log-message-mode" class="segmented-switch log-message-mode-switch"
+                 role="group" aria-label="日志消息格式" data-i18n-aria-label="日志消息格式">
+              <button type="button" data-log-format="op" aria-pressed="true">OP</button>
+              <button type="button" data-log-format="cq" aria-pressed="false">CQ</button>
+            </div>
+            <div class="segmented-switch output-toggle">
+              <button id="log-scroll" type="button" aria-pressed="true">
+                <span data-i18n="自动滚动">自动滚动</span>
+              </button>
+            </div>
+            <div class="segmented-switch output-status">
+              <span id="log-count"></span>
+            </div>
           </div>
           <div id="log-output" class="output panel" role="log" aria-label="OlivOS 日志" data-i18n-aria-label="OlivOS 日志"></div>
         </section>
         <section id="terminals" class="page" hidden>
-          <div id="terminal-tabs" class="tabs" role="tablist" aria-label="账号终端" data-i18n-aria-label="账号终端"></div>
+          <button id="terminal-picker" class="terminal-picker" type="button" hidden
+                  aria-haspopup="dialog" aria-expanded="false" aria-controls="terminal-drawer">
+            <span class="terminal-picker-label" data-i18n="终端">终端</span>
+            <strong id="terminal-picker-current"></strong>
+            <svg class="terminal-picker-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="m8 10 4 4 4-4"></path>
+            </svg>
+          </button>
+          <div id="terminal-drawer-backdrop" class="terminal-drawer-backdrop" hidden aria-hidden="true"></div>
+          <div id="terminal-drawer" class="terminal-drawer" role="dialog" aria-modal="true"
+               aria-labelledby="terminal-drawer-title" hidden>
+            <div class="terminal-drawer-head">
+              <span id="terminal-drawer-title" data-i18n="终端">终端</span>
+              <button id="terminal-drawer-close" class="terminal-drawer-close" type="button"
+                      aria-label="关闭" data-i18n-aria-label="关闭">×</button>
+            </div>
+            <div id="terminal-drawer-list" class="terminal-drawer-list" role="listbox"
+                 aria-label="终端" data-i18n-aria-label="终端"></div>
+          </div>
           <p id="terminal-empty" data-i18n="暂无已启动的终端。">暂无已启动的终端。</p>
           <div id="terminal-content" hidden>
-            <div class="toolbar">
-              <label class="check">
-                <input id="terminal-scroll" type="checkbox" checked /><span data-i18n="自动滚动">自动滚动</span>
-              </label>
-              <button id="terminal-qr" hidden data-i18n="登录二维码">登录二维码</button>
-              <span id="terminal-state"></span>
+            <div class="toolbar output-toolbar">
+              <div id="terminal-view-switch" class="segmented-switch output-view-switch"
+                   role="group" aria-label="终端显示方式" data-i18n-aria-label="终端显示方式">
+                <button type="button" data-terminal-view="bubbles" aria-pressed="true"
+                        data-i18n="气泡">气泡</button>
+                <button type="button" data-terminal-view="text" aria-pressed="false"
+                        data-i18n="纯文本">纯文本</button>
+              </div>
+              <div id="terminal-log-view-switch" class="segmented-switch output-view-switch"
+                   role="group" aria-label="终端显示方式" data-i18n-aria-label="终端显示方式" hidden>
+                <button type="button" data-terminal-view="cards" aria-pressed="true"
+                        data-i18n="卡片">卡片</button>
+                <button type="button" data-terminal-view="text" aria-pressed="false"
+                        data-i18n="纯文本">纯文本</button>
+              </div>
+              <div class="segmented-switch output-toggle">
+                <button id="terminal-scroll" type="button" aria-pressed="true">
+                  <span data-i18n="自动滚动">自动滚动</span>
+                </button>
+              </div>
+              <div id="terminal-qr-wrap" class="segmented-switch output-action" hidden>
+                <button id="terminal-qr" type="button" data-i18n="登录二维码">登录二维码</button>
+              </div>
+              <div class="segmented-switch output-status">
+                <span id="terminal-state"></span>
+              </div>
+              <div id="terminal-count-wrap" class="segmented-switch output-status" hidden>
+                <span id="terminal-count"></span>
+              </div>
             </div>
             <div
               id="terminal-output"
@@ -853,21 +899,6 @@
               role="log"
               aria-label="终端输出" data-i18n-aria-label="终端输出"
             ></div>
-            <details id="virtual-options" hidden>
-              <summary data-i18n="虚拟终端用户配置">虚拟终端用户配置</summary>
-              <div class="form-grid">
-                <label><span data-i18n="用户 ID">用户 ID</span><input id="virtual-user" value="88888888" /></label>
-                <label><span data-i18n="用户名">用户名</span><input id="virtual-name" value="用户" /></label>
-                <label>
-                  <span data-i18n="消息类型">消息类型</span>
-                  <select id="virtual-type">
-                    <option value="private" data-i18n="私聊">私聊</option>
-                    <option value="group" data-i18n="群聊">群聊</option>
-                  </select>
-                </label>
-                <label><span data-i18n="群 ID">群 ID</span><input id="virtual-group" value="88888888" /></label>
-              </div>
-            </details>
             <form id="terminal-form" class="toolbar terminal-input">
               <input
                 id="terminal-input"
@@ -876,6 +907,24 @@
                 maxlength="8192"
                 required
               />
+              <details id="terminal-options" class="terminal-options">
+                <summary data-i18n="配置">配置</summary>
+                <div class="terminal-options-panel">
+                  <div id="virtual-options-fields" class="form-grid">
+                    <label><span data-i18n="用户 ID">用户 ID</span><input id="virtual-user" value="88888888" /></label>
+                    <label><span data-i18n="用户名">用户名</span><input id="virtual-name" value="用户" /></label>
+                    <label>
+                      <span data-i18n="消息类型">消息类型</span>
+                      <select id="virtual-type">
+                        <option value="private" data-i18n="私聊">私聊</option>
+                        <option value="group" data-i18n="群聊">群聊</option>
+                      </select>
+                    </label>
+                    <label><span data-i18n="群 ID">群 ID</span><input id="virtual-group" value="88888888" /></label>
+                  </div>
+                  <p id="terminal-options-empty" hidden data-i18n="该终端的配置请在账号页编辑。">该终端的配置请在账号页编辑。</p>
+                </div>
+              </details>
               <button type="submit" class="primary" data-i18n="发送">发送</button>
             </form>
           </div>
@@ -940,6 +989,7 @@
         <section id="plugin-page" class="page" hidden>
           <div id="plugin-frame-container"></div>
         </section>
+        </div>
       </main>
     </div>
     <dialog id="tk-bridge-dialog" aria-labelledby="tk-bridge-title" aria-describedby="tk-bridge-status">
@@ -1047,7 +1097,7 @@
           <div id="qsign-rows"></div>
           <button type="button" id="qsign-add" data-i18n="添加签名服务器">添加签名服务器</button>
         </section>
-        <details>
+        <details class="options-disclosure">
           <summary data-i18n="服务字段与扩展配置">服务字段与扩展配置</summary>
           <div id="account-extra-fields" class="form-grid"></div>
           <label>

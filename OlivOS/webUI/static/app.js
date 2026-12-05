@@ -4,6 +4,8 @@ const $ = (id) => document.getElementById(id);
 const tokenStorageKey = 'olivos.webui.token';
 const pageStorageKey = 'olivos.webui.page';
 const sidebarStorageKey = 'olivos.webui.sidebarCollapsed';
+const logViewStorageKey = 'olivos.webui.logView';
+const terminalViewStorageKey = 'olivos.webui.terminalView';
 const mobileSidebarQuery = window.matchMedia('(max-width: 800px), (orientation: portrait)');
 const performanceNavMobileQuery = window.matchMedia('(max-width: 800px)');
 const performanceFactColumnsQuery = window.matchMedia('(max-width: 1030px)');
@@ -57,6 +59,29 @@ function cachedToken(value) {
   }
   return '';
 }
+function storedLogViewMode() {
+  try {
+    return localStorage.getItem(logViewStorageKey) === 'text' ? 'text' : 'cards';
+  } catch {
+    return 'cards';
+  }
+}
+function storedTerminalViewMode() {
+  try {
+    const value = localStorage.getItem(terminalViewStorageKey);
+    return ['bubbles', 'cards', 'text'].includes(value) ? value : '';
+  } catch {
+    return '';
+  }
+}
+function terminalUsesConversation(terminal = state.selected) {
+  return terminal?.model === 'virtual_terminal';
+}
+function terminalViewModeFor(terminal = state.selected) {
+  const allowed = terminalUsesConversation(terminal) ? ['bubbles', 'text'] : ['cards', 'text'];
+  const stored = storedTerminalViewMode();
+  return allowed.includes(stored) ? stored : allowed[0];
+}
 const state = {
   token: '',
   session: '',
@@ -91,7 +116,9 @@ const state = {
   selected: null,
   logs: [],
   logMessageMode: 'op',
+  logViewMode: storedLogViewMode(),
   terminalLogs: [],
+  terminalViewMode: 'cards',
   limit: 500,
   dirty: false,
   accountEditGeneration: 0,
@@ -728,9 +755,7 @@ async function login(ev, token = null, ticket = null) {
     $('loading').hidden = true;
     $('shell').hidden = false;
     if (state.page === 'logs') renderLogs();
-    else if (state.page === 'terminals') {
-      renderOutput($('terminal-output'), state.terminalLogs, $('terminal-scroll').checked);
-    }
+    else if (state.page === 'terminals') renderTerminalLogs();
     startEventStream(result.cursor);
     clearInterval(state.timer);
     state.timer = setInterval(() => {
@@ -4689,34 +4714,142 @@ function renderOutput(container, lines, follow, logMode = false) {
   }
   container.scrollTop = follow ? container.scrollHeight : scrollTop;
 }
+const LOG_ANSI_ESCAPE = /\[[0-?]*[ -/]*[@-~]/g;
+
+function stripAnsi(value) {
+  return String(value).replace(LOG_ANSI_ESCAPE, '');
+}
+
+function logLineText(line) {
+  const formatted = state.logMessageMode === 'cq' ? line.cq_text : line.op_text;
+  return stripAnsi(formatted ?? line.text ?? '');
+}
+
+const LOG_SEPARATOR_PATTERN = /\s+-\s+/g;
+
+function logTagLabel(segment) {
+  const trimmed = segment.trim();
+  const square = trimmed.match(/^\[([\s\S]*)\]$/);
+  if (square) return { text: square[1].trim(), kind: 'bracket' };
+  const angle = trimmed.match(/^<([\s\S]*)>$/);
+  if (angle) return { text: angle[1].trim(), kind: 'angle' };
+  return { text: trimmed, kind: 'plain' };
+}
+
+function splitPrefixedLog(text) {
+  const value = String(text);
+  const matches = [...value.matchAll(LOG_SEPARATOR_PATTERN)];
+  const last = matches[matches.length - 1];
+  if (!last || last.index <= 0) return null;
+  const labels = value.slice(0, last.index).split(LOG_SEPARATOR_PATTERN)
+    .map(logTagLabel).filter((label) => label.text);
+  if (!labels.length) return null;
+  return { labels, body: value.slice(last.index + last[0].length).trimStart() };
+}
+
+function logLineTime(line) {
+  if (typeof line.time !== 'number') return {display: line.time || '', datetime: null};
+  const date = new Date(line.time * 1000);
+  if (!Number.isFinite(date.getTime())) return {display: '', datetime: null};
+  return {
+    display: date.toLocaleString(locale(), { hour12: false }),
+    datetime: date.toISOString(),
+  };
+}
+
+function renderLogCards(container, lines, follow) {
+  const scrollTop = container.scrollTop;
+  const fragment = document.createDocumentFragment();
+  for (const line of lines) {
+    const level = levels[line.level] || 'INFO';
+    const levelKey = String(line.level ?? 2);
+    const time = logLineTime(line);
+    const text = logLineText(line);
+    const prefixed = splitPrefixedLog(text);
+    const card = rawElement('article', null, {
+      class: 'log-card',
+      'data-level': levelKey,
+    });
+    const meta = element('span', null, {class: 'log-card-meta'});
+    meta.append(rawElement('span', level, {class: 'log-card-level'}));
+    for (const label of prefixed?.labels || []) {
+      meta.append(rawElement('span', label.text, {
+        class: 'log-card-tag',
+        'data-kind': label.kind,
+      }));
+    }
+    card.append(meta);
+    card.append(rawElement('pre', prefixed?.body ?? text, {class: 'log-card-message'}));
+    const times = element('span', null, {class: 'log-card-times'});
+    if (time.display) {
+      const timeNode = rawElement('time', time.display, {class: 'log-card-time'});
+      if (time.datetime) timeNode.setAttribute('datetime', time.datetime);
+      times.append(timeNode);
+    }
+    if (times.childElementCount) card.append(times);
+    fragment.append(card);
+  }
+  container.replaceChildren(fragment);
+  container.scrollTop = follow ? container.scrollHeight : scrollTop;
+}
+
+function controlPressed(id) {
+  const node = $(id);
+  return Boolean(node && node.getAttribute('aria-pressed') === 'true');
+}
+
 function selectedLogLevels() {
-  return [...$('log-level-options').querySelectorAll('input[value]:checked')].map(
-    (input) => Number(input.value),
-  );
+  return [...document.querySelectorAll('#log-level-filter [data-log-level]:not([data-log-level="all"])')]
+    .filter((button) => button.getAttribute('aria-pressed') === 'true')
+    .map((button) => Number(button.dataset.logLevel));
 }
 function updateLogFilter() {
   const selected = selectedLogLevels();
+  const allButton = document.querySelector('#log-level-filter [data-log-level="all"]');
+  if (!allButton) return;
   const all = selected.length === Object.keys(levels).length;
-  $('log-all').checked = all;
-  $('log-all').indeterminate = selected.length > 0 && !all;
-  const title = all ? t('全部') : selected.map((level) => levels[level]).join(t('、')) || t('未选择');
-  $('log-level').textContent = title;
-  $('log-level').setAttribute('aria-label', t('日志级别：{0}', { 0: title }));
+  allButton.setAttribute('aria-pressed', String(all));
+  allButton.dataset.partial = String(selected.length > 0 && !all);
+}
+function updateLogViewControl() {
+  document.querySelectorAll('#log-view-switch [data-log-view]').forEach((button) => {
+    button.setAttribute('aria-pressed', String(button.dataset.logView === state.logViewMode));
+  });
+}
+function updateLogFormatControl() {
+  const group = $('log-message-mode');
+  if (!group) return;
+  group.querySelectorAll('[data-log-format]').forEach((button) => {
+    button.setAttribute('aria-pressed', String(button.dataset.logFormat === state.logMessageMode));
+  });
+}
+function setLogViewMode(mode) {
+  state.logViewMode = mode === 'text' ? 'text' : 'cards';
+  try {
+    localStorage.setItem(logViewStorageKey, state.logViewMode);
+  } catch {
+    // 存储不可用时仅对当前页面生效。
+  }
+  updateLogViewControl();
+  renderLogs();
 }
 function renderLogs() {
   const selected = selectedLogLevels();
   const lines = state.logs.filter((line) => selected.includes(line.level));
-  renderOutput($('log-output'), lines, $('log-scroll').checked, true);
+  if (state.logViewMode === 'text') {
+    renderOutput($('log-output'), lines, controlPressed('log-scroll'), true);
+  } else {
+    renderLogCards($('log-output'), lines, controlPressed('log-scroll'));
+  }
   $('log-count').textContent = t('{0} / {1} 条', { 0: lines.length, 1: state.limit });
 }
 let logGeneration = 0;
 async function loadLogDisplay() {
   const result = await api('/api/logs/display');
-  if (state.logMessageMode !== result.format) {
-    state.logMessageMode = result.format;
-    if (state.page === 'logs') renderLogs();
-  }
-  $('log-message-mode').value = state.logMessageMode;
+  const changed = state.logMessageMode !== result.format;
+  state.logMessageMode = result.format;
+  updateLogFormatControl();
+  if (changed && state.page === 'logs') renderLogs();
 }
 async function openLogs() {
   const generation = ++logGeneration;
@@ -4743,6 +4876,111 @@ async function openLogs() {
     renderLogs();
   });
 }
+function renderTerminalBubbles(container, lines, follow) {
+  const scrollTop = container.scrollTop;
+  const fragment = document.createDocumentFragment();
+  const selfId = ($('virtual-user')?.value || '').trim();
+  for (const line of lines) {
+    const bubble = rawElement('article', null, {class: 'output-bubble'});
+    if (selfId && line.user_id != null && String(line.user_id) === selfId) {
+      bubble.classList.add('output-bubble-self');
+    }
+    const time = logLineTime(line);
+    const text = stripAnsi(line.text ?? '');
+    const prefixed = splitPrefixedLog(text);
+    if (line.name || time.display || prefixed?.labels.length) {
+      const head = element('header', null, {class: 'output-bubble-head'});
+      if (line.name) head.append(rawElement('span', line.name, {class: 'output-bubble-name'}));
+      for (const label of prefixed?.labels || []) {
+        head.append(rawElement('span', label.text, {
+          class: 'output-bubble-tag',
+          'data-kind': label.kind,
+        }));
+      }
+      if (time.display) {
+        const timeNode = rawElement('time', time.display, {class: 'output-bubble-time'});
+        if (time.datetime) timeNode.setAttribute('datetime', time.datetime);
+        head.append(timeNode);
+      }
+      bubble.append(head);
+    }
+    bubble.append(rawElement('pre', prefixed?.body ?? text, {class: 'output-bubble-text'}));
+    fragment.append(bubble);
+  }
+  container.replaceChildren(fragment);
+  container.classList.add('output-bubbles');
+  container.scrollTop = follow ? container.scrollHeight : scrollTop;
+}
+function renderOutputCards(container, lines, follow) {
+  const scrollTop = container.scrollTop;
+  const fragment = document.createDocumentFragment();
+  for (const line of lines) {
+    const card = rawElement('article', null, {class: 'log-card output-card'});
+    const time = logLineTime(line);
+    const text = stripAnsi(line.text ?? '');
+    const prefixed = splitPrefixedLog(text);
+    const meta = element('span', null, {class: 'log-card-meta'});
+    if (line.name) {
+      meta.append(rawElement('span', line.name, {class: 'log-card-level'}));
+    }
+    for (const label of prefixed?.labels || []) {
+      meta.append(rawElement('span', label.text, {
+        class: 'log-card-tag',
+        'data-kind': label.kind,
+      }));
+    }
+    if (meta.childElementCount) card.append(meta);
+    card.append(rawElement('pre', prefixed?.body ?? text, {class: 'log-card-message'}));
+    const times = element('span', null, {class: 'log-card-times'});
+    if (time.display) {
+      const timeNode = rawElement('time', time.display, {class: 'log-card-time'});
+      if (time.datetime) timeNode.setAttribute('datetime', time.datetime);
+      times.append(timeNode);
+    }
+    if (times.childElementCount) card.append(times);
+    fragment.append(card);
+  }
+  container.replaceChildren(fragment);
+  container.classList.remove('output-bubbles');
+  container.scrollTop = follow ? container.scrollHeight : scrollTop;
+}
+function renderTerminalLogs() {
+  const output = $('terminal-output');
+  const follow = controlPressed('terminal-scroll');
+  const conversation = terminalUsesConversation();
+  if (conversation && state.terminalViewMode === 'bubbles') {
+    renderTerminalBubbles(output, state.terminalLogs, follow);
+  } else if (!conversation && state.terminalViewMode === 'cards') {
+    renderOutputCards(output, state.terminalLogs, follow);
+  } else {
+    output.classList.remove('output-bubbles');
+    renderOutput(output, state.terminalLogs, follow);
+  }
+  $('terminal-count').textContent = t('{0} / {1} 条', {
+    0: state.terminalLogs.length,
+    1: state.limit,
+  });
+}
+function updateTerminalViewControl() {
+  const conversation = terminalUsesConversation();
+  $('terminal-view-switch').hidden = !conversation;
+  $('terminal-log-view-switch').hidden = conversation;
+  document.querySelectorAll('[data-terminal-view]').forEach((button) => {
+    button.setAttribute('aria-pressed', String(button.dataset.terminalView === state.terminalViewMode));
+  });
+  $('terminal-count-wrap').hidden = conversation;
+}
+function setTerminalViewMode(mode) {
+  const allowed = terminalUsesConversation() ? ['bubbles', 'text'] : ['cards', 'text'];
+  state.terminalViewMode = allowed.includes(mode) ? mode : allowed[0];
+  try {
+    localStorage.setItem(terminalViewStorageKey, state.terminalViewMode);
+  } catch {
+    // 存储不可用时仅对当前页面生效。
+  }
+  updateTerminalViewControl();
+  renderTerminalLogs();
+}
 async function loadTerminals() {
   const previous = state.selected;
   const result = await api('/api/terminals');
@@ -4758,36 +4996,104 @@ async function loadTerminals() {
     previous?.hash !== state.selected?.hash || previous?.model !== state.selected?.model;
   if (state.page === 'terminals' && state.selected && switched) openTerminal(state.selected);
 }
-function renderTerminals() {
-  $('terminal-tabs').replaceChildren();
-  for (const terminal of state.terminals) {
-    const tab = button(`${t(terminalNames[terminal.model] || terminal.model)} · ${terminal.id}`, () =>
-      openTerminal(terminal),
-    );
-    tab.setAttribute('role', 'tab');
-    tab.setAttribute('aria-selected', terminal === state.selected ? 'true' : 'false');
-    $('terminal-tabs').append(tab);
+function terminalLabel(terminal) {
+  return `${t(terminalNames[terminal.model] || terminal.model)} · ${terminal.id}`;
+}
+let terminalDrawerReturnFocus = null;
+let terminalDrawerTimer = 0;
+function setTerminalDrawerOpen(open, { restoreFocus = true } = {}) {
+  const drawer = $('terminal-drawer');
+  const backdrop = $('terminal-drawer-backdrop');
+  const picker = $('terminal-picker');
+  if (!drawer || !backdrop || !picker) return;
+  window.clearTimeout(terminalDrawerTimer);
+  picker.setAttribute('aria-expanded', String(open));
+  if (open) {
+    terminalDrawerReturnFocus = document.activeElement;
+    drawer.hidden = false;
+    backdrop.hidden = false;
+    window.requestAnimationFrame(() => {
+      drawer.dataset.open = 'true';
+      const selected = drawer.querySelector('[aria-selected="true"]');
+      (selected || drawer.querySelector('button'))?.focus({ preventScroll: true });
+    });
+  } else {
+    drawer.dataset.open = 'false';
+    terminalDrawerTimer = window.setTimeout(() => {
+      if (drawer.dataset.open === 'true') return;
+      drawer.hidden = true;
+      backdrop.hidden = true;
+    }, 200);
+    if (restoreFocus) terminalDrawerReturnFocus?.focus?.({ preventScroll: true });
+    terminalDrawerReturnFocus = null;
   }
-  $('terminal-empty').hidden = !!state.selected;
-  $('terminal-content').hidden = !state.selected;
-  if (!state.selected) closeStream('terminal');
+}
+function terminalDrawerFocusable() {
+  const drawer = $('terminal-drawer');
+  if (!drawer) return [];
+  return [...drawer.querySelectorAll('button, [href], [tabindex]:not([tabindex="-1"])')]
+    .filter((node) => !node.disabled && node.getClientRects().length > 0);
+}
+function trapTerminalDrawerFocus(event) {
+  if (event.key !== 'Tab') return;
+  const focusable = terminalDrawerFocusable();
+  if (!focusable.length) return;
+  const first = focusable[0];
+  const last = focusable[focusable.length - 1];
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus({ preventScroll: true });
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus({ preventScroll: true });
+  }
+}
+function renderTerminals() {
+  const list = $('terminal-drawer-list');
+  list.replaceChildren();
+  for (const terminal of state.terminals) {
+    const item = button(terminalLabel(terminal), () => {
+      setTerminalDrawerOpen(false, { restoreFocus: false });
+      openTerminal(terminal);
+    });
+    item.setAttribute('role', 'option');
+    item.setAttribute('aria-selected', terminal === state.selected ? 'true' : 'false');
+    list.append(item);
+  }
+  const selected = Boolean(state.selected);
+  $('terminal-picker').hidden = !selected;
+  $('terminal-picker-current').textContent = selected ? terminalLabel(state.selected) : '';
+  $('terminal-empty').hidden = selected;
+  $('terminal-content').hidden = !selected;
+  if (!selected) {
+    setTerminalDrawerOpen(false, { restoreFocus: false });
+    closeStream('terminal');
+  }
+}
+function updateTerminalOptions(terminal = state.selected) {
+  const virtual = terminal?.model === 'virtual_terminal';
+  $('terminal-options').open = false;
+  $('virtual-options-fields').hidden = !virtual;
+  $('terminal-options-empty').hidden = Boolean(virtual);
 }
 function openTerminal(terminal) {
   state.selected = terminal;
   rememberPage();
   state.terminalLogs = [];
+  state.terminalViewMode = terminalViewModeFor(terminal);
   renderTerminals();
+  updateTerminalViewControl();
+  updateTerminalOptions(terminal);
   $('terminal-output').replaceChildren();
   $('terminal-state').textContent = t('正在连接…');
-  $('terminal-qr').hidden = !(terminal.qrcode || terminal.qrcode_url);
-  $('virtual-options').hidden = terminal.model !== 'virtual_terminal';
+  $('terminal-qr-wrap').hidden = !(terminal.qrcode || terminal.qrcode_url);
   stream(
     'terminal',
     `/ws/terminal/${encodeURIComponent(terminal.model)}/${encodeURIComponent(terminal.hash)}`,
     (items, history) => {
       if (history) state.terminalLogs = [];
       appendBounded(state.terminalLogs, items);
-      renderOutput($('terminal-output'), state.terminalLogs, $('terminal-scroll').checked);
+      renderTerminalLogs();
     },
     (text) => {
       $('terminal-state').textContent = text;
@@ -6821,7 +7127,11 @@ function redrawLocalizedUi() {
   setPageTitle(localizedPageTitle());
   if (state.connectionStatus) $('connection').textContent = t(state.connectionStatus);
   updateLogFilter();
+  updateLogViewControl();
+  updateLogFormatControl();
+  updateTerminalViewControl();
   renderLogs();
+  renderTerminalLogs();
   renderTerminals();
   if (state.accounts.length || state.savedAccounts.length) {
     renderAccounts();
@@ -7144,42 +7454,81 @@ bind(
 bind('notice-close', hideNotice);
 bind('webhook-refresh', refreshWebhook);
 bind('webhook-copy', copyWebhook);
-bind('log-level-options', async (ev) => {
-  if (ev.target.id === 'log-all') {
-    $('log-level-options').querySelectorAll('input[value]').forEach((input) => {
-      input.checked = $('log-all').checked;
-    });
+bind('log-level-filter', async (ev) => {
+  const button = ev.target.closest('[data-log-level]');
+  if (!button) return;
+  if (button.dataset.logLevel === 'all') {
+    const all = selectedLogLevels().length === Object.keys(levels).length;
+    document.querySelectorAll('#log-level-filter [data-log-level]:not([data-log-level="all"])')
+      .forEach((levelButton) => levelButton.setAttribute('aria-pressed', String(!all)));
+  } else {
+    button.setAttribute('aria-pressed', String(button.getAttribute('aria-pressed') !== 'true'));
   }
   updateLogFilter();
   await openLogs();
-}, 'change');
-updateLogFilter();
-document.addEventListener('click', (ev) => {
-  if (!$('log-filter').contains(ev.target)) $('log-filter').open = false;
-});
-$('log-filter').addEventListener('keydown', (ev) => {
-  if (ev.key === 'Escape') {
-    $('log-filter').open = false;
-    $('log-level').focus();
-  }
-});
-bind('log-scroll', renderLogs, 'change');
+}, 'click');
+bind('log-view-switch', (ev) => {
+  const button = ev.target.closest('[data-log-view]');
+  if (button) setLogViewMode(button.dataset.logView);
+}, 'click');
 bind('log-message-mode', async (ev) => {
-  const mode = ev.target.value;
+  const button = ev.target.closest('[data-log-format]');
+  const group = ev.currentTarget;
+  if (!button || button.disabled || button.dataset.logFormat === state.logMessageMode) return;
+  const mode = button.dataset.logFormat;
+  group.querySelectorAll('button').forEach((item) => { item.disabled = true; });
   try {
     const result = await api('/api/logs/display', { method: 'PUT', body: { format: mode } });
     state.logMessageMode = result.format;
+    updateLogFormatControl();
     renderLogs();
   } catch (error) {
-    ev.target.value = state.logMessageMode;
+    updateLogFormatControl();
     throw error;
+  } finally {
+    group.querySelectorAll('button').forEach((item) => { item.disabled = false; });
   }
-}, 'change');
-bind(
-  'terminal-scroll',
-  () => renderOutput($('terminal-output'), state.terminalLogs, $('terminal-scroll').checked),
-  'change',
-);
+}, 'click');
+bind('log-scroll', (ev) => {
+  const button = ev.currentTarget;
+  button.setAttribute('aria-pressed', String(button.getAttribute('aria-pressed') !== 'true'));
+  renderLogs();
+}, 'click');
+updateLogFilter();
+updateLogViewControl();
+updateLogFormatControl();
+updateTerminalViewControl();
+bind('terminal-scroll', (ev) => {
+  const button = ev.currentTarget;
+  button.setAttribute('aria-pressed', String(button.getAttribute('aria-pressed') !== 'true'));
+  renderTerminalLogs();
+}, 'click');
+bind('terminal-view-switch', (ev) => {
+  const button = ev.target.closest('[data-terminal-view]');
+  if (button) setTerminalViewMode(button.dataset.terminalView);
+}, 'click');
+bind('terminal-log-view-switch', (ev) => {
+  const button = ev.target.closest('[data-terminal-view]');
+  if (button) setTerminalViewMode(button.dataset.terminalView);
+}, 'click');
+bind('virtual-user', () => {
+  if (state.terminalViewMode === 'bubbles') renderTerminalLogs();
+}, 'input');
+bind('terminal-picker', () => {
+  setTerminalDrawerOpen($('terminal-picker').getAttribute('aria-expanded') !== 'true');
+});
+bind('terminal-drawer-close', () => setTerminalDrawerOpen(false));
+bind('terminal-drawer-backdrop', () => setTerminalDrawerOpen(false));
+document.addEventListener('keydown', (event) => {
+  const drawer = $('terminal-drawer');
+  if (!drawer || drawer.hidden) return;
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    setTerminalDrawerOpen(false);
+    return;
+  }
+  trapTerminalDrawerFocus(event);
+});
 bind('terminal-qr', () => showQRCode(state.selected));
 bind(
   'terminal-form',
@@ -7342,3 +7691,204 @@ window.addEventListener('hashchange', () => {
     $('login').hidden = false;
   }
 }
+
+function initOverlayScrollbars() {
+  if (document.getElementById('overlay-scrollbars')) return;
+  const layer = document.createElement('div');
+  layer.id = 'overlay-scrollbars';
+  layer.setAttribute('aria-hidden', 'true');
+  document.body.append(layer);
+  const entries = new Map();
+  const hideDelay = 900;
+
+  function dimensions(target) {
+    const style = getComputedStyle(target);
+    const y = /(auto|scroll|overlay)/.test(style.overflowY) &&
+      target.scrollHeight > target.clientHeight + 1;
+    const x = /(auto|scroll|overlay)/.test(style.overflowX) &&
+      target.scrollWidth > target.clientWidth + 1;
+    return { x, y };
+  }
+
+  function viewportBox(target) {
+    const rect = target.getBoundingClientRect();
+    return {
+      left: Math.max(rect.left, 0),
+      top: Math.max(rect.top, 0),
+      right: Math.min(rect.right, window.innerWidth),
+      bottom: Math.min(rect.bottom, window.innerHeight),
+    };
+  }
+
+  function thumbFor(entry, axis) {
+    if (!entry[axis]) {
+      const thumb = document.createElement('div');
+      thumb.className = 'overlay-scrollbar';
+      thumb.dataset.axis = axis;
+      layer.append(thumb);
+      entry[axis] = thumb;
+      bindDrag(entry, axis, thumb);
+    }
+    return entry[axis];
+  }
+
+  function positionEntry(entry) {
+    const target = entry.target;
+    if (!target.isConnected) {
+      window.clearTimeout(entry.timer);
+      entry.y?.remove();
+      entry.x?.remove();
+      entries.delete(target);
+      return false;
+    }
+    const dims = dimensions(target);
+    const view = viewportBox(target);
+    const visible = view.right > view.left && view.bottom > view.top;
+    const vertical = dims.y && visible;
+    const horizontal = dims.x && visible;
+    const yThumb = thumbFor(entry, 'y');
+    const xThumb = thumbFor(entry, 'x');
+    yThumb.hidden = !vertical;
+    xThumb.hidden = !horizontal;
+    if (vertical) {
+      const track = view.bottom - view.top;
+      const size = Math.max(24, track * target.clientHeight / target.scrollHeight);
+      const maxScroll = target.scrollHeight - target.clientHeight;
+      const ratio = maxScroll > 0 ? target.scrollTop / maxScroll : 0;
+      yThumb.style.left = `${view.right - 9}px`;
+      yThumb.style.top = `${view.top + ratio * (track - size)}px`;
+      yThumb.style.width = '6px';
+      yThumb.style.height = `${size}px`;
+    }
+    if (horizontal) {
+      const track = view.right - view.left;
+      const size = Math.max(24, track * target.clientWidth / target.scrollWidth);
+      const maxScroll = target.scrollWidth - target.clientWidth;
+      const ratio = maxScroll > 0 ? target.scrollLeft / maxScroll : 0;
+      xThumb.style.left = `${view.left + ratio * (track - size)}px`;
+      xThumb.style.top = `${view.bottom - 9}px`;
+      xThumb.style.width = `${size}px`;
+      xThumb.style.height = '6px';
+    }
+    return vertical || horizontal;
+  }
+
+  function show(target, { hover = false } = {}) {
+    if (!(target instanceof Element)) return;
+    const dims = dimensions(target);
+    if (!dims.x && !dims.y) return;
+    let entry = entries.get(target);
+    if (!entry) {
+      entry = { target };
+      entries.set(target, entry);
+    }
+    if (!positionEntry(entry)) return;
+    if (hover) entry.hovering = true;
+    if (entry.y) entry.y.dataset.visible = 'true';
+    if (entry.x) entry.x.dataset.visible = 'true';
+    scheduleHide(entry);
+  }
+
+  function hideThumbs(entry) {
+    if (entry.y) {
+      entry.y.dataset.visible = 'false';
+      entry.y.hidden = true;
+    }
+    if (entry.x) {
+      entry.x.dataset.visible = 'false';
+      entry.x.hidden = true;
+    }
+  }
+
+  function scheduleHide(entry) {
+    window.clearTimeout(entry.timer);
+    entry.timer = window.setTimeout(() => {
+      if (!entry.hovering) hideThumbs(entry);
+    }, hideDelay);
+  }
+
+  function nearScrollbar(target, x, y) {
+    if (!(target instanceof Element)) return false;
+    const view = viewportBox(target);
+    if (x < view.left || x > view.right || y < view.top || y > view.bottom) return false;
+    const dims = dimensions(target);
+    return (dims.y && view.right - x <= 48) || (dims.x && view.bottom - y <= 48);
+  }
+
+  let pointerFrame = 0;
+  let pointerX = 0;
+  let pointerY = 0;
+
+  function handlePointerMove() {
+    pointerFrame = 0;
+    const hit = document.elementFromPoint(pointerX, pointerY);
+    if (!hit || hit.closest('#overlay-scrollbars')) return;
+    let near = null;
+    for (let node = hit; node && node !== document.body; node = node.parentElement) {
+      if (nearScrollbar(node, pointerX, pointerY)) {
+        near = node;
+        break;
+      }
+    }
+    for (const entry of entries.values()) {
+      if (entry.target === near) {
+        show(near, { hover: true });
+      } else if (entry.hovering) {
+        entry.hovering = false;
+        scheduleHide(entry);
+      }
+    }
+  }
+
+  function bindDrag(entry, axis, thumb) {
+    thumb.addEventListener('pointerdown', (event) => {
+      if (event.pointerType === 'mouse' && event.button !== 0) return;
+      event.preventDefault();
+      const target = entry.target;
+      const horizontal = axis === 'x';
+      const view = viewportBox(target);
+      const track = horizontal ? view.right - view.left : view.bottom - view.top;
+      const thumbSize = horizontal ? thumb.offsetWidth : thumb.offsetHeight;
+      const maxScroll = horizontal
+        ? target.scrollWidth - target.clientWidth
+        : target.scrollHeight - target.clientHeight;
+      const start = horizontal ? event.clientX : event.clientY;
+      const startScroll = horizontal ? target.scrollLeft : target.scrollTop;
+      thumb.dataset.dragging = 'true';
+      thumb.setPointerCapture?.(event.pointerId);
+      const move = (moveEvent) => {
+        const delta = (horizontal ? moveEvent.clientX : moveEvent.clientY) - start;
+        const ratio = maxScroll / Math.max(1, track - thumbSize);
+        if (horizontal) target.scrollLeft = startScroll + delta * ratio;
+        else target.scrollTop = startScroll + delta * ratio;
+        show(target);
+      };
+      const end = () => {
+        thumb.dataset.dragging = 'false';
+        thumb.removeEventListener('pointermove', move);
+        thumb.removeEventListener('pointerup', end);
+        thumb.removeEventListener('pointercancel', end);
+        show(target);
+      };
+      thumb.addEventListener('pointermove', move);
+      thumb.addEventListener('pointerup', end);
+      thumb.addEventListener('pointercancel', end);
+    });
+  }
+
+  document.addEventListener('scroll', (event) => {
+    if (event.target instanceof Element) show(event.target);
+  }, true);
+  document.addEventListener('pointermove', (event) => {
+    pointerX = event.clientX;
+    pointerY = event.clientY;
+    if (!pointerFrame) pointerFrame = window.requestAnimationFrame(handlePointerMove);
+  }, { passive: true });
+  window.addEventListener('resize', () => {
+    for (const entry of [...entries.values()]) positionEntry(entry);
+  });
+  for (const target of document.querySelectorAll('*')) {
+    if (target.scrollTop > 0 || target.scrollLeft > 0) show(target);
+  }
+}
+initOverlayScrollbars();
