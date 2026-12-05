@@ -1159,3 +1159,220 @@ def test_delete_markdown_images_helper_logs_cleanup_failure(monkeypatch):
     assert len(logs) == 1
     assert 'img-stuck' in logs[0][1]
     assert 'HTTP 400' in logs[0][1]
+
+
+@pytest.mark.parametrize('mode,prefix', [('old_string', 'CQ'), ('olivos_string', 'OP')])
+@pytest.mark.parametrize('parameters,width,height', [
+    ('file=images/a.png,width=160', '160', None),
+    ('width=160,file=images/a.png', '160', None),
+    ('height=128,file=images/a.png', None, '128'),
+    ('height=128,width=160,file=images/a.png', '160', '128'),
+    ('width=abc,file=images/a.png', 'abc', None)
+])
+def test_image_size_parameters_survive_code_parsing(mode, prefix, parameters, width, height):
+    message = OlivOS.messageAPI.Message_templet(mode, '[%s:image,%s]' % (prefix, parameters))
+
+    assert message.active is True
+    assert message.data[0].data['file'] == 'images/a.png'
+    assert message.data[0].data['width'] == width
+    assert message.data[0].data['height'] == height
+
+
+@pytest.mark.parametrize('width,height,req_width,req_height,expected', [
+    (500, 500, 160, None, (160, 160)),
+    (1000, 500, 200, None, (200, 100)),
+    (1000, 500, None, 128, (256, 128)),
+    (500, 500, 160, 128, (160, 128)),
+    (20, 10, None, None, (20, 10)),
+    (1000, 1, 1, None, (1, 1)),
+    (1, 1000, None, 1, (1, 1)),
+    (4, 1, 10, None, (10, 2)),
+    (4, 1, 14, None, (14, 4)),
+    (500, 500, 10 ** 100, None, (10 ** 100, 10 ** 100))
+])
+def test_markdown_image_size_resolves_proportion(width, height, req_width, req_height, expected):
+    assert SDK.event_action._resolve_markdown_image_size(width, height, req_width, req_height) == expected
+
+
+@pytest.fixture
+def markdown_size_transport(monkeypatch):
+    image = {
+        'bytes': b'image-demo', 'file_name': 'a.png', 'content_type': 'image/png',
+        'width': 500, 'height': 500, 'sha256': 'digest-demo'
+    }
+    read = Mock(return_value=(image, None, None))
+    upload = Mock(return_value=({'image_id': 'image-demo', 'url': 'qqbot-media://image/v1/demo'}, None))
+    send = Mock(return_value={'active': True, 'data': {'http_status': 200}})
+    cleanup = Mock()
+    monkeypatch.setattr(SDK.event_action, '_read_markdown_image', read)
+    monkeypatch.setattr(SDK.event_action, '_upload_markdown_image', upload)
+    monkeypatch.setattr(SDK.event_action, 'create_markdown_message', send)
+    monkeypatch.setattr(SDK.event_action, '_delete_markdown_images', cleanup)
+    return upload, send, cleanup
+
+
+@pytest.mark.parametrize('invalid', [0, -1, '160px', 'abc', '1.5', 1.5, True, False, '', '²'])
+@pytest.mark.parametrize('valid_height', [None, 128])
+def test_invalid_segment_image_edge_warns_but_sends(markdown_size_transport, invalid, valid_height):
+    upload, send, _ = markdown_size_transport
+    logs = []
+    target = _target_event_with_logger(logs)
+    message = OlivOS.messageAPI.Message_templet('olivos_para', [
+        OlivOS.messageAPI.PARA.text('结果'),
+        OlivOS.messageAPI.PARA.image('images/a.png', width=invalid, height=valid_height)
+    ])
+
+    result, error = SDK.event_action._send_markdown_mixed_message(
+        target, 'qq_group', 'group-openid-demo', message
+    )
+
+    assert result['active'] is True
+    assert error is None
+    expected = 500 if valid_height is None else valid_height
+    assert '#%spx #%spx' % (expected, expected) in send.call_args.args[3]['content']
+    assert len(logs) == 1
+    assert logs[0][0] == 3
+    assert '非法' in logs[0][1]
+    assert 'width' in logs[0][1]
+    upload.assert_called_once()
+
+
+def test_both_invalid_image_edges_warn_only_once(markdown_size_transport):
+    _, send, _ = markdown_size_transport
+    logs = []
+    message = OlivOS.messageAPI.Message_templet('olivos_para', [
+        OlivOS.messageAPI.PARA.text('结果'),
+        OlivOS.messageAPI.PARA.image('images/a.png', width='abc', height=0)
+    ])
+
+    result, error = SDK.event_action._send_markdown_mixed_message(
+        _target_event_with_logger(logs), 'qq_group', 'group-openid-demo', message
+    )
+
+    assert result['active'] is True
+    assert error is None
+    assert len(logs) == 1
+    assert '#500px #500px' in send.call_args.args[3]['content']
+
+
+@pytest.mark.parametrize('value', [99999, '99999'])
+def test_segment_image_edge_has_no_pixel_limit(value):
+    logs = []
+    segment = OlivOS.messageAPI.PARA.image('images/a.png', width=value)
+
+    assert SDK.event_action._get_message_image_size(_target_event_with_logger(logs), segment) == (99999, None)
+    assert logs == []
+
+
+def test_missing_image_sizes_do_not_warn():
+    logs = []
+
+    assert SDK.event_action._get_message_image_size(
+        _target_event_with_logger(logs), OlivOS.messageAPI.PARA.image('images/a.png')
+    ) is None
+    assert logs == []
+
+
+@pytest.mark.parametrize('size_request,expected', [((160, None), (160, 160)), ((None, 128), (128, 128))])
+def test_upload_markdown_images_accepts_single_edge(markdown_size_transport, size_request, expected):
+    upload, _, _ = markdown_size_transport
+
+    replacements, uploaded, error = SDK.event_action._upload_markdown_images(
+        _target_event(), {'x': 'images/a.png'}, image_sizes={'x': size_request}
+    )
+
+    assert error is None
+    assert replacements['x'] == '![x #%spx #%spx](qqbot-media://image/v1/demo)' % expected
+    assert (uploaded[0]['width'], uploaded[0]['height']) == (500, 500)
+    assert (upload.call_args.args[1]['width'], upload.call_args.args[1]['height']) == (500, 500)
+    assert upload.call_args.args[1]['bytes'] == b'image-demo'
+
+
+@pytest.mark.parametrize('chat_type', ['qq_group', 'qq_private'])
+def test_mixed_images_apply_each_segment_size_independently(markdown_size_transport, chat_type):
+    upload, send, cleanup = markdown_size_transport
+    message = OlivOS.messageAPI.Message_templet(
+        'old_string', '结果[CQ:image,file=images/a.png,width=160][CQ:image,file=images/a.png]'
+    )
+
+    result, error = SDK.event_action._send_markdown_mixed_message(
+        _target_event(), chat_type, 'target-openid-demo', message
+    )
+
+    assert result['active'] is True
+    assert error is None
+    assert send.call_args.args[3]['content'] == (
+        '结果![image_0 #160px #160px](qqbot-media://image/v1/demo)'
+        '![image_1 #500px #500px](qqbot-media://image/v1/demo)'
+    )
+    upload.assert_called_once()
+    cleanup.assert_called_once()
+
+
+def test_mixed_image_without_sizes_keeps_original_upload_call(monkeypatch):
+    upload = Mock(return_value=({'image_0': 'image-demo'}, [], None))
+    monkeypatch.setattr(SDK.event_action, '_upload_markdown_images', upload)
+    monkeypatch.setattr(SDK.event_action, '_delete_markdown_images', Mock())
+    monkeypatch.setattr(SDK.event_action, 'create_markdown_message',
+                        Mock(return_value={'active': True, 'data': {'http_status': 200}}))
+    target = _target_event()
+    message = OlivOS.messageAPI.Message_templet('old_string', '结果[CQ:image,file=images/a.png]')
+
+    SDK.event_action._send_markdown_mixed_message(target, 'qq_group', 'group-openid-demo', message)
+
+    upload.assert_called_once_with(target, {'image_0': 'images/a.png'})
+
+
+def test_sized_mixed_image_upload_failure_uses_plain_fallback(monkeypatch):
+    monkeypatch.setattr(SDK.event_action, '_upload_markdown_image', Mock(return_value=(None, 'upload-failed-demo')))
+    monkeypatch.setattr(SDK.event_action, '_read_markdown_image', Mock(return_value=(
+        {'width': 500, 'height': 500, 'sha256': 'digest-demo'}, None, None
+    )))
+    cleanup = Mock()
+    monkeypatch.setattr(SDK.event_action, '_delete_markdown_images', cleanup)
+    fallback_upload = Mock(return_value='file-info-demo')
+    monkeypatch.setattr(SDK.event_action, 'setResourceUploadFast', fallback_upload)
+    send = Mock(return_value={'active': True, 'data': {'http_status': 200}})
+    monkeypatch.setattr(SDK.event_action, '_send_qq_api', send)
+    message = OlivOS.messageAPI.Message_templet('old_string', '结果[CQ:image,file=images/a.png,width=160]')
+
+    result = SDK.event_action.send_qq_msg(_target_event(), 'group-openid-demo', message, force_active=True)
+
+    assert result['active'] is True
+    fallback_upload.assert_called_once()
+    assert send.call_args.args[1].data.media == {'file_info': 'file-info-demo'}
+    cleanup.assert_called_once()
+
+
+@pytest.mark.parametrize('type_value,url,expected_cq,expected_op,expected_para,expected_obv12', [
+    (None, None, '[CQ:image,file=a.png]', '[OP:image,file=a.png]',
+     '{"type": "image", "data": {"file": "a.png"}}',
+     {'type': 'image', 'data': {'file_id': 'a.png', 'url': None, 'flush': False}}),
+    (None, 'https://x/y.png', '[CQ:image,file=https://x/y.png]', '[OP:image,file=a.png,url=https://x/y.png]',
+     '{"type": "image", "data": {"file": "a.png", "url": "https://x/y.png"}}',
+     {'type': 'image', 'data': {'file_id': 'a.png', 'url': 'https://x/y.png', 'flush': False}}),
+    ('flash', None, '[CQ:image,file=a.png,type=flash]', '[OP:image,file=a.png,type=flash]',
+     '{"type": "image", "data": {"file": "a.png", "type": "flash"}}',
+     {'type': 'image', 'data': {'file_id': 'a.png', 'url': None, 'flush': False}})
+])
+def test_unsized_image_serialization_keeps_existing_bytes(
+    type_value, url, expected_cq, expected_op, expected_para, expected_obv12
+):
+    image = OlivOS.messageAPI.PARA.image('a.png', type=type_value, url=url)
+
+    assert image.CQ() == expected_cq
+    assert image.OP() == expected_op
+    assert image.PARA() == expected_para
+    assert image.OBV12() == expected_obv12
+
+
+@pytest.mark.parametrize('msg_type', ['msg', 'para'])
+def test_onebot_format_message_discards_markdown_image_sizes(msg_type):
+    result = OlivOS.onebotSDK.formatMessage('[CQ:image,file=images/a.png,width=160,height=128]', msgType=msg_type)
+
+    if msg_type == 'msg':
+        assert result == '[CQ:image,file=images/a.png]'
+    else:
+        assert result[0]['data']['width'] is None
+        assert result[0]['data']['height'] is None
+        assert result[0]['data']['file'] == 'images/a.png'

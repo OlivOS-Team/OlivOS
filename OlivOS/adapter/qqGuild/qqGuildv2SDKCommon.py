@@ -32,6 +32,7 @@ from collections import OrderedDict, deque
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from enum import IntEnum
+from fractions import Fraction
 from heapq import heappop, heappush
 from urllib import parse
 
@@ -7503,6 +7504,43 @@ class event_action_common(object):
                     OlivOS.L10NAPI.t('Temporary image cleanup failed: %s') % exc
                 )
 
+    def _parse_markdown_image_edge(value):
+        if value is None or isinstance(value, bool):
+            return None
+        if isinstance(value, int):
+            return value if value >= 1 else None
+        text = str(value).strip()
+        if not text.isdecimal():
+            return None
+        try:
+            edge = int(text)
+        except ValueError:
+            return None
+        return edge if edge >= 1 else None
+
+    def _resolve_markdown_image_size(width, height, req_width=None, req_height=None):
+        if req_width is not None and req_height is not None:
+            return req_width, req_height
+        if req_width is not None:
+            return req_width, max(1, round(Fraction(height * req_width, width)))
+        if req_height is not None:
+            return max(1, round(Fraction(width * req_height, height))), req_height
+        return width, height
+
+    def _get_message_image_size(target_event, segment):
+        raw_width = segment.data.get('width')
+        raw_height = segment.data.get('height')
+        width = event_action._parse_markdown_image_edge(raw_width)
+        height = event_action._parse_markdown_image_edge(raw_height)
+        if (raw_width is not None and width is None) or (raw_height is not None and height is None):
+            event_action._log_markdown_image(
+                target_event,
+                OlivOS.L10NAPI.t(
+                    'Invalid Markdown image width/height ignored; valid edges or original pixels are used'
+                )
+            )
+        return None if width is None and height is None else (width, height)
+
     def _upload_markdown_images(target_event, local_images, image_sizes=None):
         uploaded = {}
         replacements = {}
@@ -7525,7 +7563,9 @@ class event_action_common(object):
             image = uploaded[digest]
             override_size = None if not image_sizes else image_sizes.get(name)
             if override_size is not None:
-                width, height = override_size[0], override_size[1]
+                width, height = event_action._resolve_markdown_image_size(
+                    image['width'], image['height'], override_size[0], override_size[1]
+                )
             else:
                 width, height = image['width'], image['height']
             replacements[name] = '![%s #%spx #%spx](%s)' % (
@@ -7576,6 +7616,7 @@ class event_action_common(object):
     ):
         content_parts = []
         image_sources = {}
+        image_sizes = {}
         image_segments = []
         has_text_content = False
         # 平台可以发送带引用的 Markdown 图文消息；只是低版本 QQ 客户端存在兼容问题，
@@ -7598,6 +7639,9 @@ class event_action_common(object):
                     return None, OlivOS.L10NAPI.t('Image resource is empty')
                 name = 'image_%s' % len(image_segments)
                 image_sources[name] = resource
+                image_size = event_action._get_message_image_size(target_event, segment)
+                if image_size is not None:
+                    image_sizes[name] = image_size
                 image_segments.append(name)
                 content_parts.append(('image', name))
             else:
@@ -7606,10 +7650,17 @@ class event_action_common(object):
                 )
         if not image_segments or not has_text_content:
             return None, OlivOS.L10NAPI.t('Message is not mixed text and images')
-        replacements, uploaded, error = event_action._upload_markdown_images(
-            target_event,
-            image_sources
-        )
+        if image_sizes:
+            replacements, uploaded, error = event_action._upload_markdown_images(
+                target_event,
+                image_sources,
+                image_sizes=image_sizes
+            )
+        else:
+            replacements, uploaded, error = event_action._upload_markdown_images(
+                target_event,
+                image_sources
+            )
         if error is not None:
             event_action._delete_markdown_images(target_event, uploaded or [])
             return None, error
