@@ -1565,14 +1565,25 @@ def test_terminal_picker_uses_drawer_for_many_terminals(browser):
     browser.wait.until(lambda _: driver.execute_script(
         "return document.getElementById('terminal-drawer').dataset.open === 'true'"))
     drawer = driver.execute_script("""
+        const close = getComputedStyle(document.getElementById('terminal-drawer-close'));
+        const selected = document.querySelector('#terminal-drawer-list [aria-selected="true"]');
+        const selectedStyle = getComputedStyle(selected);
         return {
           expanded: document.getElementById('terminal-picker').getAttribute('aria-expanded'),
           role: document.getElementById('terminal-drawer').getAttribute('role'),
           modal: document.getElementById('terminal-drawer').getAttribute('aria-modal'),
           listVisible: document.getElementById('terminal-drawer-list').checkVisibility(),
+          closeSize: [close.width, close.height],
+          closeBackground: close.backgroundColor,
+          selectedRadius: selectedStyle.borderRadius,
+          selectedShadow: selectedStyle.boxShadow,
         };
     """)
-    assert drawer == {'expanded': 'true', 'role': 'dialog', 'modal': 'true', 'listVisible': True}, drawer
+    assert drawer == {
+        'expanded': 'true', 'role': 'dialog', 'modal': 'true', 'listVisible': True,
+        'closeSize': ['44px', '44px'], 'closeBackground': 'rgba(0, 0, 0, 0)',
+        'selectedRadius': '6px', 'selectedShadow': 'rgb(0, 160, 234) 3px 0px 0px 0px inset',
+    }, drawer
 
     browser.click('#terminal-drawer-backdrop')
     browser.wait.until(lambda _: driver.execute_script(

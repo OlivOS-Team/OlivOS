@@ -3532,8 +3532,20 @@ td .actions button {
   font-weight: 650;
 }
 .terminal-drawer-close {
-  min-height: 30px;
-  padding: 0 10px;
+  display: grid;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 20px;
+  line-height: 1;
+  place-items: center;
+}
+.terminal-drawer-close:hover {
+  background: var(--hover);
+  color: var(--text);
 }
 .terminal-drawer-list {
   display: flex;
@@ -3546,17 +3558,24 @@ td .actions button {
 }
 .terminal-drawer-list button {
   width: 100%;
+  min-height: 44px;
   justify-content: flex-start;
   padding: 9px 12px;
-  border-color: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
   background: transparent;
   color: var(--muted);
+  font-size: 13px;
   text-align: left;
 }
+.terminal-drawer-list button:hover:not([aria-selected='true']) {
+  background: var(--hover);
+}
 .terminal-drawer-list button[aria-selected='true'] {
-  border-color: var(--accent);
+  border-color: var(--primary-border);
   background: var(--selected-bg);
   color: var(--selected-text);
+  box-shadow: inset 3px 0 0 var(--accent);
   font-weight: 600;
 }
 .output-bubbles {
