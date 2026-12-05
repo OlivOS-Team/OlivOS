@@ -1373,17 +1373,21 @@ def test_terminal_toolbar_reuses_output_controls(browser):
         closeStream('terminal');
         state.terminalLogs = [
           {name: 'NapCat', time: 1764892800, text: 'terminal card line'},
+          {name: '', time: 1764892801,
+           text: '[NapCat] - [2026/12/5 15:19:39] raw terminal line'},
         ];
         renderTerminalLogs();
     """)
     log_cards = driver.find_elements('css selector', '#terminal-output .log-card')
-    assert len(log_cards) == 1
+    assert len(log_cards) == 2
     log_card = driver.execute_script("""
-        const card = document.querySelector('#terminal-output .log-card');
+        const cards = [...document.querySelectorAll('#terminal-output .log-card')];
         return {
-          label: card.querySelector('.log-card-level').textContent,
-          text: card.querySelector('.log-card-message').textContent,
-          datetime: card.querySelector('.log-card-time').getAttribute('datetime'),
+          label: cards[0].querySelector('.log-card-level').textContent,
+          text: cards[0].querySelector('.log-card-message').textContent,
+          datetime: cards[0].querySelector('.log-card-time').getAttribute('datetime'),
+          rawText: cards[1].querySelector('.log-card-message').textContent,
+          rawLabels: cards[1].querySelectorAll('.log-card-level').length,
           count: document.getElementById('terminal-count').textContent,
           bubbles: document.querySelectorAll('#terminal-output .output-bubble').length,
         };
@@ -1391,12 +1395,14 @@ def test_terminal_toolbar_reuses_output_controls(browser):
     assert log_card['label'] == 'NapCat', log_card
     assert log_card['text'] == 'terminal card line', log_card
     assert log_card['datetime'], log_card
-    assert log_card['count'] == '1 / 500 条', log_card
+    assert log_card['rawText'] == '[NapCat] - [2026/12/5 15:19:39] raw terminal line', log_card
+    assert log_card['rawLabels'] == 0, log_card
+    assert log_card['count'] == '2 / 500 条', log_card
     assert log_card['bubbles'] == 0, log_card
 
     browser.click('#terminal-log-view-switch [data-terminal-view="text"]')
     browser.wait.until(lambda _: driver.execute_script('return state.terminalViewMode') == 'text')
-    assert len(driver.find_elements('css selector', '#terminal-output .log-line')) == 1
+    assert len(driver.find_elements('css selector', '#terminal-output .log-line')) == 2
     assert not driver.find_elements('css selector', '#terminal-output .log-card')
     browser.click('#terminal-log-view-switch [data-terminal-view="cards"]')
     browser.wait.until(lambda _: driver.execute_script('return state.terminalViewMode') == 'cards')
@@ -1687,6 +1693,38 @@ def test_log_view_switch_defaults_to_cards_and_persists(browser):
     browser.wait.until(lambda _: driver.execute_script('return state.page') == 'logs')
     assert driver.execute_script('return state.logViewMode') == 'text'
     assert browser.attribute('#log-view-switch [data-log-view="text"]', 'aria-pressed') == 'true'
+    driver.execute_script("localStorage.removeItem('olivos.webui.logView')")
+
+
+@pytest.mark.browser
+def test_log_cards_parse_prefixed_source_and_time(browser):
+    driver = browser.driver
+    driver.execute_script("localStorage.removeItem('olivos.webui.logView')")
+    driver.refresh()
+    browser.wait.until(lambda _: browser.find('#shell').is_displayed())
+    browser.click('[data-page="logs"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.page') == 'logs')
+    browser.wait.until(lambda _: browser.find('#logs').is_displayed())
+    install_log_lines(driver, [{
+        'level': 4,
+        'time': 1764892800,
+        'text': 'fallback',
+        'op_text': '[NapCat] - [2026/12/5 15:19:39] plugin started',
+        'cq_text': '[NapCat] - [2026/12/5 15:19:39] plugin started',
+    }])
+    card = driver.execute_script("""
+        const node = document.querySelector('#log-output .log-card');
+        return {
+          label: node.querySelector('.log-card-level').textContent,
+          message: node.querySelector('.log-card-message').textContent,
+          time: node.querySelector('.log-card-time').textContent,
+          datetime: node.querySelector('.log-card-time').getAttribute('datetime'),
+        };
+    """)
+    assert card == {
+        'label': 'NapCat', 'message': 'plugin started',
+        'time': '2026/12/5 15:19:39', 'datetime': None,
+    }, card
     driver.execute_script("localStorage.removeItem('olivos.webui.logView')")
 
 

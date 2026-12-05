@@ -4725,6 +4725,14 @@ function logLineText(line) {
   return stripAnsi(formatted ?? line.text ?? '');
 }
 
+const LOG_PREFIX_PATTERN = /^\[([^\]]+)\]\s*-\s*\[([^\]]+)\]\s*([\s\S]*)$/;
+
+function splitPrefixedLog(text) {
+  const match = String(text).match(LOG_PREFIX_PATTERN);
+  if (!match) return null;
+  return { label: match[1].trim(), time: match[2].trim(), body: match[3] };
+}
+
 function logLineTime(line) {
   if (typeof line.time !== 'number') return {display: line.time || '', datetime: null};
   const date = new Date(line.time * 1000);
@@ -4742,15 +4750,18 @@ function renderLogCards(container, lines, follow) {
     const level = levels[line.level] || 'INFO';
     const levelKey = String(line.level ?? 2);
     const time = logLineTime(line);
+    const text = logLineText(line);
+    const prefixed = splitPrefixedLog(text);
     const card = rawElement('article', null, {
       class: 'log-card',
       'data-level': levelKey,
     });
-    card.append(rawElement('span', level, {class: 'log-card-level'}));
-    card.append(rawElement('pre', logLineText(line), {class: 'log-card-message'}));
-    if (time.display) {
-      const timeNode = rawElement('time', time.display, {class: 'log-card-time'});
-      if (time.datetime) timeNode.setAttribute('datetime', time.datetime);
+    card.append(rawElement('span', prefixed?.label || level, {class: 'log-card-level'}));
+    card.append(rawElement('pre', prefixed?.body ?? text, {class: 'log-card-message'}));
+    const displayTime = prefixed?.time || time.display;
+    if (displayTime) {
+      const timeNode = rawElement('time', displayTime, {class: 'log-card-time'});
+      if (!prefixed?.time && time.datetime) timeNode.setAttribute('datetime', time.datetime);
       card.append(timeNode);
     }
     fragment.append(card);
@@ -4875,7 +4886,9 @@ function renderOutputCards(container, lines, follow) {
   for (const line of lines) {
     const card = rawElement('article', null, {class: 'log-card output-card'});
     const time = logLineTime(line);
-    card.append(rawElement('span', line.name || t('终端'), {class: 'log-card-level'}));
+    if (line.name) {
+      card.append(rawElement('span', line.name, {class: 'log-card-level'}));
+    }
     card.append(rawElement('pre', stripAnsi(line.text ?? ''), {class: 'log-card-message'}));
     if (time.display) {
       const timeNode = rawElement('time', time.display, {class: 'log-card-time'});

@@ -3390,6 +3390,8 @@ td .actions button {
   --log-level-text: #ff9090;
 }
 .log-card-level {
+  max-width: 12em;
+  overflow: hidden;
   padding: 1px 6px;
   border-radius: 4px;
   background: color-mix(in srgb, var(--log-level-color) 14%, transparent);
@@ -3397,16 +3399,12 @@ td .actions button {
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.04em;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .log-card[data-level='5'] .log-card-level {
   background: var(--log-level-color);
   color: #fff;
-}
-.output-card .log-card-level {
-  max-width: 12em;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .log-card-time {
   grid-column: 3;
