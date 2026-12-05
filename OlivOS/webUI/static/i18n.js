@@ -117,7 +117,6 @@
       '纯文本': 'Plain text',
       '自动滚动': 'Auto-scroll',
       'OlivOS 日志': 'OlivOS logs',
-      '账号终端': 'Account terminals',
       '暂无已启动的终端。': 'No active terminals.',
       '终端输出': 'Terminal output',
       '配置': 'Options',
