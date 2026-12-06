@@ -11,12 +11,12 @@
   const modes = ['system', 'light', 'dark'];
   const themes = [
     { id: 'classic', name: '经典', description: 'OlivOS 经典，梦开始的地方' },
+    { id: 'olivos-avant-garde', name: '青果先锋', description: '加入光荣的进化', lightOnly: true },
     { id: 'fluent', name: 'Fluent', description: 'Fluent 原生，细腻，醒目' },
-    { id: 'console', name: '终端', description: '直来直去，属于极客的终端', darkOnly: true },
-    { id: 'dashboard', name: '仪表', description: '深夜，仪表盘与监控室老大爷', darkOnly: true },
     { id: 'olivos-tech', name: '青果科技', description: '只需将技术方法应用' },
     { id: 'olivos-neo-brutalism', name: '青果新粗野派', description: '打破惯性，领先半步', lightOnly: true },
-    { id: 'olivos-avant-garde', name: '青果先锋', description: '加入光荣的进化', lightOnly: true },
+    { id: 'dashboard', name: '仪表', description: '深夜，仪表盘与监控室老大爷', darkOnly: true },
+    { id: 'console', name: '终端', description: '直来直去，属于极客的终端', darkOnly: true },
   ];
   let mode = 'system';
   let themeId = defaultThemeId;

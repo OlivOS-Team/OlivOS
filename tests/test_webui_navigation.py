@@ -1261,15 +1261,15 @@ def test_theme_page_switches_builtin_themes_and_modes(browser):
         }));
     """)
     assert [card['id'] for card in cards] == [
-        'classic', 'fluent', 'console', 'dashboard', 'olivos-tech', 'olivos-neo-brutalism',
-        'olivos-avant-garde',
+        'classic', 'olivos-avant-garde', 'fluent', 'olivos-tech',
+        'olivos-neo-brutalism', 'dashboard', 'console',
     ]
     assert [card['name'] for card in cards] == [
-        '经典', 'Fluent', '终端', '仪表', '青果科技', '青果新粗野派', '青果先锋',
+        '经典', '青果先锋', 'Fluent', '青果科技', '青果新粗野派', '仪表', '终端',
     ]
     assert cards[0]['checked'] == 'true'
     assert [card['darkOnly'] for card in cards] == [
-        'false', 'false', 'true', 'true', 'false', 'false', 'false',
+        'false', 'false', 'false', 'false', 'false', 'true', 'true',
     ]
 
     browser.click('#theme-list .theme-card[data-theme-id="console"]')
@@ -1389,24 +1389,24 @@ def test_theme_descriptions_are_localized(browser):
 
     assert descriptions() == [
         'OlivOS 经典，梦开始的地方',
+        '加入光荣的进化',
         'Fluent 原生，细腻，醒目',
-        '直来直去，属于极客的终端',
-        '深夜，仪表盘与监控室老大爷',
         '只需将技术方法应用',
         '打破惯性，领先半步',
-        '加入光荣的进化',
+        '深夜，仪表盘与监控室老大爷',
+        '直来直去，属于极客的终端',
     ]
     driver.execute_script("document.querySelector('#sidebar [data-language-toggle]').click()")
     browser.wait.until(lambda _: driver.execute_script(
         "return document.documentElement.lang === 'en-US'"))
     browser.wait.until(lambda _: descriptions() == [
         'Classic OlivOS, where the dream began.',
+        'Join the glorious evolution',
         'Native Fluent, refined and striking.',
-        'No-nonsense, a terminal for geeks.',
-        'Late at night, the dashboard and the old-timer in the control room.',
         'Just apply the technical method',
         'Break the pattern. Stay a step ahead.',
-        'Join the glorious evolution',
+        'Late at night, the dashboard and the old-timer in the control room.',
+        'No-nonsense, a terminal for geeks.',
     ])
 
 
@@ -1507,10 +1507,13 @@ def test_theme_previews_show_component_details(browser):
         });
     """)
     radii = {
-        'classic': '8px', 'fluent': '8px', 'console': '0px', 'dashboard': '10px',
+        'classic': '8px',
+        'olivos-avant-garde': '0px',
+        'fluent': '8px',
         'olivos-tech': '0px',
         'olivos-neo-brutalism': '0px',
-        'olivos-avant-garde': '0px',
+        'dashboard': '10px',
+        'console': '0px',
     }
     assert [preview['id'] for preview in previews] == list(radii), previews
     for preview in previews:
