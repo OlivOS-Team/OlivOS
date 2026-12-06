@@ -7,6 +7,7 @@ const sidebarStorageKey = 'olivos.webui.sidebarCollapsed';
 const logViewStorageKey = 'olivos.webui.logView';
 const terminalViewStorageKey = 'olivos.webui.terminalView';
 const notificationStorageKey = 'olivos.webui.notifications';
+const notificationClearStorageKey = 'olivos.webui.notifications.cleared';
 const notificationLimit = 200;
 const mobileSidebarQuery = window.matchMedia('(max-width: 800px), (orientation: portrait)');
 const performanceNavMobileQuery = window.matchMedia('(max-width: 800px)');
@@ -76,13 +77,21 @@ function storedTerminalViewMode() {
     return '';
   }
 }
+function storedNotificationClearTime() {
+  try {
+    const value = Number(localStorage.getItem(notificationClearStorageKey));
+    return Number.isFinite(value) && value > 0 ? value : 0;
+  } catch {
+    return 0;
+  }
+}
 function storedNotifications() {
   try {
+    const clearedAt = storedNotificationClearTime();
     const raw = JSON.parse(localStorage.getItem(notificationStorageKey) || '[]');
     if (!Array.isArray(raw)) return [];
     return raw
       .filter((item) => item && typeof item.message === 'string')
-      .slice(-notificationLimit)
       .map((item, index) => ({
         id: Number(item.id) || index + 1,
         time: Number(item.time) || Date.now(),
@@ -90,10 +99,25 @@ function storedNotifications() {
         message: String(item.message),
         page: typeof item.page === 'string' ? item.page : '',
         read: Boolean(item.read),
-      }));
+      }))
+      .filter((item) => item.time > clearedAt)
+      .slice(-notificationLimit);
   } catch {
     return [];
   }
+}
+function mergeNotifications(...groups) {
+  const byId = new Map();
+  for (const group of groups) {
+    for (const item of group) {
+      const existing = byId.get(item.id);
+      if (existing) existing.read = existing.read || item.read;
+      else byId.set(item.id, { ...item });
+    }
+  }
+  return [...byId.values()]
+    .sort((left, right) => left.time - right.time || left.id - right.id)
+    .slice(-notificationLimit);
 }
 function terminalUsesConversation(terminal = state.selected) {
   return terminal?.model === 'virtual_terminal';
@@ -141,6 +165,7 @@ const state = {
   terminalLogs: [],
   terminalViewMode: 'cards',
   notifications: storedNotifications(),
+  notificationClearedAt: storedNotificationClearTime(),
   limit: 500,
   dirty: false,
   accountEditGeneration: 0,
@@ -273,14 +298,47 @@ function notificationTime(time) {
 }
 
 function notificationSourceLabel(page) {
-  return page ? t(titles[page] || '插件页面') : '';
+  if (!page) return '';
+  return t(Object.hasOwn(titles, page) ? titles[page] : '插件页面');
 }
 
 function persistNotifications() {
   try {
+    const cutoff = Math.max(state.notificationClearedAt, storedNotificationClearTime());
+    state.notificationClearedAt = cutoff;
+    state.notifications = mergeNotifications(
+      state.notifications.filter((item) => item.time > cutoff),
+      storedNotifications().filter((item) => item.time > cutoff),
+    );
     localStorage.setItem(notificationStorageKey, JSON.stringify(state.notifications));
+    if (state.notificationClearedAt) {
+      localStorage.setItem(notificationClearStorageKey, String(state.notificationClearedAt));
+    }
   } catch {
     // 存储不可用时仅保留当前页面内记录。
+  }
+}
+
+function syncNotificationsFromStorage() {
+  const cutoff = Math.max(state.notificationClearedAt, storedNotificationClearTime());
+  state.notificationClearedAt = cutoff;
+  const merged = mergeNotifications(
+    state.notifications.filter((item) => item.time > cutoff),
+    storedNotifications().filter((item) => item.time > cutoff),
+  );
+  if (state.page === 'notifications') {
+    for (const item of merged) item.read = true;
+  }
+  const changed = JSON.stringify(merged) !== JSON.stringify(state.notifications);
+  state.notifications = merged;
+  updateNotificationBadge();
+  if (state.page === 'notifications') renderNotifications();
+  if (!changed) return;
+  try {
+    // 把合并结果写回共享存储，让其他标签页收敛；内容相同时不再写回，避免循环。
+    localStorage.setItem(notificationStorageKey, JSON.stringify(merged));
+  } catch {
+    // 存储不可用时只保留本标签页结果。
   }
 }
 
@@ -292,14 +350,14 @@ function updateNotificationBadge() {
   badge.hidden = unread === 0;
 }
 
-function recordNotification(message, kind = 'info') {
+function recordNotification(message, kind = 'info', page = state.page) {
   const text = typeof message === 'string' ? t(message) : String(message);
   const item = {
     id: Date.now() * 1000 + notificationSequence++,
     time: Date.now(),
     kind,
     message: text,
-    page: state.page,
+    page,
     read: state.page === 'notifications',
   };
   state.notifications.push(item);
@@ -332,15 +390,31 @@ function showToast(item, { reveal = false } = {}) {
   stack.append(toast);
   const duration = reveal ? 10000 : item.kind === 'error' ? 8000 : 5000;
   let timer = 0;
+  let hovered = false;
+  let focused = false;
   const schedule = () => {
     window.clearTimeout(timer);
+    if (hovered || focused) return;
     timer = window.setTimeout(() => toast.remove(), duration);
   };
   const pause = () => window.clearTimeout(timer);
-  toast.addEventListener('mouseenter', pause);
-  toast.addEventListener('mouseleave', schedule);
-  toast.addEventListener('focusin', pause);
-  toast.addEventListener('focusout', schedule);
+  toast.addEventListener('mouseenter', () => {
+    hovered = true;
+    pause();
+  });
+  toast.addEventListener('mouseleave', () => {
+    hovered = false;
+    schedule();
+  });
+  toast.addEventListener('focusin', () => {
+    focused = true;
+    pause();
+  });
+  toast.addEventListener('focusout', (event) => {
+    if (toast.contains(event.relatedTarget)) return;
+    focused = false;
+    schedule();
+  });
   close.addEventListener('click', () => {
     window.clearTimeout(timer);
     toast.remove();
@@ -395,13 +469,14 @@ function clearNotifications() {
   if (!state.notifications.length) return;
   if (!window.confirm(t('清空全部通知？'))) return;
   state.notifications = [];
+  state.notificationClearedAt = Date.now();
   persistNotifications();
   updateNotificationBadge();
   renderNotifications();
 }
 
-function notify(message, { reveal = false, kind = 'info' } = {}) {
-  const item = recordNotification(message, kind);
+function notify(message, { reveal = false, kind = 'info', page = state.page } = {}) {
+  const item = recordNotification(message, kind, page);
   showToast(item, { reveal });
 }
 
@@ -862,7 +937,7 @@ function stream(name, path, onBatch, onStatus = () => {}) {
       try {
         const data = JSON.parse(ev.data);
         if (data.type === 'error') {
-          notify(data.error);
+          notify(data.error, { kind: 'error' });
           return;
         }
         state.limit = data.limit || state.limit;
@@ -1037,6 +1112,7 @@ function resetLogin(message = '') {
   for (const dialog of document.querySelectorAll('dialog')) dialog.close();
   $('account-form').reset();
   $('account-rows').replaceChildren();
+  $('toast-stack').replaceChildren();
   $('token').value = '';
   $('login-error').textContent = message;
   $('login-form').querySelector('button[type=submit]').disabled = false;
@@ -1094,6 +1170,9 @@ async function ensureSession(force = false) {
   }
 }
 window.addEventListener('storage', (ev) => {
+  if (ev.key === notificationStorageKey || ev.key === notificationClearStorageKey) {
+    syncNotificationsFromStorage();
+  }
   if (ev.key === tokenStorageKey || ev.key === null) checkCachedLogin();
 });
 window.addEventListener('focus', () => {
@@ -3672,6 +3751,7 @@ function legacyCopyAccounts(text) {
 async function copyAccounts(accounts) {
   closeAccountMenu();
   if (!accounts.length) return;
+  const sourcePage = state.page;
   const text = accountExportText(accounts);
   const auth = state.authGeneration;
   try {
@@ -3688,7 +3768,9 @@ async function copyAccounts(accounts) {
       return;
     }
   }
-  if (auth === state.authGeneration) notify(t('已复制 {0} 个账号。', { 0: accounts.length }));
+  if (auth === state.authGeneration) {
+    notify(t('已复制 {0} 个账号。', { 0: accounts.length }), { kind: 'success', page: sourcePage });
+  }
 }
 
 const exportBlobUrls = new Map();
@@ -3955,7 +4037,7 @@ function confirmAccountImport() {
   dirty();
   renderAccounts();
   $('account-import-dialog').close();
-  notify(t('已将 {0} 个账号导入草稿。', { 0: imported }));
+  notify(t('已将 {0} 个账号导入草稿。', { 0: imported }), { kind: 'success' });
 }
 
 async function viewAccount(index) {
@@ -4715,6 +4797,7 @@ async function refreshWebhook() {
   });
 }
 async function copyWebhook() {
+  const sourcePage = state.page;
   await refreshWebhook();
   try {
     await navigator.clipboard.writeText($('webhook-url').value);
@@ -4722,9 +4805,10 @@ async function copyWebhook() {
     $('webhook-url').select();
     if (!document.execCommand('copy')) throw new Error(t('复制失败，请手动复制回调地址'));
   }
-  notify(t('回调地址已复制'));
+  notify(t('回调地址已复制'), { kind: 'success', page: sourcePage });
 }
 async function createScannedAccount(credentials, options = {}) {
+  const sourcePage = state.page;
   const items = Array.isArray(credentials) ? credentials : [credentials];
   const addedIds = [];
   const updatedIds = [];
@@ -4755,13 +4839,13 @@ async function createScannedAccount(credentials, options = {}) {
     if (skippedIds.length) {
       notify(t('账号 {0} 已存在，未更新原有配置。', {
         0: skippedIds.join(t('、')),
-      }), { reveal: true });
+      }), { reveal: true, kind: 'warning', page: sourcePage });
     }
     return;
   }
   dirty();
   renderAccounts();
-  const saved = await saveAccounts();
+  const saved = await saveAccounts({ notifySuccess: false });
   if (!saved) return;
   const parts = [];
   if (addedIds.length) {
@@ -4771,7 +4855,11 @@ async function createScannedAccount(credentials, options = {}) {
     parts.push(t('已更新账号 {0} 的 AppSecret 并保存', { 0: updatedIds.join(t('、')) }));
   }
   if (skippedIds.length) parts.push(t('已跳过 {0}', { 0: skippedIds.join(t('、')) }));
-  notify(t('{0}，连接配置正在热更新。', { 0: parts.join(t('，')) }), { reveal: true });
+  notify(t('{0}，连接配置正在热更新。', { 0: parts.join(t('，')) }), {
+    reveal: true,
+    kind: 'success',
+    page: sourcePage,
+  });
 }
 
 function fillScannedAccount(credentials) {
@@ -4813,8 +4901,10 @@ function fillScannedAccount(credentials) {
   showFilled(t('请核对账号配置'));
 }
 
-async function saveAccounts() {
+async function saveAccounts(options = {}) {
   if (!state.dirty || state.accountDragging) return false;
+  const notifySuccess = options.notifySuccess !== false;
+  const sourcePage = state.page;
   const submit = $('save-accounts');
   submit.disabled = true;
   const submittedGeneration = state.accountEditGeneration;
@@ -4839,9 +4929,14 @@ async function saveAccounts() {
       state.selectedAccounts.clear();
       state.dirty = false;
       $('accounts-dirty').textContent = '';
-      notify(t('账号已保存，连接配置正在热更新。'));
+      if (notifySuccess) {
+        notify(t('账号已保存，连接配置正在热更新。'), { kind: 'success', page: sourcePage });
+      }
     } else {
-      notify(t('已保存先前的修改；保存期间有新的本地编辑，请再次点击「保存并应用」。'));
+      notify(t('已保存先前的修改；保存期间有新的本地编辑，请再次点击「保存并应用」。'), {
+        kind: 'warning',
+        page: sourcePage,
+      });
     }
     renderAccounts();
     return current;
@@ -6112,7 +6207,7 @@ function reviewOpkBatch(commit) {
     await loadOpkFiles();
     if (draft === state.opk && result.ok) {
       $('plugin-batch-dialog').close();
-      notify(t('插件文件变更已提交。'));
+      notify(t('插件文件变更已提交。'), { kind: 'success' });
     }
   }).then(() => {
     if ($('plugin-batch-dialog').open && state.opk.plan) $('plugin-batch-plan').focus();
@@ -6241,6 +6336,7 @@ async function loadScheduleSettings(preserveDraft = false) {
 }
 async function saveScheduleSettings(event) {
   event.preventDefault();
+  const sourcePage = state.page;
   const settings = state.scheduleSettings?.settings;
   const timezone = $('plugin-schedule-timezone').value;
   if (state.scheduleSaving || !settings?.revision || !timezone || timezone === settings.timezone) return;
@@ -6253,7 +6349,7 @@ async function saveScheduleSettings(event) {
     const result = await api('/api/plugins/schedule', { method: 'PUT', body: { timezone, revision: settings.revision } });
     ++state.scheduleRequest;
     applyScheduleSettings(result, false);
-    notify(t('时区设置已保存，重载插件后生效。'));
+    notify(t('时区设置已保存，重载插件后生效。'), { kind: 'success', page: sourcePage });
   } catch (error) {
     if (!error.authHandled && !error.authObsolete) {
       if (error.status === 409) await loadScheduleSettings();
@@ -6487,6 +6583,7 @@ function suspendPluginPages() {
   renderPluginNavigation();
 }
 async function restorePluginsAfterReload(reloaded = true) {
+  const sourcePage = state.page;
   const pending = state.pluginReload;
   state.pluginReload = null;
   const navigation = pending?.navigation ?? state.navigationGeneration;
@@ -6500,16 +6597,26 @@ async function restorePluginsAfterReload(reloaded = true) {
     if (page) {
       try {
         await openPluginPage(page);
-        if (reloaded) notify(t('插件已重载，当前插件页面已自动重新打开；未保存的内容可能需要重新填写。'));
+        if (reloaded) {
+          notify(t('插件已重载，当前插件页面已自动重新打开；未保存的内容可能需要重新填写。'), {
+            kind: 'success',
+            page: sourcePage,
+          });
+        }
       } catch (error) {
         notifyError(error);
       }
     } else {
       await navigate('plugins');
-      if (reloaded) notify(t('插件已重载，原插件页面已不可用，请从列表重新选择。'));
+      if (reloaded) {
+        notify(t('插件已重载，原插件页面已不可用，请从列表重新选择。'), {
+          kind: 'warning',
+          page: sourcePage,
+        });
+      }
     }
   } else if (hadFrames && reloaded) {
-    notify(t('插件已重载，缓存的插件页面已刷新。'));
+    notify(t('插件已重载，缓存的插件页面已刷新。'), { kind: 'success', page: sourcePage });
   }
 }
 function pluginEffectivePriority(namespace, plugin) {
@@ -6586,6 +6693,7 @@ function priorityCell(namespace, plugin, position) {
   return cell;
 }
 async function savePluginPriority(namespace, priority) {
+  const sourcePage = state.page;
   if (priority !== null && (!Number.isSafeInteger(priority) || priority < 0))
     throw new Error(t('优先级必须是非负整数'));
   if (!state.priorityRevision) throw new Error(state.priorityError || t('插件优先级文件不可编辑'));
@@ -6604,7 +6712,10 @@ async function savePluginPriority(namespace, priority) {
   renderPlugins();
   notify(priority === null
     ? t('已恢复默认优先级')
-    : t('优先级已更新为 {0}，正在热生效', { 0: priority }));
+    : t('优先级已更新为 {0}，正在热生效', { 0: priority }), {
+    kind: 'success',
+    page: sourcePage,
+  });
 }
 // 优先级可能被其它会话改动，弹窗只会在打开时写一次文案；列表重渲染时同步刷新，
 // 避免已打开的菜单一直显示过期的生效优先级。
@@ -6687,9 +6798,10 @@ function pluginMenu(namespace) {
   for (const item of plugin[3] || [])
     $('menu-items').append(
       rawButton(item[0], async () => {
+        const sourcePage = state.page;
         await api('/api/plugin_event', { method: 'POST', body: { namespace, event: item[2] } });
         $('menu-dialog').close();
-        notify(t('已执行：{0}', { 0: item[0] }));
+        notify(t('已执行：{0}', { 0: item[0] }), { kind: 'success', page: sourcePage });
       }),
     );
   if (!plugin[3]?.length) $('menu-items').append(element('p', '此插件没有声明菜单。'));
@@ -6848,7 +6960,7 @@ function renderPluginNavigation() {
     destroyFrame(key);
     unloaded = true;
   }
-  if (unloaded) notify(t('插件页面已卸载。'));
+  if (unloaded) notify(t('插件页面已卸载。'), { kind: 'success' });
   syncPluginSelection();
 }
 function setPluginGroupExpanded(group, expanded) {
@@ -6901,7 +7013,7 @@ function closePluginPage(page) {
   if (!state.frames.has(key)) return;
   const wasActive = state.frameNamespace === page.namespace && state.framePath === page.path;
   destroyFrame(key);
-  notify(t('已关闭插件页面：{0}', { 0: pluginPageLabel(page) }));
+  notify(t('已关闭插件页面：{0}', { 0: pluginPageLabel(page) }), { kind: 'success' });
   if (wasActive) navigate('plugins').catch(notifyError);
 }
 function closePluginPages() {
@@ -6911,7 +7023,7 @@ function closePluginPages() {
   destroyFrames();
   notify(t('已关闭全部插件页面（{0} 个插件，共 {1} 个页面）。', {
     0: pluginCount, 1: count,
-  }));
+  }), { kind: 'success' });
   if (state.page === 'plugin-page') navigate('plugins').catch(notifyError);
 }
 function frameKey(namespace, path) {
@@ -6967,7 +7079,7 @@ function trimFrames() {
   }
   if (dropped) notify(t('插件页面超过保活上限 {0} 个，已释放最久未使用的 {1} 个。', {
     0: limit, 1: dropped,
-  }));
+  }), { kind: 'warning' });
 }
 function showFrame(entry) {
   for (const item of state.frames.values()) {
@@ -7066,7 +7178,7 @@ window.addEventListener('message', async (ev) => {
   const data = ev.data;
   if (data?.type === 'olivos:plugin_auth_required') {
     if (entry.authRetried) {
-      notify(t('插件页面登录恢复失败，请关闭此插件页后重新打开。'));
+      notify(t('插件页面登录恢复失败，请关闭此插件页后重新打开。'), { kind: 'error' });
       return;
     }
     entry.authRetried = true;
@@ -7090,7 +7202,7 @@ window.addEventListener('message', async (ev) => {
   // 同一 request_id 仍在处理中时丢弃重复投递，避免插件页面重发导致事件被执行多次
   if (state.requests.has(data.request_id)) return;
   if (state.requests.size >= 128) {
-    notify(t('插件页面等待回包过多，请刷新页面。'));
+    notify(t('插件页面等待回包过多，请刷新页面。'), { kind: 'error' });
     return;
   }
   try {
@@ -7124,9 +7236,12 @@ function clearAction(kind) {
   state.actions[kind] = null;
   for (const id of actionButtons(kind)) $(id).disabled = false;
 }
-function showActionResult(kind, message) {
+function showActionResult(kind, message, { page = state.page, rejected = false } = {}) {
   // 结果用非阻塞提示条呈现，避免重载这类高频操作反复弹出模态窗口。
-  notify(t('{0}：{1}', { 0: t(kind === 'reload' ? '重载插件' : '检查更新'), 1: message }));
+  notify(t('{0}：{1}', { 0: t(kind === 'reload' ? '重载插件' : '检查更新'), 1: message }), {
+    kind: rejected ? 'error' : 'success',
+    page,
+  });
 }
 function finishAction(kind, result) {
   const pending = state.actions[kind];
@@ -7136,17 +7251,20 @@ function finishAction(kind, result) {
   const { message, rejected } = pending.result;
   clearAction(kind);
   if (rejected && kind === 'reload' && state.pluginReload) restorePluginsAfterReload(false).catch(notifyError);
-  showActionResult(kind, message);
+  showActionResult(kind, message, { page: pending.page, rejected });
 }
 async function runAction(kind, path, progress) {
   if (state.actions[kind]) return;
-  const pending = { startedAt: null, result: null, timer: null };
+  const pending = { startedAt: null, result: null, timer: null, page: state.page };
   state.actions[kind] = pending;
   for (const id of actionButtons(kind)) $(id).disabled = true;
   notify(progress);
   pending.timer = setTimeout(() => {
     clearAction(kind);
-    showActionResult(kind, t('等待操作完成超时，请查看日志确认结果。'));
+    showActionResult(kind, t('等待操作完成超时，请查看日志确认结果。'), {
+      page: pending.page,
+      rejected: true,
+    });
   }, 90000);
   try {
     const result = await api(path, { method: 'POST' });
@@ -7723,8 +7841,12 @@ bind('toggle-path', () => {
   renderPlugins();
 });
 bind('open-plugin-folder', async () => {
+  const sourcePage = state.page;
   const result = await api('/api/plugins/open', { method: 'POST' });
-  notify(t('已在文件管理器中打开插件目录：{0}', { 0: result.path }));
+  notify(t('已在文件管理器中打开插件目录：{0}', { 0: result.path }), {
+    kind: 'success',
+    page: sourcePage,
+  });
 });
 bind('plugin-schedule-timezone', () => renderScheduleSettings(), 'change');
 bind('plugin-schedule-form', saveScheduleSettings, 'submit');

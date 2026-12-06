@@ -1009,6 +1009,126 @@ def test_notifications_and_toast_fit_mobile(browser):
 
 
 @pytest.mark.browser
+def test_notification_page_tolerates_unknown_source_page(browser):
+    driver = browser.driver
+    driver.execute_script("""
+        localStorage.setItem('olivos.webui.notifications', JSON.stringify([{
+          id: 1, time: Date.now(), kind: 'info', message: '坏来源通知', page: '__proto__', read: false,
+        }]));
+        localStorage.removeItem('olivos.webui.notifications.cleared');
+    """)
+    driver.refresh()
+    browser.wait.until(lambda _: browser.find('#shell').is_displayed())
+    browser.click('[data-page="notifications"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.page') == 'notifications')
+    item = driver.execute_script("""
+        const item = document.querySelector('#notification-list .notification-item');
+        return item && {
+          message: item.querySelector('.notification-message').textContent,
+          source: item.querySelector('.notification-source')?.textContent || '',
+        };
+    """)
+    assert item == {'message': '坏来源通知', 'source': '插件页面'}, item
+
+
+@pytest.mark.browser
+def test_notification_kind_and_source_can_be_overridden(browser):
+    driver = browser.driver
+    driver.execute_script("""
+        state.notifications = [];
+        state.notificationClearedAt = 0;
+        localStorage.removeItem('olivos.webui.notifications');
+        localStorage.removeItem('olivos.webui.notifications.cleared');
+        updateNotificationBadge();
+        notify('后台保存完成', {kind: 'success', page: 'accounts'});
+        notify('后台保存失败', {kind: 'error', page: 'accounts'});
+    """)
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.querySelectorAll('#toast-stack .toast').length === 2"))
+    toasts = driver.execute_script("""
+        return [...document.querySelectorAll('#toast-stack .toast')].map((toast) => ({
+          kind: toast.dataset.kind,
+          role: toast.getAttribute('role'),
+        }));
+    """)
+    assert toasts == [
+        {'kind': 'success', 'role': 'status'},
+        {'kind': 'error', 'role': 'alert'},
+    ], toasts
+    items = driver.execute_script(
+        "return state.notifications.map((item) => ({kind: item.kind, page: item.page}))")
+    assert items == [
+        {'kind': 'success', 'page': 'accounts'},
+        {'kind': 'error', 'page': 'accounts'},
+    ], items
+
+
+@pytest.mark.browser
+def test_toast_stays_visible_when_focus_leaves_while_hovered(browser):
+    driver = browser.driver
+    driver.execute_script("notify('悬停中的通知')")
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.querySelectorAll('#toast-stack .toast').length === 1"))
+    driver.execute_script("""
+        const toast = document.querySelector('#toast-stack .toast');
+        toast.dispatchEvent(new MouseEvent('mouseenter'));
+        toast.querySelector('.toast-close').focus();
+        document.activeElement.blur();
+    """)
+    time.sleep(5.2)
+    assert driver.execute_script(
+        "return document.querySelectorAll('#toast-stack .toast').length") == 1
+    browser.click('#toast-stack .toast:last-child .toast-close')
+
+
+@pytest.mark.browser
+def test_logout_clears_active_toasts(browser):
+    driver = browser.driver
+    driver.execute_script("notify('旧会话提示')")
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.querySelectorAll('#toast-stack .toast').length === 1"))
+    browser.click('#logout')
+    browser.wait.until(lambda _: browser.find('#login').is_displayed())
+    assert not driver.find_elements('css selector', '#toast-stack .toast')
+
+
+@pytest.mark.browser
+def test_notifications_sync_and_clear_across_tabs(browser):
+    driver = browser.driver
+    driver.execute_script("""
+        state.notifications = [];
+        state.notificationClearedAt = 0;
+        localStorage.removeItem('olivos.webui.notifications');
+        localStorage.removeItem('olivos.webui.notifications.cleared');
+        updateNotificationBadge();
+    """)
+    first = driver.current_window_handle
+    driver.execute_script("window.open(location.href, '_blank')")
+    browser.wait.until(lambda _: len(driver.window_handles) == 2)
+    second = next(handle for handle in driver.window_handles if handle != first)
+    driver.switch_to.window(second)
+    browser.wait.until(lambda _: browser.find('#shell').is_displayed())
+    driver.execute_script("notify('来自标签页 B')")
+    driver.switch_to.window(first)
+    browser.wait.until(lambda _: driver.execute_script(
+        "return state.notifications.some((item) => item.message === '来自标签页 B')"))
+    driver.execute_script("notify('来自标签页 A')")
+    driver.switch_to.window(second)
+    browser.wait.until(lambda _: driver.execute_script('return state.notifications.length === 2'))
+    driver.execute_script("""
+        window.confirm = () => true;
+        clearNotifications();
+    """)
+    driver.switch_to.window(first)
+    browser.wait.until(lambda _: driver.execute_script('return state.notifications.length === 0'))
+    assert driver.execute_script(
+        "return document.getElementById('notification-badge').hidden") is True
+    driver.switch_to.window(second)
+    driver.close()
+    driver.switch_to.window(first)
+
+
+@pytest.mark.browser
 def test_refresh_restores_selected_plugin_page(browser):
     browser.select('webui/settings/index.html')
     browser.driver.switch_to.default_content()
@@ -2629,6 +2749,13 @@ def test_mobile_qr_background_completion_waits_for_foreground_and_shows_notice(
     manager = browser.host.qr_bind_manager
     create = manager.create_session
     monkeypatch.setattr(manager, 'create_session', lambda: dict(create(), poll_interval=60))
+    driver.execute_script("""
+        state.notifications = [];
+        state.notificationClearedAt = 0;
+        localStorage.removeItem('olivos.webui.notifications');
+        localStorage.removeItem('olivos.webui.notifications.cleared');
+        updateNotificationBadge();
+    """)
     quick_account_qr(browser)
     browser.wait.until(lambda _: browser.find('#qr-qq-jump').is_displayed())
 
@@ -2654,6 +2781,9 @@ def test_mobile_qr_background_completion_waits_for_foreground_and_shows_notice(
     browser.wait.until(lambda _: browser.host.account_path.is_file() and not browser.text('#accounts-dirty'))
     browser.wait.until(lambda _: '已添加' in toast_text(browser))
     assert account_qr.remote.app_id in toast_text(browser)
+    messages = driver.execute_script("return state.notifications.map((item) => item.message)")
+    assert len([message for message in messages if '已添加' in message]) == 1, messages
+    assert not any('账号已保存' in message for message in messages), messages
     assert_no_qq_jump(browser)
 
 
