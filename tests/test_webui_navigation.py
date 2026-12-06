@@ -1058,7 +1058,7 @@ def test_notification_cards_and_toasts_use_inset_accent_bars(browser):
             };
         """)
 
-    for theme_id in ('classic', 'fluent', 'console', 'dashboard', 'olivos-tech'):
+    for theme_id in ('classic', 'fluent', 'console', 'dashboard', 'olivos-tech', 'olivos-neo-brutalism'):
         driver.execute_script(
             "OlivOSThemes.apply(arguments[0]); notify('侧条样式通知 ' + arguments[0])", theme_id)
         browser.wait.until(lambda _, target=theme_id: driver.execute_script(
@@ -1258,11 +1258,13 @@ def test_theme_page_switches_builtin_themes_and_modes(browser):
         }));
     """)
     assert [card['id'] for card in cards] == [
-        'classic', 'fluent', 'console', 'dashboard', 'olivos-tech',
+        'classic', 'fluent', 'console', 'dashboard', 'olivos-tech', 'olivos-neo-brutalism',
     ]
-    assert [card['name'] for card in cards] == ['经典', 'Fluent', '终端', '仪表', '青果科技']
+    assert [card['name'] for card in cards] == [
+        '经典', 'Fluent', '终端', '仪表', '青果科技', '青果新粗野派',
+    ]
     assert cards[0]['checked'] == 'true'
-    assert [card['darkOnly'] for card in cards] == ['false', 'false', 'true', 'true', 'false']
+    assert [card['darkOnly'] for card in cards] == ['false', 'false', 'true', 'true', 'false', 'false']
 
     browser.click('#theme-list .theme-card[data-theme-id="console"]')
     browser.wait.until(lambda _: driver.execute_script(
@@ -1385,6 +1387,7 @@ def test_theme_descriptions_are_localized(browser):
         '直来直去，属于极客的终端',
         '深夜，仪表盘与监控室老大爷',
         '只需将技术方法应用',
+        '打破惯性，领先半步',
     ]
     driver.execute_script("document.querySelector('#sidebar [data-language-toggle]').click()")
     browser.wait.until(lambda _: driver.execute_script(
@@ -1395,6 +1398,7 @@ def test_theme_descriptions_are_localized(browser):
         'No-nonsense, a terminal for geeks.',
         'Late at night, the dashboard and the old-timer in the control room.',
         'Just apply the technical method',
+        'Break the pattern. Stay a step ahead.',
     ])
 
 
@@ -1493,6 +1497,7 @@ def test_theme_previews_show_component_details(browser):
     radii = {
         'classic': '8px', 'fluent': '8px', 'console': '0px', 'dashboard': '10px',
         'olivos-tech': '0px',
+        'olivos-neo-brutalism': '0px',
     }
     assert [preview['id'] for preview in previews] == list(radii), previews
     for preview in previews:
@@ -1522,6 +1527,7 @@ def test_theme_tokens_drive_shapes_and_fonts(browser):
         'console': ('0px', '0px', 'Cascadia Mono'),
         'dashboard': ('8px', '10px', 'Segoe UI'),
         'olivos-tech': ('0px', '0px', 'Segoe UI'),
+        'olivos-neo-brutalism': ('0px', '0px', 'Segoe UI'),
     }
     for theme_id, (segmented, surface, font_marker) in expectations.items():
         browser.click(f'#theme-list .theme-card[data-theme-id="{theme_id}"]')
@@ -1669,11 +1675,190 @@ def test_tech_theme_cards_keep_complete_selection_outline(browser):
           selectedChecked: selected.getAttribute('aria-checked'),
         };
     """)
-    assert len(values['clips']) == 5, values
+    assert len(values['clips']) == 6, values
     assert set(values['clips']) == {'none'}, values
     assert values['selectedBorder'] == '1px', values
     assert values['selectedShadow'] != 'none' and 'inset' in values['selectedShadow'], values
     assert values['selectedChecked'] == 'true', values
+
+
+@pytest.mark.browser
+def test_neo_brutalism_theme_is_light_only(browser):
+    driver = browser.driver
+    set_viewport(browser, 1280, 900)
+    driver.execute_script("""
+        localStorage.removeItem('olivos.webui.theme');
+        localStorage.removeItem('olivos.webui.theme.id');
+    """)
+    driver.refresh()
+    browser.wait.until(lambda _: browser.find('#shell').is_displayed())
+    browser.click('[data-page="themes"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.page') == 'themes')
+    driver.execute_script("OlivOSThemes.setMode('dark')")
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.documentElement.dataset.theme === 'dark'"))
+
+    browser.click('#theme-list .theme-card[data-theme-id="olivos-neo-brutalism"]')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.documentElement.dataset.themeId === 'olivos-neo-brutalism'"))
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.getElementById('theme-current').textContent.includes('浅色专用')"))
+    values = driver.execute_script("""
+        const card = document.querySelector(
+          '#theme-list .theme-card[data-theme-id="olivos-neo-brutalism"]');
+        const name = card.querySelector('.theme-card-name');
+        const badge = card.querySelector('.theme-card-badge');
+        const nameRect = name.getBoundingClientRect();
+        const badgeRect = badge.getBoundingClientRect();
+        const current = OlivOSThemes.current();
+        return {
+          scheme: document.documentElement.dataset.theme,
+          mode: current.mode,
+          lightOnly: current.lightOnly,
+          darkOnly: current.darkOnly,
+          darkAttr: card.dataset.darkOnly,
+          lightAttr: card.dataset.lightOnly,
+          badge: badge.textContent,
+          name: name.textContent,
+          currentText: document.getElementById('theme-current').textContent,
+          disabledModes: document.querySelectorAll('#theme-mode-switch button:disabled').length,
+          toggleDisabled: document.querySelector('#sidebar [data-theme-toggle]').disabled,
+          previewScheme: card.querySelector('.theme-preview').dataset.previewScheme,
+          noNameOverlap: nameRect.right <= badgeRect.left + 0.5,
+          noCardOverflow: card.scrollWidth <= card.clientWidth + 1,
+        };
+    """)
+    assert values['scheme'] == 'light', values
+    assert values['mode'] == 'dark', values
+    assert values['lightOnly'] is True and values['darkOnly'] is False, values
+    assert values['darkAttr'] == 'false' and values['lightAttr'] == 'true', values
+    assert values['badge'] == '浅色专用', values
+    assert values['name'] == '青果新粗野派', values
+    assert values['disabledModes'] == 3 and values['toggleDisabled'] is True, values
+    assert values['previewScheme'] == 'light', values
+    assert values['noNameOverlap'] is True and values['noCardOverflow'] is True, values
+
+    browser.click('#theme-list .theme-card[data-theme-id="classic"]')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.documentElement.dataset.themeId === 'classic'"))
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.documentElement.dataset.theme === 'dark'"))
+    assert driver.execute_script(
+        "return document.querySelector('#sidebar [data-theme-toggle]').disabled") is False
+
+
+@pytest.mark.browser
+def test_neo_brutalism_primary_button_matches_selected_navigation(browser):
+    from selenium.webdriver.common.action_chains import ActionChains
+    from selenium.webdriver.common.by import By
+
+    driver = browser.driver
+    driver.execute_script("OlivOSThemes.apply('olivos-neo-brutalism')")
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.documentElement.dataset.themeId === 'olivos-neo-brutalism'"))
+    driver.execute_script("""
+        const button = document.createElement('button');
+        button.id = 'neo-button-probe';
+        button.className = 'primary';
+        button.type = 'button';
+        button.textContent = '快速开始';
+        button.style.position = 'fixed';
+        button.style.left = '24px';
+        button.style.top = '180px';
+        button.style.zIndex = '4000';
+        document.body.append(button);
+    """)
+    button = driver.find_element(By.ID, 'neo-button-probe')
+    default = driver.execute_script("""
+        const style = getComputedStyle(document.getElementById('neo-button-probe'));
+        return {
+          radius: style.borderTopLeftRadius,
+          border: style.borderTopColor,
+          background: style.backgroundColor,
+          color: style.color,
+          shadow: style.boxShadow,
+        };
+    """)
+    assert default['radius'] == '0px', default
+    assert default['background'] == 'rgb(0, 160, 234)', default
+    assert default['border'] == 'rgb(11, 13, 15)', default
+    assert default['color'] == 'rgb(11, 13, 15)', default
+    assert default['shadow'] != 'none' and 'inset' in default['shadow'], default
+    assert '3px 3px 0px' not in default['shadow'], default
+
+    ActionChains(driver).move_to_element(button).perform()
+    browser.wait.until(lambda _: driver.execute_script("""
+        const style = getComputedStyle(document.getElementById('neo-button-probe'));
+        return style.backgroundColor === 'rgb(39, 187, 255)' && style.color === 'rgb(11, 13, 15)';
+    """))
+    hover = driver.execute_script("""
+        const style = getComputedStyle(document.getElementById('neo-button-probe'));
+        return { background: style.backgroundColor, color: style.color, shadow: style.boxShadow };
+    """)
+    assert hover['background'] == 'rgb(39, 187, 255)', hover
+    assert hover['color'] == 'rgb(11, 13, 15)', hover
+    assert '3px 3px 0px' in hover['shadow'] and hover['shadow'] != default['shadow'], hover
+
+    driver.execute_script("""
+        const button = document.createElement('button');
+        button.id = 'neo-secondary-probe';
+        button.type = 'button';
+        button.textContent = '刷新';
+        button.style.position = 'fixed';
+        button.style.left = '24px';
+        button.style.top = '240px';
+        button.style.zIndex = '4000';
+        document.querySelector('#page-scroll > .page:not([hidden])').append(button);
+    """)
+    secondary = driver.find_element(By.ID, 'neo-secondary-probe')
+    secondary_default = driver.execute_script(
+        "return getComputedStyle(document.getElementById('neo-secondary-probe')).boxShadow")
+    assert secondary_default == 'none', secondary_default
+    ActionChains(driver).move_to_element(secondary).perform()
+    browser.wait.until(lambda _: driver.execute_script(
+        "return getComputedStyle(document.getElementById('neo-secondary-probe')).boxShadow.includes('3px 3px 0px')"))
+    driver.execute_script("""
+        document.getElementById('neo-button-probe')?.remove();
+        document.getElementById('neo-secondary-probe')?.remove();
+    """)
+
+
+@pytest.mark.browser
+def test_neo_brutalism_hover_shadow_scope(browser):
+    from selenium.webdriver.common.action_chains import ActionChains
+    from selenium.webdriver.common.by import By
+
+    driver = browser.driver
+    driver.execute_script("OlivOSThemes.apply('olivos-neo-brutalism')")
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.documentElement.dataset.themeId === 'olivos-neo-brutalism'"))
+
+    def hover_shadow(selector):
+        element = driver.find_element(By.CSS_SELECTOR, selector)
+        ActionChains(driver).move_to_element(element).perform()
+        return driver.execute_script(
+            "return getComputedStyle(document.querySelector(arguments[0])).boxShadow", selector)
+
+    browser.click('[data-page="logs"]')
+    browser.wait.until(lambda _: browser.find('#logs').is_displayed())
+    assert '3px 3px 0px' not in hover_shadow('#log-level-filter [data-log-level="0"]')
+
+    driver.execute_script("""
+        const page = document.querySelector('#page-scroll > .page:not([hidden])');
+        const probe = document.createElement('button');
+        probe.id = 'neo-performance-probe';
+        probe.className = 'performance-category';
+        probe.type = 'button';
+        probe.textContent = 'CPU';
+        page.append(probe);
+    """)
+    assert '3px 3px 0px' not in hover_shadow('#neo-performance-probe')
+    driver.execute_script("document.getElementById('neo-performance-probe')?.remove()")
+
+    driver.execute_script("navigate('dashboard')")
+    browser.wait.until(lambda _: browser.find('#dashboard').is_displayed())
+    assert '3px 3px 0px' not in hover_shadow('#navigation [data-page="notifications"]')
+    assert '3px 3px 0px' in hover_shadow('#check-update')
 
 
 @pytest.mark.browser
@@ -1726,7 +1911,7 @@ def test_switch_thumb_uses_same_corner_radius_as_track(browser):
         track.id = 'theme-switch-probe';
         document.body.append(track);
     """)
-    for theme_id in ('classic', 'fluent', 'console', 'dashboard', 'olivos-tech'):
+    for theme_id in ('classic', 'fluent', 'console', 'dashboard', 'olivos-tech', 'olivos-neo-brutalism'):
         driver.execute_script('OlivOSThemes.apply(arguments[0])', theme_id)
         browser.wait.until(lambda _, target=theme_id: driver.execute_script(
             "return document.documentElement.dataset.themeId === arguments[0]", target))
@@ -1781,7 +1966,7 @@ def test_theme_switch_preserves_page_layout(browser):
         """)
 
     baseline = metrics()
-    for theme_id in ('classic', 'fluent', 'console', 'dashboard', 'olivos-tech'):
+    for theme_id in ('classic', 'fluent', 'console', 'dashboard', 'olivos-tech', 'olivos-neo-brutalism'):
         browser.click(f'#theme-list .theme-card[data-theme-id="{theme_id}"]')
         browser.wait.until(lambda _, target=theme_id: driver.execute_script(
             "return document.documentElement.dataset.themeId === arguments[0]", target))
@@ -1821,7 +2006,7 @@ def test_theme_switch_preserves_dashboard_layout(browser):
         """)
 
     baseline = snapshot()
-    for theme_id in ('classic', 'fluent', 'console', 'dashboard', 'olivos-tech'):
+    for theme_id in ('classic', 'fluent', 'console', 'dashboard', 'olivos-tech', 'olivos-neo-brutalism'):
         driver.execute_script('OlivOSThemes.apply(arguments[0])', theme_id)
         browser.wait.until(lambda _, target=theme_id: driver.execute_script(
             "return document.documentElement.dataset.themeId === arguments[0]", target))
@@ -1851,6 +2036,7 @@ def test_theme_component_tokens_are_themed(browser):
         'console': ('#101215', '#101215', '#63cfff', '#d6dbe0'),
         'dashboard': ('#0c1019', '#161d2b', '#63cfff', '#ffffff'),
         'olivos-tech': ('#003b55', '#003b55', '#27bbff', '#ffffff'),
+        'olivos-neo-brutalism': ('#fffdf6', '#e5e0d5', '#006c98', '#fffdf6'),
     }
     for theme_id, (sidebar, segmented, chart, switch) in expectations.items():
         browser.click(f'#theme-list .theme-card[data-theme-id="{theme_id}"]')
@@ -1890,6 +2076,7 @@ def test_theme_navigation_indicator_uses_theme_tokens(browser):
         'console': ('0px', '0px'),
         'dashboard': ('3px', '999px'),
         'olivos-tech': ('0px', '0px'),
+        'olivos-neo-brutalism': ('0px', '0px'),
     }
     for theme_id, (width, radius) in expectations.items():
         browser.click(f'#theme-list .theme-card[data-theme-id="{theme_id}"]')
@@ -2178,7 +2365,7 @@ def test_sidebar_surfaces_share_active_navigation_corner_radius(browser):
     driver = browser.driver
     browser.click('[data-page="themes"]')
     browser.wait.until(lambda _: driver.execute_script('return state.page') == 'themes')
-    for theme_id in ('classic', 'fluent', 'console', 'dashboard', 'olivos-tech'):
+    for theme_id in ('classic', 'fluent', 'console', 'dashboard', 'olivos-tech', 'olivos-neo-brutalism'):
         driver.execute_script('OlivOSThemes.apply(arguments[0])', theme_id)
         browser.wait.until(lambda _, target=theme_id: driver.execute_script(
             "return document.documentElement.dataset.themeId === arguments[0]", target))

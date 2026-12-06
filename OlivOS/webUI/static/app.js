@@ -498,6 +498,11 @@ function renderThemes() {
       0: current.name,
       1: schemeLabel,
     });
+  } else if (current.lightOnly) {
+    $('theme-current').textContent = t('当前主题：{0} · {1}（浅色专用）', {
+      0: current.name,
+      1: schemeLabel,
+    });
   } else {
     $('theme-current').textContent = current.mode === 'system'
       ? t('当前主题：{0} · {1}（跟随系统）', { 0: current.name, 1: schemeLabel })
@@ -505,8 +510,9 @@ function renderThemes() {
   }
 
   modeHost.replaceChildren();
-  modeHost.setAttribute('aria-disabled', String(Boolean(current.darkOnly)));
-  const displayMode = current.darkOnly ? 'dark' : current.mode;
+  const forcedScheme = Boolean(current.darkOnly || current.lightOnly);
+  modeHost.setAttribute('aria-disabled', String(forcedScheme));
+  const displayMode = current.darkOnly ? 'dark' : current.lightOnly ? 'light' : current.mode;
   const modes = [
     ['system', '跟随系统'],
     ['light', '浅色'],
@@ -518,10 +524,10 @@ function renderThemes() {
       class: displayMode === value ? 'active' : '',
       'aria-pressed': String(displayMode === value),
     });
-    if (current.darkOnly) {
+    if (forcedScheme) {
       button.disabled = true;
       button.setAttribute('aria-disabled', 'true');
-      button.title = t('此主题仅提供深色外观');
+      button.title = t(current.darkOnly ? '此主题仅提供深色外观' : '此主题仅提供浅色外观');
     }
     button.addEventListener('click', () => window.OlivOSThemes.setMode(value));
     modeHost.append(button);
@@ -536,11 +542,12 @@ function renderThemes() {
       'aria-checked': String(theme.id === current.id),
       'data-theme-id': theme.id,
       'data-dark-only': String(Boolean(theme.darkOnly)),
+      'data-light-only': String(Boolean(theme.lightOnly)),
     });
     const preview = element('span', null, {
       class: 'theme-preview',
       'data-theme-preview': theme.id,
-      'data-preview-scheme': theme.darkOnly ? 'dark' : current.scheme,
+      'data-preview-scheme': theme.darkOnly ? 'dark' : theme.lightOnly ? 'light' : current.scheme,
       'aria-hidden': 'true',
     });
     const previewSidebar = element('span', null, { class: 'theme-preview-sidebar' });
@@ -576,6 +583,8 @@ function renderThemes() {
     head.append(rawElement('span', theme.name, { class: 'theme-card-name' }));
     if (theme.darkOnly) {
       head.append(rawElement('span', t('深色专用'), { class: 'theme-card-badge' }));
+    } else if (theme.lightOnly) {
+      head.append(rawElement('span', t('浅色专用'), { class: 'theme-card-badge' }));
     }
     if (theme.id === current.id) {
       head.append(rawElement('span', '✓', { class: 'theme-card-check' }));

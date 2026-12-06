@@ -626,6 +626,101 @@
   --motion-scale: 1;
 }
 
+/* OlivOS Neo-Brutalism（浅色专用） */
+:root[data-theme-id='olivos-neo-brutalism'] {
+  color-scheme: light;
+  --bg: #f3f0e7;
+  --bg-image: radial-gradient(#0b0d0f14 1px, transparent 1px);
+  --bg-size: 18px 18px;
+  --panel: #fffdf6;
+  --panel-image: none;
+  --sidebar-bg: #fffdf6;
+  --popover: #fffdf6;
+  --control-bg: #fffdf6;
+  --text: #0b0d0f;
+  --muted: #5b5a55;
+  --line: #0b0d0f;
+  --accent: #00a0ea;
+  --brand: #006c98;
+  --primary-bg: #fffdf6;
+  --primary-hover: #27bbff;
+  --primary-border: #00a0ea4d;
+  --primary-text: #006c98;
+  --hover: #e4f6ff;
+  --selected-bg: #00a0ea;
+  --selected-text: #0b0d0f;
+  --selection-bg: #00a0ea66;
+  --selection-text: #0b0d0f;
+  --cached-bg: #ece7db;
+  --cached-text: #5b5a55;
+  --danger: #a51f39;
+  --danger-bg: #fbe4e8;
+  --danger-border: #c7354f;
+  --success: #006b45;
+  --on-accent: #0b0d0f;
+  --switch-thumb: #fffdf6;
+  --overlay: #0b0d0f66;
+  --control-bg-active: #d9f2ff;
+  --control-focus-ring: #00a0ea80;
+  --toast-success: #006b45;
+  --toast-warning: #9a6200;
+  --toast-error: #a51f39;
+  --log-level-trace: #5b5a55;
+  --log-level-debug: #006c98;
+  --log-level-warn: #9a6200;
+  --log-level-error: #a51f39;
+  --log-level-fatal: #8a145e;
+  --chart-disk: #006c98;
+  --chart-swap: #00a0ea;
+  --chart-swap-out: #a51f39;
+  --chart-machine-load: #9a6200;
+  --chart-process-cpu: #006b45;
+  --chart-process-memory: #6f3ab5;
+  --chart-disk-read: #006c98;
+  --chart-disk-write: #6f3ab5;
+  --radius-xs: 0px;
+  --radius-sm: 0px;
+  --radius-control: 0px;
+  --radius-segmented: 0px;
+  --radius-panel: 0px;
+  --radius-surface: 0px;
+  --radius-card: 0px;
+  --radius-badge: 0px;
+  --radius-bubble: 0px;
+  --radius-pill: 0px;
+  --border-style: solid;
+  --shadow-small: 3px 3px 0 #0b0d0f;
+  --shadow-dialog: 4px 4px 0 #0b0d0f;
+  --menu-shadow: 4px 4px 0 #0b0d0f;
+  --font-ui: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei",
+    "PingFang SC", system-ui, sans-serif;
+  --font-display: "Bahnschrift", "Segoe UI Variable Display", "Segoe UI", "Microsoft YaHei UI",
+    "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", "JetBrains Mono", Consolas, monospace;
+  --font-mono-cn: "Cascadia Mono", "JetBrains Mono", Consolas, "Microsoft YaHei UI",
+    "Microsoft YaHei", monospace;
+  --font-mono-ui: "Cascadia Mono", "JetBrains Mono", Consolas, ui-monospace, monospace;
+  --segmented-bg: #e5e0d5;
+  --nav-active-bg: #00a0ea;
+  --nav-active-border: #0b0d0f;
+  --nav-active-text: #0b0d0f;
+  --nav-hover-bg: #e4f6ff;
+  --nav-indicator-width: 0;
+  --nav-indicator-inset-block: 0px;
+  --nav-indicator-radius: 0;
+  --nav-indicator-bg: var(--accent);
+  --nav-indicator-glow: none;
+  --log-indicator-border: var(--line);
+  --log-indicator-bg: var(--log-level-color);
+  --log-indicator-width: 4px;
+  --log-indicator-inset-block: 0px;
+  --log-indicator-radius: 0;
+  --log-indicator-glow: none;
+  --focus-ring-width: 2px;
+  --icon-stroke-width: 2;
+  --motion-scale: 1;
+}
+
 /* 主题页预览块 */
 [data-theme-preview='classic'] {
   --preview-bg: #f5f6f8;
@@ -787,6 +882,31 @@
   --preview-chip-text: #00141f;
 }
 
+[data-theme-preview='olivos-neo-brutalism'] {
+  --preview-bg: #f3f0e7;
+  --preview-panel: #fffdf6;
+  --preview-accent: #00a0ea;
+  --preview-text: #0b0d0f;
+  --preview-radius: 0px;
+  --preview-font: "Bahnschrift", "Segoe UI Variable Display", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  --preview-sidebar: #fffdf6;
+  --preview-muted: #5b5a55;
+  --preview-line: #0b0d0f;
+  --preview-nav-active: #00a0ea;
+  --preview-nav-text: #0b0d0f;
+  --preview-button-bg: #fffdf6;
+  --preview-button-text: #006c98;
+  --preview-chip-bg: #00a0ea;
+  --preview-chip-text: #0b0d0f;
+  --preview-control-radius: 0px;
+  --preview-pill-radius: 0px;
+  --preview-dot-radius: 0px;
+  --preview-level-radius: 0px;
+  --preview-indicator-width: 0px;
+  --preview-indicator-inset: 0px;
+  --preview-indicator-radius: 0px;
+}
+
 /* ---------- 组件特化：只改变外观，不改变布局 ---------- */
 
 /* Classic 沿用原配色，采用 console 的日志/状态语气 */
@@ -910,5 +1030,104 @@
 }
 :root[data-theme-id='olivos-tech'] .log-card-time,
 :root[data-theme-id='olivos-tech'] .log-card-source {
+  font-family: var(--font-mono);
+}
+
+/* OlivOS Neo-Brutalism：纸墨硬边、参考站按钮与方形控件 */
+:root[data-theme-id='olivos-neo-brutalism'] nav h2 {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+:root[data-theme-id='olivos-neo-brutalism'] #page-title {
+  font-family: var(--font-display);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+}
+:root[data-theme-id='olivos-neo-brutalism'] #navigation button.active {
+  box-shadow: var(--shadow-small), inset 0 0 0 1px var(--text);
+}
+:root[data-theme-id='olivos-neo-brutalism'] #navigation button.active::after {
+  content: '/';
+  position: absolute;
+  right: 12px;
+  color: currentColor;
+  font-family: var(--font-mono);
+  font-size: 15px;
+  font-weight: 500;
+  opacity: 0.75;
+  pointer-events: none;
+}
+:root[data-theme-id='olivos-neo-brutalism'] #shell[data-sidebar-collapsed='true']
+  #navigation button.active::after {
+  display: none;
+}
+:root[data-theme-id='olivos-neo-brutalism'] #shell > main > header,
+:root[data-theme-id='olivos-neo-brutalism'] .sidebar-head {
+  box-shadow: inset 0 -1px 0 var(--text);
+}
+:root[data-theme-id='olivos-neo-brutalism'] .sidebar-footer {
+  box-shadow: inset 0 1px 0 var(--text);
+}
+:root[data-theme-id='olivos-neo-brutalism'] .theme-card {
+  box-shadow: var(--shadow-small), inset 0 0 0 1px var(--text);
+}
+:root[data-theme-id='olivos-neo-brutalism'] .theme-card[aria-checked='true'] {
+  border-color: var(--accent);
+  box-shadow: var(--shadow-small), inset 0 0 0 1px var(--accent);
+}
+:root[data-theme-id='olivos-neo-brutalism'] .theme-card-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+:root[data-theme-id='olivos-neo-brutalism'] .card,
+:root[data-theme-id='olivos-neo-brutalism'] .performance-panel,
+:root[data-theme-id='olivos-neo-brutalism'] .opk-card {
+  box-shadow: var(--shadow-small), inset 0 0 0 1px var(--text);
+}
+:root[data-theme-id='olivos-neo-brutalism'] button.primary,
+:root[data-theme-id='olivos-neo-brutalism'] .button-link.primary {
+  border-color: var(--text);
+  border-radius: 0;
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: inset 0 0 0 1px var(--text);
+}
+:root[data-theme-id='olivos-neo-brutalism'] button.primary:hover:not(:disabled),
+:root[data-theme-id='olivos-neo-brutalism'] .button-link.primary:hover {
+  border-color: var(--text);
+  background: var(--primary-hover);
+  color: var(--on-accent);
+  box-shadow:
+    inset 0 0 0 1px var(--text),
+    3px 3px 0 var(--text);
+}
+:root[data-theme-id='olivos-neo-brutalism'] button.primary:active:not(:disabled) {
+  background: var(--primary-hover);
+  color: var(--on-accent);
+  transform: translate(1px, 1px);
+  box-shadow:
+    inset 0 0 0 1px var(--text),
+    2px 2px 0 var(--text);
+}
+:root[data-theme-id='olivos-neo-brutalism'] #page-scroll button:not(.segmented-switch button):not(.performance-window-switch button):not(.performance-category):not(.theme-card):not(.terminal-drawer-list button):not(.active):hover:not(:disabled),
+:root[data-theme-id='olivos-neo-brutalism'] #page-scroll .button-link:not(.primary):hover {
+  box-shadow: 3px 3px 0 var(--text);
+}
+:root[data-theme-id='olivos-neo-brutalism'] #page-scroll button:not(.segmented-switch button):not(.performance-window-switch button):not(.performance-category):not(.theme-card):not(.terminal-drawer-list button):not(.active):active:not(:disabled) {
+  transform: translate(1px, 1px);
+  box-shadow: 2px 2px 0 var(--text);
+}
+:root[data-theme-id='olivos-neo-brutalism'] .switch:checked::before {
+  background: var(--on-accent);
+}
+:root[data-theme-id='olivos-neo-brutalism'] input[type='radio'],
+:root[data-theme-id='olivos-neo-brutalism'] input[type='radio']::before,
+:root[data-theme-id='olivos-neo-brutalism'] .performance-category-icon {
+  border-radius: 0;
+}
+:root[data-theme-id='olivos-neo-brutalism'] .log-card-time,
+:root[data-theme-id='olivos-neo-brutalism'] .log-card-source {
   font-family: var(--font-mono);
 }

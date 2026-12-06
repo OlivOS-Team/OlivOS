@@ -15,6 +15,7 @@
     { id: 'console', name: '终端', description: '直来直去，属于极客的终端', darkOnly: true },
     { id: 'dashboard', name: '仪表', description: '深夜，仪表盘与监控室老大爷', darkOnly: true },
     { id: 'olivos-tech', name: '青果科技', description: '只需将技术方法应用' },
+    { id: 'olivos-neo-brutalism', name: '青果新粗野派', description: '打破惯性，领先半步', lightOnly: true },
   ];
   let mode = 'system';
   let themeId = defaultThemeId;
@@ -46,11 +47,14 @@
       name: t(theme.name),
       description: t(theme.description),
       darkOnly: Boolean(theme.darkOnly),
+      lightOnly: Boolean(theme.lightOnly),
     };
   }
 
   function effectiveScheme() {
-    if (currentTheme().darkOnly) return 'dark';
+    const theme = currentTheme();
+    if (theme.darkOnly) return 'dark';
+    if (theme.lightOnly) return 'light';
     return mode === 'system' ? (systemTheme.matches ? 'dark' : 'light') : mode;
   }
 
@@ -58,13 +62,18 @@
     const theme = currentTheme();
     const scheme = effectiveScheme();
     const dark = scheme === 'dark';
-    const label = theme.darkOnly ? t('深色专用') : dark ? t('深色模式') : t('浅色模式');
-    const action = theme.darkOnly ? t('此主题仅提供深色外观') : dark ? t('切换到浅色模式') : t('切换到深色模式');
+    const forced = Boolean(theme.darkOnly || theme.lightOnly);
+    const label = theme.darkOnly ? t('深色专用')
+      : theme.lightOnly ? t('浅色专用')
+        : dark ? t('深色模式') : t('浅色模式');
+    const action = theme.darkOnly ? t('此主题仅提供深色外观')
+      : theme.lightOnly ? t('此主题仅提供浅色外观')
+        : dark ? t('切换到浅色模式') : t('切换到深色模式');
     document.documentElement.dataset.theme = scheme;
     document.documentElement.dataset.themeId = themeId;
     document.querySelectorAll('[data-theme-toggle]').forEach((button) => {
-      button.disabled = Boolean(theme.darkOnly);
-      button.setAttribute('aria-disabled', String(Boolean(theme.darkOnly)));
+      button.disabled = forced;
+      button.setAttribute('aria-disabled', String(forced));
       button.setAttribute('aria-pressed', String(dark));
       button.setAttribute('aria-label', action);
       button.title = action;
@@ -77,12 +86,13 @@
         mode,
         scheme,
         darkOnly: Boolean(theme.darkOnly),
+        lightOnly: Boolean(theme.lightOnly),
       },
     }));
   }
 
   function setMode(next) {
-    if (currentTheme().darkOnly) return;
+    if (currentTheme().darkOnly || currentTheme().lightOnly) return;
     if (!modes.includes(next) || next === mode) return;
     mode = next;
     try {
@@ -105,7 +115,7 @@
   }
 
   function toggleTheme() {
-    if (currentTheme().darkOnly) return;
+    if (currentTheme().darkOnly || currentTheme().lightOnly) return;
     setMode(effectiveScheme() === 'dark' ? 'light' : 'dark');
   }
 
@@ -127,7 +137,7 @@
 
   applyTheme();
   systemTheme.addEventListener('change', () => {
-    if (mode === 'system' && !currentTheme().darkOnly) applyTheme();
+    if (mode === 'system' && !currentTheme().darkOnly && !currentTheme().lightOnly) applyTheme();
   });
   window.addEventListener('storage', (event) => {
     if (event.key !== storageKey && event.key !== themeIdStorageKey && event.key !== null) return;
