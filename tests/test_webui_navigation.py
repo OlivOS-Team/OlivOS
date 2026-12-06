@@ -1119,8 +1119,23 @@ def test_log_message_format_switch_is_single_select(browser):
 def test_custom_select_scrolls_only_when_options_overflow(browser):
     from selenium.webdriver.common.by import By
     driver = browser.driver
+    before = driver.execute_script('''
+        const count = path => performance.getEntriesByName(new URL(path, location.href).href).length;
+        return {accounts: count('/api/accounts'), status: count('/api/status')};
+    ''')
     browser.click('[data-page="accounts"]')
     browser.wait.until(lambda _: browser.find('#accounts').is_displayed())
+    # 等进入账号页触发的 GET /api/accounts 和随后的 GET /api/status 完成，避免更新分类列表覆盖注入的选项。
+    browser.wait.until(lambda _: driver.execute_script('''
+        const entries = path => performance.getEntriesByName(new URL(path, location.href).href);
+        const accounts = entries('/api/accounts');
+        const status = entries('/api/status');
+        return accounts.length > arguments[0].accounts &&
+          status.length > arguments[0].status &&
+          accounts.at(-1).responseEnd > 0 &&
+          status.at(-1).responseEnd > 0 &&
+          status.at(-1).startTime >= accounts.at(-1).responseEnd;
+    ''', before))
     driver.execute_script("""
         const select = document.getElementById('account-category');
         for (let index = 0; index < 20; index += 1) {
@@ -7807,6 +7822,7 @@ def test_collapsed_sidebar_exposes_plugin_pages(browser):
     browser.click('#plugin-links .plugin-link-entry[data-plugin-namespace="single"]')
     browser.wait.until(lambda _: driver.execute_script(
         "return state.page === 'plugin-page' && "
+        "Boolean(state.frame && !state.frame.hidden) && "
         "document.getElementById('shell').dataset.pluginPagesOpen === 'false'"))
     active_count = driver.execute_script('''
         const nav = document.getElementById('plugin-nav-count');
@@ -7902,7 +7918,8 @@ def test_plugin_navigation_drops_removed_page_frame_when_plugin_stays_loaded(bro
     driver = browser.driver
     browser.click(
         '#plugin-links .plugin-link-entry[data-plugin-namespace="multi"][data-plugin-path="webui/index.html"]')
-    browser.wait.until(lambda _: driver.execute_script('return state.frames.size') == 1)
+    browser.wait.until(lambda _: driver.execute_script(
+        'return state.frames.size === 1 && Boolean(state.frame && !state.frame.hidden)'))
 
     # 插件命名空间仍保留，但移除已打开的子页面后，应销毁对应缓存并归零计数。
     result = driver.execute_script('''
