@@ -121,6 +121,14 @@
             </svg>
             <span class="nav-label" data-i18n="日志">日志</span>
           </button>
+          <button data-page="notifications" aria-label="通知" title="通知" data-i18n-aria-label="通知" data-i18n-title="通知">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M6 8a6 6 0 1 1 12 0c0 7 3 7 3 9H3c0-2 3-2 3-9"></path>
+              <path d="M10 21h4"></path>
+            </svg>
+            <span class="nav-label" data-i18n="通知">通知</span>
+            <span id="notification-badge" class="nav-badge" aria-hidden="true" hidden></span>
+          </button>
           <button data-page="performance" aria-label="性能" title="性能" data-i18n-aria-label="性能" data-i18n-title="性能">
             <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
               <path d="M4 18h16M6 15l4-5 3 3 5-8"></path>
@@ -241,10 +249,6 @@
           <span id="connection" role="status" data-i18n="正在连接…">正在连接…</span>
         </header>
         <div id="page-scroll">
-        <div id="notice" hidden>
-          <span id="notice-message" role="status"></span>
-          <button id="notice-close" type="button" aria-label="关闭提示" data-i18n-aria-label="关闭提示" title="关闭提示" data-i18n-title="关闭提示">×</button>
-        </div>
         <section id="dashboard" class="page">
           <div id="status-cards" class="cards"></div>
           <section class="runtime-summary" aria-labelledby="runtime-title">
@@ -929,6 +933,14 @@
             </form>
           </div>
         </section>
+        <section id="notifications" class="page" hidden>
+          <div class="toolbar notification-toolbar">
+            <span id="notification-count"></span>
+            <button id="notification-clear" type="button" data-i18n="清空通知">清空通知</button>
+          </div>
+          <div id="notification-list" class="notification-list" role="list"></div>
+          <p id="notification-empty" class="hint" data-i18n="暂无通知。">暂无通知。</p>
+        </section>
         <section id="plugins" class="page" hidden>
           <div class="toolbar plugin-toolbar">
             <button id="upload-plugin" class="primary" data-i18n="上传插件 (.opk)">上传插件 (.opk)</button>
@@ -992,6 +1004,7 @@
         </div>
       </main>
     </div>
+    <div id="toast-stack" aria-live="polite" aria-atomic="false"></div>
     <dialog id="tk-bridge-dialog" aria-labelledby="tk-bridge-title" aria-describedby="tk-bridge-status">
       <div class="dialog-title">
         <h2 id="tk-bridge-title" data-i18n="可转换为 WebUI 的 GUI 面板">可转换为 WebUI 的 GUI 面板</h2>

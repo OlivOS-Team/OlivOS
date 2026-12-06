@@ -308,7 +308,7 @@ def browser_auth(host, chrome_session):
         assert find('#login-error').text == ''
         assert find('#token').get_attribute('value') == ''
         assert ui.driver.execute_script("return localStorage.getItem('olivos.webui.token') === null")
-        assert not find('#notice').is_displayed()
+        assert not ui.driver.find_elements('css selector', '#toast-stack .toast')
 
     ui.find, ui.login, ui.logged_out, ui.restart, ui.open_browser = find, login, logged_out, restart, open_browser
     try:
@@ -493,7 +493,7 @@ def test_late_authentication_and_network_failures_do_not_break_new_login(browser
     ''')
     ui.wait.until(lambda _: ui.driver.execute_script('return authFailures.length === 3'))
     assert ui.driver.execute_script('return authFailures.slice(1).every(item => item.obsolete)')
-    assert ui.find('#shell').is_displayed() and not ui.find('#notice').is_displayed()
+    assert ui.find('#shell').is_displayed() and not ui.driver.find_elements('css selector', '#toast-stack .toast')
 
 
 @pytest.mark.browser
