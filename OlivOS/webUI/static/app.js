@@ -12,6 +12,7 @@ const notificationLimit = 200;
 const mobileSidebarQuery = window.matchMedia('(max-width: 800px), (orientation: portrait)');
 const performanceNavMobileQuery = window.matchMedia('(max-width: 800px)');
 const performanceFactColumnsQuery = window.matchMedia('(max-width: 1030px)');
+let overlayScrollbarAPI = null;
 
 // 托盘凭证不进入 HTTP URL，读取后立即从浏览器地址/当前历史条目移除。
 function takeLoginTicket() {
@@ -743,6 +744,7 @@ function moveSidebarSwipe(event) {
     swipe.width = $('sidebar').getBoundingClientRect().width;
     shell.setPointerCapture(event.pointerId);
     suppressSidebarSwipeClick = true;
+    hideSidebarScrollbar();
   }
   if (distance !== swipe.distance) {
     swipe.forward = distance > swipe.distance;
@@ -773,6 +775,15 @@ function endSidebarSwipe(event) {
 
 function sidebarIsMobile() {
   return mobileSidebarQuery.matches;
+}
+function sidebarScrollTarget() {
+  return document.querySelector('#sidebar .sidebar-scroll');
+}
+function hideSidebarScrollbar() {
+  overlayScrollbarAPI?.hide(sidebarScrollTarget());
+}
+function refreshSidebarScrollbar() {
+  overlayScrollbarAPI?.refresh(sidebarScrollTarget());
 }
 function performanceNavIsMobile() {
   return performanceNavMobileQuery.matches;
@@ -831,8 +842,10 @@ function setPluginPagesOpen(open, { restoreFocus = true } = {}) {
 
 function setSidebarCollapsed(collapsed, persist = true) {
   if (!collapsed) setPluginPagesOpen(false, { restoreFocus: false });
+  if (collapsed) hideSidebarScrollbar();
   state.sidebarCollapsed = collapsed;
   $('shell').dataset.sidebarCollapsed = String(collapsed);
+  if (!collapsed) requestAnimationFrame(refreshSidebarScrollbar);
   if (persist) {
     try {
       localStorage.setItem(sidebarStorageKey, String(collapsed));
@@ -847,18 +860,22 @@ function setSidebarOpen(open, { restoreFocus = true } = {}) {
   open = sidebarIsMobile() && open;
   if (!open) closeSelectMenu();
   if (state.sidebarOpen === open) {
+    if (!open) hideSidebarScrollbar();
     updateSidebarToggle();
     return;
   }
   if (open) {
     if (state.performanceNavOpen) setPerformanceNavOpen(false, { restoreFocus: false });
     sidebarReturnFocus = document.activeElement;
+  } else {
+    hideSidebarScrollbar();
   }
   state.sidebarOpen = open;
   $('shell').dataset.sidebarOpen = String(open);
   document.body.classList.toggle('sidebar-open', open);
   updateSidebarToggle();
   if (open) {
+    requestAnimationFrame(refreshSidebarScrollbar);
     $('sidebar-close').focus({ preventScroll: true });
   } else if (restoreFocus) {
     const previous = sidebarReturnFocus;
@@ -8171,6 +8188,10 @@ function initOverlayScrollbars() {
 
   function show(target, { hover = false } = {}) {
     if (!(target instanceof Element)) return;
+    if (target.closest('#sidebar') && (
+      $('shell')?.classList.contains('sidebar-swiping') ||
+      (sidebarIsMobile() ? !state.sidebarOpen : state.sidebarCollapsed)
+    )) return;
     const dims = dimensions(target);
     if (!dims.x && !dims.y) return;
     let entry = entries.get(target);
@@ -8283,6 +8304,22 @@ function initOverlayScrollbars() {
   window.addEventListener('resize', () => {
     for (const entry of [...entries.values()]) positionEntry(entry);
   });
+  overlayScrollbarAPI = {
+    hide(target) {
+      const entry = entries.get(target);
+      if (!entry) return;
+      window.clearTimeout(entry.timer);
+      entry.hovering = false;
+      for (const axis of ('x', 'y')) {
+        if (entry[axis]) entry[axis].dataset.dragging = 'false';
+      }
+      hideThumbs(entry);
+    },
+    refresh(target) {
+      const entry = entries.get(target);
+      if (entry) positionEntry(entry);
+    },
+  };
   for (const target of document.querySelectorAll('*')) {
     if (target.scrollTop > 0 || target.scrollLeft > 0) show(target);
   }

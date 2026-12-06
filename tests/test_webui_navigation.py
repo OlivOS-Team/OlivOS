@@ -5258,6 +5258,141 @@ def close_sidebar(browser):
 
 
 @pytest.mark.browser
+def test_mobile_sidebar_scrollbar_hides_with_drawer(browser):
+    driver = browser.driver
+    set_viewport(browser, 390, 700, mobile_device=True)
+    browser.open_sidebar()
+    driver.execute_script("""
+        const scroll = document.querySelector('#sidebar .sidebar-scroll');
+        const filler = document.createElement('div');
+        filler.id = 'sidebar-scroll-probe';
+        filler.style.height = '1200px';
+        scroll.append(filler);
+        scroll.scrollTop = scroll.scrollHeight;
+    """)
+    browser.wait.until(lambda _: driver.execute_script("""
+        const sidebar = document.getElementById('sidebar').getBoundingClientRect();
+        const thumb = [...document.querySelectorAll(
+          '#overlay-scrollbars .overlay-scrollbar[data-axis="y"]')]
+          .find((node) => !node.hidden && node.dataset.visible === 'true' &&
+            Math.abs(parseFloat(node.style.left) - (sidebar.right - 9)) <= 2);
+        window.__sidebarScrollThumb = thumb;
+        return Boolean(thumb);
+    """))
+    close_sidebar(browser)
+    assert driver.execute_script(
+        "return window.__sidebarScrollThumb?.hidden === true")
+    assert driver.execute_script("""
+        return [...document.querySelectorAll(
+          '#overlay-scrollbars .overlay-scrollbar[data-axis="y"]')]
+          .every((node) => node.hidden || node.dataset.visible !== 'true');
+    """)
+
+    browser.open_sidebar()
+    driver.execute_script("""
+        const scroll = document.querySelector('#sidebar .sidebar-scroll');
+        scroll.scrollTop = 0;
+        scroll.scrollTop = scroll.scrollHeight;
+    """)
+    browser.wait.until(lambda _: driver.execute_script("""
+        const sidebar = document.getElementById('sidebar').getBoundingClientRect();
+        return [...document.querySelectorAll(
+          '#overlay-scrollbars .overlay-scrollbar[data-axis="y"]')]
+          .some((node) => !node.hidden && node.dataset.visible === 'true' &&
+            Math.abs(parseFloat(node.style.left) - (sidebar.right - 9)) <= 2);
+    """))
+    driver.execute_script("""
+        document.getElementById('sidebar-scroll-probe')?.remove();
+        delete window.__sidebarScrollThumb;
+    """)
+
+
+@pytest.mark.browser
+def test_mobile_sidebar_scrollbar_hides_when_swiped_closed(browser):
+    driver = browser.driver
+    set_viewport(browser, 390, 700, mobile_device=True)
+    browser.open_sidebar()
+    driver.execute_script("""
+        const scroll = document.querySelector('#sidebar .sidebar-scroll');
+        const filler = document.createElement('div');
+        filler.id = 'sidebar-scroll-probe';
+        filler.style.height = '1200px';
+        scroll.append(filler);
+        scroll.scrollTop = scroll.scrollHeight;
+    """)
+    browser.wait.until(lambda _: driver.execute_script("""
+        const sidebar = document.getElementById('sidebar').getBoundingClientRect();
+        const thumb = [...document.querySelectorAll(
+          '#overlay-scrollbars .overlay-scrollbar[data-axis="y"]')]
+          .find((node) => !node.hidden && node.dataset.visible === 'true' &&
+            Math.abs(parseFloat(node.style.left) - (sidebar.right - 9)) <= 2);
+        window.__sidebarScrollThumb = thumb;
+        return Boolean(thumb);
+    """))
+    y = driver.execute_script(
+        "return document.querySelector('#sidebar .sidebar-scroll').getBoundingClientRect().top + 200")
+    drawer_touch(browser, 'touchStart', 250, y)
+    drawer_touch(browser, 'touchMove', 40, y)
+    drawer_touch(browser, 'touchEnd')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.getElementById('sidebar').getBoundingClientRect().right <= 0"))
+    assert driver.execute_script(
+        "return window.__sidebarScrollThumb?.hidden === true")
+    driver.execute_script("""
+        document.getElementById('sidebar-scroll-probe')?.remove();
+        delete window.__sidebarScrollThumb;
+    """)
+
+
+@pytest.mark.browser
+def test_desktop_sidebar_scrollbar_hides_when_collapsed(browser):
+    driver = browser.driver
+    set_viewport(browser, 1280, 700)
+    driver.execute_script('setSidebarCollapsed(false, false)')
+    driver.execute_script("""
+        const scroll = document.querySelector('#sidebar .sidebar-scroll');
+        const filler = document.createElement('div');
+        filler.id = 'sidebar-scroll-probe';
+        filler.style.height = '1200px';
+        scroll.append(filler);
+        scroll.scrollTop = scroll.scrollHeight;
+    """)
+    browser.wait.until(lambda _: driver.execute_script("""
+        const sidebar = document.getElementById('sidebar').getBoundingClientRect();
+        const thumb = [...document.querySelectorAll(
+          '#overlay-scrollbars .overlay-scrollbar[data-axis="y"]')]
+          .find((node) => !node.hidden && node.dataset.visible === 'true' &&
+            Math.abs(parseFloat(node.style.left) - (sidebar.right - 9)) <= 2);
+        window.__sidebarScrollThumb = thumb;
+        return Boolean(thumb);
+    """))
+    browser.click('#sidebar-toggle')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.getElementById('shell').dataset.sidebarCollapsed === 'true'"))
+    assert driver.execute_script(
+        "return window.__sidebarScrollThumb?.hidden === true")
+    browser.click('#sidebar-toggle')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.getElementById('shell').dataset.sidebarCollapsed === 'false'"))
+    driver.execute_script("""
+        const scroll = document.querySelector('#sidebar .sidebar-scroll');
+        scroll.scrollTop = 0;
+        scroll.scrollTop = scroll.scrollHeight;
+    """)
+    browser.wait.until(lambda _: driver.execute_script("""
+        const sidebar = document.getElementById('sidebar').getBoundingClientRect();
+        return [...document.querySelectorAll(
+          '#overlay-scrollbars .overlay-scrollbar[data-axis="y"]')]
+          .some((node) => !node.hidden && node.dataset.visible === 'true' &&
+            Math.abs(parseFloat(node.style.left) - (sidebar.right - 9)) <= 2);
+    """))
+    driver.execute_script("""
+        document.getElementById('sidebar-scroll-probe')?.remove();
+        delete window.__sidebarScrollThumb;
+    """)
+
+
+@pytest.mark.browser
 def test_mobile_sidebar_swipe_follows_and_settles_after_short_drag(browser, qr_device):
     script = browser.driver.execute_script
     y = script('return document.getElementById("dashboard").getBoundingClientRect().top + 24')
