@@ -1058,7 +1058,10 @@ def test_notification_cards_and_toasts_use_inset_accent_bars(browser):
             };
         """)
 
-    for theme_id in ('classic', 'fluent', 'console', 'dashboard', 'olivos-tech', 'olivos-neo-brutalism'):
+    for theme_id in (
+        'classic', 'fluent', 'console', 'dashboard', 'olivos-tech',
+        'olivos-neo-brutalism', 'olivos-avant-garde',
+    ):
         driver.execute_script(
             "OlivOSThemes.apply(arguments[0]); notify('侧条样式通知 ' + arguments[0])", theme_id)
         browser.wait.until(lambda _, target=theme_id: driver.execute_script(
@@ -1259,12 +1262,15 @@ def test_theme_page_switches_builtin_themes_and_modes(browser):
     """)
     assert [card['id'] for card in cards] == [
         'classic', 'fluent', 'console', 'dashboard', 'olivos-tech', 'olivos-neo-brutalism',
+        'olivos-avant-garde',
     ]
     assert [card['name'] for card in cards] == [
-        '经典', 'Fluent', '终端', '仪表', '青果科技', '青果新粗野派',
+        '经典', 'Fluent', '终端', '仪表', '青果科技', '青果新粗野派', '青果先锋',
     ]
     assert cards[0]['checked'] == 'true'
-    assert [card['darkOnly'] for card in cards] == ['false', 'false', 'true', 'true', 'false', 'false']
+    assert [card['darkOnly'] for card in cards] == [
+        'false', 'false', 'true', 'true', 'false', 'false', 'false',
+    ]
 
     browser.click('#theme-list .theme-card[data-theme-id="console"]')
     browser.wait.until(lambda _: driver.execute_script(
@@ -1388,6 +1394,7 @@ def test_theme_descriptions_are_localized(browser):
         '深夜，仪表盘与监控室老大爷',
         '只需将技术方法应用',
         '打破惯性，领先半步',
+        '加入光荣的进化',
     ]
     driver.execute_script("document.querySelector('#sidebar [data-language-toggle]').click()")
     browser.wait.until(lambda _: driver.execute_script(
@@ -1399,6 +1406,7 @@ def test_theme_descriptions_are_localized(browser):
         'Late at night, the dashboard and the old-timer in the control room.',
         'Just apply the technical method',
         'Break the pattern. Stay a step ahead.',
+        'Join the glorious evolution',
     ])
 
 
@@ -1449,9 +1457,11 @@ def test_theme_previews_follow_current_scheme(browser):
     assert light['classic']['scheme'] == 'light', light
     assert light['fluent']['scheme'] == 'light', light
     assert light['console']['scheme'] == 'dark', light
+    assert light['olivos-avant-garde']['scheme'] == 'light', light
     assert light['classic']['background'] == 'rgb(245, 246, 248)', light
     assert light['fluent']['background'] == 'rgb(249, 249, 249)', light
     assert light['console']['background'] == 'rgb(13, 15, 17)', light
+    assert light['olivos-avant-garde']['background'] == 'rgb(0, 160, 234)', light
 
     driver.execute_script("OlivOSThemes.setMode('dark')")
     browser.wait.until(lambda _: driver.execute_script(
@@ -1460,9 +1470,11 @@ def test_theme_previews_follow_current_scheme(browser):
     assert dark['classic']['scheme'] == 'dark', dark
     assert dark['fluent']['scheme'] == 'dark', dark
     assert dark['console']['scheme'] == 'dark', dark
+    assert dark['olivos-avant-garde']['scheme'] == 'light', dark
     assert dark['classic']['background'] == 'rgb(25, 27, 31)', dark
     assert dark['fluent']['background'] == 'rgb(39, 39, 39)', dark
     assert dark['console']['background'] == light['console']['background'], dark
+    assert dark['olivos-avant-garde']['background'] == light['olivos-avant-garde']['background'], dark
 
 
 @pytest.mark.browser
@@ -1498,6 +1510,7 @@ def test_theme_previews_show_component_details(browser):
         'classic': '8px', 'fluent': '8px', 'console': '0px', 'dashboard': '10px',
         'olivos-tech': '0px',
         'olivos-neo-brutalism': '0px',
+        'olivos-avant-garde': '0px',
     }
     assert [preview['id'] for preview in previews] == list(radii), previews
     for preview in previews:
@@ -1528,6 +1541,7 @@ def test_theme_tokens_drive_shapes_and_fonts(browser):
         'dashboard': ('8px', '10px', 'Segoe UI'),
         'olivos-tech': ('0px', '0px', 'Segoe UI'),
         'olivos-neo-brutalism': ('0px', '0px', 'Segoe UI'),
+        'olivos-avant-garde': ('0px', '0px', 'Segoe UI'),
     }
     for theme_id, (segmented, surface, font_marker) in expectations.items():
         browser.click(f'#theme-list .theme-card[data-theme-id="{theme_id}"]')
@@ -1675,7 +1689,7 @@ def test_tech_theme_cards_keep_complete_selection_outline(browser):
           selectedChecked: selected.getAttribute('aria-checked'),
         };
     """)
-    assert len(values['clips']) == 6, values
+    assert len(values['clips']) == 7, values
     assert set(values['clips']) == {'none'}, values
     assert values['selectedBorder'] == '1px', values
     assert values['selectedShadow'] != 'none' and 'inset' in values['selectedShadow'], values
@@ -1745,6 +1759,244 @@ def test_neo_brutalism_theme_is_light_only(browser):
         "return document.documentElement.dataset.theme === 'dark'"))
     assert driver.execute_script(
         "return document.querySelector('#sidebar [data-theme-toggle]').disabled") is False
+
+
+@pytest.mark.browser
+def test_avant_garde_theme_uses_white_cards_and_offset_glow(browser):
+    driver = browser.driver
+    driver.execute_script("""
+        localStorage.removeItem('olivos.webui.theme');
+        localStorage.removeItem('olivos.webui.theme.id');
+    """)
+    driver.refresh()
+    browser.wait.until(lambda _: browser.find('#shell').is_displayed())
+    browser.click('[data-page="themes"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.page') == 'themes')
+    driver.execute_script("""
+        const button = document.createElement('button');
+        button.id = 'avant-primary-probe';
+        button.className = 'primary';
+        button.type = 'button';
+        button.textContent = '加入';
+        button.style.position = 'fixed';
+        button.style.left = '24px';
+        button.style.top = '180px';
+        button.style.zIndex = '4000';
+        document.body.append(button);
+        const panel = document.createElement('section');
+        panel.id = 'avant-panel-probe';
+        panel.className = 'panel';
+        panel.style.position = 'fixed';
+        panel.style.left = '140px';
+        panel.style.top = '180px';
+        panel.style.width = '120px';
+        panel.style.height = '60px';
+        panel.style.zIndex = '4000';
+        document.body.append(panel);
+        const panelButton = document.createElement('button');
+        panelButton.id = 'avant-panel-button';
+        panelButton.className = 'primary';
+        panelButton.type = 'button';
+        panelButton.textContent = '加入';
+        panel.append(panelButton);
+    """)
+    browser.click('#theme-list .theme-card[data-theme-id="olivos-avant-garde"]')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.documentElement.dataset.themeId === 'olivos-avant-garde'"))
+    browser.wait.until(lambda _: driver.execute_script("""
+        const active = getComputedStyle(document.querySelector('#navigation button.active'));
+        return active.backgroundColor === 'rgb(0, 160, 234)' &&
+          active.color === 'rgb(255, 255, 255)';
+    """))
+    values = driver.execute_script("""
+        const card = document.querySelector(
+          '#theme-list .theme-card[data-theme-id="olivos-avant-garde"]');
+        const panelStyle = getComputedStyle(document.getElementById('avant-panel-probe'));
+        const nameStyle = getComputedStyle(card.querySelector('.theme-card-name'));
+        const active = getComputedStyle(document.querySelector('#navigation button.active'));
+        const logo = getComputedStyle(document.querySelector('#sidebar .brand-logo'));
+        const title = getComputedStyle(document.getElementById('page-title'));
+        const primary = getComputedStyle(document.getElementById('avant-primary-probe'));
+        const panelPrimary = getComputedStyle(document.getElementById('avant-panel-button'));
+        const current = OlivOSThemes.current();
+        return {
+          scheme: document.documentElement.dataset.theme,
+          lightOnly: current.lightOnly,
+          darkOnly: current.darkOnly,
+          badge: card.querySelector('.theme-card-badge').textContent,
+          name: card.querySelector('.theme-card-name').textContent,
+          previewScheme: card.querySelector('.theme-preview').dataset.previewScheme,
+          bodyBg: getComputedStyle(document.body).backgroundColor,
+          selectionBg: getComputedStyle(document.documentElement)
+            .getPropertyValue('--selection-bg').trim(),
+          selectionText: getComputedStyle(document.documentElement)
+            .getPropertyValue('--selection-text').trim(),
+          titleColor: title.color,
+          panelBg: panelStyle.backgroundColor,
+          panelColor: panelStyle.color,
+          panelBorder: panelStyle.borderTopColor,
+          panelShadow: panelStyle.boxShadow,
+          nameColor: nameStyle.color,
+          navBg: active.backgroundColor,
+          navColor: active.color,
+          navShadow: active.boxShadow,
+          logoBorderWidth: logo.borderTopWidth,
+          logoBorderColor: logo.borderTopColor,
+          logoShadow: logo.boxShadow,
+          primaryBg: primary.backgroundColor,
+          primaryColor: primary.color,
+          primaryShadow: primary.boxShadow,
+          panelPrimaryBg: panelPrimary.backgroundColor,
+          panelPrimaryColor: panelPrimary.color,
+        };
+    """)
+    assert values['scheme'] == 'light', values
+    assert values['lightOnly'] is True and values['darkOnly'] is False, values
+    assert values['badge'] == '浅色专用', values
+    assert values['name'] == '青果先锋', values
+    assert values['previewScheme'] == 'light', values
+    assert values['bodyBg'] == 'rgb(0, 160, 234)', values
+    assert values['selectionBg'] == '#00a0ea', values
+    assert values['selectionText'] == '#ffffff', values
+    assert values['titleColor'] == 'rgb(255, 255, 255)', values
+    assert values['panelBg'] == 'rgb(255, 255, 255)', values
+    assert values['panelColor'] == 'rgb(0, 108, 152)', values
+    assert values['panelBorder'] == 'rgba(0, 0, 0, 0)', values
+    assert '8px 8px 22px' in values['panelShadow'], values
+    assert 'rgba(255, 255, 255' in values['panelShadow'], values
+    assert values['nameColor'] == 'rgb(0, 108, 152)', values
+    assert values['navBg'] == 'rgb(0, 160, 234)', values
+    assert values['navColor'] == 'rgb(255, 255, 255)', values
+    assert values['navShadow'] == 'none', values
+    assert values['logoBorderWidth'] == '1px', values
+    assert values['logoBorderColor'] == 'rgb(255, 255, 255)', values
+    assert 'rgba(0, 160, 234' in values['logoShadow'], values
+    assert values['primaryBg'] == 'rgb(255, 255, 255)', values
+    assert values['primaryColor'] == 'rgb(0, 108, 152)', values
+    assert '4px 4px 12px' in values['primaryShadow'], values
+    assert 'rgba(255, 255, 255' in values['primaryShadow'], values
+    assert values['panelPrimaryBg'] == 'rgb(0, 160, 234)', values
+    assert values['panelPrimaryColor'] == 'rgb(255, 255, 255)', values
+    driver.execute_script("""
+        document.getElementById('avant-primary-probe')?.remove();
+        document.getElementById('avant-panel-probe')?.remove();
+    """)
+
+
+@pytest.mark.browser
+def test_avant_garde_segmented_and_toolbar_buttons_keep_contrast(browser):
+    from selenium.webdriver.common.action_chains import ActionChains
+
+    driver = browser.driver
+    driver.execute_script("OlivOSThemes.apply('olivos-avant-garde')")
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.documentElement.dataset.themeId === 'olivos-avant-garde'"))
+    browser.click('[data-page="logs"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.page') == 'logs')
+    browser.wait.until(lambda _: driver.execute_script("""
+        const selected = getComputedStyle(
+          document.querySelector('#log-level-filter [data-log-level="2"]'));
+        return selected.backgroundColor === 'rgb(255, 255, 255)' &&
+          selected.color === 'rgb(0, 108, 152)';
+    """))
+    segmented = driver.execute_script("""
+        const group = getComputedStyle(document.getElementById('log-level-filter'));
+        const selected = getComputedStyle(
+          document.querySelector('#log-level-filter [data-log-level="2"]'));
+        const unselected = getComputedStyle(
+          document.querySelector('#log-level-filter [data-log-level="-1"]'));
+        const partial = getComputedStyle(
+          document.querySelector('#log-level-filter [data-log-level="all"]'));
+        return {
+          groupBg: group.backgroundColor,
+          groupBorder: group.borderTopColor,
+          selectedBg: selected.backgroundColor,
+          selectedColor: selected.color,
+          unselectedBg: unselected.backgroundColor,
+          unselectedColor: unselected.color,
+          partialBg: partial.backgroundColor,
+          partialColor: partial.color,
+          partialShadow: partial.boxShadow,
+        };
+    """)
+    assert segmented['groupBg'] == 'rgb(0, 160, 234)', segmented
+    assert segmented['groupBorder'] == 'rgb(255, 255, 255)', segmented
+    assert segmented['selectedBg'] == 'rgb(255, 255, 255)', segmented
+    assert segmented['selectedColor'] == 'rgb(0, 108, 152)', segmented
+    assert segmented['unselectedBg'] == 'rgb(0, 160, 234)', segmented
+    assert segmented['unselectedColor'] == 'rgb(255, 255, 255)', segmented
+    assert segmented['partialBg'] == 'rgb(0, 160, 234)', segmented
+    assert segmented['partialColor'] == 'rgb(255, 255, 255)', segmented
+    assert 'inset' in segmented['partialShadow'] and 'rgb(255, 255, 255)' in segmented['partialShadow'], segmented
+
+    browser.click('[data-page="accounts"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.page') == 'accounts')
+    buttons = driver.execute_script("""
+        const refresh = getComputedStyle(document.getElementById('refresh-accounts'));
+        const primary = getComputedStyle(document.getElementById('save-accounts'));
+        const category = getComputedStyle(document.getElementById('account-category'));
+        const chevron = getComputedStyle(
+          document.querySelector('.account-filters .select-chevron'));
+        const empty = document.querySelector('#account-rows td');
+        return {
+          refreshShadow: refresh.boxShadow,
+          primaryBg: primary.backgroundColor,
+          primaryColor: primary.color,
+          primaryShadow: primary.boxShadow,
+          categoryShadow: category.boxShadow,
+          chevronColor: chevron.color,
+          emptyColor: empty ? getComputedStyle(empty).color : '',
+        };
+    """)
+    assert buttons['refreshShadow'] == buttons['primaryShadow'], buttons
+    assert '4px 4px 12px' in buttons['refreshShadow'], buttons
+    assert buttons['categoryShadow'] == buttons['refreshShadow'], buttons
+    assert buttons['chevronColor'] == 'rgb(0, 108, 152)', buttons
+    assert buttons['emptyColor'] == 'rgb(0, 108, 152)', buttons
+    assert buttons['primaryBg'] == 'rgb(255, 255, 255)', buttons
+    assert buttons['primaryColor'] == 'rgb(0, 108, 152)', buttons
+    assert 'rgba(255, 255, 255' in buttons['primaryShadow'], buttons
+
+    refresh = driver.find_element('id', 'refresh-accounts')
+    ActionChains(driver).move_to_element(refresh).perform()
+    browser.wait.until(lambda _: driver.execute_script("""
+        const style = getComputedStyle(document.getElementById('refresh-accounts'));
+        return style.boxShadow.includes('5px 5px 14px') &&
+          style.boxShadow.includes('rgba(255, 255, 255');
+    """))
+    ActionChains(driver).click_and_hold(refresh).perform()
+    browser.wait.until(lambda _: driver.execute_script("""
+        const style = getComputedStyle(document.getElementById('refresh-accounts'));
+        return style.boxShadow.includes('2px 2px 8px') &&
+          style.transform !== 'none';
+    """))
+    ActionChains(driver).release().perform()
+
+    browser.find('#account-category').click()
+    browser.wait.until(lambda _: browser.find('.select-menu').is_displayed())
+    selected_option = driver.execute_script("""
+        const option = document.querySelector('.select-menu-option[aria-selected="true"]');
+        const style = getComputedStyle(option);
+        const check = getComputedStyle(option, '::after');
+        return {
+          display: check.display,
+          bg: style.backgroundColor,
+          color: style.color,
+        };
+    """)
+    assert selected_option['display'] == 'none', selected_option
+    assert selected_option['bg'] == 'rgb(0, 160, 234)', selected_option
+    assert selected_option['color'] == 'rgb(255, 255, 255)', selected_option
+    driver.find_element(
+        'css selector', '.select-menu-option[aria-selected="true"]').click()
+
+    browser.click('[data-page="plugins"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.page') == 'plugins')
+    plugin_color = driver.execute_script("""
+        const cell = document.querySelector('#plugin-rows td');
+        return cell ? getComputedStyle(cell).color : '';
+    """)
+    assert plugin_color == 'rgb(0, 108, 152)', plugin_color
 
 
 @pytest.mark.browser
@@ -1911,7 +2163,10 @@ def test_switch_thumb_uses_same_corner_radius_as_track(browser):
         track.id = 'theme-switch-probe';
         document.body.append(track);
     """)
-    for theme_id in ('classic', 'fluent', 'console', 'dashboard', 'olivos-tech', 'olivos-neo-brutalism'):
+    for theme_id in (
+        'classic', 'fluent', 'console', 'dashboard', 'olivos-tech',
+        'olivos-neo-brutalism', 'olivos-avant-garde',
+    ):
         driver.execute_script('OlivOSThemes.apply(arguments[0])', theme_id)
         browser.wait.until(lambda _, target=theme_id: driver.execute_script(
             "return document.documentElement.dataset.themeId === arguments[0]", target))
@@ -1966,7 +2221,10 @@ def test_theme_switch_preserves_page_layout(browser):
         """)
 
     baseline = metrics()
-    for theme_id in ('classic', 'fluent', 'console', 'dashboard', 'olivos-tech', 'olivos-neo-brutalism'):
+    for theme_id in (
+        'classic', 'fluent', 'console', 'dashboard', 'olivos-tech',
+        'olivos-neo-brutalism', 'olivos-avant-garde',
+    ):
         browser.click(f'#theme-list .theme-card[data-theme-id="{theme_id}"]')
         browser.wait.until(lambda _, target=theme_id: driver.execute_script(
             "return document.documentElement.dataset.themeId === arguments[0]", target))
@@ -2006,7 +2264,10 @@ def test_theme_switch_preserves_dashboard_layout(browser):
         """)
 
     baseline = snapshot()
-    for theme_id in ('classic', 'fluent', 'console', 'dashboard', 'olivos-tech', 'olivos-neo-brutalism'):
+    for theme_id in (
+        'classic', 'fluent', 'console', 'dashboard', 'olivos-tech',
+        'olivos-neo-brutalism', 'olivos-avant-garde',
+    ):
         driver.execute_script('OlivOSThemes.apply(arguments[0])', theme_id)
         browser.wait.until(lambda _, target=theme_id: driver.execute_script(
             "return document.documentElement.dataset.themeId === arguments[0]", target))
@@ -2037,6 +2298,7 @@ def test_theme_component_tokens_are_themed(browser):
         'dashboard': ('#0c1019', '#161d2b', '#63cfff', '#ffffff'),
         'olivos-tech': ('#003b55', '#003b55', '#27bbff', '#ffffff'),
         'olivos-neo-brutalism': ('#fffdf6', '#e5e0d5', '#006c98', '#fffdf6'),
+        'olivos-avant-garde': ('#ffffff', 'transparent', '#006c98', '#ffffff'),
     }
     for theme_id, (sidebar, segmented, chart, switch) in expectations.items():
         browser.click(f'#theme-list .theme-card[data-theme-id="{theme_id}"]')
@@ -2077,6 +2339,7 @@ def test_theme_navigation_indicator_uses_theme_tokens(browser):
         'dashboard': ('3px', '999px'),
         'olivos-tech': ('0px', '0px'),
         'olivos-neo-brutalism': ('0px', '0px'),
+        'olivos-avant-garde': ('3px', '0px'),
     }
     for theme_id, (width, radius) in expectations.items():
         browser.click(f'#theme-list .theme-card[data-theme-id="{theme_id}"]')
@@ -2365,7 +2628,10 @@ def test_sidebar_surfaces_share_active_navigation_corner_radius(browser):
     driver = browser.driver
     browser.click('[data-page="themes"]')
     browser.wait.until(lambda _: driver.execute_script('return state.page') == 'themes')
-    for theme_id in ('classic', 'fluent', 'console', 'dashboard', 'olivos-tech', 'olivos-neo-brutalism'):
+    for theme_id in (
+        'classic', 'fluent', 'console', 'dashboard', 'olivos-tech',
+        'olivos-neo-brutalism', 'olivos-avant-garde',
+    ):
         driver.execute_script('OlivOSThemes.apply(arguments[0])', theme_id)
         browser.wait.until(lambda _, target=theme_id: driver.execute_script(
             "return document.documentElement.dataset.themeId === arguments[0]", target))
