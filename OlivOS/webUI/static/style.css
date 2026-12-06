@@ -46,6 +46,9 @@
   --radius-bubble: 10px;
   --radius-card: var(--radius-panel);
   --radius-pill: 999px;
+  --preview-pill-radius: 999px;
+  --preview-dot-radius: 50%;
+  --preview-level-radius: 2px;
   --border-style: solid;
   --font-ui: system-ui, 'Microsoft YaHei', 'PingFang SC', sans-serif;
   --font-display: inherit;
@@ -466,6 +469,7 @@ p {
   height: 64px;
   object-fit: contain;
   flex-shrink: 0;
+  border-radius: var(--radius-panel);
 }
 .login,
 .loading {
@@ -1012,6 +1016,7 @@ nav h2 {
   justify-content: flex-start;
   gap: 10px;
   padding: 8px 12px;
+  border-radius: var(--radius-panel);
   font-size: 13px;
   font-weight: 500;
 }
@@ -1530,6 +1535,10 @@ header h1 {
 .toast,
 .notification-item {
   --toast-color: var(--accent);
+  --notification-indicator-width: 3px;
+  --notification-indicator-inset-block: 5px;
+  --notification-indicator-max-radius: 12px;
+  --notification-indicator-radius: var(--radius-pill);
 }
 .toast[data-kind='success'],
 .notification-item[data-kind='success'] {
@@ -1544,12 +1553,12 @@ header h1 {
   --toast-color: var(--toast-error);
 }
 .toast {
+  position: relative;
   display: flex;
   align-items: flex-start;
   gap: 10px;
   padding: 10px 12px;
   border: 1px var(--border-style) var(--line);
-  border-left: 3px solid var(--toast-color);
   border-radius: var(--radius-surface);
   background-color: var(--panel); background-image: var(--panel-image, none);
   color: var(--text);
@@ -1618,11 +1627,28 @@ header h1 {
   gap: 8px;
 }
 .notification-item {
+  position: relative;
   padding: 10px 12px;
   border: 1px var(--border-style) var(--line);
-  border-left: 3px solid var(--toast-color);
   border-radius: var(--radius-surface);
   background-color: var(--panel); background-image: var(--panel-image, none);
+}
+.toast::before,
+.notification-item::before {
+  content: '';
+  position: absolute;
+  /* 方角卡片顶到上下；有圆角时留 5px。圆角达到 12px 后强调条宽度收为 0。 */
+  top: clamp(0px, calc(var(--radius-surface) * 1000), var(--notification-indicator-inset-block));
+  bottom: clamp(0px, calc(var(--radius-surface) * 1000), var(--notification-indicator-inset-block));
+  left: 0;
+  width: clamp(
+    0px,
+    calc((var(--notification-indicator-max-radius) - var(--radius-surface)) * 1000),
+    var(--notification-indicator-width)
+  );
+  border-radius: var(--notification-indicator-radius);
+  background: var(--toast-color);
+  pointer-events: none;
 }
 .notification-head {
   display: flex;
@@ -3495,7 +3521,7 @@ td .actions button {
   width: 16px;
   height: 16px;
   background: var(--switch-thumb);
-  border-radius: 50%;
+  border-radius: inherit;
   transition: transform calc(120ms * var(--motion-scale)) ease;
 }
 .switch:checked {
@@ -3887,14 +3913,14 @@ td .actions button {
   max-width: min(82%, 760px);
   padding: 9px 12px;
   border: 1px var(--border-style) var(--line);
-  border-radius: var(--radius-bubble) var(--radius-bubble) var(--radius-bubble) 3px;
+  border-radius: var(--radius-bubble) var(--radius-bubble) var(--radius-bubble) var(--radius-xs);
   background: var(--control-bg);
   color: var(--text);
 }
 .output-bubble-self {
   align-self: flex-end;
   border-color: color-mix(in srgb, var(--accent) 30%, var(--line));
-  border-radius: var(--radius-bubble) var(--radius-bubble) 3px var(--radius-bubble);
+  border-radius: var(--radius-bubble) var(--radius-bubble) var(--radius-xs) var(--radius-bubble);
   background: var(--selected-bg);
   color: var(--selected-text);
 }
@@ -4322,9 +4348,24 @@ dialog::backdrop {
   margin-block: 12px;
   color: var(--muted);
 }
+/* 插件页填满页头以下的可用高度，底部留白由 #page-scroll 的统一内边距决定。 */
+#page-scroll:has(> #plugin-page:not([hidden])) {
+  display: flex;
+  flex-direction: column;
+}
+#plugin-page:not([hidden]) {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+#plugin-frame-container {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+}
 #plugin-frame-container iframe {
   width: 100%;
-  height: calc(100dvh - 140px);
+  height: 100%;
   min-height: 260px;
   border: 1px var(--border-style) var(--line);
   border-radius: var(--radius-surface);
@@ -4911,7 +4952,7 @@ dialog::backdrop {
 .theme-card-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 8px;
 }
 .theme-card-name {
@@ -4923,6 +4964,7 @@ dialog::backdrop {
   flex: 0 0 auto;
   min-width: 18px;
   height: 18px;
+  margin-left: auto;
   padding: 0 5px;
   border-radius: var(--radius-pill);
   background: var(--selected-bg);
@@ -5007,7 +5049,7 @@ dialog::backdrop {
   flex: 0 0 auto;
   width: 4px;
   height: 4px;
-  border-radius: 50%;
+  border-radius: var(--preview-dot-radius);
   background: currentColor;
   opacity: 0.8;
 }
@@ -5015,7 +5057,7 @@ dialog::backdrop {
   flex: 1;
   min-width: 0;
   height: 3px;
-  border-radius: 999px;
+  border-radius: var(--preview-pill-radius);
   background: currentColor;
   opacity: 0.45;
 }
@@ -5062,7 +5104,7 @@ dialog::backdrop {
 }
 .theme-preview-line {
   height: 3px;
-  border-radius: 999px;
+  border-radius: var(--preview-pill-radius);
   background: var(--preview-muted);
   opacity: 0.35;
 }
@@ -5097,13 +5139,13 @@ dialog::backdrop {
 .theme-preview-log-level {
   flex: 0 0 16px;
   height: 7px;
-  border-radius: 2px;
+  border-radius: var(--preview-level-radius);
   background: var(--preview-chip-bg);
 }
 .theme-preview-log-line {
   flex: 1;
   height: 3px;
-  border-radius: 999px;
+  border-radius: var(--preview-pill-radius);
   background: var(--preview-muted);
   opacity: 0.3;
 }

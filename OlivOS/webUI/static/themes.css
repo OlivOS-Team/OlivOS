@@ -288,16 +288,16 @@
   --chart-process-memory: #c4a5ff;
   --chart-disk-read: #63cfff;
   --chart-disk-write: #c4a5ff;
-  --radius-xs: 3px;
-  --radius-sm: 3px;
-  --radius-control: 3px;
-  --radius-segmented: 3px;
-  --radius-panel: 3px;
-  --radius-surface: 3px;
-  --radius-card: 3px;
-  --radius-badge: 3px;
-  --radius-bubble: 3px;
-  --radius-pill: 3px;
+  --radius-xs: 0px;
+  --radius-sm: 0px;
+  --radius-control: 0px;
+  --radius-segmented: 0px;
+  --radius-panel: 0px;
+  --radius-surface: 0px;
+  --radius-card: 0px;
+  --radius-badge: 0px;
+  --radius-bubble: 0px;
+  --radius-pill: 0px;
   --border-style: solid;
   --shadow-small: none;
   --shadow-dialog: 0 0 0 1px var(--line);
@@ -313,6 +313,7 @@
   --segmented-bg: #101215;
   --nav-active-bg: var(--accent);
   --nav-active-border: transparent;
+  --nav-active-text: var(--on-accent);
   --nav-hover-bg: #1b1f23;
   --nav-indicator-width: 0;
   --nav-indicator-inset-block: 0px;
@@ -469,7 +470,7 @@
   --preview-panel: #14171a;
   --preview-accent: #63cfff;
   --preview-text: #d6dbe0;
-  --preview-radius: 3px;
+  --preview-radius: 0px;
   --preview-font: "Cascadia Mono", "JetBrains Mono", Consolas, monospace;
   --preview-sidebar: #101215;
   --preview-muted: #9ba4ad;
@@ -480,7 +481,10 @@
   --preview-button-text: #dff6ff;
   --preview-chip-bg: #123c50;
   --preview-chip-text: #dff6ff;
-  --preview-control-radius: 3px;
+  --preview-control-radius: 0px;
+  --preview-pill-radius: 0px;
+  --preview-dot-radius: 0px;
+  --preview-level-radius: 0px;
   --preview-indicator-width: 0px;
   --preview-indicator-inset: 0px;
   --preview-indicator-radius: 0px;
@@ -553,10 +557,6 @@
   font-family: var(--font-mono);
   text-transform: uppercase;
 }
-:root[data-theme-id='classic'] .toast {
-  border-left-width: 4px;
-  border-radius: var(--radius-card);
-}
 :root[data-theme-id='classic'] #connection {
   font-family: var(--font-mono);
 }
@@ -578,9 +578,10 @@
   font-family: var(--font-mono);
   text-transform: uppercase;
 }
-:root[data-theme-id='console'] .toast {
-  border-left-width: 4px;
-  border-radius: 3px;
+:root[data-theme-id='console'] input[type='radio'],
+:root[data-theme-id='console'] input[type='radio']::before,
+:root[data-theme-id='console'] .performance-category-icon {
+  border-radius: 0;
 }
 
 /* Dashboard 分区标题与选中点 */

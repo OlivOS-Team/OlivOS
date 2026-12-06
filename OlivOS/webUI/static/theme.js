@@ -10,10 +10,10 @@
   const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
   const modes = ['system', 'light', 'dark'];
   const themes = [
-    { id: 'classic', name: '经典', description: '经典主题说明' },
-    { id: 'fluent', name: 'Fluent', description: 'Fluent 主题说明' },
-    { id: 'console', name: '终端', description: '终端主题说明', darkOnly: true },
-    { id: 'dashboard', name: '仪表', description: '仪表主题说明', darkOnly: true },
+    { id: 'classic', name: '经典', description: 'OlivOS 经典，梦开始的地方' },
+    { id: 'fluent', name: 'Fluent', description: 'Fluent 原生，细腻，醒目' },
+    { id: 'console', name: '终端', description: '直来直去，属于极客的终端', darkOnly: true },
+    { id: 'dashboard', name: '仪表', description: '深夜，仪表盘与监控室老大爷', darkOnly: true },
   ];
   let mode = 'system';
   let themeId = defaultThemeId;

@@ -1017,6 +1017,72 @@ def test_notification_page_records_history_and_supports_clear(browser):
 
 
 @pytest.mark.browser
+def test_notification_cards_and_toasts_use_inset_accent_bars(browser):
+    driver = browser.driver
+    driver.execute_script("localStorage.removeItem('olivos.webui.notifications')")
+    driver.refresh()
+    browser.wait.until(lambda _: browser.find('#shell').is_displayed())
+    driver.execute_script("notify('侧条样式通知')")
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.querySelectorAll('#toast-stack .toast').length === 1"))
+    browser.click('[data-page="notifications"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.page') == 'notifications')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.querySelectorAll('#notification-list .notification-item').length === 1"))
+    driver.execute_script("notify('侧条样式通知二')")
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.querySelectorAll('#toast-stack .toast').length > 0"))
+
+    def read_bars():
+        return driver.execute_script("""
+            const read = (node) => {
+              const rect = node.getBoundingClientRect();
+              const style = getComputedStyle(node);
+              const bar = getComputedStyle(node, '::before');
+              return {
+                borderLeft: style.borderLeftWidth,
+                width: parseFloat(bar.width),
+                left: parseFloat(bar.left),
+                top: parseFloat(bar.top),
+                bottom: parseFloat(bar.bottom),
+                radius: bar.borderTopLeftRadius,
+                height: rect.height,
+              };
+            };
+            const root = getComputedStyle(document.documentElement);
+            return {
+              toast: read(document.querySelector('#toast-stack .toast')),
+              item: read(document.querySelector('#notification-list .notification-item')),
+              pill: root.getPropertyValue('--radius-pill').trim(),
+              cardRadius: root.getPropertyValue('--radius-surface').trim(),
+            };
+        """)
+
+    for theme_id in ('classic', 'fluent', 'console', 'dashboard'):
+        driver.execute_script(
+            "OlivOSThemes.apply(arguments[0]); notify('侧条样式通知 ' + arguments[0])", theme_id)
+        browser.wait.until(lambda _, target=theme_id: driver.execute_script(
+            "return document.documentElement.dataset.themeId === arguments[0]", target))
+        browser.wait.until(lambda _: driver.execute_script(
+            "return document.querySelectorAll('#toast-stack .toast').length > 0"))
+        values = read_bars()
+        inset = 0 if values['cardRadius'] == '0px' else 5
+        for key in ('toast', 'item'):
+            bar = values[key]
+            assert bar['borderLeft'] == '1px', (theme_id, key, values)
+            assert bar['width'] == 3 and bar['left'] == 0, (theme_id, key, values)
+            assert bar['top'] == inset and bar['bottom'] == inset, (theme_id, key, values)
+            assert 0 < bar['height'] - bar['top'] - bar['bottom'] <= bar['height'], (theme_id, key, values)
+            assert bar['radius'] == values['pill'], (theme_id, key, values)
+
+    driver.execute_script("document.documentElement.style.setProperty('--radius-surface', '16px')")
+    hidden = read_bars()
+    assert hidden['item']['width'] == 0, hidden
+    assert hidden['toast']['width'] == 0, hidden
+    driver.execute_script("document.documentElement.style.removeProperty('--radius-surface')")
+
+
+@pytest.mark.browser
 def test_notifications_and_toast_fit_mobile(browser):
     driver = browser.driver
     set_viewport(browser, 390, 844, mobile_device=True)
@@ -1221,10 +1287,10 @@ def test_theme_page_switches_builtin_themes_and_modes(browser):
           current: document.getElementById('theme-current').textContent,
         };
     """)
-    assert styles['radius'] == '3px', styles
-    assert styles['surface'] == '3px', styles
+    assert styles['radius'] == '0px', styles
+    assert styles['surface'] == '0px', styles
     assert 'Cascadia Mono' in styles['font'], styles
-    assert styles['cardRadius'] == '3px', styles
+    assert styles['cardRadius'] == '0px', styles
     assert 'Cascadia Mono' in styles['titleFont'], styles
     assert styles['stored'] == 'console' and styles['checked'] == 'console', styles
     assert styles['scheme'] == 'dark', styles
@@ -1263,6 +1329,71 @@ def test_theme_page_switches_builtin_themes_and_modes(browser):
     assert driver.execute_script(
         "return [document.documentElement.dataset.themeId, localStorage.getItem('olivos.webui.theme')]"
     ) == ['fluent', 'dark']
+
+
+@pytest.mark.browser
+def test_theme_dark_only_badge_follows_name_and_check_stays_right(browser):
+    driver = browser.driver
+    driver.execute_script("""
+        localStorage.removeItem('olivos.webui.theme');
+        localStorage.removeItem('olivos.webui.theme.id');
+    """)
+    driver.refresh()
+    browser.wait.until(lambda _: browser.find('#shell').is_displayed())
+    browser.click('[data-page="themes"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.page') == 'themes')
+    browser.click('#theme-list .theme-card[data-theme-id="console"]')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.documentElement.dataset.themeId === 'console'"))
+    values = driver.execute_script("""
+        const card = document.querySelector('#theme-list .theme-card[data-theme-id="console"]');
+        const name = card.querySelector('.theme-card-name');
+        const badge = card.querySelector('.theme-card-badge');
+        const check = card.querySelector('.theme-card-check');
+        const cardRect = card.getBoundingClientRect();
+        const nameRect = name.getBoundingClientRect();
+        const badgeRect = badge.getBoundingClientRect();
+        const checkRect = check.getBoundingClientRect();
+        return {
+          justify: getComputedStyle(card.querySelector('.theme-card-head')).justifyContent,
+          badgeGap: badgeRect.left - nameRect.right,
+          checkGap: checkRect.left - badgeRect.right,
+          checkInset: cardRect.right - checkRect.right,
+        };
+    """)
+    assert values['justify'] != 'space-between', values
+    assert 0 <= values['badgeGap'] <= 10, values
+    assert values['checkGap'] >= 0, values
+    assert 0 <= values['checkInset'] <= 16, values
+
+
+@pytest.mark.browser
+def test_theme_descriptions_are_localized(browser):
+    driver = browser.driver
+    browser.click('[data-page="themes"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.page') == 'themes')
+
+    def descriptions():
+        return driver.execute_script("""
+            return [...document.querySelectorAll('#theme-list .theme-card-desc')]
+              .map((node) => node.textContent);
+        """)
+
+    assert descriptions() == [
+        'OlivOS 经典，梦开始的地方',
+        'Fluent 原生，细腻，醒目',
+        '直来直去，属于极客的终端',
+        '深夜，仪表盘与监控室老大爷',
+    ]
+    driver.execute_script("document.querySelector('#sidebar [data-language-toggle]').click()")
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.documentElement.lang === 'en-US'"))
+    browser.wait.until(lambda _: descriptions() == [
+        'Classic OlivOS, where the dream began.',
+        'Native Fluent, refined and striking.',
+        'No-nonsense, a terminal for geeks.',
+        'Late at night, the dashboard and the old-timer in the control room.',
+    ])
 
 
 @pytest.mark.browser
@@ -1358,7 +1489,7 @@ def test_theme_previews_show_component_details(browser):
         });
     """)
     radii = {
-        'classic': '8px', 'fluent': '8px', 'console': '3px', 'dashboard': '10px',
+        'classic': '8px', 'fluent': '8px', 'console': '0px', 'dashboard': '10px',
     }
     assert [preview['id'] for preview in previews] == list(radii), previews
     for preview in previews:
@@ -1385,7 +1516,7 @@ def test_theme_tokens_drive_shapes_and_fonts(browser):
     expectations = {
         'classic': ('5px', '8px', 'Segoe UI'),
         'fluent': ('5px', '8px', 'Segoe UI'),
-        'console': ('3px', '3px', 'Cascadia Mono'),
+        'console': ('0px', '0px', 'Cascadia Mono'),
         'dashboard': ('8px', '10px', 'Segoe UI'),
     }
     for theme_id, (segmented, surface, font_marker) in expectations.items():
@@ -1401,6 +1532,78 @@ def test_theme_tokens_drive_shapes_and_fonts(browser):
         assert values['mode'] == segmented, (theme_id, values)
         assert values['card'] == surface, (theme_id, values)
         assert font_marker in values['title'], (theme_id, values)
+
+
+@pytest.mark.browser
+def test_console_theme_uses_square_corners(browser):
+    driver = browser.driver
+    driver.execute_script("""
+        localStorage.removeItem('olivos.webui.theme');
+        localStorage.removeItem('olivos.webui.theme.id');
+    """)
+    driver.refresh()
+    browser.wait.until(lambda _: browser.find('#shell').is_displayed())
+    browser.click('[data-page="themes"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.page') == 'themes')
+    browser.click('#theme-list .theme-card[data-theme-id="console"]')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.documentElement.dataset.themeId === 'console'"))
+    values = driver.execute_script("""
+        const root = getComputedStyle(document.documentElement);
+        const names = [
+          '--radius-xs', '--radius-sm', '--radius-control', '--radius-segmented',
+          '--radius-panel', '--radius-surface', '--radius-card', '--radius-badge',
+          '--radius-bubble', '--radius-pill',
+        ];
+        const preview = document.querySelector('#theme-list .theme-card[data-theme-id="console"] .theme-preview');
+        const previewStyle = getComputedStyle(preview);
+        return {
+          radii: names.map((name) => [name, root.getPropertyValue(name).trim()]),
+          preview: previewStyle.borderRadius,
+          previewControl: previewStyle.getPropertyValue('--preview-control-radius').trim(),
+          previewPill: previewStyle.getPropertyValue('--preview-pill-radius').trim(),
+          previewDot: previewStyle.getPropertyValue('--preview-dot-radius').trim(),
+          previewLevel: previewStyle.getPropertyValue('--preview-level-radius').trim(),
+        };
+    """)
+    assert {value for _, value in values['radii']} == {'0px'}, values
+    assert values['preview'] == '0px', values
+    for key in ('previewControl', 'previewPill', 'previewDot', 'previewLevel'):
+        assert values[key] == '0px', values
+
+
+@pytest.mark.browser
+def test_switch_thumb_uses_same_corner_radius_as_track(browser):
+    driver = browser.driver
+    browser.click('[data-page="themes"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.page') == 'themes')
+    driver.execute_script("""
+        const track = document.createElement('input');
+        track.type = 'checkbox';
+        track.className = 'switch';
+        track.id = 'theme-switch-probe';
+        document.body.append(track);
+    """)
+    for theme_id in ('classic', 'fluent', 'console', 'dashboard'):
+        driver.execute_script('OlivOSThemes.apply(arguments[0])', theme_id)
+        browser.wait.until(lambda _, target=theme_id: driver.execute_script(
+            "return document.documentElement.dataset.themeId === arguments[0]", target))
+        values = driver.execute_script("""
+            const track = document.getElementById('theme-switch-probe');
+            const trackStyle = getComputedStyle(track);
+            const thumbStyle = getComputedStyle(track, '::before');
+            return {
+              track: trackStyle.borderTopLeftRadius,
+              thumb: thumbStyle.borderTopLeftRadius,
+              trackWidth: trackStyle.width,
+              thumbWidth: thumbStyle.width,
+            };
+        """)
+        assert values['track'] == values['thumb'], (theme_id, values)
+        assert values['thumbWidth'] != '0px', (theme_id, values)
+        if theme_id == 'console':
+            assert values['track'] == '0px', values
+    driver.execute_script("document.getElementById('theme-switch-probe')?.remove()")
 
 
 @pytest.mark.browser
@@ -1560,6 +1763,49 @@ def test_theme_navigation_indicator_uses_theme_tokens(browser):
         assert values['width'] == width, (theme_id, values)
         assert values['radius'] == radius, (theme_id, values)
         assert values['background'] not in ('rgba(0, 0, 0, 0)', 'transparent'), (theme_id, values)
+
+
+@pytest.mark.browser
+def test_console_active_surfaces_keep_text_contrast(browser):
+    driver = browser.driver
+    browser.click('[data-page="performance"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.page') == 'performance')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return !!document.querySelector('.performance-category.active')"))
+    driver.execute_script("OlivOSThemes.apply('console')")
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.documentElement.dataset.themeId === 'console'"))
+    values = driver.execute_script("""
+        const read = (node) => {
+          const style = getComputedStyle(node);
+          return { color: style.color, background: style.backgroundColor };
+        };
+        const rgb = (value) => value.match(/[0-9.]+/g).slice(0, 3).map(Number);
+        const luminance = (value) => {
+          const [r, g, b] = rgb(value).map((channel) => {
+            const v = channel / 255;
+            return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+          });
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
+        const contrast = (foreground, background) => {
+          const a = luminance(foreground);
+          const b = luminance(background);
+          return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+        };
+        const nav = read(document.querySelector('#navigation button.active'));
+        const category = read(document.querySelector('.performance-category.active'));
+        return {
+          nav,
+          category,
+          navContrast: contrast(nav.color, nav.background),
+          categoryContrast: contrast(category.color, category.background),
+        };
+    """)
+    assert values['nav']['color'] == values['category']['color'], values
+    assert values['nav']['background'] == values['category']['background'], values
+    assert values['navContrast'] >= 4.5, values
+    assert values['categoryContrast'] >= 4.5, values
 
 
 @pytest.mark.browser
@@ -1781,6 +2027,35 @@ def test_theme_and_logout_actions_share_layout_and_icons(browser):
         'aligned': True, 'stacked': True, 'sameHeight': True, 'themeIcon': True,
         'logoutIcon': True, 'loginIconOnly': True, 'loginHasVisibleLabel': False,
     }
+
+
+@pytest.mark.browser
+def test_sidebar_surfaces_share_active_navigation_corner_radius(browser):
+    driver = browser.driver
+    browser.click('[data-page="themes"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.page') == 'themes')
+    for theme_id in ('classic', 'fluent', 'console', 'dashboard'):
+        driver.execute_script('OlivOSThemes.apply(arguments[0])', theme_id)
+        browser.wait.until(lambda _, target=theme_id: driver.execute_script(
+            "return document.documentElement.dataset.themeId === arguments[0]", target))
+        values = driver.execute_script("""
+            const active = document.querySelector('#navigation button.active');
+            const footer = [...document.querySelectorAll('#sidebar .sidebar-footer > .sidebar-action')];
+            const logo = document.querySelector('#sidebar .brand-logo');
+            const root = getComputedStyle(document.documentElement);
+            return {
+              page: active?.dataset.page || '',
+              active: active ? getComputedStyle(active).borderTopLeftRadius : '',
+              footer: footer.map((button) => getComputedStyle(button).borderTopLeftRadius),
+              logo: getComputedStyle(logo).borderTopLeftRadius,
+              panel: root.getPropertyValue('--radius-panel').trim(),
+            };
+        """)
+        assert values['page'] == 'themes', (theme_id, values)
+        assert len(values['footer']) == 3, (theme_id, values)
+        assert values['active'] == values['panel'], (theme_id, values)
+        assert values['logo'] == values['panel'], (theme_id, values)
+        assert all(radius == values['active'] for radius in values['footer']), (theme_id, values)
 
 
 @pytest.mark.browser
@@ -5492,6 +5767,36 @@ def test_mobile_plugin_page_keeps_regular_layout_and_sidebar_drawer(browser):
     browser.wait.until(lambda _: browser.find('#plugins').is_displayed())
     assert browser.select() == identity
     assert browser.find('#draft').get_attribute('value') == 'mobile draft'
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize(('width', 'height'), [(1200, 800), (390, 844)], ids=['desktop', 'mobile'])
+def test_plugin_page_frame_insets_match_page_padding(browser, width, height):
+    driver = browser.driver
+    driver.execute_cdp_cmd('Emulation.setDeviceMetricsOverride', {
+        'width': width, 'height': height, 'deviceScaleFactor': 1, 'mobile': False})
+    browser.select()
+    driver.switch_to.default_content()
+    insets = driver.execute_script("""
+        const scroll = document.getElementById('page-scroll');
+        const frame = document.querySelector('#plugin-frame-container iframe:not([hidden])');
+        const style = getComputedStyle(scroll);
+        const scrollRect = scroll.getBoundingClientRect();
+        const frameRect = frame.getBoundingClientRect();
+        return {
+          left: frameRect.left - scrollRect.left,
+          right: scrollRect.right - frameRect.right,
+          bottom: scrollRect.bottom - frameRect.bottom,
+          paddingInline: parseFloat(style.paddingLeft),
+          paddingBottom: parseFloat(style.paddingBottom),
+          overflow: scroll.scrollHeight - scroll.clientHeight,
+        };
+    """)
+    assert abs(insets['left'] - insets['right']) <= 1, insets
+    assert abs(insets['bottom'] - insets['left']) <= 1, insets
+    assert abs(insets['left'] - insets['paddingInline']) <= 1, insets
+    assert abs(insets['bottom'] - insets['paddingBottom']) <= 1, insets
+    assert insets['overflow'] <= 1, insets
 
 
 @pytest.mark.browser
