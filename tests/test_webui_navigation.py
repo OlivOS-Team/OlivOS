@@ -2000,6 +2000,59 @@ def test_avant_garde_segmented_and_toolbar_buttons_keep_contrast(browser):
 
 
 @pytest.mark.browser
+def test_neo_brutalism_select_check_is_explicitly_hidden(browser):
+    driver = browser.driver
+    driver.execute_script("OlivOSThemes.apply('olivos-neo-brutalism')")
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.documentElement.dataset.themeId === 'olivos-neo-brutalism'"))
+    driver.execute_script("""
+        const option = document.createElement('div');
+        option.id = 'neo-select-option-probe';
+        option.className = 'select-menu-option';
+        option.setAttribute('aria-selected', 'true');
+        option.innerHTML = '<span class="select-menu-option-label">青果</span>' +
+          '<span class="select-menu-option-detail">Asia/Shanghai</span>';
+        document.body.append(option);
+    """)
+    values = driver.execute_script("""
+        const option = document.getElementById('neo-select-option-probe');
+        const check = getComputedStyle(option, '::after');
+        const detail = getComputedStyle(option.querySelector('.select-menu-option-detail'));
+        return {
+          display: check.display,
+          detailColor: detail.color,
+          detailOpacity: detail.opacity,
+        };
+    """)
+    assert values['display'] == 'none', values
+    assert values['detailColor'] == 'rgb(11, 13, 15)', values
+    assert values['detailOpacity'] == '0.72', values
+    driver.execute_script("document.getElementById('neo-select-option-probe')?.remove()")
+
+
+@pytest.mark.browser
+def test_neo_brutalism_logo_has_ink_frame(browser):
+    driver = browser.driver
+    driver.execute_script("OlivOSThemes.apply('olivos-neo-brutalism')")
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.documentElement.dataset.themeId === 'olivos-neo-brutalism'"))
+    values = driver.execute_script("""
+        const logo = getComputedStyle(document.querySelector('#sidebar .brand-logo'));
+        return {
+          shadow: logo.boxShadow,
+          radius: logo.borderTopLeftRadius,
+          width: logo.width,
+          height: logo.height,
+        };
+    """)
+    assert '0px 0px 0px 2px' in values['shadow'], values
+    assert '3px 3px 0px 0px' in values['shadow'], values
+    assert 'rgb(11, 13, 15)' in values['shadow'], values
+    assert values['radius'] == '0px', values
+    assert values['width'] == '44px' and values['height'] == '44px', values
+
+
+@pytest.mark.browser
 def test_neo_brutalism_primary_button_matches_selected_navigation(browser):
     from selenium.webdriver.common.action_chains import ActionChains
     from selenium.webdriver.common.by import By

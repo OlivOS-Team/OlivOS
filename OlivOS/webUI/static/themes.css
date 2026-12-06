@@ -1527,3 +1527,16 @@
 :root[data-theme-id='olivos-avant-garde'] #plugin-rows td {
   color: var(--text);
 }
+:root[data-theme-id='olivos-neo-brutalism'] .select-menu-option::after {
+  display: none;
+}
+:root[data-theme-id='olivos-neo-brutalism'] .select-menu-option[aria-selected='true'] .select-menu-option-detail,
+:root[data-theme-id='olivos-neo-brutalism'] .select-menu-option[data-active='true'] .select-menu-option-detail {
+  color: var(--selected-text);
+  opacity: 0.72;
+}
+:root[data-theme-id='olivos-neo-brutalism'] aside .brand-logo {
+  box-shadow:
+    0 0 0 2px var(--text),
+    3px 3px 0 var(--text);
+}
