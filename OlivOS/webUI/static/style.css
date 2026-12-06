@@ -517,6 +517,7 @@ nav a {
   overflow-wrap: anywhere;
 }
 #navigation button {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -1415,40 +1416,180 @@ header h1 {
   font-size: 12px;
   color: var(--muted);
 }
-#notice {
+#toast-stack {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 2500;
   display: flex;
-  /* 关闭按钮比单行文字高，靠 flex-start 会把文字顶到上沿；改为居中，短提示也居中显示。 */
-  align-items: center;
-  gap: 12px;
-  border: 1px solid var(--control-border);
-  background: var(--control-bg-hover);
-  border-radius: var(--control-radius);
-  padding: 10px 14px;
-  margin-bottom: 18px;
+  flex-direction: column;
+  gap: 10px;
+  width: min(380px, calc(100vw - 32px));
+  pointer-events: none;
 }
-#notice-message {
+.toast,
+.notification-item {
+  --toast-color: var(--accent);
+}
+.toast[data-kind='success'],
+.notification-item[data-kind='success'] {
+  --toast-color: #168446;
+}
+.toast[data-kind='warning'],
+.notification-item[data-kind='warning'] {
+  --toast-color: #af6b0e;
+}
+.toast[data-kind='error'],
+.notification-item[data-kind='error'] {
+  --toast-color: #d33232;
+}
+:root[data-theme='dark'] .toast[data-kind='success'],
+:root[data-theme='dark'] .notification-item[data-kind='success'] {
+  --toast-color: #6de09a;
+}
+:root[data-theme='dark'] .toast[data-kind='warning'],
+:root[data-theme='dark'] .notification-item[data-kind='warning'] {
+  --toast-color: #f4b951;
+}
+:root[data-theme='dark'] .toast[data-kind='error'],
+:root[data-theme='dark'] .notification-item[data-kind='error'] {
+  --toast-color: #ff9090;
+}
+.toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--toast-color);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: var(--shadow-dialog);
+  pointer-events: auto;
+  animation: toast-in 160ms ease;
+}
+.toast-kind,
+.notification-kind {
+  flex: 0 0 auto;
+  color: var(--toast-color);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.toast-kind {
+  padding-top: 2px;
+}
+.toast-message {
   flex: 1;
   min-width: 0;
-  white-space: pre-wrap;
+  font-size: 13px;
+  line-height: 1.5;
   overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
-#notice-close {
-  flex-shrink: 0;
+.toast-close {
+  flex: 0 0 auto;
   display: grid;
-  width: var(--control-height);
-  height: var(--control-height);
-  min-height: var(--control-height);
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
   padding: 0;
-  place-items: center;
   border-color: transparent;
   background: transparent;
   color: var(--muted);
-  font-size: 22px;
+  font-size: 18px;
   line-height: 1;
+  place-items: center;
 }
-#notice-close:hover {
-  background: var(--panel);
+.toast-close:hover {
+  background: var(--hover);
   color: var(--text);
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    animation: none;
+  }
+}
+.notification-toolbar {
+  align-items: center;
+}
+#notification-count {
+  color: var(--muted);
+  font-size: 12px;
+}
+.notification-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.notification-item {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--toast-color);
+  border-radius: 8px;
+  background: var(--panel);
+}
+.notification-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+.notification-time {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.notification-message {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.notification-source {
+  display: block;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.nav-badge {
+  position: absolute;
+  top: 6px;
+  right: 10px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+}
+@media (max-width: 800px) {
+  #toast-stack {
+    right: 12px;
+    bottom: 12px;
+    left: 12px;
+    width: auto;
+  }
+  .notification-head {
+    flex-wrap: wrap;
+  }
+  .notification-time {
+    margin-left: 0;
+  }
 }
 .cards {
   display: grid;
@@ -4255,7 +4396,7 @@ dialog::backdrop {
   .sidebar-close,
   .sidebar-toggle,
   .theme-toggle-icon-only,
-  #notice-close,
+  .toast-close,
   .secret-toggle {
     min-width: 44px;
     width: 44px;
