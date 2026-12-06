@@ -6669,12 +6669,6 @@ function renderPluginNavigation() {
   const availablePages = [...groups.values()].reduce((total, pages) => total + pages.length, 0);
   const rail = $('plugin-pages-rail');
   rail.hidden = availablePages === 0;
-  const railCount = $('plugin-pages-rail-count');
-  railCount.textContent = String(availablePages);
-  railCount.hidden = availablePages === 0;
-  const navCount = $('plugin-nav-count');
-  navCount.textContent = String(availablePages);
-  navCount.hidden = availablePages === 0;
   if (!availablePages) setPluginPagesOpen(false, { restoreFocus: false });
   if (!$('plugin-links').children.length) $('plugin-links').append(element('p', '暂无插件页面'));
   let unloaded = false;
@@ -6718,6 +6712,12 @@ function syncPluginSelection() {
     toggle.classList.toggle('contains-cached', !!group.querySelector('.plugin-link-entry.cached'));
   });
   const count = state.frames.size;
+  const railCount = $('plugin-pages-rail-count');
+  railCount.textContent = String(count);
+  railCount.hidden = count === 0;
+  const navCount = $('plugin-nav-count');
+  navCount.textContent = String(count);
+  navCount.hidden = count === 0;
   const close = $('plugin-pages-close');
   close.hidden = count === 0;
   $('plugin-navigation-head').classList.toggle('has-close', count > 0);

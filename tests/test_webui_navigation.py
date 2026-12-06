@@ -4512,6 +4512,134 @@ def test_mobile_plugin_sidebar_rows_swipe_closed_without_activation(browser, qr_
 
 
 @pytest.mark.browser
+@pytest.mark.parametrize('mode', ['cards', 'text'])
+def test_mobile_logs_output_swipe_opens_sidebar_and_preserves_vertical_scroll(browser, qr_device, mode):
+    script = browser.driver.execute_script
+    browser.open_sidebar()
+    browser.click('[data-page="logs"]')
+    browser.wait.until(lambda _: browser.find('#logs').is_displayed())
+    browser.wait.until(lambda _: script('return document.getElementById("sidebar").getBoundingClientRect().right <= 0'))
+    script('''
+        state.logs = Array.from({length: 40}, (_, index) => ({
+            sequence: index + 1,
+            level: 2,
+            time: 1733400000 + index,
+            message: `[OlivOS][PluginAPI]<bot=12345> mobile swipe line #${index}`,
+        }));
+        setLogViewMode(arguments[0]);
+        document.getElementById('log-output').scrollTop = 0;
+    ''', mode)
+    assert script('''
+        const output = document.getElementById('log-output');
+        return output.scrollHeight - output.clientHeight;
+    ''') > 80
+    x, y = script('''
+        const rect = document.getElementById('log-output').getBoundingClientRect();
+        return [Math.round(rect.left + 80), Math.round(rect.top + Math.min(180, rect.height / 2))];
+    ''')
+    drawer_touch(browser, 'touchStart', x, y)
+    try:
+        drawer_touch(browser, 'touchMove', x + 20, y)
+        drawer_touch(browser, 'touchMove', x + 65, y)
+        drawer_touch(browser, 'touchMove', x + 150, y)
+        browser.wait.until(lambda _: script(
+            'return document.getElementById("sidebar").getBoundingClientRect().right > 60'))
+    finally:
+        drawer_touch(browser, 'touchEnd')
+    browser.wait.until(lambda _: browser.attribute('#sidebar-toggle', 'aria-expanded') == 'true')
+    close_sidebar(browser)
+
+    # 纵向拖动手势仍应直接滚动日志面板，而不是误触发侧栏。
+    script('document.getElementById("log-output").scrollTop = 0')
+    vy = script('''
+        const rect = document.getElementById('log-output').getBoundingClientRect();
+        return Math.round(Math.min(rect.bottom - 30, rect.top + rect.height * 0.75));
+    ''')
+    drawer_touch(browser, 'touchStart', x, vy)
+    try:
+        drawer_touch(browser, 'touchMove', x + 2, vy - 20)
+        drawer_touch(browser, 'touchMove', x + 4, vy - 75)
+        drawer_touch(browser, 'touchMove', x + 6, vy - 160)
+        browser.wait.until(lambda _: script('return document.getElementById("log-output").scrollTop > 30'))
+        assert script('return document.getElementById("sidebar").getBoundingClientRect().right <= 0')
+    finally:
+        drawer_touch(browser, 'touchEnd')
+    assert browser.attribute('#sidebar-toggle', 'aria-expanded') == 'false'
+
+    if mode == 'cards':
+        cx, cy = script('''
+            const rect = document.getElementById('log-count').getBoundingClientRect();
+            return [Math.round(rect.left + rect.width / 2), Math.round(rect.top + rect.height / 2)];
+        ''')
+        drawer_touch(browser, 'touchStart', cx, cy)
+        try:
+            drawer_touch(browser, 'touchMove', cx + 25, cy)
+            drawer_touch(browser, 'touchMove', cx + 110, cy)
+            browser.wait.until(lambda _: script(
+                'return document.getElementById("sidebar").getBoundingClientRect().right > 60'))
+        finally:
+            drawer_touch(browser, 'touchEnd')
+        browser.wait.until(lambda _: browser.attribute('#sidebar-toggle', 'aria-expanded') == 'true')
+        close_sidebar(browser)
+
+
+@pytest.mark.browser
+def test_mobile_terminal_output_swipe_opens_sidebar_and_preserves_vertical_scroll(browser, qr_device):
+    script = browser.driver.execute_script
+    browser.open_sidebar()
+    browser.click('[data-page="terminals"]')
+    browser.wait.until(lambda _: browser.find('#terminals').is_displayed())
+    browser.wait.until(lambda _: script('return document.getElementById("sidebar").getBoundingClientRect().right <= 0'))
+    script('''
+        document.getElementById('terminal-empty').hidden = true;
+        document.getElementById('terminal-content').hidden = false;
+        const output = document.getElementById('terminal-output');
+        output.replaceChildren(...Array.from({length: 40}, (_, index) => {
+            const line = document.createElement('div');
+            line.className = 'log-line';
+            line.textContent = `[INFO] terminal line #${index}`;
+            return line;
+        }));
+        output.scrollTop = 0;
+    ''')
+    assert script('''
+        const output = document.getElementById('terminal-output');
+        return output.scrollHeight - output.clientHeight;
+    ''') > 80
+    x, y = script('''
+        const rect = document.getElementById('terminal-output').getBoundingClientRect();
+        return [Math.round(rect.left + 80), Math.round(rect.top + Math.min(180, rect.height / 2))];
+    ''')
+    drawer_touch(browser, 'touchStart', x, y)
+    try:
+        drawer_touch(browser, 'touchMove', x + 20, y)
+        drawer_touch(browser, 'touchMove', x + 65, y)
+        drawer_touch(browser, 'touchMove', x + 150, y)
+        browser.wait.until(lambda _: script(
+            'return document.getElementById("sidebar").getBoundingClientRect().right > 60'))
+    finally:
+        drawer_touch(browser, 'touchEnd')
+    browser.wait.until(lambda _: browser.attribute('#sidebar-toggle', 'aria-expanded') == 'true')
+    close_sidebar(browser)
+
+    script('document.getElementById("terminal-output").scrollTop = 0')
+    vy = script('''
+        const rect = document.getElementById('terminal-output').getBoundingClientRect();
+        return Math.round(Math.min(rect.bottom - 30, rect.top + rect.height * 0.75));
+    ''')
+    drawer_touch(browser, 'touchStart', x, vy)
+    try:
+        drawer_touch(browser, 'touchMove', x + 2, vy - 20)
+        drawer_touch(browser, 'touchMove', x + 4, vy - 75)
+        drawer_touch(browser, 'touchMove', x + 6, vy - 160)
+        browser.wait.until(lambda _: script('return document.getElementById("terminal-output").scrollTop > 30'))
+        assert script('return document.getElementById("sidebar").getBoundingClientRect().right <= 0')
+    finally:
+        drawer_touch(browser, 'touchEnd')
+    assert browser.attribute('#sidebar-toggle', 'aria-expanded') == 'false'
+
+
+@pytest.mark.browser
 @pytest.mark.parametrize('mobile', [False, True], ids=['desktop', 'mobile'])
 def test_page_header_keeps_navigation_title_and_connection_visible_when_scrolled(browser, mobile):
     driver = browser.driver
@@ -7592,11 +7720,17 @@ def test_collapsed_sidebar_exposes_plugin_pages(browser):
     assert 'inset' in expanded_divider['boxShadow'], expanded_divider
     assert '1px' in expanded_divider['boxShadow'], expanded_divider
     expanded_count = driver.execute_script('''
-        const count = document.getElementById('plugin-nav-count');
-        return {hidden: count.hidden, text: count.textContent};
+        const nav = document.getElementById('plugin-nav-count');
+        const rail = document.getElementById('plugin-pages-rail-count');
+        return {
+          navHidden: nav.hidden, navText: nav.textContent,
+          railHidden: rail.hidden, railText: rail.textContent,
+        };
     ''')
-    assert expanded_count['hidden'] is False, expanded_count
-    assert int(expanded_count['text']) > 0, expanded_count
+    assert expanded_count == {
+        'navHidden': True, 'navText': '0',
+        'railHidden': True, 'railText': '0',
+    }, expanded_count
     expanded_edges = driver.execute_script('''
         const toggle = document.getElementById('plugin-navigation-toggle').getBoundingClientRect();
         const group = document.querySelector('#plugin-links .plugin-group-toggle').getBoundingClientRect();
@@ -7655,6 +7789,18 @@ def test_collapsed_sidebar_exposes_plugin_pages(browser):
     browser.wait.until(lambda _: driver.execute_script(
         "return state.page === 'plugin-page' && "
         "document.getElementById('shell').dataset.pluginPagesOpen === 'false'"))
+    active_count = driver.execute_script('''
+        const nav = document.getElementById('plugin-nav-count');
+        const rail = document.getElementById('plugin-pages-rail-count');
+        return {
+          navHidden: nav.hidden, navText: nav.textContent,
+          railHidden: rail.hidden, railText: rail.textContent,
+        };
+    ''')
+    assert active_count == {
+        'navHidden': False, 'navText': '1',
+        'railHidden': False, 'railText': '1',
+    }, active_count
 
     browser.click('#plugin-pages-rail')
     browser.wait.until(lambda _: driver.execute_script(
@@ -7681,3 +7827,52 @@ def test_collapsed_sidebar_exposes_plugin_pages(browser):
     assert close_boxes['pageClose']['left'] >= close_boxes['entry']['left'], close_boxes
     assert close_boxes['pageClose']['right'] <= close_boxes['entry']['right'], close_boxes
     assert close_boxes['pageCloseVisible'] == 'visible', close_boxes
+
+
+@pytest.mark.browser
+def test_plugin_navigation_count_tracks_active_pages(browser):
+    driver = browser.driver
+
+    def badges():
+        return driver.execute_script('''
+            const nav = document.getElementById('plugin-nav-count');
+            const rail = document.getElementById('plugin-pages-rail-count');
+            return {
+              navHidden: nav.hidden,
+              navText: nav.textContent,
+              railHidden: rail.hidden,
+              railText: rail.textContent,
+            };
+        ''')
+
+    # 初始未打开任何插件页面：分组总数仍展示，但蓝色活跃计数在为 0 时隐藏。
+    assert browser.find('.plugin-page-group[data-plugin-namespace="multi"] .plugin-group-count').text == '4'
+    assert badges() == {'navHidden': True, 'navText': '0', 'railHidden': True, 'railText': '0'}
+
+    browser.click('#plugin-links .plugin-link-entry[data-plugin-namespace="single"]')
+    browser.wait.until(lambda _: badges() == {
+        'navHidden': False, 'navText': '1', 'railHidden': False, 'railText': '1',
+    })
+
+    browser.click(
+        '#plugin-links .plugin-link-entry[data-plugin-namespace="multi"][data-plugin-path="webui/index.html"]')
+    browser.wait.until(lambda _: badges() == {
+        'navHidden': False, 'navText': '2', 'railHidden': False, 'railText': '2',
+    })
+
+    # 切回主页面后，已保活的插件页面仍计入活跃数量。
+    browser.click('#navigation [data-page="dashboard"]')
+    browser.wait.until(lambda _: browser.find('#dashboard').is_displayed())
+    assert badges() == {'navHidden': False, 'navText': '2', 'railHidden': False, 'railText': '2'}
+
+    driver.execute_script(
+        "document.querySelector('#plugin-links .plugin-link-entry[data-plugin-namespace=\"single\"]')"
+        ".parentElement.querySelector('.plugin-link-close').click()")
+    browser.wait.until(lambda _: badges() == {
+        'navHidden': False, 'navText': '1', 'railHidden': False, 'railText': '1',
+    })
+
+    browser.click('#plugin-pages-close')
+    browser.wait.until(lambda _: badges() == {
+        'navHidden': True, 'navText': '0', 'railHidden': True, 'railText': '0',
+    })
