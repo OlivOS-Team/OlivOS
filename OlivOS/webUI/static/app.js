@@ -223,6 +223,7 @@ const titles = {
   terminals: '终端',
   plugins: '插件',
   notifications: '通知',
+  themes: '主题',
 };
 function isStatusPage(page) {
   return page === 'dashboard' || page === 'performance';
@@ -483,6 +484,106 @@ function notify(message, { reveal = false, kind = 'info', page = state.page } = 
 function notifyError(error) {
   if (error.authHandled || error.authObsolete) return;
   notify(error.message || String(error), { kind: 'error' });
+}
+
+function renderThemes() {
+  const list = $('theme-list');
+  const modeHost = $('theme-mode-switch');
+  if (!list || !modeHost || !window.OlivOSThemes) return;
+  const current = window.OlivOSThemes.current();
+  const schemeLabel = current.scheme === 'dark' ? t('深色') : t('浅色');
+  if (current.darkOnly) {
+    $('theme-current').textContent = t('当前主题：{0} · {1}（深色专用）', {
+      0: current.name,
+      1: schemeLabel,
+    });
+  } else {
+    $('theme-current').textContent = current.mode === 'system'
+      ? t('当前主题：{0} · {1}（跟随系统）', { 0: current.name, 1: schemeLabel })
+      : t('当前主题：{0} · {1}', { 0: current.name, 1: schemeLabel });
+  }
+
+  modeHost.replaceChildren();
+  modeHost.setAttribute('aria-disabled', String(Boolean(current.darkOnly)));
+  const displayMode = current.darkOnly ? 'dark' : current.mode;
+  const modes = [
+    ['system', '跟随系统'],
+    ['light', '浅色'],
+    ['dark', '深色'],
+  ];
+  for (const [value, label] of modes) {
+    const button = element('button', label, {
+      type: 'button',
+      class: displayMode === value ? 'active' : '',
+      'aria-pressed': String(displayMode === value),
+    });
+    if (current.darkOnly) {
+      button.disabled = true;
+      button.setAttribute('aria-disabled', 'true');
+      button.title = t('此主题仅提供深色外观');
+    }
+    button.addEventListener('click', () => window.OlivOSThemes.setMode(value));
+    modeHost.append(button);
+  }
+
+  list.replaceChildren();
+  for (const theme of window.OlivOSThemes.list()) {
+    const card = element('button', null, {
+      type: 'button',
+      class: 'theme-card',
+      role: 'radio',
+      'aria-checked': String(theme.id === current.id),
+      'data-theme-id': theme.id,
+      'data-dark-only': String(Boolean(theme.darkOnly)),
+    });
+    const preview = element('span', null, {
+      class: 'theme-preview',
+      'data-theme-preview': theme.id,
+      'data-preview-scheme': theme.darkOnly ? 'dark' : current.scheme,
+      'aria-hidden': 'true',
+    });
+    const previewSidebar = element('span', null, { class: 'theme-preview-sidebar' });
+    for (let index = 0; index < 3; index += 1) {
+      const nav = element('span', null, {
+        class: `theme-preview-nav${index === 0 ? ' is-active' : ''}`,
+      });
+      nav.append(element('span', null, { class: 'theme-preview-nav-dot' }));
+      nav.append(element('span', null, { class: 'theme-preview-nav-label' }));
+      previewSidebar.append(nav);
+    }
+    const previewMain = element('span', null, { class: 'theme-preview-main' });
+    const previewHead = element('span', null, { class: 'theme-preview-head' });
+    previewHead.append(rawElement('span', 'Aa', { class: 'theme-preview-title' }));
+    previewHead.append(rawElement('span', 'INFO', { class: 'theme-preview-badge' }));
+    previewMain.append(previewHead);
+    const previewCard = element('span', null, { class: 'theme-preview-card' });
+    previewCard.append(element('span', null, { class: 'theme-preview-line' }));
+    previewCard.append(element('span', null, { class: 'theme-preview-line short' }));
+    const previewControls = element('span', null, { class: 'theme-preview-controls' });
+    previewControls.append(element('span', null, { class: 'theme-preview-input' }));
+    previewControls.append(element('span', null, { class: 'theme-preview-button' }));
+    previewCard.append(previewControls);
+    previewMain.append(previewCard);
+    const previewLog = element('span', null, { class: 'theme-preview-log' });
+    previewLog.append(element('span', null, { class: 'theme-preview-log-level' }));
+    previewLog.append(element('span', null, { class: 'theme-preview-log-line' }));
+    previewLog.append(element('span', null, { class: 'theme-preview-log-line short' }));
+    previewMain.append(previewLog);
+    preview.append(previewSidebar, previewMain);
+    card.append(preview);
+    const head = element('span', null, { class: 'theme-card-head' });
+    head.append(rawElement('span', theme.name, { class: 'theme-card-name' }));
+    if (theme.darkOnly) {
+      head.append(rawElement('span', t('深色专用'), { class: 'theme-card-badge' }));
+    }
+    if (theme.id === current.id) {
+      head.append(rawElement('span', '✓', { class: 'theme-card-check' }));
+    }
+    card.append(head);
+    card.append(rawElement('span', theme.description, { class: 'theme-card-desc' }));
+    card.addEventListener('click', () => window.OlivOSThemes.apply(theme.id));
+    list.append(card);
+  }
 }
 
 async function api(path, options = {}, discardObsolete = null) {
@@ -1273,6 +1374,7 @@ async function navigate(page) {
     renderNotifications();
     markNotificationsRead();
   }
+  if (page === 'themes') renderThemes();
 }
 // 版本简称标识大版本，与版本号分两行显示；横向空间不够时简称按省略号截断，
 // 完整内容留在 title 上，窄屏也不会把卡片撑破。
@@ -7418,6 +7520,7 @@ function redrawLocalizedUi() {
   renderTerminals();
   updateNotificationBadge();
   if (state.page === 'notifications') renderNotifications();
+  if (state.page === 'themes') renderThemes();
   if (state.accounts.length || state.savedAccounts.length) {
     renderAccounts();
     updateAccountSelection(accountListEntries());
@@ -7784,6 +7887,9 @@ updateLogViewControl();
 updateLogFormatControl();
 updateTerminalViewControl();
 updateNotificationBadge();
+window.addEventListener('olivos:theme-applied', () => {
+  if (state.page === 'themes') renderThemes();
+});
 bind('terminal-scroll', (ev) => {
   const button = ev.currentTarget;
   button.setAttribute('aria-pressed', String(button.getAttribute('aria-pressed') !== 'true'));

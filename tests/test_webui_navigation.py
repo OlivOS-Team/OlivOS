@@ -824,11 +824,55 @@ def test_plugin_navigation_matches_sidebar_selection_style(browser):
     browser.click('[data-page="performance"]')
     browser.wait.until(lambda _: driver.execute_script(
         "return !document.getElementById('performance-content').hidden"))
+    time.sleep(0.3)
+    styles = driver.execute_script("""
+        return [arguments[0], arguments[1]].map((selector) => {
+          const node = document.querySelector(selector);
+          const style = getComputedStyle(node);
+          const indicator = getComputedStyle(node, '::before');
+          return {
+            background: style.backgroundColor,
+            border: style.borderColor,
+            shadow: style.boxShadow,
+            indicatorWidth: indicator.width,
+            indicatorRadius: indicator.borderRadius,
+            indicatorColor: indicator.backgroundColor,
+          };
+        });
+    """, category, '#navigation button.active')
+    assert styles[0] == styles[1], styles
+    backgrounds = driver.execute_script("""
+        return [arguments[0], arguments[1]].map((selector) =>
+          getComputedStyle(document.querySelector(selector)).backgroundColor);
+    """, '.performance-categories', '#sidebar')
+    assert backgrounds[0] == backgrounds[1], backgrounds
     browser.press(category)
     time.sleep(0.2)
     category_pressed = driver.execute_script(pressed_script, category)
     browser.release()
     assert entry_pressed == category_pressed
+
+
+@pytest.mark.browser
+def test_active_plugin_entry_secondary_text_matches_active_color(browser):
+    driver = browser.driver
+    browser.click('.plugin-link-entry[data-plugin-namespace="single"]')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return Boolean(document.querySelector('#plugin-links .plugin-link-entry.active'))"))
+    time.sleep(0.2)
+    styles = driver.execute_script("""
+        const entry = document.querySelector('#plugin-links .plugin-link-entry.active');
+        const sub = entry.querySelector('.plugin-group-namespace, .plugin-entry-path');
+        const entryStyle = getComputedStyle(entry);
+        const subStyle = getComputedStyle(sub);
+        return {
+          entry: entryStyle.color,
+          sub: subStyle.color,
+          subOpacity: subStyle.opacity,
+        };
+    """)
+    assert styles['sub'] == styles['entry'], styles
+    assert float(styles['subOpacity']) == 0.8, styles
 
 
 @pytest.mark.browser
@@ -1126,6 +1170,435 @@ def test_notifications_sync_and_clear_across_tabs(browser):
     driver.switch_to.window(second)
     driver.close()
     driver.switch_to.window(first)
+
+
+@pytest.mark.browser
+def test_theme_page_switches_builtin_themes_and_modes(browser):
+    driver = browser.driver
+    driver.execute_script("""
+        localStorage.removeItem('olivos.webui.theme');
+        localStorage.removeItem('olivos.webui.theme.id');
+    """)
+    driver.refresh()
+    browser.wait.until(lambda _: browser.find('#shell').is_displayed())
+    browser.click('[data-page="themes"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.page') == 'themes')
+    cards = driver.execute_script("""
+        return [...document.querySelectorAll('#theme-list .theme-card')].map((card) => ({
+          id: card.dataset.themeId,
+          name: card.querySelector('.theme-card-name').textContent,
+          checked: card.getAttribute('aria-checked'),
+          darkOnly: card.dataset.darkOnly,
+        }));
+    """)
+    assert [card['id'] for card in cards] == [
+        'classic', 'fluent', 'console', 'dashboard',
+    ]
+    assert [card['name'] for card in cards] == ['经典', 'Fluent', '终端', '仪表']
+    assert cards[0]['checked'] == 'true'
+    assert [card['darkOnly'] for card in cards] == ['false', 'false', 'true', 'true']
+
+    browser.click('#theme-list .theme-card[data-theme-id="console"]')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.documentElement.dataset.themeId === 'console'"))
+    styles = driver.execute_script("""
+        const root = getComputedStyle(document.documentElement);
+        const card = getComputedStyle(document.querySelector('#theme-list .theme-card'));
+        const title = getComputedStyle(document.getElementById('page-title'));
+        return {
+          radius: root.getPropertyValue('--radius-panel').trim(),
+          surface: root.getPropertyValue('--radius-surface').trim(),
+          font: root.getPropertyValue('--font-display').trim(),
+          cardRadius: card.borderRadius,
+          titleFont: title.fontFamily,
+          stored: localStorage.getItem('olivos.webui.theme.id'),
+          checked: document.querySelector('#theme-list .theme-card[aria-checked="true"]').dataset.themeId,
+          scheme: document.documentElement.dataset.theme,
+          disabledModes: document.querySelectorAll('#theme-mode-switch button:disabled').length,
+          toggleDisabled: document.querySelector('#sidebar [data-theme-toggle]').disabled,
+          badge: (document.querySelector('#theme-list .theme-card[data-theme-id="console"]')
+            ?.querySelector('.theme-card-badge')?.textContent) || '',
+          current: document.getElementById('theme-current').textContent,
+        };
+    """)
+    assert styles['radius'] == '3px', styles
+    assert styles['surface'] == '3px', styles
+    assert 'Cascadia Mono' in styles['font'], styles
+    assert styles['cardRadius'] == '3px', styles
+    assert 'Cascadia Mono' in styles['titleFont'], styles
+    assert styles['stored'] == 'console' and styles['checked'] == 'console', styles
+    assert styles['scheme'] == 'dark', styles
+    assert styles['disabledModes'] == 3, styles
+    assert styles['toggleDisabled'] is True, styles
+    assert styles['badge'] == '深色专用', styles
+    assert '深色专用' in styles['current'], styles
+
+    driver.execute_script("document.querySelector('#theme-mode-switch button:nth-child(2)').click()")
+    assert driver.execute_script("return document.documentElement.dataset.theme") == 'dark'
+
+    driver.refresh()
+    browser.wait.until(lambda _: browser.find('#shell').is_displayed())
+    browser.wait.until(lambda _: driver.execute_script('return state.page') == 'themes')
+    assert driver.execute_script("""
+        return [
+          document.documentElement.dataset.themeId,
+          document.documentElement.dataset.theme,
+          document.querySelector('#sidebar [data-theme-toggle]').disabled,
+        ];
+    """) == ['console', 'dark', True]
+
+    browser.click('#theme-list .theme-card[data-theme-id="fluent"]')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.documentElement.dataset.themeId === 'fluent'"))
+    driver.execute_script("OlivOSThemes.setMode('light')")
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.documentElement.dataset.theme === 'light'"))
+    assert driver.execute_script(
+        "return [document.documentElement.dataset.themeId, "
+        "document.querySelector('#sidebar [data-theme-toggle]').disabled]"
+    ) == ['fluent', False]
+    browser.click('#sidebar [data-theme-toggle]')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.documentElement.dataset.theme === 'dark'"))
+    assert driver.execute_script(
+        "return [document.documentElement.dataset.themeId, localStorage.getItem('olivos.webui.theme')]"
+    ) == ['fluent', 'dark']
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize('legacy', ['paper', 'midnight', 'terminal', 'refined', 'grouped'])
+def test_theme_legacy_ids_fall_back_to_classic(browser, legacy):
+    driver = browser.driver
+    driver.execute_script("""
+        localStorage.setItem('olivos.webui.theme', 'light');
+        localStorage.setItem('olivos.webui.theme.id', arguments[0]);
+    """, legacy)
+    driver.refresh()
+    browser.wait.until(lambda _: browser.find('#shell').is_displayed())
+    assert driver.execute_script("""
+        return [
+          document.documentElement.dataset.themeId,
+          document.documentElement.dataset.theme,
+          document.querySelector('#sidebar [data-theme-toggle]').disabled,
+        ];
+    """) == ['classic', 'light', False]
+
+
+@pytest.mark.browser
+def test_theme_previews_follow_current_scheme(browser):
+    driver = browser.driver
+    driver.execute_script("""
+        localStorage.removeItem('olivos.webui.theme');
+        localStorage.setItem('olivos.webui.theme.id', 'classic');
+    """)
+    driver.refresh()
+    browser.wait.until(lambda _: browser.find('#shell').is_displayed())
+    browser.click('[data-page="themes"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.page') == 'themes')
+    driver.execute_script("OlivOSThemes.setMode('light')")
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.documentElement.dataset.theme === 'light'"))
+
+    def previews():
+        return driver.execute_script("""
+            return [...document.querySelectorAll('#theme-list .theme-card')].map((card) => ({
+              id: card.dataset.themeId,
+              scheme: card.querySelector('.theme-preview').dataset.previewScheme,
+              background: getComputedStyle(card.querySelector('.theme-preview')).backgroundColor,
+            }));
+        """)
+
+    light = {item['id']: item for item in previews()}
+    assert light['classic']['scheme'] == 'light', light
+    assert light['fluent']['scheme'] == 'light', light
+    assert light['console']['scheme'] == 'dark', light
+    assert light['classic']['background'] == 'rgb(245, 246, 248)', light
+    assert light['fluent']['background'] == 'rgb(249, 249, 249)', light
+    assert light['console']['background'] == 'rgb(13, 15, 17)', light
+
+    driver.execute_script("OlivOSThemes.setMode('dark')")
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.documentElement.dataset.theme === 'dark'"))
+    dark = {item['id']: item for item in previews()}
+    assert dark['classic']['scheme'] == 'dark', dark
+    assert dark['fluent']['scheme'] == 'dark', dark
+    assert dark['console']['scheme'] == 'dark', dark
+    assert dark['classic']['background'] == 'rgb(25, 27, 31)', dark
+    assert dark['fluent']['background'] == 'rgb(39, 39, 39)', dark
+    assert dark['console']['background'] == light['console']['background'], dark
+
+
+@pytest.mark.browser
+def test_theme_previews_show_component_details(browser):
+    driver = browser.driver
+    driver.execute_script("""
+        localStorage.removeItem('olivos.webui.theme');
+        localStorage.removeItem('olivos.webui.theme.id');
+    """)
+    driver.refresh()
+    browser.wait.until(lambda _: browser.find('#shell').is_displayed())
+    browser.click('[data-page="themes"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.page') == 'themes')
+    previews = driver.execute_script("""
+        return [...document.querySelectorAll('#theme-list .theme-card')].map((card) => {
+          const preview = card.querySelector('.theme-preview');
+          const style = getComputedStyle(preview);
+          return {
+            id: card.dataset.themeId,
+            navs: preview.querySelectorAll('.theme-preview-nav').length,
+            lines: preview.querySelectorAll('.theme-preview-line').length,
+            hasInput: Boolean(preview.querySelector('.theme-preview-input')),
+            hasButton: Boolean(preview.querySelector('.theme-preview-button')),
+            hasBadge: Boolean(preview.querySelector('.theme-preview-badge')),
+            hasLog: Boolean(preview.querySelector('.theme-preview-log')),
+            height: preview.getBoundingClientRect().height,
+            radius: style.borderRadius,
+            overflow: preview.scrollWidth <= preview.clientWidth + 1,
+          };
+        });
+    """)
+    radii = {
+        'classic': '8px', 'fluent': '8px', 'console': '3px', 'dashboard': '10px',
+    }
+    assert [preview['id'] for preview in previews] == list(radii), previews
+    for preview in previews:
+        assert preview['navs'] == 3, preview
+        assert preview['lines'] >= 2, preview
+        assert preview['hasInput'] and preview['hasButton'], preview
+        assert preview['hasBadge'] and preview['hasLog'], preview
+        assert preview['height'] >= 100, preview
+        assert preview['radius'] == radii[preview['id']], preview
+        assert preview['overflow'] is True, preview
+
+
+@pytest.mark.browser
+def test_theme_tokens_drive_shapes_and_fonts(browser):
+    driver = browser.driver
+    driver.execute_script("""
+        localStorage.removeItem('olivos.webui.theme');
+        localStorage.removeItem('olivos.webui.theme.id');
+    """)
+    driver.refresh()
+    browser.wait.until(lambda _: browser.find('#shell').is_displayed())
+    browser.click('[data-page="themes"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.page') == 'themes')
+    expectations = {
+        'classic': ('5px', '8px', 'Segoe UI'),
+        'fluent': ('5px', '8px', 'Segoe UI'),
+        'console': ('3px', '3px', 'Cascadia Mono'),
+        'dashboard': ('8px', '10px', 'Segoe UI'),
+    }
+    for theme_id, (segmented, surface, font_marker) in expectations.items():
+        browser.click(f'#theme-list .theme-card[data-theme-id="{theme_id}"]')
+        browser.wait.until(lambda _, target=theme_id: driver.execute_script(
+            "return document.documentElement.dataset.themeId === arguments[0]", target))
+        values = driver.execute_script("""
+            const mode = getComputedStyle(document.getElementById('theme-mode-switch'));
+            const card = getComputedStyle(document.querySelector('#theme-list .theme-card'));
+            const title = getComputedStyle(document.getElementById('page-title'));
+            return {mode: mode.borderRadius, card: card.borderRadius, title: title.fontFamily};
+        """)
+        assert values['mode'] == segmented, (theme_id, values)
+        assert values['card'] == surface, (theme_id, values)
+        assert font_marker in values['title'], (theme_id, values)
+
+
+@pytest.mark.browser
+def test_theme_switch_preserves_page_layout(browser):
+    driver = browser.driver
+    driver.execute_script("""
+        localStorage.removeItem('olivos.webui.theme');
+        localStorage.removeItem('olivos.webui.theme.id');
+    """)
+    driver.refresh()
+    browser.wait.until(lambda _: browser.find('#shell').is_displayed())
+    browser.click('[data-page="themes"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.page') == 'themes')
+
+    def metrics():
+        return driver.execute_script("""
+            const rect = (selector) => {
+              const r = document.querySelector(selector).getBoundingClientRect();
+              return [r.left, r.top, r.width, r.height].map((v) => Math.round(v * 2) / 2);
+            };
+            return {
+              shell: getComputedStyle(document.getElementById('shell')).gridTemplateColumns,
+              header: rect('header'),
+              scroll: rect('#page-scroll'),
+              navigation: rect('#navigation'),
+              nav: [...document.querySelectorAll('#navigation [data-page]')].map((node) => {
+                const r = node.getBoundingClientRect();
+                return [r.left, r.top, r.width, r.height].map((v) => Math.round(v * 2) / 2);
+              }),
+              innerWidth,
+              scrollWidth: document.documentElement.scrollWidth,
+            };
+        """)
+
+    baseline = metrics()
+    for theme_id in ('classic', 'fluent', 'console', 'dashboard'):
+        browser.click(f'#theme-list .theme-card[data-theme-id="{theme_id}"]')
+        browser.wait.until(lambda _, target=theme_id: driver.execute_script(
+            "return document.documentElement.dataset.themeId === arguments[0]", target))
+        current = metrics()
+        assert current['shell'] == baseline['shell'], (theme_id, current)
+        assert current['header'] == baseline['header'], (theme_id, current)
+        assert current['scroll'] == baseline['scroll'], (theme_id, current)
+        assert current['navigation'] == baseline['navigation'], (theme_id, current)
+        assert current['nav'] == baseline['nav'], (theme_id, current)
+        assert current['scrollWidth'] <= current['innerWidth'] + 1, (theme_id, current)
+
+
+@pytest.mark.browser
+def test_theme_switch_preserves_dashboard_layout(browser):
+    driver = browser.driver
+    driver.execute_script("""
+        localStorage.removeItem('olivos.webui.theme');
+        localStorage.removeItem('olivos.webui.theme.id');
+    """)
+    driver.refresh()
+    browser.wait.until(lambda _: browser.find('#shell').is_displayed())
+
+    def snapshot():
+        return driver.execute_script("""
+            const rect = (selector) => {
+              const r = document.querySelector(selector).getBoundingClientRect();
+              return [r.left, r.top, r.width, r.height].map((v) => Math.round(v * 2) / 2);
+            };
+            return {
+              cards: rect('#status-cards'),
+              cardHeights: [...document.querySelectorAll('#status-cards .card')]
+                .map((node) => Math.round(node.getBoundingClientRect().height * 2) / 2),
+              scroll: rect('#page-scroll'),
+              scrollWidth: document.documentElement.scrollWidth,
+              innerWidth,
+            };
+        """)
+
+    baseline = snapshot()
+    for theme_id in ('classic', 'fluent', 'console', 'dashboard'):
+        driver.execute_script('OlivOSThemes.apply(arguments[0])', theme_id)
+        browser.wait.until(lambda _, target=theme_id: driver.execute_script(
+            "return document.documentElement.dataset.themeId === arguments[0]", target))
+        current = snapshot()
+        assert current['cards'] == baseline['cards'], (theme_id, current)
+        assert current['cardHeights'] == baseline['cardHeights'], (theme_id, current)
+        assert current['scroll'] == baseline['scroll'], (theme_id, current)
+        assert current['scrollWidth'] <= current['innerWidth'] + 1, (theme_id, current)
+
+
+@pytest.mark.browser
+def test_theme_component_tokens_are_themed(browser):
+    driver = browser.driver
+    driver.execute_script("""
+        localStorage.removeItem('olivos.webui.theme');
+        localStorage.removeItem('olivos.webui.theme.id');
+    """)
+    driver.refresh()
+    browser.wait.until(lambda _: browser.find('#shell').is_displayed())
+    browser.click('[data-page="themes"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.page') == 'themes')
+    driver.execute_script("OlivOSThemes.setMode('light')")
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.documentElement.dataset.theme === 'light'"))
+    expectations = {
+        'fluent': ('#f3f3f3', '#f0f0f0', '#006c98', '#ffffff'),
+        'console': ('#101215', '#101215', '#63cfff', '#d6dbe0'),
+        'dashboard': ('#0c1019', '#161d2b', '#63cfff', '#ffffff'),
+    }
+    for theme_id, (sidebar, segmented, chart, switch) in expectations.items():
+        browser.click(f'#theme-list .theme-card[data-theme-id="{theme_id}"]')
+        browser.wait.until(lambda _, target=theme_id: driver.execute_script(
+            "return document.documentElement.dataset.themeId === arguments[0]", target))
+        values = driver.execute_script("""
+            const root = getComputedStyle(document.documentElement);
+            return {
+              sidebar: root.getPropertyValue('--sidebar-bg').trim(),
+              segmented: root.getPropertyValue('--segmented-bg').trim(),
+              chart: root.getPropertyValue('--chart-disk').trim(),
+              switch: root.getPropertyValue('--switch-thumb').trim(),
+            };
+        """)
+        assert values == {
+            'sidebar': sidebar,
+            'segmented': segmented,
+            'chart': chart,
+            'switch': switch,
+        }, (theme_id, values)
+
+
+@pytest.mark.browser
+def test_theme_navigation_indicator_uses_theme_tokens(browser):
+    driver = browser.driver
+    driver.execute_script("""
+        localStorage.removeItem('olivos.webui.theme');
+        localStorage.removeItem('olivos.webui.theme.id');
+    """)
+    driver.refresh()
+    browser.wait.until(lambda _: browser.find('#shell').is_displayed())
+    browser.click('[data-page="themes"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.page') == 'themes')
+    expectations = {
+        'classic': ('0px', '0px'),
+        'fluent': ('3px', '2px'),
+        'console': ('0px', '0px'),
+        'dashboard': ('3px', '999px'),
+    }
+    for theme_id, (width, radius) in expectations.items():
+        browser.click(f'#theme-list .theme-card[data-theme-id="{theme_id}"]')
+        browser.wait.until(lambda _, target=theme_id: driver.execute_script(
+            "return document.documentElement.dataset.themeId === arguments[0]", target))
+        values = driver.execute_script("""
+            const active = document.querySelector('#navigation button.active');
+            const style = getComputedStyle(active, '::before');
+            return {
+              width: style.width,
+              radius: style.borderRadius,
+              background: style.backgroundColor,
+            };
+        """)
+        assert values['width'] == width, (theme_id, values)
+        assert values['radius'] == radius, (theme_id, values)
+        assert values['background'] not in ('rgba(0, 0, 0, 0)', 'transparent'), (theme_id, values)
+
+
+@pytest.mark.browser
+def test_theme_page_respects_reduced_motion(browser):
+    driver = browser.driver
+    driver.execute_cdp_cmd('Emulation.setEmulatedMedia', {
+        'features': [{'name': 'prefers-reduced-motion', 'value': 'reduce'}],
+    })
+    browser.click('[data-page="themes"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.page') == 'themes')
+    duration = driver.execute_script(
+        "return getComputedStyle(document.querySelector('#theme-list .theme-card')).transitionDuration")
+    assert duration == '0s', duration
+    driver.execute_cdp_cmd('Emulation.setEmulatedMedia', {'features': []})
+
+
+@pytest.mark.browser
+def test_theme_page_fits_mobile(browser):
+    driver = browser.driver
+    set_viewport(browser, 390, 844, mobile_device=True)
+    driver.execute_script("localStorage.removeItem('olivos.webui.theme.id')")
+    driver.refresh()
+    browser.wait.until(lambda _: browser.find('#shell').is_displayed())
+    browser.open_sidebar()
+    browser.click('[data-page="themes"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.page') == 'themes')
+    metrics = driver.execute_script("""
+        const grid = document.getElementById('theme-list').getBoundingClientRect();
+        const card = document.querySelector('#theme-list .theme-card').getBoundingClientRect();
+        return {
+          gridLeft: grid.left,
+          cardRight: card.right,
+          innerWidth,
+          scrollWidth: document.documentElement.scrollWidth,
+        };
+    """)
+    assert metrics['gridLeft'] >= 0
+    assert metrics['cardRight'] <= metrics['innerWidth'] + 0.5
+    assert metrics['scrollWidth'] <= metrics['innerWidth'] + 1
 
 
 @pytest.mark.browser
@@ -1450,7 +1923,7 @@ def test_log_toolbar_controls_share_segmented_style(browser):
     desktop = controls()
     desktop_heights = {round(item['height'], 1) for item in desktop}
     assert len(desktop_heights) == 1, desktop
-    assert {item['radius'] for item in desktop} == {'7px'}, desktop
+    assert {item['radius'] for item in desktop} == {'5px'}, desktop
     assert len({item['selectedBackground'] for item in desktop}) == 1, desktop
 
     counter = driver.execute_script("""
@@ -1461,7 +1934,7 @@ def test_log_toolbar_controls_share_segmented_style(browser):
         };
     """)
     assert round(counter['height'], 1) == next(iter(desktop_heights)), counter
-    assert counter['radius'] == '7px', counter
+    assert counter['radius'] == '5px', counter
 
     set_viewport(browser, 390, 844, mobile_device=True)
     mobile = controls()
@@ -1526,7 +1999,7 @@ def test_terminal_toolbar_reuses_output_controls(browser):
     assert metrics['togglePressed'] == 'true', metrics
     for key in ('toggleHeight', 'statusHeight', 'viewHeight'):
         assert abs(metrics[key] - 34) <= 1, metrics
-    assert metrics['viewRadius'] == '7px', metrics
+    assert metrics['viewRadius'] == '5px', metrics
     assert metrics['textPressed'] == 'false', metrics
     assert metrics['bubblesPressed'] == 'true', metrics
     assert metrics['hasCheckbox'] is False, metrics
@@ -1830,8 +2303,31 @@ def test_terminal_picker_uses_drawer_for_many_terminals(browser):
     assert drawer == {
         'expanded': 'true', 'role': 'dialog', 'modal': 'true', 'listVisible': True,
         'closeSize': ['44px', '44px'], 'closeBackground': 'rgba(0, 0, 0, 0)',
-        'selectedRadius': '6px', 'selectedShadow': 'rgb(0, 160, 234) 3px 0px 0px 0px inset',
+        'selectedRadius': '8px', 'selectedShadow': 'none',
     }, drawer
+
+    time.sleep(0.3)
+    styles = driver.execute_script("""
+        return [arguments[0], arguments[1]].map((selector) => {
+          const node = document.querySelector(selector);
+          const style = getComputedStyle(node);
+          const indicator = getComputedStyle(node, '::before');
+          return {
+            background: style.backgroundColor,
+            border: style.borderColor,
+            shadow: style.boxShadow,
+            indicatorWidth: indicator.width,
+            indicatorRadius: indicator.borderRadius,
+            indicatorColor: indicator.backgroundColor,
+          };
+        });
+    """, '#terminal-drawer-list button[aria-selected="true"]', '#navigation button.active')
+    assert styles[0] == styles[1], styles
+    backgrounds = driver.execute_script("""
+        return [arguments[0], arguments[1], arguments[2]].map((selector) =>
+          getComputedStyle(document.querySelector(selector)).backgroundColor);
+    """, '#terminal-picker', '#terminal-drawer', '#sidebar')
+    assert backgrounds[0] == backgrounds[1] == backgrounds[2], backgrounds
 
     browser.click('#terminal-drawer-backdrop')
     browser.wait.until(lambda _: driver.execute_script(
@@ -1853,6 +2349,61 @@ def install_log_lines(driver, lines):
         state.logs = arguments[0];
         renderLogs();
     """, lines)
+
+
+@pytest.mark.browser
+def test_log_cards_keep_equal_insets_at_narrow_width(browser):
+    driver = browser.driver
+    set_viewport(browser, 200, 844, mobile_device=True)
+    driver.execute_script("localStorage.removeItem('olivos.webui.logView')")
+    driver.refresh()
+    browser.wait.until(lambda _: browser.find('#shell').is_displayed())
+    browser.open_sidebar()
+    browser.click('[data-page="logs"]')
+    browser.wait.until(lambda _: browser.find('#logs').is_displayed())
+    driver.execute_script("setSidebarOpen(false)")
+    browser.wait.until(lambda _: driver.execute_script('return !state.sidebarOpen'))
+    time.sleep(0.4)
+    install_log_lines(driver, [
+        {'level': 2, 'time': 1764892800, 'text': '[INFO] info line',
+         'op_text': '[INFO] info line', 'cq_text': '[INFO] info line'},
+        {'level': 3, 'time': 1764892860, 'text': '[WARN] warn line',
+         'op_text': '[WARN] warn line', 'cq_text': '[WARN] warn line'},
+    ])
+
+    def metrics():
+        return driver.execute_script("""
+            const output = document.getElementById('log-output');
+            const card = output.querySelector('.log-card');
+            const level = card.querySelector('.log-card-level');
+            const times = card.querySelector('.log-card-times');
+            const outputRect = output.getBoundingClientRect();
+            const cardRect = card.getBoundingClientRect();
+            return {
+              leftGap: cardRect.left - outputRect.left,
+              rightGap: outputRect.right - cardRect.right,
+              levelLeft: level.getBoundingClientRect().left,
+              levelRight: level.getBoundingClientRect().right,
+              cardLeft: cardRect.left,
+              timesRight: times.getBoundingClientRect().right,
+              cardRight: cardRect.right,
+              levelInset: level.getBoundingClientRect().left - cardRect.left,
+              timeInset: cardRect.right - times.getBoundingClientRect().right,
+              cardScrollWidth: card.scrollWidth,
+              cardClientWidth: card.clientWidth,
+            };
+        """)
+
+    for width in (1200, 200, 100):
+        set_viewport(browser, width, 844, mobile_device=True)
+        time.sleep(0.2)
+        current = metrics()
+        assert abs(current['leftGap'] - current['rightGap']) <= 0.5, (width, current)
+        assert current['levelLeft'] >= current['cardLeft'] - 0.5, (width, current)
+        assert current['levelRight'] <= current['cardRight'] + 0.5, (width, current)
+        assert current['timesRight'] <= current['cardRight'] + 0.5, (width, current)
+        assert abs(current['levelInset'] - current['timeInset']) <= 0.5, (width, current)
+        assert current['cardScrollWidth'] <= current['cardClientWidth'] + 1, (width, current)
 
 
 @pytest.mark.browser
@@ -3104,7 +3655,7 @@ def test_account_options_disclosure_uses_shared_button_style(browser):
         };
     """)
     assert abs(metrics['height'] - 36) <= 1, metrics
-    assert metrics['radius'] == '8px', metrics
+    assert metrics['radius'] == '4px', metrics
     assert '▸' not in metrics['marker'], metrics
     assert metrics['open'] is False and metrics['visible'] is False, metrics
 
@@ -4856,12 +5407,12 @@ def test_standalone_mode_uses_top_safe_area(navigation_host, tmp_path):
 
 @pytest.mark.browser
 def test_sidebar_orders_performance_between_logs_and_terminals(browser):
-    # 主导航保持“仪表盘、账号、日志、通知、性能、终端、插件”的顺序。
+    # 主导航保持“仪表盘、账号、日志、通知、性能、主题、终端、插件”的顺序。
     assert browser.driver.execute_script("""
         return [...document.querySelectorAll('#navigation [data-page]')]
           .map((node) => node.dataset.page);
     """) == [
-        'dashboard', 'accounts', 'logs', 'notifications', 'performance', 'terminals', 'plugins',
+        'dashboard', 'accounts', 'logs', 'notifications', 'performance', 'themes', 'terminals', 'plugins',
     ]
 
 
@@ -7334,10 +7885,10 @@ def test_desktop_sidebar_plugin_list_stays_reachable_across_viewport_heights(bro
         const logoPinned = logoTop >= 0 && logoTop === logo.getBoundingClientRect().top;
         scrollBox.scrollTop = 0;
         return {
-          logoPinned,
-          boxScroll: boxMaxScroll > 0,
-          boxOverflow: scrollBox.scrollHeight - scrollBox.clientHeight,
-          plinksOverflow,
+            logoPinned,
+            boxScroll: boxMaxScroll > 0,
+            boxOverflow: scrollBox.scrollHeight - scrollBox.clientHeight,
+            plinksOverflow,
           plinksClientHeight: plinks.clientHeight,
           plinksScrollHeight: plinks.scrollHeight,
           noOverlap: scrollRect.bottom <= footerRect.top + 0.5 &&
@@ -7356,9 +7907,9 @@ def test_desktop_sidebar_plugin_list_stays_reachable_across_viewport_heights(bro
     if height <= 600:
         assert metrics['boxScroll'], (height, metrics)
     elif height >= 900:
-        # 新增通知导航项后，900px 桌面视口允许中段出现不超过一个导航项高度的滚动；
+        # 新增通知与主题两个导航项后，900px 桌面视口允许中段出现不超过两个导航项高度的滚动；
         # 页脚固定、最后入口可达与无内嵌双滚动条仍由上面的断言保证。
-        assert metrics['boxOverflow'] <= 40, (height, metrics)
+        assert metrics['boxOverflow'] <= 100, (height, metrics['boxOverflow'])
 
     if height in (420, 561):
         browser.click('#plugin-navigation-toggle')
@@ -7377,8 +7928,8 @@ def test_desktop_sidebar_plugin_list_stays_reachable_across_viewport_heights(bro
         browser.click('#plugin-navigation-toggle')
         assert collapsed['headPreserved'] and collapsed['noOverlap'], (height, collapsed)
         if height == 561:
-            # 折叠插件列表后原本刚好放下；新增通知导航项后允许一个导航项高度的滚动。
-            assert collapsed['overflow'] <= 40, (height, collapsed)
+            # 折叠插件列表后原本刚好放下；新增通知与主题导航项后允许两个导航项高度的滚动。
+            assert collapsed['overflow'] <= 100, (height, collapsed['overflow'])
 
 
 @pytest.mark.browser

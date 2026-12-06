@@ -1,0 +1,619 @@
+/* 内置主题：参考稿 v2 / v3+v6 / v5 的直接实现，强调色统一使用品牌蓝。 */
+
+/* Classic：沿用原配色，圆角与 Fluent 对齐 */
+:root[data-theme-id='classic'] {
+  --radius-xs: 3px;
+  --radius-sm: 4px;
+  --radius-control: 4px;
+  --radius-segmented: 5px;
+  --radius-panel: 8px;
+  --radius-surface: 8px;
+  --radius-card: 8px;
+  --radius-badge: 8px;
+  --radius-bubble: 8px;
+  --radius-pill: 999px;
+  --border-style: solid;
+  --shadow-small: none;
+  --shadow-dialog: 0 0 0 1px var(--line);
+  --menu-shadow: 0 0 0 1px var(--line);
+  --font-ui: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei",
+    "PingFang SC", system-ui, sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI Variable Text", "Segoe UI",
+    "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", "JetBrains Mono", Consolas, monospace;
+  --font-mono-cn: "Cascadia Mono", "JetBrains Mono", Consolas, "Microsoft YaHei UI",
+    "Microsoft YaHei", monospace;
+  --font-mono-ui: "Cascadia Mono", "JetBrains Mono", Consolas, ui-monospace, monospace;
+  --segmented-bg: var(--bg);
+  --nav-active-bg: var(--accent);
+  --nav-active-border: transparent;
+  --nav-active-text: var(--on-accent);
+  --nav-hover-bg: var(--hover);
+  --nav-indicator-width: 0;
+  --nav-indicator-inset-block: 0px;
+  --nav-indicator-radius: 0;
+  --nav-indicator-bg: var(--accent);
+  --nav-indicator-glow: none;
+  --log-indicator-border: var(--line);
+  --log-indicator-bg: var(--log-level-color);
+  --log-indicator-width: 2px;
+  --log-indicator-inset-block: 0px;
+  --log-indicator-radius: 0;
+  --log-indicator-glow: none;
+  --focus-ring-width: 2px;
+  --icon-stroke-width: 1.4;
+  --motion-scale: 1;
+}
+
+/* Fluent（v3 深色 / v6 浅色） */
+:root[data-theme-id='fluent'][data-theme='light'] {
+  color-scheme: light;
+  --bg: #f9f9f9;
+  --bg-image:
+    radial-gradient(900px 520px at 0% 0%, #00a0ea1f, transparent 70%),
+    radial-gradient(700px 480px at 100% 100%, #5a78ff12, transparent 70%);
+  --bg-size: auto;
+  --panel: #ffffff;
+  --panel-image: none;
+  --sidebar-bg: #f3f3f3;
+  --popover: #ffffff;
+  --control-bg: #ffffff;
+  --text: #1a1a1a;
+  --muted: #5a5a5a;
+  --line: #e0e0e0;
+  --accent: #00a0ea;
+  --brand: #006c98;
+  --primary-bg: #006c98;
+  --primary-hover: #005a7e;
+  --primary-border: #006c98;
+  --primary-text: #ffffff;
+  --hover: #e4e4e4;
+  --selected-bg: #e6f3f9;
+  --selected-text: #006c98;
+  --selection-bg: #e6f3f9;
+  --selection-text: #006c98;
+  --cached-bg: #ececec;
+  --cached-text: #5a5a5a;
+  --danger: #c0262d;
+  --danger-bg: #fde7e9;
+  --danger-border: #f0b7ba;
+  --success: #0f7b0f;
+  --on-accent: #ffffff;
+  --switch-thumb: #ffffff;
+  --overlay: #0000004d;
+  --control-bg-active: #e4e4e4;
+  --control-focus-ring: #00a0ea59;
+  --toast-success: #0f7b0f;
+  --toast-warning: #8f5a00;
+  --toast-error: #c0262d;
+  --log-level-trace: #5d6670;
+  --log-level-debug: #0b5fc4;
+  --log-level-warn: #8f5a00;
+  --log-level-error: #c0262d;
+  --log-level-fatal: #a8106a;
+  --chart-disk: #006c98;
+  --chart-swap: #5b6fd6;
+  --chart-swap-out: #b0488f;
+  --chart-machine-load: #8f5a00;
+  --chart-process-cpu: #0f7b0f;
+  --chart-process-memory: #7339cc;
+  --chart-disk-read: #006c98;
+  --chart-disk-write: #7339cc;
+  --radius-xs: 3px;
+  --radius-sm: 4px;
+  --radius-control: 4px;
+  --radius-segmented: 5px;
+  --radius-panel: 8px;
+  --radius-surface: 8px;
+  --radius-card: 8px;
+  --radius-badge: 8px;
+  --radius-bubble: 8px;
+  --radius-pill: 999px;
+  --border-style: solid;
+  --shadow-small: 0 1px 2px #00000014;
+  --shadow-dialog: 0 8px 16px #00000024, 0 0 0 1px #0000000f;
+  --menu-shadow: 0 8px 16px #00000024, 0 0 0 1px #0000000f;
+  --font-ui: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei",
+    "PingFang SC", system-ui, sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI Variable Text", "Segoe UI",
+    "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", "JetBrains Mono", Consolas, monospace;
+  --font-mono-cn: "Cascadia Mono", "JetBrains Mono", Consolas, "Microsoft YaHei UI",
+    "Microsoft YaHei", monospace;
+  --font-mono-ui: "Cascadia Mono", "JetBrains Mono", Consolas, ui-monospace, monospace;
+  --segmented-bg: #f0f0f0;
+  --nav-active-bg: #e4e4e4;
+  --nav-active-border: transparent;
+  --nav-hover-bg: #e8e8e8;
+  --nav-indicator-width: 3px;
+  --nav-indicator-inset-block: calc(50% - 8px);
+  --nav-indicator-radius: 2px;
+  --nav-indicator-bg: var(--accent);
+  --nav-indicator-glow: none;
+  --log-indicator-border: var(--line);
+  --log-indicator-bg: var(--log-level-color);
+  --log-indicator-width: 2px;
+  --log-indicator-inset-block: 8px;
+  --log-indicator-radius: 2px;
+  --log-indicator-glow: none;
+  --focus-ring-width: 2px;
+  --icon-stroke-width: 1.5;
+  --motion-scale: 1;
+}
+
+:root[data-theme-id='fluent'][data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #272727;
+  --bg-image:
+    radial-gradient(900px 520px at 0% 0%, #63cfff1f, transparent 70%),
+    radial-gradient(700px 480px at 100% 100%, #5a78ff14, transparent 70%);
+  --bg-size: auto;
+  --panel: #2c2c2c;
+  --panel-image: none;
+  --sidebar-bg: #202020;
+  --popover: #2c2c2c;
+  --control-bg: #343434;
+  --text: #ffffff;
+  --muted: #c8c8c8;
+  --line: #3b3b3b;
+  --accent: #63cfff;
+  --brand: #63cfff;
+  --primary-bg: #63cfff;
+  --primary-hover: #7fd8ff;
+  --primary-border: #63cfff;
+  --primary-text: #04141c;
+  --hover: #3a3a3a;
+  --selected-bg: #004a66;
+  --selected-text: #effaff;
+  --selection-bg: #004a66;
+  --selection-text: #effaff;
+  --cached-bg: #343434;
+  --cached-text: #c8c8c8;
+  --danger: #ff7b72;
+  --danger-bg: #442726;
+  --danger-border: #7a3a38;
+  --success: #6ccb5f;
+  --on-accent: #04141c;
+  --switch-thumb: #ffffff;
+  --overlay: #00000099;
+  --control-bg-active: #3a3a3a;
+  --control-focus-ring: #63cfff59;
+  --toast-success: #6ccb5f;
+  --toast-warning: #f2b84b;
+  --toast-error: #ff7b72;
+  --log-level-trace: #98a1ab;
+  --log-level-debug: #6cb6ff;
+  --log-level-warn: #f2b84b;
+  --log-level-error: #ff7b72;
+  --log-level-fatal: #ff6fb5;
+  --chart-disk: #63cfff;
+  --chart-swap: #8fb4ff;
+  --chart-swap-out: #ff9ec7;
+  --chart-machine-load: #f2b84b;
+  --chart-process-cpu: #6ccb5f;
+  --chart-process-memory: #c4a5ff;
+  --chart-disk-read: #63cfff;
+  --chart-disk-write: #c4a5ff;
+  --radius-xs: 3px;
+  --radius-sm: 4px;
+  --radius-control: 4px;
+  --radius-segmented: 5px;
+  --radius-panel: 8px;
+  --radius-surface: 8px;
+  --radius-card: 8px;
+  --radius-badge: 8px;
+  --radius-bubble: 8px;
+  --radius-pill: 999px;
+  --border-style: solid;
+  --shadow-small: 0 1px 2px #00000033;
+  --shadow-dialog: 0 8px 16px #00000042, 0 0 0 1px #00000066;
+  --menu-shadow: 0 8px 16px #00000042, 0 0 0 1px #00000066;
+  --font-ui: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei",
+    "PingFang SC", system-ui, sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI Variable Text", "Segoe UI",
+    "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", "JetBrains Mono", Consolas, monospace;
+  --font-mono-cn: "Cascadia Mono", "JetBrains Mono", Consolas, "Microsoft YaHei UI",
+    "Microsoft YaHei", monospace;
+  --font-mono-ui: "Cascadia Mono", "JetBrains Mono", Consolas, ui-monospace, monospace;
+  --segmented-bg: #2f2f2f;
+  --nav-active-bg: #343434;
+  --nav-active-border: transparent;
+  --nav-hover-bg: #2f2f2f;
+  --nav-indicator-width: 3px;
+  --nav-indicator-inset-block: calc(50% - 8px);
+  --nav-indicator-radius: 2px;
+  --nav-indicator-bg: var(--accent);
+  --nav-indicator-glow: none;
+  --log-indicator-border: var(--line);
+  --log-indicator-bg: var(--log-level-color);
+  --log-indicator-width: 2px;
+  --log-indicator-inset-block: 8px;
+  --log-indicator-radius: 2px;
+  --log-indicator-glow: none;
+  --focus-ring-width: 2px;
+  --icon-stroke-width: 1.5;
+  --motion-scale: 1;
+}
+
+/* Console（v2） */
+:root[data-theme-id='console'] {
+  color-scheme: dark;
+  --bg: #0d0f11;
+  --bg-image: none;
+  --bg-size: auto;
+  --panel: #14171a;
+  --panel-image: none;
+  --sidebar-bg: #101215;
+  --popover: #14171a;
+  --control-bg: #14171a;
+  --text: #d6dbe0;
+  --muted: #9ba4ad;
+  --line: #252a30;
+  --accent: #63cfff;
+  --brand: #63cfff;
+  --primary-bg: #123c50;
+  --primary-hover: #17485f;
+  --primary-border: #2c5c72;
+  --primary-text: #dff6ff;
+  --hover: #1b1f23;
+  --selected-bg: #123c50;
+  --selected-text: #dff6ff;
+  --selection-bg: #123c50;
+  --selection-text: #dff6ff;
+  --cached-bg: #1b1f23;
+  --cached-text: #9ba4ad;
+  --danger: #ff7b72;
+  --danger-bg: #3a2023;
+  --danger-border: #7a3a38;
+  --success: #52d6a8;
+  --on-accent: #04140e;
+  --switch-thumb: #d6dbe0;
+  --overlay: #00000099;
+  --control-bg-active: #1b1f23;
+  --control-focus-ring: #63cfff59;
+  --toast-success: #52d6a8;
+  --toast-warning: #f2b84b;
+  --toast-error: #ff7b72;
+  --log-level-trace: #98a1ab;
+  --log-level-debug: #6cb6ff;
+  --log-level-warn: #f2b84b;
+  --log-level-error: #ff7b72;
+  --log-level-fatal: #ff6fb5;
+  --chart-disk: #63cfff;
+  --chart-swap: #6cb6ff;
+  --chart-swap-out: #c4a5ff;
+  --chart-machine-load: #f2b84b;
+  --chart-process-cpu: #52d6a8;
+  --chart-process-memory: #c4a5ff;
+  --chart-disk-read: #63cfff;
+  --chart-disk-write: #c4a5ff;
+  --radius-xs: 3px;
+  --radius-sm: 3px;
+  --radius-control: 3px;
+  --radius-segmented: 3px;
+  --radius-panel: 3px;
+  --radius-surface: 3px;
+  --radius-card: 3px;
+  --radius-badge: 3px;
+  --radius-bubble: 3px;
+  --radius-pill: 3px;
+  --border-style: solid;
+  --shadow-small: none;
+  --shadow-dialog: 0 0 0 1px var(--line);
+  --menu-shadow: 0 0 0 1px var(--line);
+  --font-ui: "Cascadia Mono", "JetBrains Mono", Consolas, "Microsoft YaHei UI",
+    "Microsoft YaHei", monospace;
+  --font-display: "Cascadia Mono", "JetBrains Mono", Consolas, "Microsoft YaHei UI",
+    "Microsoft YaHei", monospace;
+  --font-mono: "Cascadia Mono", "JetBrains Mono", Consolas, monospace;
+  --font-mono-cn: "Cascadia Mono", "JetBrains Mono", Consolas, "Microsoft YaHei UI",
+    "Microsoft YaHei", monospace;
+  --font-mono-ui: "Cascadia Mono", "JetBrains Mono", Consolas, ui-monospace, monospace;
+  --segmented-bg: #101215;
+  --nav-active-bg: var(--accent);
+  --nav-active-border: transparent;
+  --nav-hover-bg: #1b1f23;
+  --nav-indicator-width: 0;
+  --nav-indicator-inset-block: 0px;
+  --nav-indicator-radius: 0;
+  --nav-indicator-bg: var(--accent);
+  --nav-indicator-glow: none;
+  --log-indicator-border: var(--line);
+  --log-indicator-bg: var(--log-level-color);
+  --log-indicator-width: 2px;
+  --log-indicator-inset-block: 0px;
+  --log-indicator-radius: 0;
+  --log-indicator-glow: none;
+  --focus-ring-width: 2px;
+  --icon-stroke-width: 1.4;
+  --motion-scale: 0;
+}
+
+/* Dashboard（v5） */
+:root[data-theme-id='dashboard'] {
+  color-scheme: dark;
+  --bg: #0f1420;
+  --bg-image:
+    radial-gradient(900px 540px at 0% 0%, #00a0ea1f, transparent 70%),
+    radial-gradient(700px 480px at 100% 100%, #5a78ff14, transparent 70%);
+  --bg-size: auto;
+  --panel: #161d2b;
+  --panel-image: linear-gradient(180deg, #ffffff05, transparent 62%);
+  --sidebar-bg: #0c1019;
+  --popover: #161d2b;
+  --control-bg: #161d2b;
+  --text: #e7ecf3;
+  --muted: #a4afc0;
+  --line: #253044;
+  --accent: #63cfff;
+  --brand: #63cfff;
+  --primary-bg: #123c50;
+  --primary-hover: #17485f;
+  --primary-border: #2c5c72;
+  --primary-text: #dff6ff;
+  --hover: #1f2838;
+  --selected-bg: #0d3a52;
+  --selected-text: #dff6ff;
+  --selection-bg: #0d3a52;
+  --selection-text: #dff6ff;
+  --cached-bg: #1f2838;
+  --cached-text: #a4afc0;
+  --danger: #ff7b72;
+  --danger-bg: #3a2023;
+  --danger-border: #7a3a38;
+  --success: #4cd28a;
+  --on-accent: #04161a;
+  --switch-thumb: #ffffff;
+  --overlay: #00000099;
+  --control-bg-active: #1f2838;
+  --control-focus-ring: #63cfff59;
+  --toast-success: #4cd28a;
+  --toast-warning: #f2b84b;
+  --toast-error: #ff7b72;
+  --log-level-trace: #98a1ab;
+  --log-level-debug: #6cb6ff;
+  --log-level-warn: #f2b84b;
+  --log-level-error: #ff7b72;
+  --log-level-fatal: #ff6fb5;
+  --chart-disk: #63cfff;
+  --chart-swap: #6cb6ff;
+  --chart-swap-out: #c4a5ff;
+  --chart-machine-load: #f2b84b;
+  --chart-process-cpu: #4cd28a;
+  --chart-process-memory: #c4a5ff;
+  --chart-disk-read: #63cfff;
+  --chart-disk-write: #c4a5ff;
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-control: 8px;
+  --radius-segmented: 8px;
+  --radius-panel: 10px;
+  --radius-surface: 10px;
+  --radius-card: 10px;
+  --radius-badge: 9px;
+  --radius-bubble: 12px;
+  --radius-pill: 999px;
+  --border-style: solid;
+  --shadow-small: 0 1px 4px #00000055;
+  --shadow-dialog: 0 18px 50px #00000088;
+  --menu-shadow: 0 16px 40px #00000088;
+  --font-ui: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei",
+    "PingFang SC", system-ui, sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI Variable Text", "Segoe UI",
+    "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", "JetBrains Mono", Consolas, monospace;
+  --font-mono-cn: "Cascadia Mono", "JetBrains Mono", Consolas, "Microsoft YaHei UI",
+    "Microsoft YaHei", monospace;
+  --font-mono-ui: "Cascadia Mono", "JetBrains Mono", Consolas, ui-monospace, monospace;
+  --segmented-bg: #161d2b;
+  --nav-active-bg: #0d3a52;
+  --nav-active-border: transparent;
+  --nav-hover-bg: #1f2838;
+  --nav-indicator-width: 3px;
+  --nav-indicator-inset-block: calc(50% - 9px);
+  --nav-indicator-radius: 999px;
+  --nav-indicator-bg: var(--accent);
+  --nav-indicator-glow: 0 0 10px var(--accent);
+  --log-indicator-border: var(--line);
+  --log-indicator-bg: var(--log-level-color);
+  --log-indicator-width: 2px;
+  --log-indicator-inset-block: 7px;
+  --log-indicator-radius: 999px;
+  --log-indicator-glow: 0 0 8px var(--log-level-color);
+  --focus-ring-width: 2px;
+  --icon-stroke-width: 1.6;
+  --motion-scale: 1;
+}
+
+/* 主题页预览块 */
+[data-theme-preview='classic'] {
+  --preview-bg: #f5f6f8;
+  --preview-panel: #ffffff;
+  --preview-accent: #00a0ea;
+  --preview-text: #20252b;
+  --preview-radius: 8px;
+  --preview-font: system-ui, 'Microsoft YaHei', sans-serif;
+  --preview-sidebar: #ffffff;
+  --preview-muted: #626b75;
+  --preview-line: #dce1e6;
+  --preview-nav-active: #00a0ea;
+  --preview-nav-text: #ffffff;
+  --preview-button-bg: #edf7fc;
+  --preview-button-text: #006c98;
+  --preview-chip-bg: #e6f3f9;
+  --preview-chip-text: #006c98;
+  --preview-control-radius: 4px;
+  --preview-indicator-width: 0px;
+  --preview-indicator-inset: 0px;
+  --preview-indicator-radius: 0px;
+}
+[data-theme-preview='classic'][data-preview-scheme='dark'] {
+  --preview-bg: #191b1f;
+  --preview-panel: #22252a;
+  --preview-accent: #00a0ea;
+  --preview-text: #eaedf0;
+  --preview-sidebar: #22252a;
+  --preview-muted: #aab1ba;
+  --preview-line: #3b4047;
+  --preview-nav-active: #00a0ea;
+  --preview-nav-text: #ffffff;
+  --preview-button-bg: #183442;
+  --preview-button-text: #63cfff;
+  --preview-chip-bg: #004a66;
+  --preview-chip-text: #effaff;
+}
+
+[data-theme-preview='console'] {
+  --preview-bg: #0d0f11;
+  --preview-panel: #14171a;
+  --preview-accent: #63cfff;
+  --preview-text: #d6dbe0;
+  --preview-radius: 3px;
+  --preview-font: "Cascadia Mono", "JetBrains Mono", Consolas, monospace;
+  --preview-sidebar: #101215;
+  --preview-muted: #9ba4ad;
+  --preview-line: #252a30;
+  --preview-nav-active: #63cfff;
+  --preview-nav-text: #04140e;
+  --preview-button-bg: #123c50;
+  --preview-button-text: #dff6ff;
+  --preview-chip-bg: #123c50;
+  --preview-chip-text: #dff6ff;
+  --preview-control-radius: 3px;
+  --preview-indicator-width: 0px;
+  --preview-indicator-inset: 0px;
+  --preview-indicator-radius: 0px;
+}
+[data-theme-preview='fluent'] {
+  --preview-bg: #f9f9f9;
+  --preview-panel: #ffffff;
+  --preview-accent: #00a0ea;
+  --preview-text: #1a1a1a;
+  --preview-radius: 8px;
+  --preview-font: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  --preview-sidebar: #f3f3f3;
+  --preview-muted: #5a5a5a;
+  --preview-line: #e0e0e0;
+  --preview-nav-active: #e4e4e4;
+  --preview-nav-text: #006c98;
+  --preview-button-bg: #006c98;
+  --preview-button-text: #ffffff;
+  --preview-chip-bg: #e6f3f9;
+  --preview-chip-text: #006c98;
+  --preview-control-radius: 4px;
+  --preview-indicator-width: 3px;
+  --preview-indicator-inset: 3px;
+  --preview-indicator-radius: 2px;
+}
+[data-theme-preview='fluent'][data-preview-scheme='dark'] {
+  --preview-bg: #272727;
+  --preview-panel: #2c2c2c;
+  --preview-accent: #63cfff;
+  --preview-text: #ffffff;
+  --preview-sidebar: #202020;
+  --preview-muted: #c8c8c8;
+  --preview-line: #3b3b3b;
+  --preview-nav-active: #343434;
+  --preview-nav-text: #effaff;
+  --preview-button-bg: #63cfff;
+  --preview-button-text: #04141c;
+  --preview-chip-bg: #004a66;
+  --preview-chip-text: #effaff;
+}
+
+[data-theme-preview='dashboard'] {
+  --preview-bg: #0f1420;
+  --preview-panel: #161d2b;
+  --preview-accent: #63cfff;
+  --preview-text: #e7ecf3;
+  --preview-radius: 10px;
+  --preview-font: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  --preview-sidebar: #0c1019;
+  --preview-muted: #a4afc0;
+  --preview-line: #253044;
+  --preview-nav-active: #0d3a52;
+  --preview-nav-text: #dff6ff;
+  --preview-button-bg: #123c50;
+  --preview-button-text: #dff6ff;
+  --preview-chip-bg: #0d3a52;
+  --preview-chip-text: #dff6ff;
+  --preview-control-radius: 8px;
+  --preview-indicator-width: 3px;
+  --preview-indicator-inset: 2px;
+  --preview-indicator-radius: 999px;
+}
+
+/* ---------- 组件特化：只改变外观，不改变布局 ---------- */
+
+/* Classic 沿用原配色，采用 console 的日志/状态语气 */
+:root[data-theme-id='classic'] .log-card-level,
+:root[data-theme-id='classic'] .log-card-time,
+:root[data-theme-id='classic'] .log-card-source {
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+}
+:root[data-theme-id='classic'] .toast {
+  border-left-width: 4px;
+  border-radius: var(--radius-card);
+}
+:root[data-theme-id='classic'] #connection {
+  font-family: var(--font-mono);
+}
+
+/* Fluent 信息条语气；普通 .hint 保持与其他主题一致的纯文本。 */
+:root[data-theme-id='fluent'] .opk-callout {
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-panel);
+  background-color: color-mix(in srgb, var(--accent) 7%, var(--panel));
+}
+
+/* Console 反色选中与日志语气 */
+:root[data-theme-id='console'] #navigation button.active {
+  color: var(--on-accent);
+}
+:root[data-theme-id='console'] .log-card-level,
+:root[data-theme-id='console'] .log-card-time,
+:root[data-theme-id='console'] .log-card-source {
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+}
+:root[data-theme-id='console'] .toast {
+  border-left-width: 4px;
+  border-radius: 3px;
+}
+
+/* Dashboard 分区标题与选中点 */
+:root[data-theme-id='dashboard'] nav h2 {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+:root[data-theme-id='dashboard'] #navigation button.active::after {
+  content: '';
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  margin-top: -3px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+  pointer-events: none;
+}
+:root[data-theme-id='dashboard'] #status-cards .card {
+  border-color: color-mix(in srgb, var(--accent) 16%, var(--line));
+}
+:root[data-theme-id='dashboard'] .log-card-time,
+:root[data-theme-id='dashboard'] .log-card-source {
+  font-family: var(--font-mono);
+}
+
+/* Fluent 只给 WARN / ERROR / FATAL 显示圆角级别条 */
+:root[data-theme-id='fluent'] .log-card[data-level='-1']::after,
+:root[data-theme-id='fluent'] .log-card[data-level='0']::after,
+:root[data-theme-id='fluent'] .log-card[data-level='1']::after,
+:root[data-theme-id='fluent'] .log-card[data-level='2']::after {
+  display: none;
+}
