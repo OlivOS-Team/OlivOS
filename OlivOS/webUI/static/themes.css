@@ -427,6 +427,205 @@
   --motion-scale: 1;
 }
 
+/* OlivOS Tech（v6 白昼 / v7 深夜） */
+:root[data-theme-id='olivos-tech'][data-theme='light'] {
+  color-scheme: light;
+  --bg: #0079b8;
+  --bg-image:
+    radial-gradient(circle at 10% -10%, #ffffff73, transparent 34%),
+    radial-gradient(circle at 100% 10%, #27bbffb8, transparent 32%),
+    linear-gradient(#ffffff17 1px, transparent 1px),
+    linear-gradient(90deg, #ffffff17 1px, transparent 1px),
+    linear-gradient(135deg, #00a0ea 0%, #0079b8 45%, #005b80 100%);
+  --bg-size: auto, auto, 56px 56px, 56px 56px, auto;
+  --panel: #064a68;
+  --panel-image: linear-gradient(112deg, #ffffff14, transparent 52%);
+  --sidebar-bg: #003b55;
+  --popover: #064a68;
+  --control-bg: #064a68;
+  --text: #ffffff;
+  --muted: #d7f5ff;
+  --line: #ffffff42;
+  --accent: #27bbff;
+  --brand: #27bbff;
+  --primary-bg: #ffffff;
+  --primary-hover: #dff7ff;
+  --primary-border: #ffffff;
+  --primary-text: #006c98;
+  --hover: #0a5775;
+  --selected-bg: #ffffff;
+  --selected-text: #006c98;
+  --selection-bg: #002b3e99;
+  --selection-text: #ffffff;
+  --cached-bg: #0a4058;
+  --cached-text: #bdeeff;
+  --danger: #ff8fa3;
+  --danger-bg: #4a2632;
+  --danger-border: #7d3c4a;
+  --success: #6fffc2;
+  --on-accent: #00141f;
+  --switch-thumb: #ffffff;
+  --overlay: #00172299;
+  --control-bg-active: #0b5877;
+  --control-focus-ring: #27bbff80;
+  --toast-success: #6fffc2;
+  --toast-warning: #ffd166;
+  --toast-error: #ff8fa3;
+  --log-level-trace: #9ed7e8;
+  --log-level-debug: #7fe3ff;
+  --log-level-warn: #ffd166;
+  --log-level-error: #ff8fa3;
+  --log-level-fatal: #ff6fd8;
+  --chart-disk: #27bbff;
+  --chart-swap: #8fe3ff;
+  --chart-swap-out: #ff9ec7;
+  --chart-machine-load: #ffd166;
+  --chart-process-cpu: #6fffc2;
+  --chart-process-memory: #c4a5ff;
+  --chart-disk-read: #27bbff;
+  --chart-disk-write: #c4a5ff;
+  --radius-xs: 0px;
+  --radius-sm: 0px;
+  --radius-control: 0px;
+  --radius-segmented: 0px;
+  --radius-panel: 0px;
+  --radius-surface: 0px;
+  --radius-card: 0px;
+  --radius-badge: 0px;
+  --radius-bubble: 0px;
+  --radius-pill: 0px;
+  --border-style: solid;
+  --shadow-small: 0 1px 4px #002b4133;
+  --shadow-dialog: 0 18px 44px #002b4166;
+  --menu-shadow: 0 16px 36px #002b4166;
+  --font-ui: "Segoe UI Variable Text", "Lato", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei",
+    "PingFang SC", system-ui, sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI Variable Text", "Lato", "Segoe UI",
+    "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", "JetBrains Mono", Consolas, monospace;
+  --font-mono-cn: "Cascadia Mono", "JetBrains Mono", Consolas, "Microsoft YaHei UI",
+    "Microsoft YaHei", monospace;
+  --font-mono-ui: "Cascadia Mono", "JetBrains Mono", Consolas, ui-monospace, monospace;
+  --segmented-bg: #003b55;
+  --nav-active-bg: #ffffff;
+  --nav-active-border: transparent;
+  --nav-active-text: #006c98;
+  --nav-hover-bg: #ffffff1a;
+  --nav-indicator-width: 0;
+  --nav-indicator-inset-block: 0px;
+  --nav-indicator-radius: 0;
+  --nav-indicator-bg: var(--accent);
+  --nav-indicator-glow: none;
+  --log-indicator-border: var(--line);
+  --log-indicator-bg: var(--log-level-color);
+  --log-indicator-width: 2px;
+  --log-indicator-inset-block: 0px;
+  --log-indicator-radius: 0;
+  --log-indicator-glow: none;
+  --focus-ring-width: 2px;
+  --icon-stroke-width: 1.6;
+  --motion-scale: 1;
+}
+
+:root[data-theme-id='olivos-tech'][data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #001722;
+  --bg-image:
+    radial-gradient(circle at 10% -10%, #27bbff3d, transparent 34%),
+    radial-gradient(circle at 100% 10%, #00a0ea2e, transparent 32%),
+    linear-gradient(#5ed2ff12 1px, transparent 1px),
+    linear-gradient(90deg, #5ed2ff12 1px, transparent 1px),
+    linear-gradient(135deg, #001f2f 0%, #001722 46%, #000d15 100%);
+  --bg-size: auto, auto, 56px 56px, 56px 56px, auto;
+  --panel: #062230;
+  --panel-image: linear-gradient(112deg, #ffffff08, transparent 52%);
+  --sidebar-bg: #00131d;
+  --popover: #062230;
+  --control-bg: #062230;
+  --text: #f4fcff;
+  --muted: #8dc7dd;
+  --line: #5ed2ff38;
+  --accent: #27bbff;
+  --brand: #27bbff;
+  --primary-bg: #27bbff;
+  --primary-hover: #ffffff;
+  --primary-border: #27bbff;
+  --primary-text: #00141f;
+  --hover: #0b3446;
+  --selected-bg: #27bbff;
+  --selected-text: #00141f;
+  --selection-bg: #27bbff55;
+  --selection-text: #f4fcff;
+  --cached-bg: #0b3446;
+  --cached-text: #8dc7dd;
+  --danger: #ff8fa3;
+  --danger-bg: #3a2028;
+  --danger-border: #7a3a4a;
+  --success: #6fffc2;
+  --on-accent: #00141f;
+  --switch-thumb: #f4fcff;
+  --overlay: #00101a99;
+  --control-bg-active: #0b3446;
+  --control-focus-ring: #27bbff80;
+  --toast-success: #6fffc2;
+  --toast-warning: #ffd166;
+  --toast-error: #ff8fa3;
+  --log-level-trace: #8dc7dd;
+  --log-level-debug: #7fe3ff;
+  --log-level-warn: #ffd166;
+  --log-level-error: #ff8fa3;
+  --log-level-fatal: #ff6fd8;
+  --chart-disk: #27bbff;
+  --chart-swap: #8fe3ff;
+  --chart-swap-out: #ff9ec7;
+  --chart-machine-load: #ffd166;
+  --chart-process-cpu: #6fffc2;
+  --chart-process-memory: #c4a5ff;
+  --chart-disk-read: #27bbff;
+  --chart-disk-write: #c4a5ff;
+  --radius-xs: 0px;
+  --radius-sm: 0px;
+  --radius-control: 0px;
+  --radius-segmented: 0px;
+  --radius-panel: 0px;
+  --radius-surface: 0px;
+  --radius-card: 0px;
+  --radius-badge: 0px;
+  --radius-bubble: 0px;
+  --radius-pill: 0px;
+  --border-style: solid;
+  --shadow-small: 0 1px 4px #00000066;
+  --shadow-dialog: 0 18px 50px #000000a8;
+  --menu-shadow: 0 16px 40px #000000a8;
+  --font-ui: "Segoe UI Variable Text", "Lato", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei",
+    "PingFang SC", system-ui, sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI Variable Text", "Lato", "Segoe UI",
+    "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", "JetBrains Mono", Consolas, monospace;
+  --font-mono-cn: "Cascadia Mono", "JetBrains Mono", Consolas, "Microsoft YaHei UI",
+    "Microsoft YaHei", monospace;
+  --font-mono-ui: "Cascadia Mono", "JetBrains Mono", Consolas, ui-monospace, monospace;
+  --segmented-bg: #001f2c;
+  --nav-active-bg: #27bbff;
+  --nav-active-border: transparent;
+  --nav-active-text: #00141f;
+  --nav-hover-bg: #0b3446;
+  --nav-indicator-width: 0;
+  --nav-indicator-inset-block: 0px;
+  --nav-indicator-radius: 0;
+  --nav-indicator-bg: var(--accent);
+  --nav-indicator-glow: none;
+  --log-indicator-border: var(--line);
+  --log-indicator-bg: var(--log-level-color);
+  --log-indicator-width: 2px;
+  --log-indicator-inset-block: 0px;
+  --log-indicator-radius: 0;
+  --log-indicator-glow: none;
+  --focus-ring-width: 2px;
+  --icon-stroke-width: 1.6;
+  --motion-scale: 1;
+}
+
 /* 主题页预览块 */
 [data-theme-preview='classic'] {
   --preview-bg: #f5f6f8;
@@ -548,6 +747,46 @@
   --preview-indicator-radius: 999px;
 }
 
+[data-theme-preview='olivos-tech'] {
+  --preview-bg: #0079b8;
+  --preview-panel: #064a68;
+  --preview-accent: #27bbff;
+  --preview-text: #ffffff;
+  --preview-radius: 0px;
+  --preview-font: "Segoe UI Variable Text", "Lato", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  --preview-sidebar: #003b55;
+  --preview-muted: #bdeeff;
+  --preview-line: #ffffff42;
+  --preview-nav-active: #ffffff;
+  --preview-nav-text: #006c98;
+  --preview-button-bg: #ffffff;
+  --preview-button-text: #006c98;
+  --preview-chip-bg: #27bbff;
+  --preview-chip-text: #00141f;
+  --preview-control-radius: 0px;
+  --preview-pill-radius: 0px;
+  --preview-dot-radius: 0px;
+  --preview-level-radius: 0px;
+  --preview-indicator-width: 0px;
+  --preview-indicator-inset: 0px;
+  --preview-indicator-radius: 0px;
+}
+[data-theme-preview='olivos-tech'][data-preview-scheme='dark'] {
+  --preview-bg: #001722;
+  --preview-panel: #062230;
+  --preview-accent: #27bbff;
+  --preview-text: #f4fcff;
+  --preview-sidebar: #00131d;
+  --preview-muted: #8dc7dd;
+  --preview-line: #5ed2ff38;
+  --preview-nav-active: #27bbff;
+  --preview-nav-text: #00141f;
+  --preview-button-bg: #27bbff;
+  --preview-button-text: #00141f;
+  --preview-chip-bg: #27bbff;
+  --preview-chip-text: #00141f;
+}
+
 /* ---------- 组件特化：只改变外观，不改变布局 ---------- */
 
 /* Classic 沿用原配色，采用 console 的日志/状态语气 */
@@ -603,6 +842,10 @@
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
   pointer-events: none;
 }
+:root[data-theme-id='dashboard'] #shell[data-sidebar-collapsed='true']
+  #navigation button.active::after {
+  display: none;
+}
 :root[data-theme-id='dashboard'] #status-cards .card {
   border-color: color-mix(in srgb, var(--accent) 16%, var(--line));
 }
@@ -617,4 +860,55 @@
 :root[data-theme-id='fluent'] .log-card[data-level='1']::after,
 :root[data-theme-id='fluent'] .log-card[data-level='2']::after {
   display: none;
+}
+
+/* OlivOS Tech：直角、切角与品牌蓝高亮 */
+:root[data-theme-id='olivos-tech'] nav h2 {
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+:root[data-theme-id='olivos-tech'] #page-title {
+  font-family: var(--font-display);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+}
+:root[data-theme-id='olivos-tech'] #navigation button.active,
+:root[data-theme-id='olivos-tech'] .performance-category.active,
+:root[data-theme-id='olivos-tech'] #plugin-links .plugin-link-entry.active,
+:root[data-theme-id='olivos-tech'] .terminal-drawer-list button[aria-selected='true'] {
+  clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 7px, 100% 100%, 0 100%);
+}
+:root[data-theme-id='olivos-tech'] #navigation button.active::after {
+  content: '';
+  position: absolute;
+  right: 12px;
+  width: 14px;
+  height: 2px;
+  background: currentColor;
+  opacity: 0.55;
+  pointer-events: none;
+}
+:root[data-theme-id='olivos-tech'] #shell[data-sidebar-collapsed='true']
+  #navigation button.active::after {
+  display: none;
+}
+:root[data-theme-id='olivos-tech'] button.primary,
+:root[data-theme-id='olivos-tech'] .button-link.primary {
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%);
+}
+:root[data-theme-id='olivos-tech'] .theme-card[aria-checked='true'] {
+  box-shadow: inset 0 0 0 1px var(--accent), 0 0 22px color-mix(in srgb, var(--accent) 34%, transparent);
+}
+:root[data-theme-id='olivos-tech'] .switch:checked::before {
+  background: var(--on-accent);
+}
+:root[data-theme-id='olivos-tech'] input[type='radio'],
+:root[data-theme-id='olivos-tech'] input[type='radio']::before,
+:root[data-theme-id='olivos-tech'] .performance-category-icon {
+  border-radius: 0;
+}
+:root[data-theme-id='olivos-tech'] .log-card-time,
+:root[data-theme-id='olivos-tech'] .log-card-source {
+  font-family: var(--font-mono);
 }

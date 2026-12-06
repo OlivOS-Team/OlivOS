@@ -1058,7 +1058,7 @@ def test_notification_cards_and_toasts_use_inset_accent_bars(browser):
             };
         """)
 
-    for theme_id in ('classic', 'fluent', 'console', 'dashboard'):
+    for theme_id in ('classic', 'fluent', 'console', 'dashboard', 'olivos-tech'):
         driver.execute_script(
             "OlivOSThemes.apply(arguments[0]); notify('侧条样式通知 ' + arguments[0])", theme_id)
         browser.wait.until(lambda _, target=theme_id: driver.execute_script(
@@ -1258,11 +1258,11 @@ def test_theme_page_switches_builtin_themes_and_modes(browser):
         }));
     """)
     assert [card['id'] for card in cards] == [
-        'classic', 'fluent', 'console', 'dashboard',
+        'classic', 'fluent', 'console', 'dashboard', 'olivos-tech',
     ]
-    assert [card['name'] for card in cards] == ['经典', 'Fluent', '终端', '仪表']
+    assert [card['name'] for card in cards] == ['经典', 'Fluent', '终端', '仪表', '青果科技']
     assert cards[0]['checked'] == 'true'
-    assert [card['darkOnly'] for card in cards] == ['false', 'false', 'true', 'true']
+    assert [card['darkOnly'] for card in cards] == ['false', 'false', 'true', 'true', 'false']
 
     browser.click('#theme-list .theme-card[data-theme-id="console"]')
     browser.wait.until(lambda _: driver.execute_script(
@@ -1384,6 +1384,7 @@ def test_theme_descriptions_are_localized(browser):
         'Fluent 原生，细腻，醒目',
         '直来直去，属于极客的终端',
         '深夜，仪表盘与监控室老大爷',
+        '只需将技术方法应用',
     ]
     driver.execute_script("document.querySelector('#sidebar [data-language-toggle]').click()")
     browser.wait.until(lambda _: driver.execute_script(
@@ -1393,6 +1394,7 @@ def test_theme_descriptions_are_localized(browser):
         'Native Fluent, refined and striking.',
         'No-nonsense, a terminal for geeks.',
         'Late at night, the dashboard and the old-timer in the control room.',
+        'Just apply the technical method',
     ])
 
 
@@ -1490,6 +1492,7 @@ def test_theme_previews_show_component_details(browser):
     """)
     radii = {
         'classic': '8px', 'fluent': '8px', 'console': '0px', 'dashboard': '10px',
+        'olivos-tech': '0px',
     }
     assert [preview['id'] for preview in previews] == list(radii), previews
     for preview in previews:
@@ -1518,6 +1521,7 @@ def test_theme_tokens_drive_shapes_and_fonts(browser):
         'fluent': ('5px', '8px', 'Segoe UI'),
         'console': ('0px', '0px', 'Cascadia Mono'),
         'dashboard': ('8px', '10px', 'Segoe UI'),
+        'olivos-tech': ('0px', '0px', 'Segoe UI'),
     }
     for theme_id, (segmented, surface, font_marker) in expectations.items():
         browser.click(f'#theme-list .theme-card[data-theme-id="{theme_id}"]')
@@ -1532,6 +1536,144 @@ def test_theme_tokens_drive_shapes_and_fonts(browser):
         assert values['mode'] == segmented, (theme_id, values)
         assert values['card'] == surface, (theme_id, values)
         assert font_marker in values['title'], (theme_id, values)
+
+
+@pytest.mark.browser
+def test_tech_theme_supports_light_and_dark(browser):
+    driver = browser.driver
+    driver.execute_script("""
+        localStorage.removeItem('olivos.webui.theme');
+        localStorage.removeItem('olivos.webui.theme.id');
+    """)
+    driver.refresh()
+    browser.wait.until(lambda _: browser.find('#shell').is_displayed())
+    browser.click('[data-page="themes"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.page') == 'themes')
+    browser.click('#theme-list .theme-card[data-theme-id="olivos-tech"]')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.documentElement.dataset.themeId === 'olivos-tech'"))
+
+    card = driver.execute_script("""
+        const card = document.querySelector('#theme-list .theme-card[data-theme-id="olivos-tech"]');
+        return {
+          name: card.querySelector('.theme-card-name').textContent,
+          description: card.querySelector('.theme-card-desc').textContent,
+          darkOnly: card.dataset.darkOnly,
+          disabledModes: document.querySelectorAll('#theme-mode-switch button:disabled').length,
+          toggleDisabled: document.querySelector('#sidebar [data-theme-toggle]').disabled,
+        };
+    """)
+    assert card == {
+        'name': '青果科技',
+        'description': '只需将技术方法应用',
+        'darkOnly': 'false',
+        'disabledModes': 0,
+        'toggleDisabled': False,
+    }, card
+
+    driver.execute_script("OlivOSThemes.setMode('light')")
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.documentElement.dataset.theme === 'light'"))
+    light = driver.execute_script("""
+        const root = getComputedStyle(document.documentElement);
+        return {
+          bg: root.getPropertyValue('--bg').trim(),
+          text: root.getPropertyValue('--text').trim(),
+          sidebar: root.getPropertyValue('--sidebar-bg').trim(),
+          primary: root.getPropertyValue('--primary-bg').trim(),
+        };
+    """)
+    assert light == {
+        'bg': '#0079b8', 'text': '#ffffff', 'sidebar': '#003b55', 'primary': '#ffffff',
+    }, light
+
+    driver.execute_script("OlivOSThemes.setMode('dark')")
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.documentElement.dataset.theme === 'dark'"))
+    dark = driver.execute_script("""
+        const root = getComputedStyle(document.documentElement);
+        return {
+          bg: root.getPropertyValue('--bg').trim(),
+          text: root.getPropertyValue('--text').trim(),
+          sidebar: root.getPropertyValue('--sidebar-bg').trim(),
+          primary: root.getPropertyValue('--primary-bg').trim(),
+        };
+    """)
+    assert dark == {
+        'bg': '#001722', 'text': '#f4fcff', 'sidebar': '#00131d', 'primary': '#27bbff',
+    }, dark
+
+    driver.execute_script("document.querySelector('#sidebar [data-language-toggle]').click()")
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.documentElement.lang === 'en-US'"))
+    browser.wait.until(lambda _: driver.execute_script("""
+        return document.querySelector(
+          '#theme-list .theme-card[data-theme-id="olivos-tech"] .theme-card-name'
+        ).textContent === 'OlivOS Tech';
+    """))
+    assert driver.execute_script("""
+        return document.querySelector(
+          '#theme-list .theme-card[data-theme-id="olivos-tech"] .theme-card-desc'
+        ).textContent;
+    """) == 'Just apply the technical method'
+
+
+@pytest.mark.browser
+def test_dashboard_theme_hides_active_dot_in_collapsed_sidebar(browser):
+    driver = browser.driver
+    set_viewport(browser, 1280, 800)
+    driver.execute_script("OlivOSThemes.apply('dashboard')")
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.documentElement.dataset.themeId === 'dashboard'"))
+    browser.click('[data-page="themes"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.page') == 'themes')
+
+    def active_dot():
+        return driver.execute_script("""
+            const active = document.querySelector('#navigation button.active');
+            const dot = getComputedStyle(active, '::after');
+            return { display: dot.display, width: dot.width, content: dot.content };
+        """)
+
+    assert active_dot()['display'] != 'none', active_dot()
+    driver.execute_script('setSidebarCollapsed(true, false)')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.getElementById('shell').dataset.sidebarCollapsed === 'true'"))
+    assert active_dot()['display'] == 'none', active_dot()
+
+    driver.execute_script('setSidebarCollapsed(false, false)')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.getElementById('shell').dataset.sidebarCollapsed === 'false'"))
+    expanded = active_dot()
+    assert expanded['display'] != 'none', expanded
+    assert expanded['width'] == '6px', expanded
+
+
+@pytest.mark.browser
+def test_tech_theme_cards_keep_complete_selection_outline(browser):
+    driver = browser.driver
+    driver.execute_script("OlivOSThemes.apply('olivos-tech')")
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.documentElement.dataset.themeId === 'olivos-tech'"))
+    browser.click('[data-page="themes"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.page') == 'themes')
+    values = driver.execute_script("""
+        const cards = [...document.querySelectorAll('#theme-list .theme-card')];
+        const selected = document.querySelector(
+          '#theme-list .theme-card[data-theme-id="olivos-tech"]');
+        const style = getComputedStyle(selected);
+        return {
+          clips: cards.map((card) => getComputedStyle(card).clipPath),
+          selectedBorder: style.borderTopWidth,
+          selectedShadow: style.boxShadow,
+          selectedChecked: selected.getAttribute('aria-checked'),
+        };
+    """)
+    assert len(values['clips']) == 5, values
+    assert set(values['clips']) == {'none'}, values
+    assert values['selectedBorder'] == '1px', values
+    assert values['selectedShadow'] != 'none' and 'inset' in values['selectedShadow'], values
+    assert values['selectedChecked'] == 'true', values
 
 
 @pytest.mark.browser
@@ -1584,7 +1726,7 @@ def test_switch_thumb_uses_same_corner_radius_as_track(browser):
         track.id = 'theme-switch-probe';
         document.body.append(track);
     """)
-    for theme_id in ('classic', 'fluent', 'console', 'dashboard'):
+    for theme_id in ('classic', 'fluent', 'console', 'dashboard', 'olivos-tech'):
         driver.execute_script('OlivOSThemes.apply(arguments[0])', theme_id)
         browser.wait.until(lambda _, target=theme_id: driver.execute_script(
             "return document.documentElement.dataset.themeId === arguments[0]", target))
@@ -1639,7 +1781,7 @@ def test_theme_switch_preserves_page_layout(browser):
         """)
 
     baseline = metrics()
-    for theme_id in ('classic', 'fluent', 'console', 'dashboard'):
+    for theme_id in ('classic', 'fluent', 'console', 'dashboard', 'olivos-tech'):
         browser.click(f'#theme-list .theme-card[data-theme-id="{theme_id}"]')
         browser.wait.until(lambda _, target=theme_id: driver.execute_script(
             "return document.documentElement.dataset.themeId === arguments[0]", target))
@@ -1679,7 +1821,7 @@ def test_theme_switch_preserves_dashboard_layout(browser):
         """)
 
     baseline = snapshot()
-    for theme_id in ('classic', 'fluent', 'console', 'dashboard'):
+    for theme_id in ('classic', 'fluent', 'console', 'dashboard', 'olivos-tech'):
         driver.execute_script('OlivOSThemes.apply(arguments[0])', theme_id)
         browser.wait.until(lambda _, target=theme_id: driver.execute_script(
             "return document.documentElement.dataset.themeId === arguments[0]", target))
@@ -1708,6 +1850,7 @@ def test_theme_component_tokens_are_themed(browser):
         'fluent': ('#f3f3f3', '#f0f0f0', '#006c98', '#ffffff'),
         'console': ('#101215', '#101215', '#63cfff', '#d6dbe0'),
         'dashboard': ('#0c1019', '#161d2b', '#63cfff', '#ffffff'),
+        'olivos-tech': ('#003b55', '#003b55', '#27bbff', '#ffffff'),
     }
     for theme_id, (sidebar, segmented, chart, switch) in expectations.items():
         browser.click(f'#theme-list .theme-card[data-theme-id="{theme_id}"]')
@@ -1746,6 +1889,7 @@ def test_theme_navigation_indicator_uses_theme_tokens(browser):
         'fluent': ('3px', '2px'),
         'console': ('0px', '0px'),
         'dashboard': ('3px', '999px'),
+        'olivos-tech': ('0px', '0px'),
     }
     for theme_id, (width, radius) in expectations.items():
         browser.click(f'#theme-list .theme-card[data-theme-id="{theme_id}"]')
@@ -2034,7 +2178,7 @@ def test_sidebar_surfaces_share_active_navigation_corner_radius(browser):
     driver = browser.driver
     browser.click('[data-page="themes"]')
     browser.wait.until(lambda _: driver.execute_script('return state.page') == 'themes')
-    for theme_id in ('classic', 'fluent', 'console', 'dashboard'):
+    for theme_id in ('classic', 'fluent', 'console', 'dashboard', 'olivos-tech'):
         driver.execute_script('OlivOSThemes.apply(arguments[0])', theme_id)
         browser.wait.until(lambda _, target=theme_id: driver.execute_script(
             "return document.documentElement.dataset.themeId === arguments[0]", target))

@@ -14,6 +14,7 @@
     { id: 'fluent', name: 'Fluent', description: 'Fluent 原生，细腻，醒目' },
     { id: 'console', name: '终端', description: '直来直去，属于极客的终端', darkOnly: true },
     { id: 'dashboard', name: '仪表', description: '深夜，仪表盘与监控室老大爷', darkOnly: true },
+    { id: 'olivos-tech', name: '青果科技', description: '只需将技术方法应用' },
   ];
   let mode = 'system';
   let themeId = defaultThemeId;
