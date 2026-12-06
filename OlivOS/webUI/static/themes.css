@@ -826,6 +826,139 @@
   --motion-scale: 1;
 }
 
+/* Dense AI：深空玻璃与青紫粉渐变 */
+:root[data-theme-id='dense-ai'] {
+  color-scheme: dark;
+  --bg: #05060f;
+  --bg-image:
+    radial-gradient(900px 600px at 7% -10%, #22d3ee26, transparent 60%),
+    radial-gradient(900px 650px at 100% 0%, #8b5cf633, transparent 64%),
+    radial-gradient(700px 520px at 58% 112%, #f472b61a, transparent 62%),
+    linear-gradient(#ffffff08 1px, transparent 1px),
+    linear-gradient(90deg, #ffffff08 1px, transparent 1px);
+  --bg-size: auto, auto, auto, 64px 64px, 64px 64px;
+  --panel: rgba(13, 16, 32, .58);
+  --panel-image: linear-gradient(145deg, rgba(255,255,255,.08), rgba(255,255,255,.025));
+  --sidebar-bg: #080a18;
+  --popover: #0d1022;
+  --control-bg: rgba(255,255,255,.045);
+  --control-border: rgba(255,255,255,.12);
+  --control-bg-hover: rgba(255,255,255,.075);
+  --control-bg-active: rgba(139,92,246,.16);
+  --control-text: #f5f7ff;
+  --control-placeholder: #6f789b;
+  --text: #f5f7ff;
+  --muted: #9aa4c7;
+  --faint: #626b91;
+  --line: rgba(255,255,255,.1);
+  --accent: #8b5cf6;
+  --brand: #c4b5fd;
+  --primary-bg: #8b5cf6;
+  --primary-hover: #7c3aed;
+  --primary-border: transparent;
+  --primary-text: #070b16;
+  --hover: #151a30;
+  --selected-bg: rgba(139,92,246,.18);
+  --selected-text: #ffffff;
+  --selection-bg: #8b5cf6;
+  --selection-text: #ffffff;
+  --cached-bg: #11152a;
+  --cached-text: #9aa4c7;
+  --danger: #fb7185;
+  --danger-bg: #3a1722;
+  --danger-border: #a83b51;
+  --success: #5eead4;
+  --on-accent: #070b16;
+  --switch-thumb: #f8faff;
+  --overlay: rgba(2,4,12,.72);
+  --control-focus-ring: rgba(34,211,238,.55);
+  --toast-success: #5eead4;
+  --toast-warning: #fbbf24;
+  --toast-error: #fb7185;
+  --log-level-trace: #8b9bb4;
+  --log-level-debug: #22d3ee;
+  --log-level-warn: #fbbf24;
+  --log-level-error: #fb7185;
+  --log-level-fatal: #f472b6;
+  --chart-disk: #22d3ee;
+  --chart-swap: #8b5cf6;
+  --chart-swap-out: #f472b6;
+  --chart-machine-load: #fbbf24;
+  --chart-process-cpu: #5eead4;
+  --chart-process-memory: #c084fc;
+  --chart-disk-read: #22d3ee;
+  --chart-disk-write: #c084fc;
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-control: 9px;
+  --radius-segmented: 10px;
+  --radius-panel: 16px;
+  --radius-surface: 16px;
+  --radius-card: 16px;
+  --radius-badge: 999px;
+  --radius-bubble: 12px;
+  --radius-pill: 999px;
+  --preview-pill-radius: 999px;
+  --preview-dot-radius: 50%;
+  --preview-level-radius: 3px;
+  --border-style: solid;
+  --shadow-small: 0 24px 64px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.08);
+  --shadow-dialog: 0 30px 90px rgba(0,0,0,.55);
+  --menu-shadow: 0 20px 50px rgba(0,0,0,.45);
+  --font-ui: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei",
+    "PingFang SC", system-ui, sans-serif;
+  --font-display: "Bahnschrift", "Segoe UI Variable Display", "Segoe UI", "Microsoft YaHei UI",
+    "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", "JetBrains Mono", Consolas, monospace;
+  --font-mono-cn: "Cascadia Mono", "JetBrains Mono", Consolas, "Microsoft YaHei UI",
+    "Microsoft YaHei", monospace;
+  --font-mono-ui: "Cascadia Mono", "JetBrains Mono", Consolas, ui-monospace, monospace;
+  --segmented-bg: #0b0e1f;
+  --nav-active-bg: rgba(139,92,246,.14);
+  --nav-active-border: rgba(139,92,246,.28);
+  --nav-active-text: #ffffff;
+  --nav-hover-bg: rgba(255,255,255,.055);
+  --nav-indicator-width: 2px;
+  --nav-indicator-inset-block: 8px;
+  --nav-indicator-radius: 2px;
+  --nav-indicator-bg: #22d3ee;
+  --nav-indicator-glow: 0 0 12px rgba(34,211,238,.7);
+  --log-indicator-border: var(--log-level-color);
+  --log-indicator-bg: transparent;
+  --log-indicator-width: 3px;
+  --log-indicator-inset-block: 0px;
+  --log-indicator-radius: 0;
+  --log-indicator-glow: none;
+  --focus-ring-width: 2px;
+  --icon-stroke-width: 1.6;
+  --motion-scale: 1;
+}
+
+[data-theme-preview='dense-ai'] {
+  --preview-bg: #05060f;
+  --preview-panel: #0d1020;
+  --preview-accent: #8b5cf6;
+  --preview-text: #f5f7ff;
+  --preview-radius: 16px;
+  --preview-font: "Bahnschrift", "Segoe UI Variable Display", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  --preview-sidebar: #080a18;
+  --preview-muted: #9aa4c7;
+  --preview-line: rgba(255,255,255,.12);
+  --preview-nav-active: rgba(139,92,246,.2);
+  --preview-nav-text: #ffffff;
+  --preview-button-bg: #8b5cf6;
+  --preview-button-text: #070b16;
+  --preview-chip-bg: rgba(34,211,238,.14);
+  --preview-chip-text: #22d3ee;
+  --preview-control-radius: 9px;
+  --preview-pill-radius: 999px;
+  --preview-dot-radius: 50%;
+  --preview-level-radius: 3px;
+  --preview-indicator-width: 2px;
+  --preview-indicator-inset: 4px;
+  --preview-indicator-radius: 2px;
+}
+
 /* 主题页预览块 */
 [data-theme-preview='classic'] {
   --preview-bg: #f5f6f8;
@@ -1539,4 +1672,228 @@
   box-shadow:
     0 0 0 2px var(--text),
     3px 3px 0 var(--text);
+}
+
+/* Dense AI：深空玻璃、渐变能量与 AI SaaS 组件 */
+:root[data-theme-id='dense-ai'] aside {
+  background: linear-gradient(180deg, rgba(9,12,28,.86), rgba(4,6,16,.68));
+  backdrop-filter: blur(30px);
+  border-right-color: var(--line);
+}
+:root[data-theme-id='dense-ai'] .sidebar-head,
+:root[data-theme-id='dense-ai'] .sidebar-footer {
+  background: transparent;
+  border-color: var(--line);
+}
+:root[data-theme-id='dense-ai'] aside .brand-logo {
+  border: 1px solid rgba(255,255,255,.16);
+  border-radius: var(--radius-panel);
+  background: rgba(255,255,255,.06);
+  box-shadow: 0 0 26px rgba(34,211,238,.24), inset 0 1px 0 rgba(255,255,255,.14);
+}
+:root[data-theme-id='dense-ai'] #shell > main > header {
+  background: rgba(5,7,18,.42);
+  backdrop-filter: blur(22px);
+  border-bottom-color: var(--line);
+}
+:root[data-theme-id='dense-ai'] .panel {
+  border-color: var(--line);
+  backdrop-filter: blur(22px);
+  box-shadow: var(--shadow-small);
+}
+:root[data-theme-id='dense-ai'] #navigation button.active,
+:root[data-theme-id='dense-ai'] .performance-category.active,
+:root[data-theme-id='dense-ai'] #plugin-links .plugin-link-entry.active,
+:root[data-theme-id='dense-ai'] .terminal-drawer-list button[aria-selected='true'] {
+  background: linear-gradient(90deg, rgba(34,211,238,.14), rgba(139,92,246,.12) 58%, rgba(244,114,182,.06));
+  border-color: rgba(139,92,246,.3);
+  color: var(--nav-active-text);
+}
+:root[data-theme-id='dense-ai'] #navigation button.active::before,
+:root[data-theme-id='dense-ai'] .performance-category.active::before,
+:root[data-theme-id='dense-ai'] #plugin-links .plugin-link-entry.active::before,
+:root[data-theme-id='dense-ai'] .terminal-drawer-list button[aria-selected='true']::before {
+  background-color: #22d3ee;
+  background-image: linear-gradient(#22d3ee, #8b5cf6);
+  box-shadow: 0 0 12px rgba(34,211,238,.7);
+}
+:root[data-theme-id='dense-ai'] button.primary,
+:root[data-theme-id='dense-ai'] .button-link.primary {
+  border-color: transparent;
+  background: linear-gradient(100deg, #22d3ee, #818cf8 45%, #c084fc 72%, #f472b6);
+  color: #070b16;
+  font-weight: 700;
+  box-shadow: 0 0 26px rgba(139,92,246,.28);
+}
+:root[data-theme-id='dense-ai'] button.primary:hover:not(:disabled),
+:root[data-theme-id='dense-ai'] .button-link.primary:hover {
+  border-color: transparent;
+  background: linear-gradient(100deg, #22d3ee, #818cf8 45%, #c084fc 72%, #f472b6);
+  color: #070b16;
+  filter: brightness(1.06);
+  box-shadow: 0 0 34px rgba(139,92,246,.38);
+}
+:root[data-theme-id='dense-ai'] button.primary:active:not(:disabled) {
+  filter: brightness(.98);
+  transform: translateY(1px);
+}
+:root[data-theme-id='dense-ai'] .segmented-switch,
+:root[data-theme-id='dense-ai'] .performance-window-switch {
+  border-color: var(--line);
+  background: rgba(255,255,255,.035);
+}
+:root[data-theme-id='dense-ai'] .segmented-switch button,
+:root[data-theme-id='dense-ai'] .performance-window-switch button {
+  border-left-color: var(--line);
+  color: var(--muted);
+}
+:root[data-theme-id='dense-ai'] .segmented-switch button:hover:not(:disabled, .active, [aria-pressed='true'], [aria-selected='true']),
+:root[data-theme-id='dense-ai'] .performance-window-switch button:hover:not(:disabled, .active) {
+  background: rgba(255,255,255,.06);
+  color: var(--text);
+}
+:root[data-theme-id='dense-ai'] .segmented-switch button.active,
+:root[data-theme-id='dense-ai'] .segmented-switch button[aria-pressed='true'],
+:root[data-theme-id='dense-ai'] .segmented-switch button[aria-selected='true'],
+:root[data-theme-id='dense-ai'] .performance-window-switch button.active {
+  background: linear-gradient(100deg, rgba(34,211,238,.2), rgba(139,92,246,.2));
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px rgba(139,92,246,.22);
+}
+:root[data-theme-id='dense-ai'] .switch {
+  border-color: var(--line);
+  background: rgba(255,255,255,.09);
+}
+:root[data-theme-id='dense-ai'] .switch:checked {
+  border-color: transparent;
+  background: linear-gradient(100deg, #22d3ee, #8b5cf6);
+}
+:root[data-theme-id='dense-ai'] .switch:checked::before {
+  background: var(--switch-thumb);
+}
+:root[data-theme-id='dense-ai'] input,
+:root[data-theme-id='dense-ai'] select,
+:root[data-theme-id='dense-ai'] textarea {
+  border-color: var(--line);
+  background-color: rgba(255,255,255,.04);
+  color: var(--text);
+}
+:root[data-theme-id='dense-ai'] input:focus-visible,
+:root[data-theme-id='dense-ai'] select:focus-visible,
+:root[data-theme-id='dense-ai'] textarea:focus-visible {
+  border-color: transparent;
+  box-shadow: 0 0 0 1px rgba(34,211,238,.55), 0 0 18px rgba(139,92,246,.2);
+}
+:root[data-theme-id='dense-ai'] th {
+  background: rgba(255,255,255,.035);
+  color: var(--muted);
+}
+:root[data-theme-id='dense-ai'] tbody tr:hover {
+  background: rgba(139,92,246,.07);
+}
+:root[data-theme-id='dense-ai'] .metric-card {
+  border-color: var(--line);
+  background: rgba(255,255,255,.035);
+}
+:root[data-theme-id='dense-ai'] .statistics-chart {
+  background: rgba(255,255,255,.02);
+}
+:root[data-theme-id='dense-ai'] .metric-card-visual-overlay .metric-ring {
+  background: #0d1020;
+  box-shadow: 0 0 0 4px #0d1020;
+}
+:root[data-theme-id='dense-ai'] .log-card {
+  border-color: var(--line);
+  background: rgba(255,255,255,.035);
+}
+:root[data-theme-id='dense-ai'] .theme-card {
+  border-color: var(--line);
+  background-color: rgba(13,16,32,.58);
+  background-image: var(--panel-image);
+}
+:root[data-theme-id='dense-ai'] .theme-card:hover:not(:disabled),
+:root[data-theme-id='dense-ai'] .theme-card:focus-visible {
+  border-color: rgba(139,92,246,.48);
+}
+:root[data-theme-id='dense-ai'] .theme-card[aria-checked='true'] {
+  border-color: rgba(139,92,246,.6);
+  box-shadow: inset 0 0 0 1px rgba(34,211,238,.35), 0 0 24px rgba(139,92,246,.16);
+}
+:root[data-theme-id='dense-ai'] .theme-card-badge {
+  border-color: rgba(139,92,246,.3);
+  background: rgba(139,92,246,.12);
+  color: #c084fc;
+}
+:root[data-theme-id='dense-ai'] .theme-card-check {
+  background: linear-gradient(100deg, #22d3ee, #8b5cf6);
+  color: #070b16;
+}
+:root[data-theme-id='dense-ai'] #theme-mode-switch[aria-disabled='true'] button.active {
+  opacity: 1;
+}
+:root[data-theme-id='dense-ai'] #page-title {
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  background-image: linear-gradient(100deg, #f7f8ff, #b9f4ff 45%, #c4b5fd 78%, #f5d0fe);
+}
+:root[data-theme-id='dense-ai'] .panel {
+  background-image:
+    linear-gradient(90deg, transparent, rgba(34,211,238,.42), rgba(139,92,246,.32), transparent),
+    var(--panel-image);
+  background-size: 88% 1px, auto;
+  background-position: top center, 0 0;
+  background-repeat: no-repeat, repeat;
+  box-shadow: 0 0 0 1px rgba(139,92,246,.06), var(--shadow-small);
+}
+:root[data-theme-id='dense-ai'] .theme-card {
+  background-image:
+    linear-gradient(90deg, transparent, rgba(34,211,238,.42), rgba(139,92,246,.32), transparent),
+    var(--panel-image);
+  background-size: 88% 1px, auto;
+  background-position: top center, 0 0;
+  background-repeat: no-repeat, repeat;
+}
+:root[data-theme-id='dense-ai'] th {
+  background: linear-gradient(100deg, rgba(34,211,238,.09), rgba(139,92,246,.09));
+}
+:root[data-theme-id='dense-ai'] .panel,
+:root[data-theme-id='dense-ai'] .theme-card,
+:root[data-theme-id='dense-ai'] .performance-categories,
+:root[data-theme-id='dense-ai'] .performance-nav-toggle,
+:root[data-theme-id='dense-ai'] .terminal-picker,
+:root[data-theme-id='dense-ai'] .terminal-options-panel,
+:root[data-theme-id='dense-ai'] .chart-tooltip,
+:root[data-theme-id='dense-ai'] .select-menu,
+:root[data-theme-id='dense-ai'] .account-split-menu,
+:root[data-theme-id='dense-ai'] .toast,
+:root[data-theme-id='dense-ai'] .notification-item {
+  -webkit-backdrop-filter: blur(22px);
+  backdrop-filter: blur(22px);
+}
+:root[data-theme-id='dense-ai'] aside {
+  -webkit-backdrop-filter: blur(30px);
+  backdrop-filter: blur(30px);
+}
+:root[data-theme-id='dense-ai'] #shell > main > header {
+  -webkit-backdrop-filter: blur(22px);
+  backdrop-filter: blur(22px);
+}
+:root[data-theme-id='dense-ai'] dialog {
+  color: var(--text);
+  background-color: rgba(13,16,32,.78);
+  background-image: var(--panel-image);
+}
+:root[data-theme-id='dense-ai'] dialog::backdrop {
+  background: rgba(2,4,12,.58);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+:root[data-theme-id='dense-ai'] .performance-nav-drawer,
+:root[data-theme-id='dense-ai'] .terminal-drawer {
+  background-color: rgba(8,10,24,.84);
+  background-image: var(--panel-image);
+  -webkit-backdrop-filter: blur(26px);
+  backdrop-filter: blur(26px);
 }

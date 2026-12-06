@@ -41,6 +41,8 @@
       '青果科技': 'OlivOS Tech',
       '青果新粗野派': 'OlivOS Neo-Brutalism',
       '青果先锋': 'OlivOS Avant-Garde',
+      '浓郁智能': 'Dense AI',
+      '我去，一眼AI！': 'Yes, indeed. It is called AI.',
       'OlivOS 经典，梦开始的地方': 'Classic OlivOS, where the dream began.',
       'Fluent 原生，细腻，醒目': 'Native Fluent, refined and striking.',
       '直来直去，属于极客的终端': 'No-nonsense, a terminal for geeks.',

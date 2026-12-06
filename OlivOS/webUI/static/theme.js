@@ -17,6 +17,7 @@
     { id: 'olivos-neo-brutalism', name: '青果新粗野派', description: '打破惯性，领先半步', lightOnly: true },
     { id: 'dashboard', name: '仪表', description: '深夜，仪表盘与监控室老大爷', darkOnly: true },
     { id: 'console', name: '终端', description: '直来直去，属于极客的终端', darkOnly: true },
+    { id: 'dense-ai', name: '浓郁智能', description: '我去，一眼AI！', darkOnly: true },
   ];
   let mode = 'system';
   let themeId = defaultThemeId;

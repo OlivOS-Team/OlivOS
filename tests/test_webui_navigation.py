@@ -1060,7 +1060,7 @@ def test_notification_cards_and_toasts_use_inset_accent_bars(browser):
 
     for theme_id in (
         'classic', 'fluent', 'console', 'dashboard', 'olivos-tech',
-        'olivos-neo-brutalism', 'olivos-avant-garde',
+        'olivos-neo-brutalism', 'olivos-avant-garde', 'dense-ai',
     ):
         driver.execute_script(
             "OlivOSThemes.apply(arguments[0]); notify('侧条样式通知 ' + arguments[0])", theme_id)
@@ -1262,14 +1262,14 @@ def test_theme_page_switches_builtin_themes_and_modes(browser):
     """)
     assert [card['id'] for card in cards] == [
         'classic', 'olivos-avant-garde', 'fluent', 'olivos-tech',
-        'olivos-neo-brutalism', 'dashboard', 'console',
+        'olivos-neo-brutalism', 'dashboard', 'console', 'dense-ai',
     ]
     assert [card['name'] for card in cards] == [
-        '经典', '青果先锋', 'Fluent', '青果科技', '青果新粗野派', '仪表', '终端',
+        '经典', '青果先锋', 'Fluent', '青果科技', '青果新粗野派', '仪表', '终端', '浓郁智能',
     ]
     assert cards[0]['checked'] == 'true'
     assert [card['darkOnly'] for card in cards] == [
-        'false', 'false', 'false', 'false', 'false', 'true', 'true',
+        'false', 'false', 'false', 'false', 'false', 'true', 'true', 'true',
     ]
 
     browser.click('#theme-list .theme-card[data-theme-id="console"]')
@@ -1395,6 +1395,7 @@ def test_theme_descriptions_are_localized(browser):
         '打破惯性，领先半步',
         '深夜，仪表盘与监控室老大爷',
         '直来直去，属于极客的终端',
+        '我去，一眼AI！',
     ]
     driver.execute_script("document.querySelector('#sidebar [data-language-toggle]').click()")
     browser.wait.until(lambda _: driver.execute_script(
@@ -1407,6 +1408,7 @@ def test_theme_descriptions_are_localized(browser):
         'Break the pattern. Stay a step ahead.',
         'Late at night, the dashboard and the old-timer in the control room.',
         'No-nonsense, a terminal for geeks.',
+        'Yes, indeed. It is called AI.',
     ])
 
 
@@ -1458,10 +1460,12 @@ def test_theme_previews_follow_current_scheme(browser):
     assert light['fluent']['scheme'] == 'light', light
     assert light['console']['scheme'] == 'dark', light
     assert light['olivos-avant-garde']['scheme'] == 'light', light
+    assert light['dense-ai']['scheme'] == 'dark', light
     assert light['classic']['background'] == 'rgb(245, 246, 248)', light
     assert light['fluent']['background'] == 'rgb(249, 249, 249)', light
     assert light['console']['background'] == 'rgb(13, 15, 17)', light
     assert light['olivos-avant-garde']['background'] == 'rgb(0, 160, 234)', light
+    assert light['dense-ai']['background'] == 'rgb(5, 6, 15)', light
 
     driver.execute_script("OlivOSThemes.setMode('dark')")
     browser.wait.until(lambda _: driver.execute_script(
@@ -1471,10 +1475,12 @@ def test_theme_previews_follow_current_scheme(browser):
     assert dark['fluent']['scheme'] == 'dark', dark
     assert dark['console']['scheme'] == 'dark', dark
     assert dark['olivos-avant-garde']['scheme'] == 'light', dark
+    assert dark['dense-ai']['scheme'] == 'dark', dark
     assert dark['classic']['background'] == 'rgb(25, 27, 31)', dark
     assert dark['fluent']['background'] == 'rgb(39, 39, 39)', dark
     assert dark['console']['background'] == light['console']['background'], dark
     assert dark['olivos-avant-garde']['background'] == light['olivos-avant-garde']['background'], dark
+    assert dark['dense-ai']['background'] == light['dense-ai']['background'], dark
 
 
 @pytest.mark.browser
@@ -1514,6 +1520,7 @@ def test_theme_previews_show_component_details(browser):
         'olivos-neo-brutalism': '0px',
         'dashboard': '10px',
         'console': '0px',
+        'dense-ai': '16px',
     }
     assert [preview['id'] for preview in previews] == list(radii), previews
     for preview in previews:
@@ -1545,6 +1552,7 @@ def test_theme_tokens_drive_shapes_and_fonts(browser):
         'olivos-tech': ('0px', '0px', 'Segoe UI'),
         'olivos-neo-brutalism': ('0px', '0px', 'Segoe UI'),
         'olivos-avant-garde': ('0px', '0px', 'Segoe UI'),
+        'dense-ai': ('10px', '16px', 'Segoe UI'),
     }
     for theme_id, (segmented, surface, font_marker) in expectations.items():
         browser.click(f'#theme-list .theme-card[data-theme-id="{theme_id}"]')
@@ -1692,7 +1700,7 @@ def test_tech_theme_cards_keep_complete_selection_outline(browser):
           selectedChecked: selected.getAttribute('aria-checked'),
         };
     """)
-    assert len(values['clips']) == 7, values
+    assert len(values['clips']) == 8, values
     assert set(values['clips']) == {'none'}, values
     assert values['selectedBorder'] == '1px', values
     assert values['selectedShadow'] != 'none' and 'inset' in values['selectedShadow'], values
@@ -2003,6 +2011,158 @@ def test_avant_garde_segmented_and_toolbar_buttons_keep_contrast(browser):
 
 
 @pytest.mark.browser
+def test_dense_ai_theme_uses_spatial_glass_and_gradients(browser):
+    driver = browser.driver
+    browser.click('[data-page="themes"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.page') == 'themes')
+    driver.execute_script("OlivOSThemes.apply('dense-ai')")
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.documentElement.dataset.themeId === 'dense-ai'"))
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.documentElement.dataset.theme === 'dark'"))
+    browser.wait.until(lambda _: driver.execute_script("""
+        const active = getComputedStyle(document.querySelector('#navigation button.active'));
+        return active.color === 'rgb(255, 255, 255)' &&
+          active.backgroundImage.includes('linear-gradient');
+    """))
+    driver.execute_script("""
+        const panel = document.createElement('section');
+        panel.id = 'dense-panel-probe';
+        panel.className = 'panel';
+        panel.style.position = 'fixed';
+        panel.style.left = '24px';
+        panel.style.top = '180px';
+        panel.style.width = '120px';
+        panel.style.height = '60px';
+        panel.style.zIndex = '4000';
+        document.body.append(panel);
+        const button = document.createElement('button');
+        button.id = 'dense-primary-probe';
+        button.className = 'primary';
+        button.type = 'button';
+        button.textContent = 'Generate';
+        button.style.position = 'fixed';
+        button.style.left = '160px';
+        button.style.top = '180px';
+        button.style.zIndex = '4000';
+        document.body.append(button);
+    """)
+    values = driver.execute_script("""
+        const root = getComputedStyle(document.documentElement);
+        const panel = getComputedStyle(document.getElementById('dense-panel-probe'));
+        const primary = getComputedStyle(document.getElementById('dense-primary-probe'));
+        const active = getComputedStyle(document.querySelector('#navigation button.active'));
+        const indicator = getComputedStyle(
+          document.querySelector('#navigation button.active'), '::before');
+        const card = document.querySelector('#theme-list .theme-card[data-theme-id="dense-ai"]');
+        const cardStyle = getComputedStyle(card);
+        const preview = getComputedStyle(card.querySelector('.theme-preview'));
+        const current = OlivOSThemes.current();
+        return {
+          scheme: document.documentElement.dataset.theme,
+          darkOnly: current.darkOnly,
+          lightOnly: current.lightOnly,
+          name: current.name,
+          description: current.description,
+          badge: card.querySelector('.theme-card-badge').textContent,
+          previewScheme: card.querySelector('.theme-preview').dataset.previewScheme,
+          previewBg: preview.backgroundColor,
+          cardBorder: cardStyle.borderTopColor,
+          bodyBg: getComputedStyle(document.body).backgroundColor,
+          panelBg: panel.backgroundColor,
+          panelColor: panel.color,
+          panelBorder: panel.borderTopColor,
+          panelFilter: panel.backdropFilter,
+          primaryImage: primary.backgroundImage,
+          primaryColor: primary.color,
+          navImage: active.backgroundImage,
+          navColor: active.color,
+          indicatorImage: indicator.backgroundImage,
+          selectionBg: root.getPropertyValue('--selection-bg').trim(),
+          selectionText: root.getPropertyValue('--selection-text').trim(),
+        };
+    """)
+    assert values['scheme'] == 'dark', values
+    assert values['darkOnly'] is True and values['lightOnly'] is False, values
+    assert values['name'] == '浓郁智能', values
+    assert values['description'] == '我去，一眼AI！', values
+    assert values['badge'] == '深色专用', values
+    assert values['previewScheme'] == 'dark', values
+    assert values['previewBg'] == 'rgb(5, 6, 15)', values
+    assert '139, 92, 246' in values['cardBorder'], values
+    assert values['bodyBg'] == 'rgb(5, 6, 15)', values
+    assert values['panelBg'] == 'rgba(13, 16, 32, 0.58)', values
+    assert values['panelColor'] == 'rgb(245, 247, 255)', values
+    assert values['panelBorder'] == 'rgba(255, 255, 255, 0.1)', values
+    assert 'blur(22px)' in values['panelFilter'], values
+    assert 'linear-gradient' in values['primaryImage'], values
+    assert values['primaryColor'] == 'rgb(7, 11, 22)', values
+    assert 'linear-gradient' in values['navImage'], values
+    assert values['navColor'] == 'rgb(255, 255, 255)', values
+    assert 'linear-gradient' in values['indicatorImage'], values
+    assert values['selectionBg'] == '#8b5cf6', values
+    assert values['selectionText'] == '#ffffff', values
+    driver.execute_script("""
+        document.getElementById('dense-panel-probe')?.remove();
+        document.getElementById('dense-primary-probe')?.remove();
+    """)
+
+
+@pytest.mark.browser
+def test_dense_ai_theme_dialog_uses_gaussian_blur(browser):
+    driver = browser.driver
+    driver.execute_script("OlivOSThemes.apply('dense-ai')")
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.documentElement.dataset.themeId === 'dense-ai'"))
+    browser.click('[data-page="accounts"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.page') == 'accounts')
+    browser.click('#add-account')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.getElementById('account-dialog').open"))
+    values = driver.execute_script("""
+        const dialog = document.getElementById('account-dialog');
+        const style = getComputedStyle(dialog);
+        const backdrop = getComputedStyle(dialog, '::backdrop');
+        return {
+          blur: backdrop.backdropFilter,
+          dialogBlur: style.backdropFilter,
+          background: style.backgroundColor,
+          color: style.color,
+        };
+    """)
+    assert 'blur(14px)' in values['blur'], values
+    assert values['dialogBlur'] in ('none', ''), values
+    assert values['background'] == 'rgba(13, 16, 32, 0.78)', values
+    assert values['color'] == 'rgb(245, 247, 255)', values
+    browser.click('#account-preset')
+    browser.wait.until(lambda _: browser.find('.select-menu').is_displayed())
+    browser.wait.until(lambda _: driver.execute_script("""
+        const menu = document.querySelector('.select-menu');
+        const select = document.getElementById('account-preset').getBoundingClientRect();
+        const rect = menu.getBoundingClientRect();
+        return menu.getAnimations().every((animation) => animation.playState === 'finished') &&
+          Math.abs(rect.left - select.left) <= 2;
+    """))
+    menu = driver.execute_script("""
+        const select = document.getElementById('account-preset').getBoundingClientRect();
+        const menu = document.querySelector('.select-menu').getBoundingClientRect();
+        return {
+          left: menu.left - select.left,
+          top: menu.top - select.bottom,
+          bottom: menu.bottom - innerHeight,
+          width: menu.width - select.width,
+        };
+    """)
+    assert abs(menu['left']) <= 2, menu
+    assert menu['top'] >= -1, menu
+    assert menu['bottom'] <= 1, menu
+    assert menu['width'] >= -1, menu
+    driver.find_element(
+        'css selector', '.select-menu-option[aria-selected="true"]').click()
+    driver.execute_script("document.getElementById('account-dialog').close()")
+
+
+@pytest.mark.browser
 def test_neo_brutalism_select_check_is_explicitly_hidden(browser):
     driver = browser.driver
     driver.execute_script("OlivOSThemes.apply('olivos-neo-brutalism')")
@@ -2269,7 +2429,7 @@ def test_switch_thumb_uses_same_corner_radius_as_track(browser):
     """)
     for theme_id in (
         'classic', 'fluent', 'console', 'dashboard', 'olivos-tech',
-        'olivos-neo-brutalism', 'olivos-avant-garde',
+        'olivos-neo-brutalism', 'olivos-avant-garde', 'dense-ai',
     ):
         driver.execute_script('OlivOSThemes.apply(arguments[0])', theme_id)
         browser.wait.until(lambda _, target=theme_id: driver.execute_script(
@@ -2327,7 +2487,7 @@ def test_theme_switch_preserves_page_layout(browser):
     baseline = metrics()
     for theme_id in (
         'classic', 'fluent', 'console', 'dashboard', 'olivos-tech',
-        'olivos-neo-brutalism', 'olivos-avant-garde',
+        'olivos-neo-brutalism', 'olivos-avant-garde', 'dense-ai',
     ):
         browser.click(f'#theme-list .theme-card[data-theme-id="{theme_id}"]')
         browser.wait.until(lambda _, target=theme_id: driver.execute_script(
@@ -2370,7 +2530,7 @@ def test_theme_switch_preserves_dashboard_layout(browser):
     baseline = snapshot()
     for theme_id in (
         'classic', 'fluent', 'console', 'dashboard', 'olivos-tech',
-        'olivos-neo-brutalism', 'olivos-avant-garde',
+        'olivos-neo-brutalism', 'olivos-avant-garde', 'dense-ai',
     ):
         driver.execute_script('OlivOSThemes.apply(arguments[0])', theme_id)
         browser.wait.until(lambda _, target=theme_id: driver.execute_script(
@@ -2403,6 +2563,7 @@ def test_theme_component_tokens_are_themed(browser):
         'olivos-tech': ('#003b55', '#003b55', '#27bbff', '#ffffff'),
         'olivos-neo-brutalism': ('#fffdf6', '#e5e0d5', '#006c98', '#fffdf6'),
         'olivos-avant-garde': ('#ffffff', 'transparent', '#006c98', '#ffffff'),
+        'dense-ai': ('#080a18', '#0b0e1f', '#22d3ee', '#f8faff'),
     }
     for theme_id, (sidebar, segmented, chart, switch) in expectations.items():
         browser.click(f'#theme-list .theme-card[data-theme-id="{theme_id}"]')
@@ -2444,6 +2605,7 @@ def test_theme_navigation_indicator_uses_theme_tokens(browser):
         'olivos-tech': ('0px', '0px'),
         'olivos-neo-brutalism': ('0px', '0px'),
         'olivos-avant-garde': ('3px', '0px'),
+        'dense-ai': ('2px', '2px'),
     }
     for theme_id, (width, radius) in expectations.items():
         browser.click(f'#theme-list .theme-card[data-theme-id="{theme_id}"]')
@@ -2734,7 +2896,7 @@ def test_sidebar_surfaces_share_active_navigation_corner_radius(browser):
     browser.wait.until(lambda _: driver.execute_script('return state.page') == 'themes')
     for theme_id in (
         'classic', 'fluent', 'console', 'dashboard', 'olivos-tech',
-        'olivos-neo-brutalism', 'olivos-avant-garde',
+        'olivos-neo-brutalism', 'olivos-avant-garde', 'dense-ai',
     ):
         driver.execute_script('OlivOSThemes.apply(arguments[0])', theme_id)
         browser.wait.until(lambda _, target=theme_id: driver.execute_script(
