@@ -1047,6 +1047,7 @@ def test_notification_cards_and_toasts_use_inset_accent_bars(browser):
                 bottom: parseFloat(bar.bottom),
                 radius: bar.borderTopLeftRadius,
                 height: rect.height,
+                maxRadius: style.getPropertyValue('--notification-indicator-max-radius').trim(),
               };
             };
             const root = getComputedStyle(document.documentElement);
@@ -1069,11 +1070,15 @@ def test_notification_cards_and_toasts_use_inset_accent_bars(browser):
         browser.wait.until(lambda _: driver.execute_script(
             "return document.querySelectorAll('#toast-stack .toast').length > 0"))
         values = read_bars()
-        inset = 0 if values['cardRadius'] == '0px' else 5
+        card_radius = float(values['cardRadius'].removesuffix('px'))
+        max_radius = float(values['toast']['maxRadius'].removesuffix('px'))
+        inset = 0 if card_radius == 0 else 5
+        # 圆角达到阈值后强调条按设计收为 0；dense-ai 的 16px 表面圆角属于这种情况。
+        expected_width = 0 if card_radius >= max_radius else 3
         for key in ('toast', 'item'):
             bar = values[key]
             assert bar['borderLeft'] == '1px', (theme_id, key, values)
-            assert bar['width'] == 3 and bar['left'] == 0, (theme_id, key, values)
+            assert bar['width'] == expected_width and bar['left'] == 0, (theme_id, key, values)
             assert bar['top'] == inset and bar['bottom'] == inset, (theme_id, key, values)
             assert 0 < bar['height'] - bar['top'] - bar['bottom'] <= bar['height'], (theme_id, key, values)
             assert bar['radius'] == values['pill'], (theme_id, key, values)
