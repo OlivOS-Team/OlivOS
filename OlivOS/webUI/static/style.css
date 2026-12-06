@@ -3178,6 +3178,10 @@ body.account-dragging-active {
 .output-status {
   flex: 0 0 auto;
 }
+.output-status {
+  /* 状态与计数只读不横向滚动，避免移动端右滑手势被误判为横向滚动而中断。 */
+  overflow-x: hidden;
+}
 #log-level-filter [data-log-level='all'][data-partial='true'] {
   background: var(--hover);
   color: var(--text);
@@ -3274,7 +3278,9 @@ td .actions button {
 .output {
   height: calc(100dvh - 225px);
   min-height: 250px;
-  overflow: auto;
+  /* 日志与终端内容均按容器宽度换行，仅纵向滚动，避免移动端右滑被横向滚动容器抢占。 */
+  overflow-x: hidden;
+  overflow-y: auto;
   font:
     13px/1.65 Consolas,
     'Microsoft YaHei',
@@ -4200,6 +4206,7 @@ dialog::backdrop {
   }
   #shell > main > header,
   #page-scroll:not(:has(> #plugin-page:not([hidden]))),
+  #page-scroll .output,
   #sidebar,
   #sidebar .sidebar-scroll,
   #sidebar-backdrop {
