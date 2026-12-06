@@ -174,7 +174,7 @@
 .overlay-scrollbar {
   position: absolute;
   border-radius: var(--radius-pill);
-  background: var(--muted);
+  background: var(--overlay-scrollbar-color, var(--muted));
   opacity: 0;
   pointer-events: none;
   touch-action: none;

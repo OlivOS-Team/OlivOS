@@ -2056,6 +2056,54 @@ def test_neo_brutalism_logo_has_ink_frame(browser):
 
 
 @pytest.mark.browser
+def test_avant_garde_sidebar_scrollbar_uses_local_muted(browser):
+    driver = browser.driver
+    set_viewport(browser, 1440, 900)
+    driver.execute_script("OlivOSThemes.apply('olivos-avant-garde')")
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.documentElement.dataset.themeId === 'olivos-avant-garde'"))
+    driver.execute_script("""
+        const scroll = document.querySelector('#sidebar .sidebar-scroll');
+        const filler = document.createElement('div');
+        filler.id = 'avant-sidebar-scroll-probe';
+        filler.style.height = '1200px';
+        scroll.append(filler);
+        scroll.scrollTop = scroll.scrollHeight;
+    """)
+    browser.wait.until(lambda _: driver.execute_script("""
+        const sidebar = document.getElementById('sidebar').getBoundingClientRect();
+        return [...document.querySelectorAll(
+          '#overlay-scrollbars .overlay-scrollbar[data-axis="y"]')]
+          .some((node) => !node.hidden && node.dataset.visible === 'true' &&
+            Math.abs(parseFloat(node.style.left) - (sidebar.right - 9)) <= 2);
+    """))
+    values = driver.execute_script("""
+        const sidebar = document.getElementById('sidebar').getBoundingClientRect();
+        const thumb = [...document.querySelectorAll(
+          '#overlay-scrollbars .overlay-scrollbar[data-axis="y"]')]
+          .find((node) => !node.hidden && node.dataset.visible === 'true' &&
+            Math.abs(parseFloat(node.style.left) - (sidebar.right - 9)) <= 2);
+        const style = getComputedStyle(thumb);
+        return {
+          color: style.backgroundColor,
+          token: thumb.style.getPropertyValue('--overlay-scrollbar-color'),
+        };
+    """)
+    assert '0, 108, 152' in values['color'], values
+    assert '255, 255, 255' not in values['color'], values
+    assert '0, 108, 152' in values['token'], values
+    driver.execute_script("""
+        const scroll = document.querySelector('#sidebar .sidebar-scroll');
+        scroll.scrollTop = 0;
+        document.getElementById('avant-sidebar-scroll-probe')?.remove();
+    """)
+    browser.wait.until(lambda _: driver.execute_script("""
+        return [...document.querySelectorAll('#overlay-scrollbars .overlay-scrollbar')]
+          .every((node) => node.hidden || node.dataset.visible !== 'true');
+    """))
+
+
+@pytest.mark.browser
 def test_neo_brutalism_primary_button_matches_selected_navigation(browser):
     from selenium.webdriver.common.action_chains import ActionChains
     from selenium.webdriver.common.by import By

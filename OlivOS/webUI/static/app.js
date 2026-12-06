@@ -8170,6 +8170,11 @@ function initOverlayScrollbars() {
     const horizontal = dims.x && visible;
     const yThumb = thumbFor(entry, 'y');
     const xThumb = thumbFor(entry, 'x');
+    const thumbColor = getComputedStyle(target).getPropertyValue('--muted').trim();
+    for (const thumb of [yThumb, xThumb]) {
+      if (thumbColor) thumb.style.setProperty('--overlay-scrollbar-color', thumbColor);
+      else thumb.style.removeProperty('--overlay-scrollbar-color');
+    }
     yThumb.hidden = !vertical;
     xThumb.hidden = !horizontal;
     if (vertical) {
