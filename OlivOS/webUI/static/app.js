@@ -165,6 +165,7 @@ const state = {
   actions: { reload: null, update: null },
   pluginReload: null,
   pluginListGeneration: 0,
+  pluginPageGeneration: 0,
   pluginEventChain: Promise.resolve(),
   opk: newOpkDraft(),
 };
@@ -6313,6 +6314,7 @@ function suspendPluginPages() {
     };
   }
   state.pluginListGeneration++;
+  state.pluginPageGeneration++;
   if (state.frames.size) destroyFrames();
   $('menu-dialog').close();
   if (state.page === 'plugin-page') setPageTitle(t('插件页面'));
@@ -6587,11 +6589,19 @@ function appendPluginPage(container, page) {
   container.append(row);
   return entry;
 }
+function hasEmbeddedPluginPage(namespace, path) {
+  return Boolean(state.plugins[namespace]) && state.pages.some((item) =>
+    embeddedPluginPage(item) && item.namespace === namespace && item.path === path,
+  );
+}
 function renderPluginNavigation() {
   $('plugin-links').replaceChildren();
   const groups = new Map();
+  const embeddedKeys = new Set();
   for (const page of state.pages) {
-    if (!embeddedPluginPage(page) && !(page.type === 'link' && safeURL(page.url))) continue;
+    const embedded = embeddedPluginPage(page);
+    if (!embedded && !(page.type === 'link' && safeURL(page.url))) continue;
+    if (embedded) embeddedKeys.add(frameKey(page.namespace, page.path));
     if (!groups.has(page.namespace)) groups.set(page.namespace, []);
     groups.get(page.namespace).push(page);
   }
@@ -6673,7 +6683,8 @@ function renderPluginNavigation() {
   if (!$('plugin-links').children.length) $('plugin-links').append(element('p', '暂无插件页面'));
   let unloaded = false;
   for (const key of [...state.frames.keys()]) {
-    if (state.plugins[state.frames.get(key).namespace]) continue;
+    const entry = state.frames.get(key);
+    if (state.plugins[entry.namespace] && embeddedKeys.has(key)) continue;
     destroyFrame(key);
     unloaded = true;
   }
@@ -6832,6 +6843,7 @@ function hideFrames() {
   syncPluginSelection();
 }
 function destroyFrames() {
+  state.pluginPageGeneration++;
   dropExternalFrame();
   for (const entry of state.frames.values()) entry.frame.remove();
   state.frames.clear();
@@ -6846,8 +6858,10 @@ async function openPluginPage(page) {
   const routePath = pluginPagePath(page);
   if (routePath === null) return;
   const navigation = state.navigationGeneration + 1;
+  const pluginPageGeneration = state.pluginPageGeneration;
   await navigate('plugin-page');
-  if (navigation !== state.navigationGeneration) return;
+  if (navigation !== state.navigationGeneration ||
+      pluginPageGeneration !== state.pluginPageGeneration) return;
   dropExternalFrame();
   const key = frameKey(page.namespace, page.path);
   let entry = state.frames.get(key);
@@ -6855,7 +6869,9 @@ async function openPluginPage(page) {
     hideFrames();
     // Cookie 可能已过期或被清除，必须先修复再发起 iframe 导航。
     await ensureSession(true);
-    if (navigation !== state.navigationGeneration) return;
+    if (navigation !== state.navigationGeneration ||
+        pluginPageGeneration !== state.pluginPageGeneration ||
+        !hasEmbeddedPluginPage(page.namespace, page.path)) return;
     const filename = routePath.split('/').map(encodeURIComponent).join('/');
     const frame = rawElement('iframe', null, {
       title: page.title || t('插件页面'),

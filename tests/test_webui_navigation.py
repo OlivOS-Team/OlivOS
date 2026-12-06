@@ -4511,9 +4511,7 @@ def test_mobile_plugin_sidebar_rows_swipe_closed_without_activation(browser, qr_
     assert len(driver.window_handles) == windows
 
 
-@pytest.mark.browser
-@pytest.mark.parametrize('mode', ['cards', 'text'])
-def test_mobile_logs_output_swipe_opens_sidebar_and_preserves_vertical_scroll(browser, qr_device, mode):
+def _prepare_mobile_logs_output(browser, mode):
     script = browser.driver.execute_script
     browser.open_sidebar()
     browser.click('[data-page="logs"]')
@@ -4533,58 +4531,9 @@ def test_mobile_logs_output_swipe_opens_sidebar_and_preserves_vertical_scroll(br
         const output = document.getElementById('log-output');
         return output.scrollHeight - output.clientHeight;
     ''') > 80
-    x, y = script('''
-        const rect = document.getElementById('log-output').getBoundingClientRect();
-        return [Math.round(rect.left + 80), Math.round(rect.top + Math.min(180, rect.height / 2))];
-    ''')
-    drawer_touch(browser, 'touchStart', x, y)
-    try:
-        drawer_touch(browser, 'touchMove', x + 20, y)
-        drawer_touch(browser, 'touchMove', x + 65, y)
-        drawer_touch(browser, 'touchMove', x + 150, y)
-        browser.wait.until(lambda _: script(
-            'return document.getElementById("sidebar").getBoundingClientRect().right > 60'))
-    finally:
-        drawer_touch(browser, 'touchEnd')
-    browser.wait.until(lambda _: browser.attribute('#sidebar-toggle', 'aria-expanded') == 'true')
-    close_sidebar(browser)
-
-    # 纵向拖动手势仍应直接滚动日志面板，而不是误触发侧栏。
-    script('document.getElementById("log-output").scrollTop = 0')
-    vy = script('''
-        const rect = document.getElementById('log-output').getBoundingClientRect();
-        return Math.round(Math.min(rect.bottom - 30, rect.top + rect.height * 0.75));
-    ''')
-    drawer_touch(browser, 'touchStart', x, vy)
-    try:
-        drawer_touch(browser, 'touchMove', x + 2, vy - 20)
-        drawer_touch(browser, 'touchMove', x + 4, vy - 75)
-        drawer_touch(browser, 'touchMove', x + 6, vy - 160)
-        browser.wait.until(lambda _: script('return document.getElementById("log-output").scrollTop > 30'))
-        assert script('return document.getElementById("sidebar").getBoundingClientRect().right <= 0')
-    finally:
-        drawer_touch(browser, 'touchEnd')
-    assert browser.attribute('#sidebar-toggle', 'aria-expanded') == 'false'
-
-    if mode == 'cards':
-        cx, cy = script('''
-            const rect = document.getElementById('log-count').getBoundingClientRect();
-            return [Math.round(rect.left + rect.width / 2), Math.round(rect.top + rect.height / 2)];
-        ''')
-        drawer_touch(browser, 'touchStart', cx, cy)
-        try:
-            drawer_touch(browser, 'touchMove', cx + 25, cy)
-            drawer_touch(browser, 'touchMove', cx + 110, cy)
-            browser.wait.until(lambda _: script(
-                'return document.getElementById("sidebar").getBoundingClientRect().right > 60'))
-        finally:
-            drawer_touch(browser, 'touchEnd')
-        browser.wait.until(lambda _: browser.attribute('#sidebar-toggle', 'aria-expanded') == 'true')
-        close_sidebar(browser)
 
 
-@pytest.mark.browser
-def test_mobile_terminal_output_swipe_opens_sidebar_and_preserves_vertical_scroll(browser, qr_device):
+def _prepare_mobile_terminal_output(browser):
     script = browser.driver.execute_script
     browser.open_sidebar()
     browser.click('[data-page="terminals"]')
@@ -4606,6 +4555,73 @@ def test_mobile_terminal_output_swipe_opens_sidebar_and_preserves_vertical_scrol
         const output = document.getElementById('terminal-output');
         return output.scrollHeight - output.clientHeight;
     ''') > 80
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize('mode', ['cards', 'text'])
+def test_mobile_logs_output_swipe_opens_sidebar(browser, qr_device, mode):
+    script = browser.driver.execute_script
+    _prepare_mobile_logs_output(browser, mode)
+    x, y = script('''
+        const rect = document.getElementById('log-output').getBoundingClientRect();
+        return [Math.round(rect.left + 80), Math.round(rect.top + Math.min(180, rect.height / 2))];
+    ''')
+    drawer_touch(browser, 'touchStart', x, y)
+    try:
+        drawer_touch(browser, 'touchMove', x + 20, y)
+        drawer_touch(browser, 'touchMove', x + 65, y)
+        drawer_touch(browser, 'touchMove', x + 150, y)
+        browser.wait.until(lambda _: script(
+            'return document.getElementById("sidebar").getBoundingClientRect().right > 60'))
+    finally:
+        drawer_touch(browser, 'touchEnd')
+    browser.wait.until(lambda _: browser.attribute('#sidebar-toggle', 'aria-expanded') == 'true')
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize('mode', ['cards', 'text'])
+def test_mobile_logs_output_vertical_scroll_does_not_open_sidebar(browser, qr_device, mode):
+    script = browser.driver.execute_script
+    _prepare_mobile_logs_output(browser, mode)
+    x, vy = script('''
+        const rect = document.getElementById('log-output').getBoundingClientRect();
+        return [Math.round(rect.left + 80), Math.round(Math.min(rect.bottom - 30, rect.top + rect.height * 0.75))];
+    ''')
+    drawer_touch(browser, 'touchStart', x, vy)
+    try:
+        drawer_touch(browser, 'touchMove', x + 2, vy - 20)
+        drawer_touch(browser, 'touchMove', x + 4, vy - 75)
+        drawer_touch(browser, 'touchMove', x + 6, vy - 160)
+        browser.wait.until(lambda _: script('return document.getElementById("log-output").scrollTop > 30'))
+        assert script('return document.getElementById("sidebar").getBoundingClientRect().right <= 0')
+    finally:
+        drawer_touch(browser, 'touchEnd')
+    assert browser.attribute('#sidebar-toggle', 'aria-expanded') == 'false'
+
+
+@pytest.mark.browser
+def test_mobile_logs_count_swipe_opens_sidebar(browser, qr_device):
+    script = browser.driver.execute_script
+    _prepare_mobile_logs_output(browser, 'cards')
+    cx, cy = script('''
+        const rect = document.getElementById('log-count').getBoundingClientRect();
+        return [Math.round(rect.left + rect.width / 2), Math.round(rect.top + rect.height / 2)];
+    ''')
+    drawer_touch(browser, 'touchStart', cx, cy)
+    try:
+        drawer_touch(browser, 'touchMove', cx + 25, cy)
+        drawer_touch(browser, 'touchMove', cx + 110, cy)
+        browser.wait.until(lambda _: script(
+            'return document.getElementById("sidebar").getBoundingClientRect().right > 60'))
+    finally:
+        drawer_touch(browser, 'touchEnd')
+    browser.wait.until(lambda _: browser.attribute('#sidebar-toggle', 'aria-expanded') == 'true')
+
+
+@pytest.mark.browser
+def test_mobile_terminal_output_swipe_opens_sidebar(browser, qr_device):
+    script = browser.driver.execute_script
+    _prepare_mobile_terminal_output(browser)
     x, y = script('''
         const rect = document.getElementById('terminal-output').getBoundingClientRect();
         return [Math.round(rect.left + 80), Math.round(rect.top + Math.min(180, rect.height / 2))];
@@ -4620,12 +4636,15 @@ def test_mobile_terminal_output_swipe_opens_sidebar_and_preserves_vertical_scrol
     finally:
         drawer_touch(browser, 'touchEnd')
     browser.wait.until(lambda _: browser.attribute('#sidebar-toggle', 'aria-expanded') == 'true')
-    close_sidebar(browser)
 
-    script('document.getElementById("terminal-output").scrollTop = 0')
-    vy = script('''
+
+@pytest.mark.browser
+def test_mobile_terminal_output_vertical_scroll_does_not_open_sidebar(browser, qr_device):
+    script = browser.driver.execute_script
+    _prepare_mobile_terminal_output(browser)
+    x, vy = script('''
         const rect = document.getElementById('terminal-output').getBoundingClientRect();
-        return Math.round(Math.min(rect.bottom - 30, rect.top + rect.height * 0.75));
+        return [Math.round(rect.left + 80), Math.round(Math.min(rect.bottom - 30, rect.top + rect.height * 0.75))];
     ''')
     drawer_touch(browser, 'touchStart', x, vy)
     try:
@@ -7876,3 +7895,75 @@ def test_plugin_navigation_count_tracks_active_pages(browser):
     browser.wait.until(lambda _: badges() == {
         'navHidden': True, 'navText': '0', 'railHidden': True, 'railText': '0',
     })
+
+
+@pytest.mark.browser
+def test_plugin_navigation_drops_removed_page_frame_when_plugin_stays_loaded(browser):
+    driver = browser.driver
+    browser.click(
+        '#plugin-links .plugin-link-entry[data-plugin-namespace="multi"][data-plugin-path="webui/index.html"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.frames.size') == 1)
+
+    # 插件命名空间仍保留，但移除已打开的子页面后，应销毁对应缓存并归零计数。
+    result = driver.execute_script('''
+        state.pages = state.pages.filter(
+            (page) => !(page.namespace === 'multi' && page.path === 'webui/index.html'));
+        renderPluginNavigation();
+        const nav = document.getElementById('plugin-nav-count');
+        const rail = document.getElementById('plugin-pages-rail-count');
+        return {
+          frames: state.frames.size,
+          navHidden: nav.hidden,
+          navText: nav.textContent,
+          railHidden: rail.hidden,
+          railText: rail.textContent,
+        };
+    ''')
+    assert result == {
+        'frames': 0,
+        'navHidden': True, 'navText': '0',
+        'railHidden': True, 'railText': '0',
+    }, result
+
+
+@pytest.mark.browser
+def test_plugin_page_open_aborts_if_suspended_during_session_check(browser):
+    driver = browser.driver
+    result = driver.execute_async_script('''
+        const done = arguments[arguments.length - 1];
+        let releaseSession;
+        state.sessionRefresh = new Promise((resolve) => {
+          releaseSession = resolve;
+        });
+        const target = state.pages.find(
+            (page) => page.namespace === 'multi' && page.path === 'webui/index.html');
+        const keptPlugins = {...state.plugins};
+        const keptPages = state.pages.filter(
+            (page) => !(page.namespace === 'multi' && page.path === 'webui/index.html'));
+        const opening = openPluginPage(target);
+        setTimeout(() => {
+          suspendPluginPages();
+          // 模拟重载完成且命名空间仍保留，但原页面已移除；随后旧会话检查才返回。
+          state.plugins = keptPlugins;
+          state.pages = keptPages;
+          renderPluginNavigation();
+          state.sessionRefresh = null;
+          releaseSession();
+          opening.then(() => {
+            const nav = document.getElementById('plugin-nav-count');
+            const rail = document.getElementById('plugin-pages-rail-count');
+            done({
+              frames: state.frames.size,
+              navHidden: nav.hidden,
+              navText: nav.textContent,
+              railHidden: rail.hidden,
+              railText: rail.textContent,
+            });
+          }, (error) => done({error: String(error)}));
+        }, 50);
+    ''')
+    assert result == {
+        'frames': 0,
+        'navHidden': True, 'navText': '0',
+        'railHidden': True, 'railText': '0',
+    }, result
