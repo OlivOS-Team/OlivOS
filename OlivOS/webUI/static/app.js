@@ -6,6 +6,8 @@ const pageStorageKey = 'olivos.webui.page';
 const sidebarStorageKey = 'olivos.webui.sidebarCollapsed';
 const logViewStorageKey = 'olivos.webui.logView';
 const terminalViewStorageKey = 'olivos.webui.terminalView';
+const notificationStorageKey = 'olivos.webui.notifications';
+const notificationLimit = 200;
 const mobileSidebarQuery = window.matchMedia('(max-width: 800px), (orientation: portrait)');
 const performanceNavMobileQuery = window.matchMedia('(max-width: 800px)');
 const performanceFactColumnsQuery = window.matchMedia('(max-width: 1030px)');
@@ -74,6 +76,25 @@ function storedTerminalViewMode() {
     return '';
   }
 }
+function storedNotifications() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(notificationStorageKey) || '[]');
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .filter((item) => item && typeof item.message === 'string')
+      .slice(-notificationLimit)
+      .map((item, index) => ({
+        id: Number(item.id) || index + 1,
+        time: Number(item.time) || Date.now(),
+        kind: ['info', 'success', 'warning', 'error'].includes(item.kind) ? item.kind : 'info',
+        message: String(item.message),
+        page: typeof item.page === 'string' ? item.page : '',
+        read: Boolean(item.read),
+      }));
+  } catch {
+    return [];
+  }
+}
 function terminalUsesConversation(terminal = state.selected) {
   return terminal?.model === 'virtual_terminal';
 }
@@ -119,6 +140,7 @@ const state = {
   logViewMode: storedLogViewMode(),
   terminalLogs: [],
   terminalViewMode: 'cards',
+  notifications: storedNotifications(),
   limit: 500,
   dirty: false,
   accountEditGeneration: 0,
@@ -175,6 +197,7 @@ const titles = {
   logs: '日志',
   terminals: '终端',
   plugins: '插件',
+  notifications: '通知',
 };
 function isStatusPage(page) {
   return page === 'dashboard' || page === 'performance';
@@ -230,24 +253,163 @@ function rawButton(text, action, className = '') {
   node.addEventListener('click', () => Promise.resolve().then(action).catch(notifyError));
   return node;
 }
-let noticeTimer = null;
-function hideNotice() {
-  clearTimeout(noticeTimer);
-  noticeTimer = null;
-  $('notice').hidden = true;
-  $('notice-message').textContent = '';
+const notificationKindLabels = {
+  info: 'INFO',
+  success: 'SUCCESS',
+  warning: 'WARN',
+  error: 'ERROR',
+};
+let notificationSequence = 0;
+
+function notificationKindLabel(kind) {
+  return notificationKindLabels[kind] || notificationKindLabels.info;
 }
-function notify(message, { reveal = false } = {}) {
-  hideNotice();
-  $('notice-message').textContent = typeof message === 'string' ? t(message) : message;
-  $('notice').hidden = false;
-  if (reveal) $('notice').scrollIntoView?.({ block: 'nearest' });
-  noticeTimer = setTimeout(hideNotice, reveal ? 8000 : 5000);
+
+function notificationTime(time) {
+  const date = new Date(time);
+  return Number.isFinite(date.getTime())
+    ? date.toLocaleString(locale(), { hour12: false })
+    : '';
 }
+
+function notificationSourceLabel(page) {
+  return page ? t(titles[page] || '插件页面') : '';
+}
+
+function persistNotifications() {
+  try {
+    localStorage.setItem(notificationStorageKey, JSON.stringify(state.notifications));
+  } catch {
+    // 存储不可用时仅保留当前页面内记录。
+  }
+}
+
+function updateNotificationBadge() {
+  const badge = $('notification-badge');
+  if (!badge) return;
+  const unread = state.notifications.filter((item) => !item.read).length;
+  badge.textContent = unread > 99 ? '99+' : String(unread);
+  badge.hidden = unread === 0;
+}
+
+function recordNotification(message, kind = 'info') {
+  const text = typeof message === 'string' ? t(message) : String(message);
+  const item = {
+    id: Date.now() * 1000 + notificationSequence++,
+    time: Date.now(),
+    kind,
+    message: text,
+    page: state.page,
+    read: state.page === 'notifications',
+  };
+  state.notifications.push(item);
+  if (state.notifications.length > notificationLimit) {
+    state.notifications.splice(0, state.notifications.length - notificationLimit);
+  }
+  persistNotifications();
+  updateNotificationBadge();
+  if (state.page === 'notifications') renderNotifications();
+  return item;
+}
+
+function showToast(item, { reveal = false } = {}) {
+  const stack = $('toast-stack');
+  if (!stack) return;
+  while (stack.children.length >= 4) stack.firstElementChild.remove();
+  const toast = rawElement('div', null, {
+    class: 'toast',
+    'data-kind': item.kind,
+    role: item.kind === 'error' ? 'alert' : 'status',
+  });
+  toast.append(rawElement('span', notificationKindLabel(item.kind), { class: 'toast-kind' }));
+  toast.append(rawElement('span', item.message, { class: 'toast-message' }));
+  const close = rawElement('button', '×', {
+    type: 'button',
+    class: 'toast-close',
+    'aria-label': t('关闭通知'),
+  });
+  toast.append(close);
+  stack.append(toast);
+  const duration = reveal ? 10000 : item.kind === 'error' ? 8000 : 5000;
+  let timer = 0;
+  const schedule = () => {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(() => toast.remove(), duration);
+  };
+  const pause = () => window.clearTimeout(timer);
+  toast.addEventListener('mouseenter', pause);
+  toast.addEventListener('mouseleave', schedule);
+  toast.addEventListener('focusin', pause);
+  toast.addEventListener('focusout', schedule);
+  close.addEventListener('click', () => {
+    window.clearTimeout(timer);
+    toast.remove();
+  });
+  schedule();
+}
+
+function renderNotifications() {
+  const list = $('notification-list');
+  if (!list) return;
+  list.replaceChildren();
+  const items = [...state.notifications].reverse();
+  for (const item of items) {
+    const row = rawElement('article', null, {
+      class: 'notification-item',
+      'data-kind': item.kind,
+      role: 'listitem',
+    });
+    const head = element('div', null, { class: 'notification-head' });
+    head.append(rawElement('span', notificationKindLabel(item.kind), { class: 'notification-kind' }));
+    const time = notificationTime(item.time);
+    if (time) head.append(rawElement('time', time, { class: 'notification-time' }));
+    row.append(head);
+    row.append(rawElement('p', item.message, { class: 'notification-message' }));
+    const source = notificationSourceLabel(item.page);
+    if (source) row.append(rawElement('span', source, { class: 'notification-source' }));
+    list.append(row);
+  }
+  $('notification-empty').hidden = items.length > 0;
+  $('notification-clear').disabled = items.length === 0;
+  $('notification-count').textContent = t('{0} / {1} 条通知', {
+    0: items.length,
+    1: notificationLimit,
+  });
+}
+
+function markNotificationsRead() {
+  let changed = false;
+  for (const item of state.notifications) {
+    if (!item.read) {
+      item.read = true;
+      changed = true;
+    }
+  }
+  if (changed) {
+    persistNotifications();
+    updateNotificationBadge();
+  }
+}
+
+function clearNotifications() {
+  if (!state.notifications.length) return;
+  if (!window.confirm(t('清空全部通知？'))) return;
+  state.notifications = [];
+  persistNotifications();
+  updateNotificationBadge();
+  renderNotifications();
+}
+
+function notify(message, { reveal = false, kind = 'info' } = {}) {
+  const item = recordNotification(message, kind);
+  showToast(item, { reveal });
+}
+
 function notifyError(error) {
   if (error.authHandled || error.authObsolete) return;
-  notify(error.message || String(error));
+  notify(error.message || String(error), { kind: 'error' });
 }
+
 async function api(path, options = {}, discardObsolete = null) {
   const generation = state.authGeneration;
   const { authMessage, jsonText, ...requestOptions } = options;
@@ -875,7 +1037,6 @@ function resetLogin(message = '') {
   for (const dialog of document.querySelectorAll('dialog')) dialog.close();
   $('account-form').reset();
   $('account-rows').replaceChildren();
-  hideNotice();
   $('token').value = '';
   $('login-error').textContent = message;
   $('login-form').querySelector('button[type=submit]').disabled = false;
@@ -1028,6 +1189,10 @@ async function navigate(page) {
   if (page === 'terminals') {
     await loadTerminals();
     if (state.selected) openTerminal(state.selected);
+  }
+  if (page === 'notifications') {
+    renderNotifications();
+    markNotificationsRead();
   }
 }
 // 版本简称标识大版本，与版本号分两行显示；横向空间不够时简称按省略号截断，
@@ -7133,6 +7298,8 @@ function redrawLocalizedUi() {
   renderLogs();
   renderTerminalLogs();
   renderTerminals();
+  updateNotificationBadge();
+  if (state.page === 'notifications') renderNotifications();
   if (state.accounts.length || state.savedAccounts.length) {
     renderAccounts();
     updateAccountSelection(accountListEntries());
@@ -7451,7 +7618,7 @@ bind(
   },
   'change',
 );
-bind('notice-close', hideNotice);
+bind('notification-clear', clearNotifications);
 bind('webhook-refresh', refreshWebhook);
 bind('webhook-copy', copyWebhook);
 bind('log-level-filter', async (ev) => {
@@ -7498,6 +7665,7 @@ updateLogFilter();
 updateLogViewControl();
 updateLogFormatControl();
 updateTerminalViewControl();
+updateNotificationBadge();
 bind('terminal-scroll', (ev) => {
   const button = ev.currentTarget;
   button.setAttribute('aria-pressed', String(button.getAttribute('aria-pressed') !== 'true'));
