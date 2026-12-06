@@ -3486,8 +3486,13 @@ def test_terminal_picker_uses_drawer_for_many_terminals(browser):
 
 
 def install_log_lines(driver, lines):
-    """停掉日志流后注入固定日志，避免后台推送和异步历史回放干扰断言。"""
+    """停掉日志流后注入固定日志，避免后台推送和异步历史回放干扰断言。
+
+    ``logGeneration`` 是 openLogs() 的取消令牌：页面切换后仍在途的 /api/logs
+    响应会晚到并覆盖 state.logs（CI 慢速环境下尤其明显），这里主动递增让它失效。
+    """
     driver.execute_script("""
+        logGeneration += 1;
         closeStream('logs');
         state.logs = arguments[0];
         renderLogs();
