@@ -4,6 +4,7 @@ import base64
 import json
 import os
 import secrets
+import warnings
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -189,6 +190,13 @@ class ChromeSession:
             options.binary_location = os.environ['OLIVOS_CHROME_BINARY']
         path = os.environ.get('OLIVOS_CHROMEDRIVER')
         self.driver = webdriver.Chrome(service=Service(executable_path=path) if path else None, options=options)
+        # ChromeDriver 在 Windows 偶发在导航/CDP/触控命令上无响应；给命令加超时，
+        # 让测试失败而不是把整个 CI job 挂到 30/60 分钟超时。
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore', DeprecationWarning)
+            self.driver.command_executor.set_timeout(120)
+        self.driver.set_page_load_timeout(120)
+        self.driver.set_script_timeout(120)
         self.start_coverage()
         return self.driver
 
