@@ -471,6 +471,10 @@ p {
   flex-shrink: 0;
   border-radius: var(--radius-panel);
 }
+.theme-atmosphere,
+.theme-intro {
+  display: none;
+}
 .login,
 .loading {
   min-height: 100dvh;

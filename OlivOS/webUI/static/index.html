@@ -21,6 +21,7 @@
     <script src="/static/app.js" defer></script>
   </head>
   <body>
+    <div class="theme-atmosphere" aria-hidden="true"><span>OlivOS</span></div>
     <section id="loading" class="loading" role="status">
       <p data-i18n="正在加载…">正在加载…</p>
     </section>
@@ -259,6 +260,11 @@
           <span id="connection" role="status" data-i18n="正在连接…">正在连接…</span>
         </header>
         <div id="page-scroll">
+        <div class="theme-intro" hidden>
+          <span class="theme-intro-eyebrow">OlivOS <span aria-hidden="true">/</span> <span data-i18n="工作空间">工作空间</span></span>
+          <h2 id="theme-intro-title"></h2>
+          <p id="theme-intro-description"></p>
+        </div>
         <section id="dashboard" class="page">
           <div id="status-cards" class="cards"></div>
           <section class="runtime-summary" aria-labelledby="runtime-title">

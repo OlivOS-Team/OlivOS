@@ -18,6 +18,7 @@
     { id: 'dashboard', name: '仪表', description: '深夜，仪表盘与监控室老大爷', darkOnly: true },
     { id: 'console', name: '终端', description: '直来直去，属于极客的终端', darkOnly: true },
     { id: 'dense-ai', name: '浓郁智能', description: '我去，一眼AI！', darkOnly: true },
+    { id: 'dense-ai-plus', name: '真·浓郁智能', description: '听说浓郁智能 AI 味不足？' },
   ];
   let mode = 'system';
   let themeId = defaultThemeId;

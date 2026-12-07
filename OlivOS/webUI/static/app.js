@@ -1345,9 +1345,24 @@ async function restorePage() {
   }
   await navigate(Object.keys(titles).includes(saved?.page) ? saved.page : 'dashboard');
 }
+const pageIntros = {
+  dashboard: ['每一次连接，都有无限可能。', '运行状态、消息与性能，在此汇聚。'],
+  performance: ['洞察每一刻，掌握每一程。', '从实时指标到历史趋势，看见系统的每一次脉动。'],
+  accounts: ['连接你的世界。', '在一个工作空间，管理每一个平台与账号。'],
+  logs: ['每一个事件，都有迹可循。', '筛选、检索与追踪，让运行细节清晰可见。'],
+  terminals: ['从一行指令，到无限可能。', '查看实时输出，与正在运行的服务保持对话。'],
+  plugins: ['让灵感，成为能力。', '发现、配置与管理插件，拓展你的 OlivOS。'],
+  notifications: ['重要的事，不错过。', '更新、提醒与操作反馈，尽在此处。'],
+  themes: ['为工作空间，注入灵感。', '从晨光到夜色，找到属于你的界面。'],
+};
+
 function setPageTitle(title) {
   // 调用方负责翻译固定标题；插件页标题属于插件内容，必须原样显示。
   $('page-title').textContent = title;
+  const intro = pageIntros[state.page];
+  $('theme-intro-title').parentElement.hidden = !intro;
+  $('theme-intro-title').textContent = intro ? t(intro[0]) : '';
+  $('theme-intro-description').textContent = intro ? t(intro[1]) : '';
 }
 async function navigate(page) {
   setPluginPagesOpen(false);
