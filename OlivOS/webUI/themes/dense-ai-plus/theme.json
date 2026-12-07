@@ -1,0 +1,372 @@
+{
+  "id": "dense-ai-plus",
+  "order": 90,
+  "apiVersion": 1,
+  "scheme": "both",
+  "name": {
+    "zh-CN": "真·浓郁智能",
+    "en-US": "Dense AI Plus"
+  },
+  "description": {
+    "zh-CN": "听说浓郁智能 AI 味不足？",
+    "en-US": "Think Dense AI was not AI enough?"
+  },
+  "tokens": {
+    "shared": {
+      "--bg": "#eef4ff",
+      "--bg-image": "radial-gradient(ellipse at 12% 4%, #91bdff66, transparent 46%), radial-gradient(ellipse at 95% 24%, #7dcaff55, transparent 48%), radial-gradient(ellipse at 65% 100%, #b8b1fa44, transparent 50%)",
+      "--bg-size": "100% 100%",
+      "--panel": "#ffffffbf",
+      "--panel-image": "linear-gradient(135deg, #ffffff99, #ffffff00 62%)",
+      "--sidebar-bg": "#f4f8ffcc",
+      "--popover": "#f7faff",
+      "--text": "#1c3050",
+      "--muted": "#536887",
+      "--line": "#577faf33",
+      "--accent": "#356fd6",
+      "--brand": "#2457ac",
+      "--primary-bg": "#316bce",
+      "--primary-hover": "#265bb6",
+      "--primary-border": "transparent",
+      "--primary-text": "#ffffff",
+      "--hover": "#e0ecfc",
+      "--selected-bg": "#d9e8ff",
+      "--selected-text": "#224f9e",
+      "--selection-bg": "#c9deff",
+      "--selection-text": "#193d77",
+      "--cached-bg": "#e7effb",
+      "--cached-text": "#536887",
+      "--danger": "#b4234e",
+      "--danger-bg": "#fff0f4",
+      "--danger-border": "#e3a4b7",
+      "--success": "#19755d",
+      "--on-accent": "#ffffff",
+      "--switch-thumb": "#ffffff",
+      "--overlay": "#122b5066",
+      "--control-bg": "#ffffffb3",
+      "--control-border": "#6b8fc345",
+      "--control-bg-hover": "#e5efff",
+      "--control-bg-active": "#d9e8ff",
+      "--control-text": "var(--text)",
+      "--control-placeholder": "#607492",
+      "--control-focus-ring": "#356fd650",
+      "--segmented-bg": "#dfe9f8",
+      "--toast-success": "#19755d",
+      "--toast-warning": "#926000",
+      "--toast-error": "#b4234e",
+      "--log-level-trace": "#75688f",
+      "--log-level-debug": "#2363b5",
+      "--log-level-warn": "#926000",
+      "--log-level-error": "#b4234e",
+      "--log-level-fatal": "#9e387e",
+      "--chart-disk": "#3275cb",
+      "--chart-swap": "#7952c9",
+      "--chart-swap-out": "#b6448f",
+      "--chart-machine-load": "#a77400",
+      "--chart-process-cpu": "#187f69",
+      "--chart-process-memory": "#7952c9",
+      "--chart-disk-read": "#3275cb",
+      "--chart-disk-write": "#7952c9",
+      "--radius-xs": "6px",
+      "--radius-sm": "10px",
+      "--radius-control": "12px",
+      "--radius-segmented": "999px",
+      "--radius-panel": "24px",
+      "--radius-surface": "24px",
+      "--radius-card": "24px",
+      "--radius-badge": "999px",
+      "--radius-bubble": "18px",
+      "--radius-pill": "999px",
+      "--border-style": "solid",
+      "--shadow-small": "0 4px 8px #1b478014, 0 16px 32px #24569d24, 0 32px 64px #3677ca14, inset 0 1px 0 #ffffffe6",
+      "--shadow-dialog": "0 18px 40px #14396733, 0 40px 100px #14396740, inset 0 1px 0 #ffffffdd",
+      "--menu-shadow": "0 8px 16px #12345c1f, 0 20px 44px #24569d33, 0 0 0 1px #577faf14",
+      "--font-ui": "\"Segoe UI Variable Text\", \"Segoe UI\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"PingFang SC\", system-ui, sans-serif",
+      "--font-display": "\"Segoe UI Variable Display\", \"Segoe UI\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"PingFang SC\", system-ui, sans-serif",
+      "--font-mono": "\"Cascadia Mono\", \"JetBrains Mono\", Consolas, monospace",
+      "--font-mono-cn": "\"Cascadia Mono\", \"JetBrains Mono\", Consolas, \"Microsoft YaHei UI\", monospace",
+      "--font-mono-ui": "\"Cascadia Mono\", \"JetBrains Mono\", Consolas, ui-monospace, monospace",
+      "--nav-active-bg": "#dceaff",
+      "--nav-active-border": "#709cde55",
+      "--nav-active-text": "#224f9e",
+      "--nav-hover-bg": "#e2ecfa",
+      "--nav-indicator-width": "3px",
+      "--nav-indicator-inset-block": "11px",
+      "--nav-indicator-radius": "999px",
+      "--nav-indicator-bg": "var(--accent)",
+      "--nav-indicator-glow": "0 0 12px #356fd640",
+      "--log-indicator-border": "var(--line)",
+      "--log-indicator-bg": "var(--log-level-color)",
+      "--log-indicator-width": "3px",
+      "--log-indicator-inset-block": "12px",
+      "--log-indicator-radius": "999px",
+      "--log-indicator-glow": "none",
+      "--focus-ring-width": "3px",
+      "--icon-stroke-width": "1.65",
+      "--motion-scale": "1",
+      "--ai-gradient": "linear-gradient(115deg, #2468c9, #4269dc 62%, #7656d1)",
+      "--ai-heading": "linear-gradient(110deg, #1c355e 6%, #2869bc 52%, #6556b8)",
+      "--ai-tint": "linear-gradient(110deg, #3789ec17, #7173dc0f)",
+      "--ai-glow": "#347cde40",
+      "--ai-watermark": "#3d73bb",
+      "--ai-vignette": "#527faf26",
+      "--ai-glass": "#f5f9ffbd",
+      "--ai-edge": "#ffffffcc"
+    },
+    "dark": {
+      "--bg": "#0c162b",
+      "--bg-image": "radial-gradient(ellipse at 8% 0%, #235da84d, transparent 48%), radial-gradient(ellipse at 96% 18%, #2374aa38, transparent 48%), radial-gradient(ellipse at 55% 100%, #6351a326, transparent 55%)",
+      "--panel": "#1c304bc9",
+      "--panel-image": "linear-gradient(135deg, #b7d9ff0a, #ffffff00 62%)",
+      "--sidebar-bg": "#101f35db",
+      "--popover": "#1d304b",
+      "--text": "#eaf2ff",
+      "--muted": "#a9bdd8",
+      "--line": "#9ecbff29",
+      "--accent": "#8ab8ff",
+      "--brand": "#a0c8ff",
+      "--primary-bg": "#346ed1",
+      "--primary-hover": "#417cdf",
+      "--primary-text": "#ffffff",
+      "--hover": "#2b4262",
+      "--selected-bg": "#2a456b",
+      "--selected-text": "#e2efff",
+      "--selection-bg": "#375d92",
+      "--selection-text": "#ffffff",
+      "--cached-bg": "#253954",
+      "--cached-text": "#a9bdd8",
+      "--danger": "#ffa5bf",
+      "--danger-bg": "#422638",
+      "--danger-border": "#87516b",
+      "--success": "#7bddbc",
+      "--overlay": "#040d1bb3",
+      "--control-bg": "#102139b8",
+      "--control-border": "#a4c8ef38",
+      "--control-bg-hover": "#283e5c",
+      "--control-bg-active": "#2a456b",
+      "--control-placeholder": "#9aafca",
+      "--control-focus-ring": "#8ab8ff66",
+      "--segmented-bg": "#0d1b30cc",
+      "--toast-success": "#7bddbc",
+      "--toast-warning": "#f0c878",
+      "--toast-error": "#ffa5bf",
+      "--log-level-trace": "#a89abc",
+      "--log-level-debug": "#8dbbff",
+      "--log-level-warn": "#f0c878",
+      "--log-level-error": "#ffa5bf",
+      "--log-level-fatal": "#eab0ee",
+      "--chart-disk": "#82b3ff",
+      "--chart-swap": "#b49aff",
+      "--chart-swap-out": "#eda5d7",
+      "--chart-machine-load": "#f0c878",
+      "--chart-process-cpu": "#7bddbc",
+      "--chart-process-memory": "#b49aff",
+      "--chart-disk-read": "#82b3ff",
+      "--chart-disk-write": "#b49aff",
+      "--shadow-small": "0 6px 12px #020b1a40, 0 20px 42px #020b1a59, 0 36px 70px #020b1a33, inset 0 1px 0 #c4e0ff14",
+      "--shadow-dialog": "0 18px 40px #01061080, 0 40px 110px #010610b3, inset 0 1px 0 #c4e0ff24",
+      "--menu-shadow": "0 8px 16px #01061066, 0 22px 48px #01061099, 0 0 0 1px #9ecbff1f",
+      "--nav-active-bg": "#294469",
+      "--nav-active-border": "#86b9ff4d",
+      "--nav-active-text": "#e2efff",
+      "--nav-hover-bg": "#253a58",
+      "--ai-gradient": "linear-gradient(115deg, #2c70cf, #4869d5 62%, #795bd2)",
+      "--ai-heading": "linear-gradient(110deg, #f0f7ff 6%, #8dbfff 55%, #bbb0f1)",
+      "--ai-tint": "linear-gradient(110deg, #5aabff1f, #8b8bef12)",
+      "--ai-glow": "#438fff40",
+      "--ai-watermark": "#8cbaff",
+      "--ai-vignette": "#020a196b",
+      "--ai-glass": "#142a44d1",
+      "--ai-edge": "#9dcfff33"
+    }
+  },
+  "preview": {
+    "tokens": {
+      "--preview-bg": "#eef4ff",
+      "--preview-panel": "#ffffffbf",
+      "--preview-accent": "#356fd6",
+      "--preview-text": "#1c3050",
+      "--preview-muted": "#536887",
+      "--preview-line": "#577faf33",
+      "--preview-radius": "18px",
+      "--preview-font": "\"Segoe UI Variable Display\", \"Segoe UI\", sans-serif",
+      "--preview-sidebar": "#f4f8ffcc",
+      "--preview-nav-active": "#d9e8ff",
+      "--preview-nav-text": "#224f9e",
+      "--preview-button-bg": "#316bce",
+      "--preview-button-text": "#ffffff",
+      "--preview-chip-bg": "#d9e8ff",
+      "--preview-chip-text": "#224f9e",
+      "--preview-control-radius": "8px",
+      "--preview-pill-radius": "999px",
+      "--preview-dot-radius": "50%",
+      "--preview-level-radius": "4px",
+      "--preview-indicator-width": "2px",
+      "--preview-indicator-inset": "4px",
+      "--preview-indicator-radius": "999px"
+    },
+    "dark": {
+      "--preview-bg": "#0c162b",
+      "--preview-panel": "#1c304bc9",
+      "--preview-accent": "#8ab8ff",
+      "--preview-text": "#eaf2ff",
+      "--preview-muted": "#a9bdd8",
+      "--preview-line": "#9ecbff29",
+      "--preview-sidebar": "#101f35db",
+      "--preview-nav-active": "#2a456b",
+      "--preview-nav-text": "#e2efff",
+      "--preview-chip-bg": "#2a456b",
+      "--preview-chip-text": "#e2efff"
+    }
+  },
+  "layout": {
+    "regions": [
+      {
+        "target": "body",
+        "position": "prepend",
+        "tag": "div",
+        "class": "theme-atmosphere",
+        "ariaHidden": true,
+        "children": [
+          {
+            "tag": "span",
+            "text": "OLIVOS"
+          }
+        ]
+      }
+    ],
+    "pageIntro": {
+      "target": "#page-scroll",
+      "position": "prepend",
+      "tag": "div",
+      "class": "theme-intro",
+      "hidden": true,
+      "children": [
+        {
+          "tag": "span",
+          "class": "theme-intro-eyebrow",
+          "children": [
+            {
+              "tag": "span",
+              "class": "theme-intro-brand",
+              "text": "OlivOS "
+            },
+            {
+              "tag": "span",
+              "attrs": {
+                "aria-hidden": "true"
+              },
+              "text": "·"
+            },
+            {
+              "tag": "span",
+              "text": " "
+            },
+            {
+              "tag": "span",
+              "attrs": {
+                "data-i18n": "工作空间"
+              },
+              "text": {
+                "zh-CN": "工作空间",
+                "en-US": "Workspace"
+              }
+            }
+          ]
+        },
+        {
+          "tag": "h2",
+          "id": "theme-intro-title",
+          "bind": "title"
+        },
+        {
+          "tag": "p",
+          "id": "theme-intro-description",
+          "bind": "description"
+        }
+      ],
+      "pages": {
+        "dashboard": {
+          "title": {
+            "zh-CN": "每一次连接，都有无限可能。",
+            "en-US": "Every connection. Endless possibilities."
+          },
+          "description": {
+            "zh-CN": "运行状态、消息与性能，在此汇聚。",
+            "en-US": "Your runtime, messages and performance, all in one place."
+          }
+        },
+        "performance": {
+          "title": {
+            "zh-CN": "洞察每一刻，掌握每一程。",
+            "en-US": "See the moment. Understand the whole."
+          },
+          "description": {
+            "zh-CN": "从实时指标到历史趋势，看见系统的每一次脉动。",
+            "en-US": "Follow every pulse, from live metrics to historical trends."
+          }
+        },
+        "accounts": {
+          "title": {
+            "zh-CN": "连接你的世界。",
+            "en-US": "Connect your world."
+          },
+          "description": {
+            "zh-CN": "在一个工作空间，管理每一个平台与账号。",
+            "en-US": "Every platform and account, together in one workspace."
+          }
+        },
+        "logs": {
+          "title": {
+            "zh-CN": "每一个事件，都有迹可循。",
+            "en-US": "Every event tells a story."
+          },
+          "description": {
+            "zh-CN": "筛选、检索与追踪，让运行细节清晰可见。",
+            "en-US": "Filter, search and trace to bring the details into focus."
+          }
+        },
+        "terminals": {
+          "title": {
+            "zh-CN": "从一行指令，到无限可能。",
+            "en-US": "One command. A world of possibilities."
+          },
+          "description": {
+            "zh-CN": "查看实时输出，与正在运行的服务保持对话。",
+            "en-US": "Follow live output and stay in touch with your running services."
+          }
+        },
+        "plugins": {
+          "title": {
+            "zh-CN": "让灵感，成为能力。",
+            "en-US": "Turn inspiration into capability."
+          },
+          "description": {
+            "zh-CN": "发现、配置与管理插件，拓展你的 OlivOS。",
+            "en-US": "Discover, configure and manage plugins to extend your OlivOS."
+          }
+        },
+        "notifications": {
+          "title": {
+            "zh-CN": "重要的事，不错过。",
+            "en-US": "Stay close to what matters."
+          },
+          "description": {
+            "zh-CN": "更新、提醒与操作反馈，尽在此处。",
+            "en-US": "Updates, alerts and action results, right here."
+          }
+        },
+        "themes": {
+          "title": {
+            "zh-CN": "为工作空间，注入灵感。",
+            "en-US": "A little inspiration for your workspace."
+          },
+          "description": {
+            "zh-CN": "从晨光到夜色，找到属于你的界面。",
+            "en-US": "From first light to late night, make this space yours."
+          }
+        }
+      }
+    }
+  }
+}
