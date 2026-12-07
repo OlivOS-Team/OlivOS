@@ -36,6 +36,7 @@ jobs:
             freethreaded: false
             build-type: pyinstaller
             debug: false
+
           - name: OlivOS-Win64-cpy-3-11-cli-release
             enable: true
             runs-on: windows-latest
@@ -45,6 +46,7 @@ jobs:
             freethreaded: false
             build-type: pyinstaller-cli
             debug: false
+
           - name: OlivOS-Win-arm64-cpy-3-11-cli-release
             enable: true
             runs-on: windows-11-arm
@@ -54,6 +56,7 @@ jobs:
             freethreaded: false
             build-type: pyinstaller-cli
             debug: false
+
           - name: OlivOS-Win-arm64-cpy-3-11-release
             enable: true
             runs-on: windows-11-arm
@@ -82,7 +85,7 @@ jobs:
       matrix:
         include:
           - name: OlivOS-Win64-cpy-3-11-0-release
-            enable: true
+            enable: false
             runs-on: windows-latest
             python-version: '3.11.0'
             arch: amd64
@@ -92,7 +95,7 @@ jobs:
             debug: false
 
           - name: OlivOS-Win64-cpy-3-11-0-debug
-            enable: true
+            enable: false
             runs-on: windows-latest
             python-version: '3.11.0'
             arch: amd64
@@ -132,7 +135,7 @@ jobs:
             debug: true
 
           - name: OlivOS-Win64-cpy-3-11-0-nuitka
-            enable: true
+            enable: false
             runs-on: windows-latest
             python-version: '3.11.0'
             arch: amd64
@@ -172,7 +175,7 @@ jobs:
             debug: false
 
           - name: OlivOS-Win64-cpy-3-11-0-pack
-            enable: true
+            enable: false
             runs-on: windows-latest
             python-version: '3.11.0'
             arch: amd64
@@ -410,7 +413,7 @@ jobs:
       matrix:
         include:
           - name: OlivOS-MacOS64-cpy-3-11-0-release
-            enable: true
+            enable: false
             runs-on: macos-26-intel
             python-version: '3.11.0'
             arch: amd64
@@ -418,8 +421,9 @@ jobs:
             freethreaded: false
             build-type: pyinstaller
             debug: false
+
           - name: OlivOS-MacOS-arm64-cpy-3-11-0-release
-            enable: true
+            enable: false
             runs-on: macos-15
             python-version: '3.11.0'
             arch: arm64
@@ -439,7 +443,7 @@ jobs:
             debug: false
 
           - name: OlivOS-MacOS64-cpy-3-11-0-pack
-            enable: true
+            enable: false
             runs-on: macos-26-intel
             python-version: '3.11.0'
             arch: amd64
@@ -447,8 +451,9 @@ jobs:
             freethreaded: false
             build-type: pack
             debug: false
+
           - name: OlivOS-MacOS-arm64-cpy-3-11-0-pack
-            enable: true
+            enable: false
             runs-on: macos-15
             python-version: '3.11.0'
             arch: arm64
