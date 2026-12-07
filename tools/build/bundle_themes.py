@@ -28,6 +28,7 @@ import themeBundleAPI  # noqa: E402
 STATIC = ROOT / 'OlivOS/webUI/static'
 DATA_TARGET = STATIC / 'themeData.js'
 CSS_TARGET = STATIC / 'themes.css'
+BEHAVIOR_TARGET = STATIC / 'themeBehaviors.js'
 
 
 def main(argv=None):
@@ -37,7 +38,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         themes = themeBundleAPI.load_themes()
-        data, css = themeBundleAPI.render_bundles()
+        data, css, behaviors = themeBundleAPI.render_bundles()
     except ValueError as exc:
         print(str(exc))
         return 1
@@ -45,7 +46,8 @@ def main(argv=None):
         themeBundleAPI.write_split(themes, Path(args.split))
     if args.check:
         stale = []
-        for path, expected in ((DATA_TARGET, data), (CSS_TARGET, css)):
+        for path, expected in ((DATA_TARGET, data), (CSS_TARGET, css),
+                               (BEHAVIOR_TARGET, behaviors)):
             actual = path.read_text(encoding='utf-8') if path.is_file() else None
             if actual != expected:
                 stale.append(str(path))
@@ -55,7 +57,8 @@ def main(argv=None):
         print(f'theme bundle is current ({len(themes)} themes).')
         return 0
     themeBundleAPI.write_bundles(STATIC)
-    print(f'Bundled {len(themes)} themes -> {DATA_TARGET.name}, {CSS_TARGET.name}')
+    print(f'Bundled {len(themes)} themes -> {DATA_TARGET.name}, {CSS_TARGET.name}, '
+          f'{BEHAVIOR_TARGET.name}')
     return 0
 
 

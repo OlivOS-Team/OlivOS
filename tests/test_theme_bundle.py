@@ -49,19 +49,25 @@ def test_theme_sources_are_complete_and_ordered():
 
 
 def test_rendered_bundle_is_marked_and_complete():
-    data, css = themeBundleAPI.render_bundles()
+    data, css, behaviors = themeBundleAPI.render_bundles()
+    behavior_ids = [theme_id for theme_id in EXPECTED_IDS
+                    if (THEMES / theme_id / 'theme.js').is_file()]
     for theme_id in EXPECTED_IDS:
         marker = f'/* ===== theme:{theme_id} ===== */'
         assert marker in data
         assert marker in css
+    for theme_id in behavior_ids:
+        assert f'/* ===== theme:{theme_id} ===== */' in behaviors
     assert data.count('/* ===== theme:') == len(EXPECTED_IDS)
     assert css.count('/* ===== theme:') == len(EXPECTED_IDS)
+    assert behaviors.count('/* ===== theme:') == len(behavior_ids)
+    assert 'window.OlivOSThemeBehaviors = window.OlivOSThemeBehaviors || {};' in behaviors
 
 
 def test_generated_theme_assets_are_not_tracked():
     result = subprocess.run(
         ['git', 'ls-files', '--', 'OlivOS/webUI/static/themeData.js',
-         'OlivOS/webUI/static/themes.css'],
+         'OlivOS/webUI/static/themes.css', 'OlivOS/webUI/static/themeBehaviors.js'],
         cwd=ROOT,
         capture_output=True,
         text=True,
@@ -86,8 +92,9 @@ def test_split_output_keeps_theme_markers(tmp_path):
     for theme_id in EXPECTED_IDS:
         data = (tmp_path / f'theme-{theme_id}.js').read_text(encoding='utf-8')
         css = (tmp_path / f'theme-{theme_id}.css').read_text(encoding='utf-8')
+        behavior = (tmp_path / f'theme-{theme_id}.behavior.js').read_text(encoding='utf-8')
         marker = f'/* ===== theme:{theme_id} ===== */'
-        assert marker in data and marker in css
+        assert marker in data and marker in css and marker in behavior
 
 
 def test_host_contains_no_theme_specific_payload():

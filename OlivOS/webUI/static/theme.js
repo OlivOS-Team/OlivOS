@@ -11,18 +11,13 @@
   const modes = ['system', 'light', 'dark'];
   const themeIdPattern = /^[a-z0-9][a-z0-9-]{1,31}$/;
   const tokenNamePattern = /^--[a-z0-9-]+$/;
-  const layoutTags = new Set([
-    'div', 'span', 'section', 'header', 'footer', 'h1', 'h2', 'h3',
-    'p', 'small', 'strong', 'em', 'b', 'i', 'ul', 'li', 'figure', 'figcaption',
-  ]);
   const themes = [];
   const injectedThemes = new Set();
   const pendingRules = [];
   let mode = 'system';
   let themeId = defaultThemeId;
   let tokenSheet = null;
-  let mountedNodes = [];
-  let pageIntro = null;
+  let activeBehavior = null;
 
   function t(source) {
     return window.OlivOSI18N?.t(source) || source;
@@ -253,95 +248,75 @@
     return true;
   }
 
-  function allowedAttribute(name) {
-    return name === 'id' || name === 'class' || name === 'role' || name === 'hidden' ||
-      name.startsWith('aria-') || name.startsWith('data-');
-  }
-
-  function layoutNode(spec) {
-    if (!spec || typeof spec !== 'object') return null;
-    const tag = String(spec.tag || '').toLowerCase();
-    if (!layoutTags.has(tag)) return null;
-    const node = document.createElement(tag);
-    if (typeof spec.class === 'string') node.className = spec.class;
-    if (typeof spec.id === 'string' && /^[a-z0-9][a-z0-9-]*$/i.test(spec.id)) node.id = spec.id;
-    if (spec.role) node.setAttribute('role', String(spec.role));
-    if (spec.ariaHidden) node.setAttribute('aria-hidden', 'true');
-    if (spec.hidden) node.hidden = true;
-    for (const [name, value] of Object.entries(spec.attrs || {})) {
-      if (allowedAttribute(name)) node.setAttribute(name, String(value));
-    }
-    if (spec.data && typeof spec.data === 'object') {
-      for (const [name, value] of Object.entries(spec.data)) {
-        if (/^[a-z0-9-]+$/i.test(name)) node.dataset[name] = String(value);
-      }
-    }
-    if (spec.bind) {
-      const bind = String(spec.bind).split('.').pop();
-      if (bind === 'title' || bind === 'description') node.dataset.themeBind = bind;
-    }
-    if (spec.text !== undefined) node.textContent = localizedValue(spec.text);
-    for (const child of spec.children || []) {
-      const built = layoutNode(child);
-      if (built) node.append(built);
-    }
-    return node;
-  }
-
-  function insertNode(target, node, position) {
-    if (position === 'before') {
-      target.parentNode?.insertBefore(node, target);
-    } else if (position === 'after') {
-      target.parentNode?.insertBefore(node, target.nextSibling);
-    } else if (position === 'append') {
-      target.append(node);
-    } else {
-      target.prepend(node);
-    }
-    mountedNodes.push(node);
-  }
-
-  function clearLayout() {
-    for (const node of mountedNodes) node.remove();
-    mountedNodes = [];
-    pageIntro = null;
-  }
-
   function currentPage() {
     const page = document.querySelector('.page:not([hidden])');
     return page?.id || null;
   }
 
-  function updatePageIntro(page = currentPage()) {
-    if (!pageIntro) return;
-    const data = pageIntro.pages?.[page];
-    pageIntro.node.hidden = !data;
-    const bindings = pageIntro.node.querySelectorAll('[data-theme-bind]');
-    for (const node of bindings) {
-      const value = data?.[node.dataset.themeBind];
-      node.textContent = value === undefined ? '' : localizedValue(value);
+  function behaviorContext(theme, page = currentPage()) {
+    return {
+      themeId: theme.id,
+      page,
+      language: language(),
+      t,
+      localize: localizedValue,
+      body: document.body,
+      pageRoot: document.getElementById('page-scroll'),
+      root: document,
+    };
+  }
+
+  function themeBehavior(theme) {
+    const behavior = window.OlivOSThemeBehaviors?.[theme.id];
+    return behavior && typeof behavior === 'object' ? behavior : null;
+  }
+
+  function stopBehavior() {
+    if (!activeBehavior) return;
+    const current = activeBehavior;
+    activeBehavior = null;
+    try {
+      if (typeof current.behavior.unmount === 'function') current.behavior.unmount();
+      else if (typeof current.cleanup === 'function') current.cleanup();
+    } catch (error) {
+      console.warn('theme behavior cleanup failed:', current.themeId, error);
     }
   }
 
-  function mountLayout(theme) {
-    clearLayout();
-    if (!document.body || !theme?.layout) return;
-    for (const region of theme.layout.regions || []) {
-      if (!region || typeof region.target !== 'string') continue;
-      const target = document.querySelector(region.target);
-      if (!target) continue;
-      const node = layoutNode(region);
-      if (node) insertNode(target, node, region.position || 'prepend');
+  function mountBehavior(theme) {
+    stopBehavior();
+    if (!document.body) return;
+    const behavior = themeBehavior(theme);
+    if (!behavior || typeof behavior.mount !== 'function') return;
+    try {
+      const cleanup = behavior.mount(behaviorContext(theme));
+      activeBehavior = { themeId: theme.id, behavior, cleanup };
+    } catch (error) {
+      console.warn('theme behavior mount failed:', theme.id, error);
     }
-    const intro = theme.layout.pageIntro;
-    if (!intro || typeof intro !== 'object') return;
-    const target = document.querySelector(intro.target || '#page-scroll');
-    if (!target) return;
-    const node = layoutNode(intro);
-    if (!node) return;
-    insertNode(target, node, intro.position || 'prepend');
-    pageIntro = { node, pages: intro.pages || {} };
-    updatePageIntro();
+  }
+
+  function updateBehavior(theme, page = currentPage()) {
+    if (!activeBehavior || activeBehavior.themeId !== theme.id) return;
+    const behavior = activeBehavior.behavior;
+    if (typeof behavior.update !== 'function') return;
+    try {
+      behavior.update(behaviorContext(theme, page));
+    } catch (error) {
+      console.warn('theme behavior update failed:', theme.id, error);
+    }
+  }
+
+  function syncBehavior(theme) {
+    if (!document.body) {
+      stopBehavior();
+      return;
+    }
+    if (activeBehavior?.themeId === theme.id) {
+      updateBehavior(theme);
+      return;
+    }
+    mountBehavior(theme);
   }
 
   function applyTheme() {
@@ -367,7 +342,7 @@
       const text = button.querySelector('[data-theme-label]');
       if (text) text.textContent = label;
     });
-    mountLayout(theme);
+    syncBehavior(theme);
     window.dispatchEvent(new CustomEvent('olivos:theme-applied', {
       detail: {
         themeId: theme.id,
@@ -466,8 +441,10 @@
 
   applyTheme();
   window.addEventListener('olivos:page-changed', (event) => {
-    updatePageIntro(event.detail?.page || currentPage());
-  });  document.addEventListener('DOMContentLoaded', flushPendingRules);
+    const theme = currentTheme();
+    if (theme) updateBehavior(theme, event.detail?.page || currentPage());
+  });
+  document.addEventListener('DOMContentLoaded', flushPendingRules);
   window.addEventListener('load', flushPendingRules);
   systemTheme.addEventListener('change', () => {
     if (mode === 'system' && currentTheme()?.scheme === 'both') applyTheme();

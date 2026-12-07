@@ -28,6 +28,7 @@
   ],
   "theme": [
     "themeData.js",
-    "themes.css"
+    "themes.css",
+    "themeBehaviors.js"
   ]
 }

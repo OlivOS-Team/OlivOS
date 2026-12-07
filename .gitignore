@@ -47,3 +47,4 @@ OlivOS/webUI/staticData.py
 # 主题 bundle：源码运行时由 themeBundleAPI 按需生成，打包时嵌入
 OlivOS/webUI/static/themeData.js
 OlivOS/webUI/static/themes.css
+OlivOS/webUI/static/themeBehaviors.js

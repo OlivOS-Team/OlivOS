@@ -831,11 +831,11 @@ def register_routes(host):
         app.add_url_rule('/' + name, endpoint='root_asset_' + str(asset_index),
                          view_func=root_asset, defaults={'name': name})
 
-    theme_asset_cache = {'signature': None, 'data': None, 'css': None}
+    theme_asset_cache = {'signature': None, 'data': None, 'css': None, 'behaviors': None}
 
     def theme_asset(name):
-        mimetype = ('application/javascript; charset=utf-8' if name == 'themeData.js'
-                    else 'text/css; charset=utf-8')
+        mimetype = ('text/css; charset=utf-8' if name == 'themes.css'
+                    else 'application/javascript; charset=utf-8')
         source_static = (Path(__file__).resolve().parent / 'static').resolve()
         try:
             source_mode = host.static_path.resolve() == source_static
@@ -845,27 +845,31 @@ def register_routes(host):
             signature = themeBundleAPI.source_signature()
             if theme_asset_cache['signature'] != signature:
                 try:
-                    data, css = themeBundleAPI.render_bundles()
+                    data, css, behaviors = themeBundleAPI.render_bundles()
                 except ValueError:
                     abort(500)
-                theme_asset_cache.update(signature=signature, data=data, css=css)
-            content = theme_asset_cache['data' if name == 'themeData.js' else 'css']
-            return app.response_class(content, mimetype=mimetype)
+                theme_asset_cache.update(
+                    signature=signature, data=data, css=css, behaviors=behaviors)
+            key = {'themeData.js': 'data', 'themes.css': 'css',
+                   'themeBehaviors.js': 'behaviors'}[name]
+            return app.response_class(theme_asset_cache[key], mimetype=mimetype)
         path = Path(host.static_path) / name
         if path.is_file():
             return send_from_directory(str(host.static_path), name, mimetype=mimetype)
         if themeBundleAPI.available():
             try:
-                data, css = themeBundleAPI.render_bundles()
+                data, css, behaviors = themeBundleAPI.render_bundles()
             except ValueError:
                 abort(404)
-            content = data if name == 'themeData.js' else css
+            content = {'themeData.js': data, 'themes.css': css,
+                       'themeBehaviors.js': behaviors}[name]
             return app.response_class(content, mimetype=mimetype)
         abort(404)
 
     @app.get('/static/<name>')
     def assets(name):
-        if name in host.static_assets.get('theme', ()) or name in ('themeData.js', 'themes.css'):
+        if (name in host.static_assets.get('theme', ()) or
+                name in ('themeData.js', 'themes.css', 'themeBehaviors.js')):
             return theme_asset(name)
         if name not in host.static_assets['static']:
             abort(404)
