@@ -2433,7 +2433,7 @@
   box-shadow: 0 4px 10px #12345c33;
 }
 [data-theme-preview='dense-ai-plus']::after {
-  content: 'OlivOS';
+  content: 'OLIVOS';
   position: absolute;
   right: 8px;
   bottom: -6px;
