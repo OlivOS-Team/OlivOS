@@ -57,6 +57,11 @@ jobs:
         architecture: ${{ inputs.python-arch }}
         freethreaded: ${{ inputs.freethreaded && true || false }}
 
+    - name: Install ccache
+      if: inputs.build-type == 'nuitka'
+      run: |
+        command -v ccache >/dev/null 2>&1 || brew install ccache
+
     - name: Cache Nuitka build cache
       if: inputs.build-type == 'nuitka'
       uses: actions/cache@v6
@@ -65,9 +70,20 @@ jobs:
         key: nuitka-${{ runner.os }}-${{ inputs.python-version }}-${{ inputs.python-arch }}-${{ hashFiles('pyproject.toml', 'setup.py', 'tools/build/nuitka_build.py') }}
         restore-keys: |
           nuitka-${{ runner.os }}-${{ inputs.python-version }}-${{ inputs.python-arch }}-
+
+    - name: Restore ccache
+      if: inputs.build-type == 'nuitka'
+      uses: actions/cache/restore@v6
+      with:
+        path: ${{ runner.temp }}/ccache
+        key: ccache-${{ runner.os }}-${{ inputs.python-version }}-${{ inputs.python-arch }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: |
+          ccache-${{ runner.os }}-${{ inputs.python-version }}-${{ inputs.python-arch }}-
     
     - name: Build by ${{ inputs.build-type }} (${{ inputs.debug && 'Debug' || 'Release' }})
       id: build
+      env:
+        CCACHE_DIR: ${{ runner.temp }}/ccache
       run: |
         expected=${{ inputs.arch == 'arm64' && 'arm64' || 'x86_64' }}
         actual=$(uname -m)
@@ -91,7 +107,6 @@ jobs:
         if [[ ${{ inputs.build-type == 'pyinstaller' && '1' || '0' }} -eq 1 ]]; then
           "${PYTHON}" -m PyInstaller ./OlivOS.spec
         elif [[ ${{ inputs.build-type == 'nuitka' && '1' || '0' }} -eq 1 ]]; then
-          export OLIVOS_NUITKA_JOBS=$(getconf _NPROCESSORS_ONLN)
           "${PYTHON}" ./tools/build/nuitka_build.py
         fi
         mkdir OlivOS-PKG
@@ -104,6 +119,13 @@ jobs:
           cp ./dist/OlivOS* ./OlivOS-PKG/
         fi
         "${PYTHON}" ./tests/test_release_ca.py "$OLIVOS_BUILD_TYPE"
+
+    - name: Save ccache
+      if: inputs.build-type == 'nuitka' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))
+      uses: actions/cache/save@v6
+      with:
+        path: ${{ runner.temp }}/ccache
+        key: ccache-${{ runner.os }}-${{ inputs.python-version }}-${{ inputs.python-arch }}-${{ github.run_id }}-${{ github.run_attempt }}
     
     - name: Upload Nuitka compilation report
       if: always() && inputs.build-type == 'nuitka'
