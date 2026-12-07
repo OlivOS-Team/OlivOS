@@ -1,0 +1,35 @@
+/* theme: dashboard */
+
+:root[data-theme-id='dashboard'] nav h2 {
+font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+:root[data-theme-id='dashboard'] #navigation button.active::after {
+content: '';
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  margin-top: -3px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+  pointer-events: none;
+}
+
+:root[data-theme-id='dashboard'] #shell[data-sidebar-collapsed='true']
+  #navigation button.active::after {
+display: none;
+}
+
+:root[data-theme-id='dashboard'] #status-cards .card {
+border-color: color-mix(in srgb, var(--accent) 16%, var(--line));
+}
+
+:root[data-theme-id='dashboard'] .log-card-time,
+:root[data-theme-id='dashboard'] .log-card-source {
+font-family: var(--font-mono);
+}

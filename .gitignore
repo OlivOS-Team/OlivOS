@@ -44,3 +44,6 @@ tools/frontend_coverage/node_modules/
 
 # WebUI 免构建前端的嵌入产物，由 tools/build/embed_webui.py 在打包前生成
 OlivOS/webUI/staticData.py
+# 主题 bundle：源码运行时由 themeBundleAPI 按需生成，打包时嵌入
+OlivOS/webUI/static/themeData.js
+OlivOS/webUI/static/themes.css
