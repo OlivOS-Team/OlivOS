@@ -384,7 +384,7 @@ jobs:
             debug: false
           - name: OlivOS-MacOS-arm64-cpy-3-11-release
             enable: true
-            runs-on: macos-latest
+            runs-on: macos-15
             python-version: '3.11'
             arch: arm64
             python-arch: arm64
@@ -420,7 +420,7 @@ jobs:
             debug: false
           - name: OlivOS-MacOS-arm64-cpy-3-11-0-release
             enable: true
-            runs-on: macos-latest
+            runs-on: macos-15
             python-version: '3.11.0'
             arch: arm64
             python-arch: arm64
@@ -449,7 +449,7 @@ jobs:
             debug: false
           - name: OlivOS-MacOS-arm64-cpy-3-11-0-pack
             enable: true
-            runs-on: macos-latest
+            runs-on: macos-15
             python-version: '3.11.0'
             arch: arm64
             python-arch: arm64

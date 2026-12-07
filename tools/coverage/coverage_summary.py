@@ -12,7 +12,7 @@ PLATFORM_ORDER = (
     'windows-11-arm',
     'ubuntu-latest',
     'ubuntu-24.04-arm',
-    'macos-latest',
+    'macos-15',
     'macos-26-intel',
 )
 
