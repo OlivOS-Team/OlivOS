@@ -973,6 +973,74 @@ def test_notification_page_records_history_and_supports_clear(browser):
 
 
 @pytest.mark.browser
+def test_notification_badge_is_inline_when_expanded_and_compact_corner_when_collapsed(browser):
+    driver = browser.driver
+    set_viewport(browser, 1280, 820)
+    driver.execute_script("localStorage.removeItem('olivos.webui.notifications')")
+    driver.refresh()
+    browser.wait.until(lambda _: browser.find('#shell').is_displayed())
+    driver.execute_script("setSidebarCollapsed(false, false); notify('一'); notify('二')")
+
+    expanded = driver.execute_script("""
+        const btn = document.querySelector('#navigation [data-page="notifications"]');
+        const icon = btn.querySelector('.nav-icon').getBoundingClientRect();
+        const label = btn.querySelector('.nav-label').getBoundingClientRect();
+        const badgeEl = document.getElementById('notification-badge');
+        const badge = badgeEl.getBoundingClientRect();
+        const style = getComputedStyle(badgeEl);
+        return {
+          position: style.position,
+          iconMidY: (icon.top + icon.bottom) / 2,
+          badgeMidY: (badge.top + badge.bottom) / 2,
+          badgeLeft: badge.left,
+          labelRight: label.right,
+          text: badgeEl.textContent,
+        };
+    """)
+    assert expanded['text'] == '2', expanded
+    assert expanded['position'] == 'static', expanded
+    assert abs(expanded['badgeMidY'] - expanded['iconMidY']) <= 1.5, expanded
+    assert expanded['badgeLeft'] >= expanded['labelRight'] - 0.5, expanded
+
+    driver.execute_script("setSidebarCollapsed(true, false)")
+    browser.wait.until(lambda _: driver.execute_script(
+        "return getComputedStyle(document.getElementById('notification-badge')).position === 'absolute'"))
+
+    def measure_collapsed():
+        return driver.execute_script("""
+            const btn = document.querySelector('#navigation [data-page="notifications"]');
+            const btnRect = btn.getBoundingClientRect();
+            const icon = btn.querySelector('.nav-icon').getBoundingClientRect();
+            const badgeEl = document.getElementById('notification-badge');
+            const badge = badgeEl.getBoundingClientRect();
+            const overlapW = Math.max(0, Math.min(icon.right, badge.right) - Math.max(icon.left, badge.left));
+            const overlapH = Math.max(0, Math.min(icon.bottom, badge.bottom) - Math.max(icon.top, badge.top));
+            const iconArea = icon.width * icon.height;
+            return {
+              text: badgeEl.textContent,
+              inside: badge.left >= btnRect.left - 0.5 && badge.top >= btnRect.top - 0.5 &&
+                badge.right <= btnRect.right + 0.5 && badge.bottom <= btnRect.bottom + 0.5,
+              overlapRatio: iconArea > 0 ? (overlapW * overlapH) / iconArea : 1,
+              width: badge.width,
+              height: badge.height,
+            };
+        """)
+
+    collapsed = measure_collapsed()
+    assert collapsed['inside'], collapsed
+    assert collapsed['overlapRatio'] < 0.1, collapsed
+
+    driver.execute_script("""
+        for (let i = 0; i < 105; i++) recordNotification('n-' + i, 'info', 'dashboard');
+    """)
+    collapsed_99 = measure_collapsed()
+    assert collapsed_99['text'] == '99+', collapsed_99
+    assert collapsed_99['inside'], collapsed_99
+    assert collapsed_99['overlapRatio'] < 0.2, collapsed_99
+    driver.execute_script("setSidebarCollapsed(false, false)")
+
+
+@pytest.mark.browser
 def test_notifications_and_toast_fit_mobile(browser):
     driver = browser.driver
     set_viewport(browser, 390, 844, mobile_device=True)
@@ -4530,6 +4598,48 @@ def test_mobile_sidebar_swipe_navigation_still_accepts_touch_tap(browser, qr_dev
     drawer_touch(browser, 'touchStart', x, y)
     drawer_touch(browser, 'touchEnd')
     browser.wait.until(lambda _: browser.find('#accounts').is_displayed())
+
+
+@pytest.mark.browser
+def test_mobile_sidebar_swipe_open_closes_on_single_backdrop_tap(browser, qr_device):
+    script = browser.driver.execute_script
+    y = script('return document.getElementById("dashboard").getBoundingClientRect().top + 24')
+    width = script('return document.getElementById("sidebar").getBoundingClientRect().width')
+    # 在遮罩可见区下方放一个探针按钮，验证单次轻点遮罩立刻关闭且绝不穿透。
+    tx, ty = script("""
+        const sbWidth = document.getElementById('sidebar').getBoundingClientRect().width;
+        const x = Math.round(sbWidth + (window.innerWidth - sbWidth) / 2);
+        const btn = document.createElement('button');
+        btn.id = 'swipe-backdrop-probe';
+        btn.type = 'button';
+        btn.textContent = 'probe';
+        btn.style.cssText = `position:fixed;left:${x - 24}px;top:120px;width:48px;height:48px;z-index:5;`;
+        btn.addEventListener('click', () => { window._underBackdropClicked = true; });
+        document.body.append(btn);
+        return [x, 144];
+    """)
+    try:
+        for trial in range(3):
+            drawer_touch(browser, 'touchStart', 72, y)
+            drawer_touch(browser, 'touchMove', 120, y + 6)
+            browser.wait.until(lambda _: script(
+                'return document.getElementById("sidebar").getBoundingClientRect().right') > 20)
+            drawer_touch(browser, 'touchMove', 230, y + 12)
+            drawer_touch(browser, 'touchEnd')
+            browser.wait.until(lambda _: script(
+                'return document.getElementById("shell").dataset.sidebarOpen === "true" && '
+                'document.getElementById("sidebar").getBoundingClientRect().right >= arguments[0] - 1',
+                width))
+            assert script('return document.elementFromPoint(arguments[0], arguments[1])?.id', tx, ty) == 'sidebar-backdrop'
+            script('window._underBackdropClicked = false')
+            drawer_touch(browser, 'touchStart', tx, ty)
+            drawer_touch(browser, 'touchEnd')
+            browser.wait.until(lambda _: script(
+                'return document.getElementById("shell").dataset.sidebarOpen === "false" && '
+                'document.getElementById("sidebar").getBoundingClientRect().right <= 0'))
+            assert script('return window._underBackdropClicked') is False, trial
+    finally:
+        script('document.getElementById("swipe-backdrop-probe")?.remove()')
 
 
 @pytest.mark.browser

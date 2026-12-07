@@ -572,8 +572,28 @@ function bind(id, action, event = 'click') {
 let sidebarReturnFocus = null;
 let sidebarSwipe = null;
 let suppressSidebarSwipeClick = false;
+let suppressSidebarSwipeClickTimer = null;
 const sidebarSwipeOpenDistance = 44;
 const sidebarSwipeCloseDistance = 36;
+
+function clearSuppressSidebarSwipeClick() {
+  suppressSidebarSwipeClick = false;
+  if (suppressSidebarSwipeClickTimer !== null) {
+    clearTimeout(suppressSidebarSwipeClickTimer);
+    suppressSidebarSwipeClickTimer = null;
+  }
+}
+
+function armSuppressSidebarSwipeClick() {
+  suppressSidebarSwipeClick = true;
+  if (suppressSidebarSwipeClickTimer !== null) {
+    clearTimeout(suppressSidebarSwipeClickTimer);
+  }
+  suppressSidebarSwipeClickTimer = setTimeout(() => {
+    suppressSidebarSwipeClick = false;
+    suppressSidebarSwipeClickTimer = null;
+  }, 450);
+}
 
 const sidebarSwipeControls = 'button, a[href], input, select, textarea, label, summary, iframe, canvas, ' +
   '[contenteditable], [draggable="true"], [tabindex]:not([tabindex="-1"]), ' +
@@ -589,7 +609,7 @@ function clearSidebarSwipe() {
 }
 
 function startSidebarSwipe(event) {
-  suppressSidebarSwipeClick = false;
+  clearSuppressSidebarSwipeClick();
   if (event.pointerType !== 'touch') return;
   clearSidebarSwipe();
   if (!event.isPrimary) return;
@@ -617,7 +637,8 @@ function startSidebarSwipe(event) {
     if (node.id !== 'plugin-list-table' || node.scrollLeft > 1) return;
   }
   sidebarSwipe = {
-    id: event.pointerId, x: event.clientX, y: event.clientY, open, width: 0,
+    id: event.pointerId, x: event.clientX, y: event.clientY, open,
+    backdropTap: open && Boolean(target.closest('#sidebar-backdrop')), width: 0,
     time: event.timeStamp, lastTime: event.timeStamp, distance: 0, peak: 0, forward: false, progress: null,
   };
 }
@@ -642,7 +663,7 @@ function moveSidebarSwipe(event) {
     if (!sidebarSwipeHasDirection(distance, dy)) return;
     swipe.width = $('sidebar').getBoundingClientRect().width;
     shell.setPointerCapture(event.pointerId);
-    suppressSidebarSwipeClick = true;
+    armSuppressSidebarSwipeClick();
   }
   if (distance !== swipe.distance) {
     swipe.forward = distance > swipe.distance;
@@ -655,11 +676,27 @@ function moveSidebarSwipe(event) {
   shell.classList.add('sidebar-swiping');
 }
 
+function preventSidebarSwipeScroll(event) {
+  // 横向拖动锁定后阻断触摸滚动，避免合成器残留惯性吞掉下一次轻点的 click。
+  if (sidebarSwipe && sidebarSwipe.progress !== null && event.cancelable) {
+    event.preventDefault();
+  }
+}
+
 function endSidebarSwipe(event) {
   const swipe = sidebarSwipe;
   if (swipe?.id !== event.pointerId) return;
   if (swipe.progress === null) {
+    const isBackdropTap =
+      swipe.backdropTap &&
+      Math.hypot(event.clientX - swipe.x, event.clientY - swipe.y) < 10 &&
+      event.target instanceof Element &&
+      Boolean(event.target.closest('#sidebar-backdrop'));
     clearSidebarSwipe();
+    if (isBackdropTap) {
+      armSuppressSidebarSwipeClick();
+      setSidebarOpen(false);
+    }
     return;
   }
   const distance = (swipe.open ? -1 : 1) * (event.clientX - swipe.x);
@@ -668,6 +705,7 @@ function endSidebarSwipe(event) {
   // 快甩可以更短，但停顿、回拖或可辨认的反向收尾不触发助推。
   const flick = distance >= 22 && swipe.forward && distance >= swipe.peak - 4 &&
     event.timeStamp - swipe.lastTime <= 80 && distance >= (event.timeStamp - swipe.time) * 0.45;
+  armSuppressSidebarSwipeClick();
   setSidebarOpen(distance >= threshold || flick ? !swipe.open : swipe.open);
 }
 
@@ -781,6 +819,7 @@ function syncPerformanceNavMode() {
 function initializeSidebar() {
   document.addEventListener('pointerdown', startSidebarSwipe, { passive: true });
   document.addEventListener('pointermove', moveSidebarSwipe, { passive: true });
+  document.addEventListener('touchmove', preventSidebarSwipeScroll, { passive: false });
   document.addEventListener('pointerup', endSidebarSwipe, { passive: true });
   document.addEventListener('pointercancel', (event) => {
     if (sidebarSwipe?.id === event.pointerId) clearSidebarSwipe();
@@ -788,7 +827,7 @@ function initializeSidebar() {
   document.addEventListener('click', (event) => {
     // 有的移动浏览器仍把触屏合成成鼠标 click，不能只匹配 pointerId。
     if (!suppressSidebarSwipeClick || !event.isTrusted || event.detail === 0) return;
-    suppressSidebarSwipeClick = false;
+    clearSuppressSidebarSwipeClick();
     event.preventDefault();
     event.stopImmediatePropagation();
   }, true);

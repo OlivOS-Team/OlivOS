@@ -1334,6 +1334,18 @@ nav h2 {
     padding-right: 0;
     gap: 0;
   }
+  #shell[data-sidebar-collapsed='true'] #navigation .nav-badge {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    margin-left: 0;
+    min-width: 14px;
+    height: 14px;
+    padding: 0 3px;
+    font-size: 9px;
+    line-height: 14px;
+    box-shadow: 0 0 0 1.5px var(--sidebar-bg, var(--panel));
+  }
 }
 .login-card .theme-control {
   border-top: 1px solid var(--line);
@@ -1563,19 +1575,20 @@ header h1 {
   font-size: 11px;
 }
 .nav-badge {
-  position: absolute;
-  top: 6px;
-  right: 10px;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 4px;
-  border-radius: 8px;
+  flex: 0 0 auto;
+  margin-left: auto;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill, 999px);
   background: var(--accent);
-  color: #fff;
-  font-size: 10px;
+  color: var(--on-accent, #fff);
+  font-size: 11px;
   font-weight: 600;
-  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
   text-align: center;
+  pointer-events: none;
 }
 @media (max-width: 800px) {
   #toast-stack {

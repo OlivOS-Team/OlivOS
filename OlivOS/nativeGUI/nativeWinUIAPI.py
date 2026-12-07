@@ -1625,7 +1625,14 @@ class dock(OlivOS.API.Proc_templet):
             self.UIObject['root_shallow'].UIObject['shallow_root'].notify(
                 t('Opening community forum…')
             )
-        self.sendOpenWebviewEvent('forum_page', t('OlivOS Forum'), 'https://forum.olivos.run/')
+        forum_url = 'https://forum.olivos.run/'
+        if platform.system() == 'Windows':
+            self.sendOpenWebviewEvent('forum_page', t('OlivOS Forum'), forum_url, forward_webui=False)
+        else:
+            try:
+                webbrowser.open(forum_url)
+            except webbrowser.Error as error_info:
+                tkinter.messagebox.showerror("webbrowser.Error", error_info)
 
     def sendOpenQRcodeUrl(self, hash, url):
         if (
@@ -1650,13 +1657,15 @@ class dock(OlivOS.API.Proc_templet):
         self,
         name: str,
         title: str,
-        url: str
+        url: str,
+        forward_webui: bool = True
     ):
         OlivOS.webviewUIAPI.sendOpenWebviewPage(
             self.Proc_info.control_queue,
             name,
             title,
-            url
+            url,
+            forward_webui=forward_webui
         )
 
     def startShallowSend(self):

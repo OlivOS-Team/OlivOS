@@ -276,3 +276,24 @@ def test_webui_password_event_dispatches_to_native_window(monkeypatch):
     dock.Proc_info.rx_queue.put(packet)
     dock.mainrun()
     assert calls == [('event-fixture', False)]
+
+
+def test_tray_open_forum_skips_webui_sandbox_forwarding(monkeypatch):
+    """托盘点击社区论坛不应向 WebUI 沙箱转发 open_page 事件。"""
+
+    control_queue = queue.Queue()
+    dock = nativeWinUIAPI.dock(control_queue=control_queue)
+    monkeypatch.setattr(nativeWinUIAPI.platform, 'system', lambda: 'Windows')
+    dock.sendOpenForum()
+    packet = control_queue.get_nowait()
+    assert packet.action == 'init_type_open_webview_page'
+    assert packet.key['target'] == {'action': 'init', 'name': 'forum_page'}
+    assert packet.key['data']['url'] == 'https://forum.olivos.run/'
+    assert packet.key['data']['forward_webui'] is False
+
+    opened = []
+    monkeypatch.setattr(nativeWinUIAPI.platform, 'system', lambda: 'Linux')
+    monkeypatch.setattr(nativeWinUIAPI.webbrowser, 'open', lambda url: opened.append(url))
+    dock.sendOpenForum()
+    assert opened == ['https://forum.olivos.run/']
+    assert control_queue.empty()
