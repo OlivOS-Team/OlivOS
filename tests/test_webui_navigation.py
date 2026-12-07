@@ -1418,6 +1418,112 @@ def test_theme_descriptions_are_localized(browser):
 
 
 @pytest.mark.browser
+def test_theme_definition_mounts_layout_and_cleans_up(browser):
+    driver = browser.driver
+    driver.execute_script("""
+        localStorage.removeItem('olivos.webui.theme');
+        localStorage.removeItem('olivos.webui.theme.id');
+    """)
+    driver.refresh()
+    browser.wait.until(lambda _: browser.find('#shell').is_displayed())
+    driver.execute_script("OlivOSI18N.setLanguage('zh-CN')")
+    definition = {
+        'id': 'probe-layout',
+        'order': 999,
+        'apiVersion': 1,
+        'scheme': 'both',
+        'name': {'zh-CN': '布局探针', 'en-US': 'Layout Probe'},
+        'description': {'zh-CN': '用于验证主题布局扩展', 'en-US': 'Layout extension probe'},
+        'tokens': {'shared': {'--probe-color': 'rgb(1, 2, 3)'}},
+        'layout': {
+            'regions': [{
+                'target': 'body',
+                'position': 'prepend',
+                'tag': 'div',
+                'class': 'probe-atmosphere',
+                'ariaHidden': True,
+                'children': [{'tag': 'span', 'text': 'PROBE'}],
+            }],
+            'pageIntro': {
+                'target': '#page-scroll',
+                'position': 'prepend',
+                'tag': 'div',
+                'class': 'probe-intro',
+                'hidden': True,
+                'children': [
+                    {'tag': 'h2', 'class': 'probe-intro-title', 'bind': 'title'},
+                    {'tag': 'p', 'class': 'probe-intro-description', 'bind': 'description'},
+                ],
+                'pages': {
+                    'dashboard': {
+                        'title': {'zh-CN': '仪表盘导语', 'en-US': 'Dashboard intro'},
+                        'description': {'zh-CN': '仪表盘描述', 'en-US': 'Dashboard description'},
+                    },
+                    'accounts': {
+                        'title': {'zh-CN': '账号导语', 'en-US': 'Accounts intro'},
+                        'description': {'zh-CN': '账号描述', 'en-US': 'Accounts description'},
+                    },
+                },
+            },
+        },
+    }
+    assert driver.execute_script(
+        'return OlivOSThemes.register(arguments[0])', definition) is True
+    try:
+        driver.execute_script("OlivOSThemes.apply('probe-layout')")
+        browser.wait.until(lambda _: driver.execute_script(
+            "return document.documentElement.dataset.themeId === 'probe-layout'"))
+        browser.click('[data-page="dashboard"]')
+        browser.wait.until(lambda _: driver.execute_script('return state.page') == 'dashboard')
+        layout = driver.execute_script("""
+            const atmosphere = document.querySelector('body > .probe-atmosphere');
+            const intro = document.querySelector('#page-scroll > .probe-intro');
+            return {
+              atmosphere: atmosphere ? atmosphere.textContent.trim() : null,
+              hidden: intro ? intro.hidden : null,
+              title: intro ? intro.querySelector('.probe-intro-title').textContent : null,
+              description: intro ? intro.querySelector('.probe-intro-description').textContent : null,
+              token: getComputedStyle(document.documentElement)
+                .getPropertyValue('--probe-color').trim(),
+            };
+        """)
+        assert layout == {
+            'atmosphere': 'PROBE', 'hidden': False,
+            'title': '仪表盘导语', 'description': '仪表盘描述',
+            'token': 'rgb(1, 2, 3)',
+        }, layout
+
+        browser.click('[data-page="accounts"]')
+        browser.wait.until(lambda _: driver.execute_script('return state.page') == 'accounts')
+        browser.wait.until(lambda _: driver.execute_script(
+            "return document.querySelector('.probe-intro-title').textContent") == '账号导语')
+
+        driver.execute_script("OlivOSI18N.setLanguage('en-US')")
+        browser.wait.until(lambda _: driver.execute_script(
+            "return document.querySelector('.probe-intro-title').textContent") == 'Accounts intro')
+        driver.execute_script("OlivOSI18N.setLanguage('zh-CN')")
+
+        driver.execute_script("OlivOSThemes.apply('classic')")
+        browser.wait.until(lambda _: driver.execute_script(
+            "return document.documentElement.dataset.themeId === 'classic'"))
+        assert driver.execute_script("""
+            return {
+              atmosphere: Boolean(document.querySelector('.probe-atmosphere')),
+              intro: Boolean(document.querySelector('.probe-intro')),
+            };
+        """) == {'atmosphere': False, 'intro': False}
+    finally:
+        driver.execute_script("""
+            OlivOSI18N.setLanguage('zh-CN');
+            OlivOSThemes.apply('classic');
+            OlivOSThemes.unregister('probe-layout');
+            localStorage.removeItem('olivos.webui.theme');
+            localStorage.removeItem('olivos.webui.theme.id');
+        """)
+    assert driver.execute_script("return OlivOSThemes.get('probe-layout')") is None
+
+
+@pytest.mark.browser
 @pytest.mark.parametrize('legacy', ['paper', 'midnight', 'terminal', 'refined', 'grouped'])
 def test_theme_legacy_ids_fall_back_to_classic(browser, legacy):
     driver = browser.driver

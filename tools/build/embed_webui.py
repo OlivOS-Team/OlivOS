@@ -19,12 +19,18 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 
 import base64
 import json
+import sys
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[2] / 'OlivOS/webUI'
 target = root / 'staticData.py'
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from bundle_themes import main as bundle_themes_main  # noqa: E402
+
+if bundle_themes_main([]) != 0:
+    raise SystemExit('theme bundle generation failed')
 metadata = json.loads((root / 'static/static-files.json').read_text(encoding='utf-8'))
-names = (metadata['entry'], *metadata['root'], *metadata['static'])
+names = (metadata['entry'], *metadata['root'], *metadata['static'], *metadata.get('theme', []))
 
 HEADER = '''# -*- encoding: utf-8 -*-
 r\'\'\'
