@@ -677,8 +677,8 @@ function moveSidebarSwipe(event) {
 }
 
 function preventSidebarSwipeScroll(event) {
-  // 横向拖动锁定后阻断触摸滚动，避免合成器残留惯性吞掉下一次轻点的 click。
-  if (sidebarSwipe && sidebarSwipe.progress !== null && event.cancelable) {
+  // 横向拖动锁定后仅阻断单指触摸滚动，避免合成器残留惯性吞掉下一次轻点的 click，同时保留双指缩放。
+  if (sidebarSwipe && sidebarSwipe.progress !== null && event.touches.length === 1 && event.cancelable) {
     event.preventDefault();
   }
 }

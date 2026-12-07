@@ -990,15 +990,19 @@ def test_notification_badge_is_inline_when_expanded_and_compact_corner_when_coll
         const style = getComputedStyle(badgeEl);
         return {
           position: style.position,
+          display: style.display,
           iconMidY: (icon.top + icon.bottom) / 2,
           badgeMidY: (badge.top + badge.bottom) / 2,
           badgeLeft: badge.left,
           labelRight: label.right,
+          height: badge.height,
           text: badgeEl.textContent,
         };
     """)
     assert expanded['text'] == '2', expanded
     assert expanded['position'] == 'static', expanded
+    assert expanded['display'] in ('flex', 'inline-flex'), expanded
+    assert expanded['height'] == pytest.approx(18, abs=0.5), expanded
     assert abs(expanded['badgeMidY'] - expanded['iconMidY']) <= 1.5, expanded
     assert expanded['badgeLeft'] >= expanded['labelRight'] - 0.5, expanded
 
@@ -1013,13 +1017,20 @@ def test_notification_badge_is_inline_when_expanded_and_compact_corner_when_coll
             const icon = btn.querySelector('.nav-icon').getBoundingClientRect();
             const badgeEl = document.getElementById('notification-badge');
             const badge = badgeEl.getBoundingClientRect();
+            const style = getComputedStyle(badgeEl);
             const overlapW = Math.max(0, Math.min(icon.right, badge.right) - Math.max(icon.left, badge.left));
             const overlapH = Math.max(0, Math.min(icon.bottom, badge.bottom) - Math.max(icon.top, badge.top));
             const iconArea = icon.width * icon.height;
             return {
               text: badgeEl.textContent,
+              display: style.display,
               inside: badge.left >= btnRect.left - 0.5 && badge.top >= btnRect.top - 0.5 &&
                 badge.right <= btnRect.right + 0.5 && badge.bottom <= btnRect.bottom + 0.5,
+              topGap: badge.top - btnRect.top,
+              rightGap: btnRect.right - badge.right,
+              inTopRightQuadrant:
+                (badge.left + badge.right) / 2 > (btnRect.left + btnRect.right) / 2 &&
+                (badge.top + badge.bottom) / 2 < (btnRect.top + btnRect.bottom) / 2,
               overlapRatio: iconArea > 0 ? (overlapW * overlapH) / iconArea : 1,
               width: badge.width,
               height: badge.height,
@@ -1028,7 +1039,12 @@ def test_notification_badge_is_inline_when_expanded_and_compact_corner_when_coll
 
     collapsed = measure_collapsed()
     assert collapsed['inside'], collapsed
-    assert collapsed['overlapRatio'] < 0.1, collapsed
+    assert collapsed['display'] in ('flex', 'inline-flex'), collapsed
+    assert collapsed['height'] == pytest.approx(16, abs=0.5), collapsed
+    assert collapsed['height'] < expanded['height'], collapsed
+    assert 3 <= collapsed['topGap'] <= 7 and 5 <= collapsed['rightGap'] <= 9, collapsed
+    assert collapsed['inTopRightQuadrant'], collapsed
+    assert collapsed['overlapRatio'] < 0.25, collapsed
 
     driver.execute_script("""
         for (let i = 0; i < 105; i++) recordNotification('n-' + i, 'info', 'dashboard');
@@ -1036,7 +1052,14 @@ def test_notification_badge_is_inline_when_expanded_and_compact_corner_when_coll
     collapsed_99 = measure_collapsed()
     assert collapsed_99['text'] == '99+', collapsed_99
     assert collapsed_99['inside'], collapsed_99
-    assert collapsed_99['overlapRatio'] < 0.2, collapsed_99
+    assert collapsed_99['height'] == pytest.approx(16, abs=0.5), collapsed_99
+    assert collapsed_99['width'] > collapsed['width'], collapsed_99
+    assert 3 <= collapsed_99['topGap'] <= 7 and 5 <= collapsed_99['rightGap'] <= 9, collapsed_99
+    assert collapsed_99['inTopRightQuadrant'], collapsed_99
+
+    driver.execute_script("markNotificationsRead()")
+    assert driver.execute_script(
+        "return getComputedStyle(document.getElementById('notification-badge')).display") == 'none'
     driver.execute_script("setSidebarCollapsed(false, false)")
 
 
@@ -4630,7 +4653,12 @@ def test_mobile_sidebar_swipe_open_closes_on_single_backdrop_tap(browser, qr_dev
                 'return document.getElementById("shell").dataset.sidebarOpen === "true" && '
                 'document.getElementById("sidebar").getBoundingClientRect().right >= arguments[0] - 1',
                 width))
-            assert script('return document.elementFromPoint(arguments[0], arguments[1])?.id', tx, ty) == 'sidebar-backdrop'
+            hit_id = script(
+                'return document.elementFromPoint(arguments[0], arguments[1])?.id',
+                tx,
+                ty,
+            )
+            assert hit_id == 'sidebar-backdrop'
             script('window._underBackdropClicked = false')
             drawer_touch(browser, 'touchStart', tx, ty)
             drawer_touch(browser, 'touchEnd')

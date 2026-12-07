@@ -1630,7 +1630,8 @@ class dock(OlivOS.API.Proc_templet):
             self.sendOpenWebviewEvent('forum_page', t('OlivOS Forum'), forum_url, forward_webui=False)
         else:
             try:
-                webbrowser.open(forum_url)
+                if not webbrowser.open(forum_url):
+                    raise webbrowser.Error(forum_url)
             except webbrowser.Error as error_info:
                 tkinter.messagebox.showerror("webbrowser.Error", error_info)
 

@@ -157,12 +157,9 @@ def _start_page(ctx, page_conf, proc_name, page_proc):
 def handle_open_webview_page(ctx, packet):
     if isinstance(packet.key, dict):
         page_data = packet.key.get('data', {})
-        target = packet.key.get('target', {})
-        target_name = target.get('name') if isinstance(target, dict) else None
         should_forward_webui = (
             isinstance(page_data, dict)
             and page_data.get('forward_webui', True) is not False
-            and target_name != 'forum_page'
         )
         if should_forward_webui:
             for web_proc in list(ctx.procs.values()):

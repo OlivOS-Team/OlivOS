@@ -292,8 +292,17 @@ def test_tray_open_forum_skips_webui_sandbox_forwarding(monkeypatch):
     assert packet.key['data']['forward_webui'] is False
 
     opened = []
+    errors = []
     monkeypatch.setattr(nativeWinUIAPI.platform, 'system', lambda: 'Linux')
-    monkeypatch.setattr(nativeWinUIAPI.webbrowser, 'open', lambda url: opened.append(url))
+    monkeypatch.setattr(nativeWinUIAPI.webbrowser, 'open', lambda url: (opened.append(url), True)[1])
+    monkeypatch.setattr(nativeWinUIAPI.tkinter.messagebox, 'showerror',
+                        lambda title, msg: errors.append((title, str(msg))))
     dock.sendOpenForum()
     assert opened == ['https://forum.olivos.run/']
+    assert errors == []
+    assert control_queue.empty()
+
+    monkeypatch.setattr(nativeWinUIAPI.webbrowser, 'open', lambda url: False)
+    dock.sendOpenForum()
+    assert errors == [('webbrowser.Error', 'https://forum.olivos.run/')]
     assert control_queue.empty()
