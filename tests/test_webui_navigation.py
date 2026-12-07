@@ -6343,8 +6343,21 @@ def test_mobile_sidebar_scrollbar_hides_when_swiped_closed(browser):
 @pytest.mark.browser
 def test_desktop_sidebar_scrollbar_hides_when_collapsed(browser):
     driver = browser.driver
+
+    def wait_sidebar_width(css_var):
+        # 折叠/展开是 #shell 上的 grid-template-columns 过渡，顶部按钮会随 <main>
+        # 横向移动；过渡未结束时按元素坐标点击可能落到旧位置，等宽度稳定再继续。
+        browser.wait.until(lambda _: driver.execute_script(
+            """
+            const aside = document.getElementById('sidebar');
+            const target = parseFloat(
+              getComputedStyle(aside).getPropertyValue(arguments[0]));
+            return Math.abs(aside.getBoundingClientRect().width - target) < 1;
+            """, css_var))
+
     set_viewport(browser, 1280, 700)
     driver.execute_script('setSidebarCollapsed(false, false)')
+    wait_sidebar_width('--sidebar-width')
     driver.execute_script("""
         const scroll = document.querySelector('#sidebar .sidebar-scroll');
         const filler = document.createElement('div');
@@ -6367,9 +6380,13 @@ def test_desktop_sidebar_scrollbar_hides_when_collapsed(browser):
         "return document.getElementById('shell').dataset.sidebarCollapsed === 'true'"))
     assert driver.execute_script(
         "return window.__sidebarScrollThumb?.hidden === true")
+    wait_sidebar_width('--sidebar-collapsed-width')
     browser.click('#sidebar-toggle')
     browser.wait.until(lambda _: driver.execute_script(
         "return document.getElementById('shell').dataset.sidebarCollapsed === 'false'"))
+    # 展开动画期间定位滚动条会把滑块留在中间位置；等宽度稳定后再滚动，
+    # 让 scroll 监听按最终布局重新定位滑块。
+    wait_sidebar_width('--sidebar-width')
     driver.execute_script("""
         const scroll = document.querySelector('#sidebar .sidebar-scroll');
         scroll.scrollTop = 0;
