@@ -4841,9 +4841,11 @@ dialog::backdrop {
   }
 }
 
-@media (max-width: 800px) {
+/* 卡片宽度不足时改为“头部 + 正文”两行：时间列按内容保留宽度，标签在左列换行。
+   1200px 断点保证三列同行时正文列仍有约 460px。 */
+@media (max-width: 1200px) {
   .log-card {
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: start;
   }
   .log-card-meta {
@@ -4854,12 +4856,6 @@ dialog::backdrop {
     grid-column: 2;
     grid-row: 1;
     justify-self: end;
-    min-width: 0;
-  }
-  .log-card-time {
-    white-space: normal;
-    overflow-wrap: anywhere;
-    text-align: right;
   }
   .log-card::before {
     grid-column: 1 / -1;
