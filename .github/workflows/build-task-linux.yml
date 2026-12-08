@@ -62,6 +62,12 @@ jobs:
         architecture: ${{ inputs.python-arch }}
         freethreaded: ${{ inputs.freethreaded && true || false }}
 
+    - name: Install ccache
+      if: inputs.build-type == 'nuitka'
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y ccache
+
     - name: Cache Nuitka build cache
       if: inputs.build-type == 'nuitka'
       uses: actions/cache@v6
@@ -70,9 +76,20 @@ jobs:
         key: nuitka-${{ runner.os }}-${{ inputs.python-version }}-${{ inputs.python-arch }}-${{ hashFiles('pyproject.toml', 'setup.py', 'tools/build/nuitka_build.py') }}
         restore-keys: |
           nuitka-${{ runner.os }}-${{ inputs.python-version }}-${{ inputs.python-arch }}-
+
+    - name: Restore ccache
+      if: inputs.build-type == 'nuitka'
+      uses: actions/cache/restore@v6
+      with:
+        path: ${{ runner.temp }}/ccache
+        key: ccache-${{ runner.os }}-${{ inputs.python-version }}-${{ inputs.python-arch }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: |
+          ccache-${{ runner.os }}-${{ inputs.python-version }}-${{ inputs.python-arch }}-
     
     - name: Build by ${{ inputs.build-type }} (${{ inputs.debug && 'Debug' || 'Release' }})
       id: build
+      env:
+        CCACHE_DIR: ${{ runner.temp }}/ccache
       run: |
         PYTHON_EXE="${{ steps.setup-python.outputs.python-path }}"
         PYTHON_ROOT="$(dirname "$(dirname "$PYTHON_EXE")")"
@@ -98,9 +115,8 @@ jobs:
           fi
           rm -rf ./smoke ./smoke.log
         elif [[ ${{ inputs.build-type == 'nuitka' && '1' || '0' }} -eq 1 ]]; then
-          # 托管运行器内存有限；降低并行编译并启用低内存模式，避免大型模块编译时 OOM。
-          export OLIVOS_NUITKA_JOBS="${OLIVOS_NUITKA_JOBS:-2}"
-          export OLIVOS_NUITKA_LOW_MEMORY="${OLIVOS_NUITKA_LOW_MEMORY:-1}"
+          # 并行度与低内存模式由 nuitka_build.py 按 cgroup 内存/CPU 预算选择；
+          # 需要固定值时仍可用 OLIVOS_NUITKA_JOBS 覆盖。
           "${PYTHON}" ./tools/build/nuitka_build.py
         fi
         mkdir OlivOS-PKG
@@ -113,6 +129,13 @@ jobs:
           cp ./dist/OlivOS* ./OlivOS-PKG/
         fi
         "${PYTHON}" ./tests/test_release_ca.py "$OLIVOS_BUILD_TYPE"
+
+    - name: Save ccache
+      if: inputs.build-type == 'nuitka' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))
+      uses: actions/cache/save@v6
+      with:
+        path: ${{ runner.temp }}/ccache
+        key: ccache-${{ runner.os }}-${{ inputs.python-version }}-${{ inputs.python-arch }}-${{ github.run_id }}-${{ github.run_attempt }}
     
     - name: Upload Nuitka compilation report
       if: always() && inputs.build-type == 'nuitka'

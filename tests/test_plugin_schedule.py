@@ -672,14 +672,18 @@ def test_nuitka_bundles_dynamic_timezone_packages_and_propagates_failure(monkeyp
     from tools.build import nuitka_build
 
     monkeypatch.setattr(nuitka_build, 'get_all_site_packages', lambda: [])
-    run = Mock(side_effect=nuitka_build.subprocess.CalledProcessError(1, ['nuitka']))
-    monkeypatch.setattr(nuitka_build.subprocess, 'run', run)
+    monkeypatch.setattr(nuitka_build, 'resolve_build_plan',
+                        lambda: nuitka_build.BuildPlan(2, True, 'test', None, None))
+    monkeypatch.setattr(nuitka_build, 'ccache_environment', lambda: ({}, None))
+    run = Mock(return_value=(1, '', 0.1))
+    monkeypatch.setattr(nuitka_build, 'run_nuitka', run)
     with pytest.raises(nuitka_build.subprocess.CalledProcessError):
         nuitka_build.build_with_site_packages()
-    options, = run.call_args.args
+    options, env = run.call_args.args
     assert {'--include-package=tzdata', '--include-package-data=tzdata', '--include-package-data=pytz',
             '--include-distribution-metadata=APScheduler'} <= set(options)
-    assert run.call_args.kwargs == {'check': True}
+    assert '--jobs=2' in options and '--low-memory' in options
+    assert isinstance(env, dict)
 
 
 def test_loader_finishes_init_after_before_activating_only_successful_plugins(tmp_path, monkeypatch):

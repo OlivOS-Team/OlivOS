@@ -12,6 +12,10 @@ inputs:
     description: 是否把 skipped 视为通过。
     required: false
     default: 'true'
+  allow-skipped-jobs:
+    description: 允许 skipped 的 job id，多个用逗号分隔。
+    required: false
+    default: ''
 runs:
   using: composite
   steps:
@@ -21,6 +25,7 @@ runs:
         NEEDS_JSON: ${{ inputs.needs-json }}
         CHECK_LABEL: ${{ inputs.label }}
         ALLOW_SKIPPED: ${{ inputs.allow-skipped }}
+        ALLOW_SKIPPED_JOBS: ${{ inputs.allow-skipped-jobs }}
       run: |
         python - <<'PY'
         import json
@@ -33,10 +38,16 @@ runs:
         allowed = {'success'}
         if os.environ.get('ALLOW_SKIPPED', 'true').lower() == 'true':
             allowed.add('skipped')
+        allow_skipped_jobs = {
+            name.strip()
+            for name in os.environ.get('ALLOW_SKIPPED_JOBS', '').split(',')
+            if name.strip()
+        }
         failed = {
             name: value.get('result')
             for name, value in results.items()
             if value.get('result') not in allowed
+            and not (value.get('result') == 'skipped' and name in allow_skipped_jobs)
         }
         if failed:
             print(f'Required {prefix}checks did not succeed:')

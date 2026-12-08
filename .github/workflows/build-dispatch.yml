@@ -6,10 +6,20 @@ on:
         required: true
         type: choice
         options:
-          - windows-latest
+          - windows-2022
+          - windows-2025
           - windows-11-arm
+          - windows-latest
+          - ubuntu-22.04
+          - ubuntu-24.04
           - ubuntu-latest
+          - macos-14-large
+          - macos-15
+          - macos-15-intel
+          - macos-15-xlarge
           - macos-latest
+          - macos-latest-large
+          - macos-latest-xl
           - macos-26-intel
         default: windows-latest
       python-version:

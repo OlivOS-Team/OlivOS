@@ -35,7 +35,7 @@ on:
 
 jobs:
   build:
-    if: inputs.enable && (inputs.runs-on == 'windows-latest' || inputs.runs-on == 'windows-11-arm')
+    if: inputs.enable && startsWith(inputs.runs-on, 'windows-')
     runs-on: ${{ inputs.runs-on }}
     # Nuitka 需要编译全部 site-packages，设置充足上限避免编译超时。
     timeout-minutes: 180
@@ -64,12 +64,14 @@ jobs:
         architecture: ${{ inputs.python-arch }}
         freethreaded: ${{ inputs.freethreaded && true || false }}
 
-    - name: Cache Nuitka build cache
+    # Windows Nuitka 走 MSVC，内置 clcache 负责编译缓存，不需要 ccache；
+    # 这里缓存的是 clcache 数据，滚动 key 让每次 main 构建都能更新它。
+    - name: Restore Nuitka build cache
       if: inputs.build-type == 'nuitka' || inputs.build-type == 'nuitka-cli'
-      uses: actions/cache@v6
+      uses: actions/cache/restore@v6
       with:
         path: .nuitka-cache
-        key: nuitka-${{ runner.os }}-${{ inputs.python-version }}-${{ inputs.python-arch }}-${{ hashFiles('pyproject.toml', 'setup.py', 'tools/build/nuitka_build.py') }}
+        key: nuitka-${{ runner.os }}-${{ inputs.python-version }}-${{ inputs.python-arch }}-${{ github.run_id }}-${{ github.run_attempt }}
         restore-keys: |
           nuitka-${{ runner.os }}-${{ inputs.python-version }}-${{ inputs.python-arch }}-
     
@@ -129,6 +131,13 @@ jobs:
           }
         }
         & $PYTHON ./tests/test_release_ca.py "$env:OLIVOS_BUILD_TYPE"
+
+    - name: Save Nuitka build cache
+      if: (inputs.build-type == 'nuitka' || inputs.build-type == 'nuitka-cli') && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))
+      uses: actions/cache/save@v6
+      with:
+        path: .nuitka-cache
+        key: nuitka-${{ runner.os }}-${{ inputs.python-version }}-${{ inputs.python-arch }}-${{ github.run_id }}-${{ github.run_attempt }}
     
     - name: Upload Nuitka compilation report
       if: always() && (inputs.build-type == 'nuitka' || inputs.build-type == 'nuitka-cli')
