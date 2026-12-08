@@ -523,6 +523,8 @@ jobs:
         with:
           label: build
           allow-skipped: 'false'
+          # build-macos 当前没有启用的非发布矩阵任务，空矩阵会以 skipped 结案。
+          allow-skipped-jobs: 'build-macos'
           needs-json: ${{ toJSON(needs) }}
 
   all-publish-build-success:
