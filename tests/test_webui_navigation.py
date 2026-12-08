@@ -1153,6 +1153,7 @@ def test_notification_cards_and_toasts_use_inset_accent_bars(browser):
     for theme_id in (
         'classic', 'fluent', 'console', 'dashboard', 'olivos-tech',
         'olivos-neo-brutalism', 'olivos-avant-garde', 'dense-ai', 'dense-ai-plus',
+        'tactical-terminal',
     ):
         driver.execute_script(
             "OlivOSThemes.apply(arguments[0]); notify('侧条样式通知 ' + arguments[0])", theme_id)
@@ -1359,13 +1360,15 @@ def test_theme_page_switches_builtin_themes_and_modes(browser):
     assert [card['id'] for card in cards] == [
         'classic', 'olivos-avant-garde', 'fluent', 'olivos-tech',
         'olivos-neo-brutalism', 'dashboard', 'console', 'dense-ai', 'dense-ai-plus',
+        'tactical-terminal',
     ]
     assert [card['name'] for card in cards] == [
         '经典', '青果先锋', 'Fluent', '青果科技', '青果新粗野派', '仪表', '终端', '浓郁智能', '真·浓郁智能',
+        '战术终端',
     ]
     assert cards[0]['checked'] == 'true'
     assert [card['darkOnly'] for card in cards] == [
-        'false', 'false', 'false', 'false', 'false', 'true', 'true', 'true', 'false',
+        'false', 'false', 'false', 'false', 'false', 'true', 'true', 'true', 'false', 'true',
     ]
 
     browser.click('#theme-list .theme-card[data-theme-id="console"]')
@@ -1493,6 +1496,7 @@ def test_theme_descriptions_are_localized(browser):
         '直来直去，属于极客的终端',
         '我去，一眼AI！',
         '听说浓郁智能 AI 味不足？',
+        '部署状态正常，等待下一步指令',
     ]
     driver.execute_script("document.querySelector('#sidebar [data-language-toggle]').click()")
     browser.wait.until(lambda _: driver.execute_script(
@@ -1507,9 +1511,181 @@ def test_theme_descriptions_are_localized(browser):
         'No-nonsense, a terminal for geeks.',
         'Yes, indeed. It is called AI.',
         'Think Dense AI was not AI enough?',
+        'Deployment status nominal. Awaiting the next order.',
     ])
     assert browser.text(
         '#theme-list .theme-card[data-theme-id="dense-ai-plus"] .theme-card-name') == 'Dense AI Plus'
+
+
+@pytest.mark.browser
+def test_tactical_terminal_collapsed_plugin_rail_hover_stays_visible(browser):
+    driver = browser.driver
+    driver.execute_script("OlivOSThemes.apply('tactical-terminal')")
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.documentElement.dataset.themeId === 'tactical-terminal'"))
+    browser.click('#sidebar-toggle')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.getElementById('shell').dataset.sidebarCollapsed === 'true' && "
+        "document.getElementById('sidebar').getBoundingClientRect().width < 70"))
+    rect = driver.execute_script("""
+        const rect = document.getElementById('plugin-pages-rail').getBoundingClientRect();
+        return {x: rect.x + rect.width / 2, y: rect.y + rect.height / 2};
+    """)
+    driver.execute_cdp_cmd('Input.dispatchMouseEvent', {
+        'type': 'mouseMoved', 'x': rect['x'], 'y': rect['y']})
+    browser.wait.until(lambda _: driver.execute_script(
+        "return getComputedStyle(document.getElementById('plugin-pages-rail')).backgroundColor"
+        " === 'rgba(255, 255, 255, 0.12)'"))
+    values = driver.execute_script("""
+        const rail = document.getElementById('plugin-pages-rail');
+        const style = getComputedStyle(rail);
+        return {
+          background: style.backgroundColor,
+          color: style.color,
+          icon: getComputedStyle(rail.querySelector('svg')).stroke,
+        };
+    """)
+    assert values['background'] == 'rgba(255, 255, 255, 0.12)', values
+    assert values['color'] == 'rgb(255, 255, 255)', values
+    assert values['icon'] == 'rgb(255, 255, 255)', values
+
+
+@pytest.mark.browser
+def test_tactical_terminal_collapsed_plugin_flyout_keeps_dark_text(browser):
+    driver = browser.driver
+    driver.execute_script("OlivOSThemes.apply('tactical-terminal')")
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.documentElement.dataset.themeId === 'tactical-terminal'"))
+    browser.click('#sidebar-toggle')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.getElementById('shell').dataset.sidebarCollapsed === 'true'"))
+    browser.click('#plugin-pages-rail')
+    browser.wait.until(lambda _: driver.execute_script(
+        "const nav = document.getElementById('plugin-navigation');"
+        "return document.getElementById('shell').dataset.pluginPagesOpen === 'true' && "
+        "getComputedStyle(nav).visibility === 'visible'"))
+    browser.wait.until(lambda _: driver.execute_script(
+        "return getComputedStyle(document.querySelector('#plugin-navigation-toggle')).color"
+        " === 'rgb(17, 19, 24)'"))
+    values = driver.execute_script("""
+        const read = (selector) => {
+          const node = document.querySelector(selector);
+          return node ? getComputedStyle(node).color : '';
+        };
+        return {
+          navBackground: getComputedStyle(
+            document.getElementById('plugin-navigation')).backgroundColor,
+          heading: read('#plugin-navigation-toggle'),
+          group: read('#plugin-links .plugin-group-toggle'),
+          entry: read('#plugin-links .plugin-link-entry'),
+        };
+    """)
+    assert values['navBackground'] == 'rgb(236, 236, 234)', values
+    assert values['heading'] == 'rgb(17, 19, 24)', values
+    assert values['group'] not in ('rgb(255, 255, 255)', 'rgba(255, 255, 255, 0.78)'), values
+    assert values['entry'] not in ('rgb(255, 255, 255)', 'rgba(255, 255, 255, 0.78)'), values
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize('height', [900, 760, 700, 561])
+def test_tactical_terminal_header_dividers_align_across_viewport_heights(browser, height):
+    driver = browser.driver
+    driver.execute_script("OlivOSThemes.apply('tactical-terminal')")
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.documentElement.dataset.themeId === 'tactical-terminal'"))
+    set_viewport(browser, 1440, height)
+    values = driver.execute_script("""
+        const header = document.querySelector('#shell > main > header').getBoundingClientRect();
+        const sidebar = document.querySelector('#sidebar .sidebar-head').getBoundingClientRect();
+        return {
+          headerBottom: header.bottom,
+          sidebarBottom: sidebar.bottom,
+          eyebrowVisible: document.querySelector('.tt-eyebrow').getClientRects().length > 0,
+        };
+    """)
+    assert abs(values['headerBottom'] - values['sidebarBottom']) <= 1, values
+    assert values['eyebrowVisible'] is True, values
+
+
+@pytest.mark.browser
+def test_tactical_terminal_hud_follows_page_and_unmounts(browser):
+    driver = browser.driver
+    driver.execute_script("OlivOSThemes.apply('tactical-terminal')")
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.documentElement.dataset.themeId === 'tactical-terminal'"))
+    browser.click('[data-page="dashboard"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.page') == 'dashboard')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return Boolean(document.querySelector('.tt-top-hud') && document.querySelector('.tt-alert-strip'))"))
+    values = driver.execute_script("""
+        const title = document.getElementById('page-title');
+        const header = document.querySelector('#shell > main > header');
+        const sidebarHead = document.querySelector('#sidebar .sidebar-head');
+        const scanline = getComputedStyle(document.body, '::after');
+        return {
+          eyebrow: title.dataset.ttEyebrow,
+          eyebrowText: document.querySelector('.tt-eyebrow')?.textContent || '',
+          alertVisible: !document.querySelector('.tt-alert-strip').hidden,
+          alertText: document.querySelector('.tt-alert-message')?.textContent || '',
+          badge: document.querySelector('.tt-level-badge')?.textContent || '',
+          status: document.querySelector('.tt-top-status')?.textContent || '',
+          chips: document.querySelectorAll('.tt-sidebar-chip').length,
+          footerLabel: getComputedStyle(
+            document.querySelector('#shell .sidebar-footer'), '::before').content,
+          footerVisible: !document.querySelector('.tt-page-footer').hidden,
+          dashboardExtra: Boolean(document.querySelector('.tt-dashboard-extra')),
+          cardMeters: document.querySelectorAll('.tt-card-meter').length,
+          themeChips: document.querySelectorAll('.tt-theme-chip').length,
+          commandPanel: Boolean(document.querySelector('.tt-command-panel')),
+          dashboardPanel: getComputedStyle(
+            document.querySelector('#statistics-content .dashboard-panel')).backgroundColor,
+          headerBottom: header.getBoundingClientRect().bottom,
+          sidebarHeadBottom: sidebarHead.getBoundingClientRect().bottom,
+          scanline: {
+            position: scanline.position,
+            pointerEvents: scanline.pointerEvents,
+            image: scanline.backgroundImage,
+            opacity: scanline.opacity,
+          },
+        };
+    """)
+    assert values['eyebrow'] == 'OPS / DASHBOARD / 07', values
+    assert values['eyebrowText'] == values['eyebrow'], values
+    assert abs(values['headerBottom'] - values['sidebarHeadBottom']) <= 1, values
+    assert values['alertVisible'] is True, values
+    assert 'ALL SYSTEMS NOMINAL' in values['alertText'], values
+    assert values['badge'].replace(' ', '') == '07OPS', values
+    assert values['status'].startswith('UPLINK NOMINAL'), values
+    assert values['chips'] == 0, values
+    assert 'TACTICAL TERMINAL' in values['footerLabel'], values
+    assert values['footerVisible'] is True, values
+    assert values['dashboardExtra'] is True, values
+    assert values['cardMeters'] == 3, values
+    assert values['themeChips'] == 3, values
+    assert values['commandPanel'] is True, values
+    assert values['dashboardPanel'] == 'rgb(11, 16, 32)', values
+    assert values['scanline']['position'] == 'fixed', values
+    assert values['scanline']['pointerEvents'] == 'none', values
+    assert 'repeating-linear-gradient' in values['scanline']['image'], values
+
+    browser.click('[data-page="logs"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.page') == 'logs')
+    assert driver.execute_script(
+        "return !document.querySelector('.tt-alert-strip').hidden") is True
+    assert driver.execute_script(
+        "return document.querySelector('.tt-page-footer').hidden") is True
+    assert driver.execute_script(
+        "return document.getElementById('page-title').dataset.ttEyebrow") == 'OPS / EVENT LOG / 03'
+
+    driver.execute_script("OlivOSThemes.apply('classic')")
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.documentElement.dataset.themeId === 'classic'"))
+    browser.wait.until(lambda _: driver.execute_script("""
+        return !document.querySelector(
+          '.tt-top-hud, .tt-alert-strip, .tt-atmosphere, .tt-sidebar-status, .tt-page-footer, '
+            + '.tt-dashboard-extra, .tt-card-meter') &&
+          !document.getElementById('page-title').dataset.ttEyebrow;
+    """))
 
 
 @pytest.mark.browser
@@ -1749,6 +1925,7 @@ def test_theme_previews_show_component_details(browser):
         'console': '0px',
         'dense-ai': '16px',
         'dense-ai-plus': '18px',
+        'tactical-terminal': '2px',
     }
     assert [preview['id'] for preview in previews] == list(radii), previews
     for preview in previews:
@@ -1782,6 +1959,7 @@ def test_theme_tokens_drive_shapes_and_fonts(browser):
         'olivos-avant-garde': ('0px', '0px', 'Segoe UI'),
         'dense-ai': ('10px', '16px', 'Segoe UI'),
         'dense-ai-plus': ('999px', '24px', 'Segoe UI'),
+        'tactical-terminal': ('0px', '2px', 'Bahnschrift'),
     }
     for theme_id, (segmented, surface, font_marker) in expectations.items():
         browser.click(f'#theme-list .theme-card[data-theme-id="{theme_id}"]')
@@ -1929,7 +2107,7 @@ def test_tech_theme_cards_keep_complete_selection_outline(browser):
           selectedChecked: selected.getAttribute('aria-checked'),
         };
     """)
-    assert len(values['clips']) == 9, values
+    assert len(values['clips']) == 10, values
     assert set(values['clips']) == {'none'}, values
     assert values['selectedBorder'] == '1px', values
     assert values['selectedShadow'] != 'none' and 'inset' in values['selectedShadow'], values
@@ -3046,6 +3224,7 @@ def test_switch_thumb_uses_same_corner_radius_as_track(browser):
     for theme_id in (
         'classic', 'fluent', 'console', 'dashboard', 'olivos-tech',
         'olivos-neo-brutalism', 'olivos-avant-garde', 'dense-ai', 'dense-ai-plus',
+        'tactical-terminal',
     ):
         driver.execute_script('OlivOSThemes.apply(arguments[0])', theme_id)
         browser.wait.until(lambda _, target=theme_id: driver.execute_script(
@@ -3183,6 +3362,7 @@ def test_theme_component_tokens_are_themed(browser):
         'olivos-avant-garde': ('#ffffff', 'transparent', '#006c98', '#ffffff'),
         'dense-ai': ('#080a18', '#0b0e1f', '#22d3ee', '#f8faff'),
         'dense-ai-plus': ('#f4f8ffcc', '#dfe9f8', '#3275cb', '#ffffff'),
+        'tactical-terminal': ('#0a0f1e', 'transparent', '#1cc3e6', '#ffffff'),
     }
     for theme_id, (sidebar, segmented, chart, switch) in expectations.items():
         browser.click(f'#theme-list .theme-card[data-theme-id="{theme_id}"]')
@@ -3226,6 +3406,7 @@ def test_theme_navigation_indicator_uses_theme_tokens(browser):
         'olivos-avant-garde': ('3px', '0px'),
         'dense-ai': ('2px', '2px'),
         'dense-ai-plus': ('3px', '999px'),
+        'tactical-terminal': ('3px', '0px'),
     }
     for theme_id, (width, radius) in expectations.items():
         browser.click(f'#theme-list .theme-card[data-theme-id="{theme_id}"]')
@@ -3517,6 +3698,7 @@ def test_sidebar_surfaces_share_active_navigation_corner_radius(browser):
     for theme_id in (
         'classic', 'fluent', 'console', 'dashboard', 'olivos-tech',
         'olivos-neo-brutalism', 'olivos-avant-garde', 'dense-ai', 'dense-ai-plus',
+        'tactical-terminal',
     ):
         driver.execute_script('OlivOSThemes.apply(arguments[0])', theme_id)
         browser.wait.until(lambda _, target=theme_id: driver.execute_script(

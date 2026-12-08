@@ -20,6 +20,7 @@ EXPECTED_IDS = [
     'console',
     'dense-ai',
     'dense-ai-plus',
+    'tactical-terminal',
 ]
 
 
