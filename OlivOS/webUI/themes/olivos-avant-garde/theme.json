@@ -117,7 +117,7 @@
       "--preview-bg": "#00a0ea",
       "--preview-panel": "#ffffff",
       "--preview-accent": "#00a0ea",
-      "--preview-text": "#006c98",
+      "--preview-text": "#ffffff",
       "--preview-radius": "0px",
       "--preview-font": "\"Bahnschrift\", \"Segoe UI Variable Display\", \"Segoe UI\", \"Microsoft YaHei UI\", sans-serif",
       "--preview-sidebar": "#ffffff",
