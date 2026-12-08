@@ -1,0 +1,18 @@
+/* theme: console */
+
+:root[data-theme-id='console'] #navigation button.active {
+color: var(--on-accent);
+}
+
+:root[data-theme-id='console'] .log-card-level,
+:root[data-theme-id='console'] .log-card-time,
+:root[data-theme-id='console'] .log-card-source {
+font-family: var(--font-mono);
+  text-transform: uppercase;
+}
+
+:root[data-theme-id='console'] input[type='radio'],
+:root[data-theme-id='console'] input[type='radio']::before,
+:root[data-theme-id='console'] .performance-category-icon {
+border-radius: 0;
+}

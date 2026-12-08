@@ -1379,6 +1379,7 @@ async function navigate(page) {
       else node.removeAttribute('aria-current');
     });
   setPageTitle(t(titles[page] || '插件页面'));
+  window.dispatchEvent(new CustomEvent('olivos:page-changed', { detail: { page } }));
   if (page !== 'plugin-page') hideFrames();
   if (page !== 'logs') closeStream('logs');
   if (page !== 'terminals') closeStream('terminal');
@@ -7594,6 +7595,9 @@ function redrawLocalizedUi() {
   if (state.token && !$('shell').hidden) refreshStatus().catch(notifyError);
 }
 window.addEventListener('olivos:language-changed', redrawLocalizedUi);
+window.addEventListener('olivos:themes-changed', () => {
+  if (state.page === 'themes') renderThemes();
+});
 
 $('login-form').addEventListener('submit', login);
 bind('logout', logout);

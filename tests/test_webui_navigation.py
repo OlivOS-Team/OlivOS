@@ -1418,6 +1418,129 @@ def test_theme_descriptions_are_localized(browser):
 
 
 @pytest.mark.browser
+def test_theme_behavior_lifecycle_uses_theme_owned_layout(browser):
+    driver = browser.driver
+    driver.execute_script("""
+        localStorage.removeItem('olivos.webui.theme');
+        localStorage.removeItem('olivos.webui.theme.id');
+    """)
+    driver.refresh()
+    browser.wait.until(lambda _: browser.find('#shell').is_displayed())
+    driver.execute_script("OlivOSI18N.setLanguage('zh-CN')")
+    definition = {
+        'id': 'probe-behavior',
+        'order': 999,
+        'apiVersion': 1,
+        'scheme': 'both',
+        'name': {'zh-CN': '行为探针', 'en-US': 'Behavior Probe'},
+        'description': {'zh-CN': '验证主题行为生命周期', 'en-US': 'Behavior lifecycle probe'},
+        'tokens': {'shared': {'--probe-color': 'rgb(1, 2, 3)'}},
+    }
+    driver.execute_script("""
+        window.OlivOSThemeBehaviors['probe-behavior'] = {
+          mount(context) {
+            const atmosphere = document.createElement('div');
+            atmosphere.className = 'probe-atmosphere';
+            atmosphere.textContent = 'PROBE';
+            const intro = document.createElement('div');
+            intro.className = 'probe-intro';
+            const title = document.createElement('h2');
+            title.className = 'probe-intro-title';
+            const description = document.createElement('p');
+            description.className = 'probe-intro-description';
+            intro.append(title, description);
+            const pages = {
+              dashboard: ['仪表盘导语', 'Dashboard intro'],
+              accounts: ['账号导语', 'Accounts intro'],
+            };
+            this.render = (page, language) => {
+              const copy = pages[page];
+              intro.hidden = !copy;
+              title.textContent = copy ? copy[language === 'en-US' ? 1 : 0] : '';
+              description.textContent = copy ? 'description' : '';
+            };
+            window.__probeBehaviorNodes = {atmosphere, intro, title, description};
+            context.body.prepend(atmosphere);
+            context.pageRoot.prepend(intro);
+            this.render(context.page, context.language);
+          },
+          update(context) {
+            this.render(context.page, context.language);
+          },
+          unmount() {
+            const nodes = window.__probeBehaviorNodes;
+            if (!nodes) return;
+            nodes.atmosphere.remove();
+            nodes.intro.remove();
+            window.__probeBehaviorNodes = null;
+          },
+        };
+    """)
+    assert driver.execute_script(
+        'return OlivOSThemes.register(arguments[0])', definition) is True
+    try:
+        driver.execute_script("OlivOSThemes.apply('probe-behavior')")
+        browser.wait.until(lambda _: driver.execute_script(
+            "return document.documentElement.dataset.themeId === 'probe-behavior'"))
+        browser.click('[data-page="dashboard"]')
+        browser.wait.until(lambda _: driver.execute_script('return state.page') == 'dashboard')
+        layout = driver.execute_script("""
+            const nodes = window.__probeBehaviorNodes;
+            return {
+              atmosphere: nodes.atmosphere.textContent.trim(),
+              hidden: nodes.intro.hidden,
+              title: nodes.title.textContent,
+              connected: nodes.intro.isConnected,
+              token: getComputedStyle(document.documentElement)
+                .getPropertyValue('--probe-color').trim(),
+            };
+        """)
+        assert layout == {
+            'atmosphere': 'PROBE', 'hidden': False,
+            'title': '仪表盘导语', 'connected': True,
+            'token': 'rgb(1, 2, 3)',
+        }, layout
+
+        browser.click('[data-page="accounts"]')
+        browser.wait.until(lambda _: driver.execute_script('return state.page') == 'accounts')
+        browser.wait.until(lambda _: driver.execute_script(
+            "return window.__probeBehaviorNodes.title.textContent") == '账号导语')
+
+        driver.execute_script("OlivOSThemes.setMode('dark'); OlivOSI18N.setLanguage('en-US')")
+        browser.wait.until(lambda _: driver.execute_script(
+            "return window.__probeBehaviorNodes.title.textContent") == 'Accounts intro')
+        assert driver.execute_script("""
+            return {
+              mode: document.documentElement.dataset.theme,
+              title: window.__probeBehaviorNodes.title.textContent,
+              intro: window.__probeBehaviorNodes.intro.isConnected,
+            };
+        """) == {'mode': 'dark', 'title': 'Accounts intro', 'intro': True}
+        driver.execute_script("OlivOSI18N.setLanguage('zh-CN')")
+
+        driver.execute_script("OlivOSThemes.apply('classic')")
+        browser.wait.until(lambda _: driver.execute_script(
+            "return document.documentElement.dataset.themeId === 'classic'"))
+        assert driver.execute_script("""
+            return {
+              atmosphere: Boolean(document.querySelector('.probe-atmosphere')),
+              intro: Boolean(document.querySelector('.probe-intro')),
+            };
+        """) == {'atmosphere': False, 'intro': False}
+    finally:
+        driver.execute_script("""
+            OlivOSI18N.setLanguage('zh-CN');
+            OlivOSThemes.apply('classic');
+            OlivOSThemes.unregister('probe-behavior');
+            delete window.OlivOSThemeBehaviors['probe-behavior'];
+            window.__probeBehaviorNodes = null;
+            localStorage.removeItem('olivos.webui.theme');
+            localStorage.removeItem('olivos.webui.theme.id');
+        """)
+    assert driver.execute_script("return OlivOSThemes.get('probe-behavior')") is None
+
+
+@pytest.mark.browser
 @pytest.mark.parametrize('legacy', ['paper', 'midnight', 'terminal', 'refined', 'grouped'])
 def test_theme_legacy_ids_fall_back_to_classic(browser, legacy):
     driver = browser.driver

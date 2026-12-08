@@ -1,0 +1,139 @@
+"""主题源目录、生成 bundle 与宿主隔离的静态检查。"""
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+THEMES = ROOT / 'OlivOS/webUI/themes'
+STATIC = ROOT / 'OlivOS/webUI/static'
+sys.path.insert(0, str(ROOT / 'OlivOS/webUI'))
+import themeBundleAPI  # noqa: E402
+EXPECTED_IDS = [
+    'classic',
+    'olivos-avant-garde',
+    'fluent',
+    'olivos-tech',
+    'olivos-neo-brutalism',
+    'dashboard',
+    'console',
+    'dense-ai',
+]
+
+
+def run_bundle(*args):
+    return subprocess.run(
+        [sys.executable, str(ROOT / 'tools/build/bundle_themes.py'), *args],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        encoding='utf-8',
+    )
+
+
+def test_theme_sources_are_complete_and_ordered():
+    manifests = [json.loads((THEMES / theme_id / 'theme.json').read_text(encoding='utf-8'))
+                 for theme_id in EXPECTED_IDS]
+    assert [manifest['id'] for manifest in manifests] == EXPECTED_IDS
+    assert [manifest['order'] for manifest in manifests] == sorted(
+        manifest['order'] for manifest in manifests)
+    for manifest in manifests:
+        assert manifest['scheme'] in ('both', 'light', 'dark')
+        assert set(manifest['name']) >= {'zh-CN', 'en-US'}
+        assert set(manifest['description']) >= {'zh-CN', 'en-US'}
+        for group in (manifest.get('tokens') or {}).values():
+            for name, value in group.items():
+                assert name.startswith('--')
+                assert 'url(' not in value and '@import' not in value
+
+
+def test_rendered_bundle_is_marked_and_complete():
+    data, css, behaviors = themeBundleAPI.render_bundles()
+    behavior_ids = [theme_id for theme_id in EXPECTED_IDS
+                    if (THEMES / theme_id / 'theme.js').is_file()]
+    for theme_id in EXPECTED_IDS:
+        marker = f'/* ===== theme:{theme_id} ===== */'
+        assert marker in data
+        assert marker in css
+    for theme_id in behavior_ids:
+        assert f'/* ===== theme:{theme_id} ===== */' in behaviors
+    assert data.count('/* ===== theme:') == len(EXPECTED_IDS)
+    assert css.count('/* ===== theme:') == len(EXPECTED_IDS)
+    assert behaviors.count('/* ===== theme:') == len(behavior_ids)
+    assert 'window.OlivOSThemeBehaviors = window.OlivOSThemeBehaviors || {};' in behaviors
+
+
+def test_generated_theme_assets_are_not_tracked():
+    result = subprocess.run(
+        ['git', 'ls-files', '--', 'OlivOS/webUI/static/themeData.js',
+         'OlivOS/webUI/static/themes.css', 'OlivOS/webUI/static/themeBehaviors.js'],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        encoding='utf-8',
+    )
+    assert result.returncode == 0
+    assert result.stdout.strip() == ''
+
+
+def test_theme_css_is_scoped_to_its_theme():
+    for theme_id in EXPECTED_IDS:
+        text = (THEMES / theme_id / 'theme.css').read_text(encoding='utf-8')
+        for selector in _selectors(text):
+            assert (f"data-theme-id='{theme_id}'" in selector or
+                    f'data-theme-preview="{theme_id}"' in selector or
+                    f"data-theme-preview='{theme_id}'" in selector), (theme_id, selector)
+
+
+def test_split_output_keeps_theme_markers(tmp_path):
+    result = run_bundle('--split', str(tmp_path))
+    assert result.returncode == 0, result.stdout + result.stderr
+    for theme_id in EXPECTED_IDS:
+        data = (tmp_path / f'theme-{theme_id}.js').read_text(encoding='utf-8')
+        css = (tmp_path / f'theme-{theme_id}.css').read_text(encoding='utf-8')
+        behavior = (tmp_path / f'theme-{theme_id}.behavior.js').read_text(encoding='utf-8')
+        marker = f'/* ===== theme:{theme_id} ===== */'
+        assert marker in data and marker in css and marker in behavior
+
+
+def test_host_contains_no_theme_specific_payload():
+    app = (STATIC / 'app.js').read_text(encoding='utf-8')
+    index = (STATIC / 'index.html').read_text(encoding='utf-8')
+    i18n = (STATIC / 'i18n.js').read_text(encoding='utf-8')
+    assert 'pageIntros' not in app
+    assert 'theme-atmosphere' not in app and 'theme-intro' not in app
+    assert 'theme-atmosphere' not in index and 'theme-intro' not in index
+    for text in ('经典', '青果先锋', '浓郁智能', '青果新粗野派'):
+        assert f"'{text}':" not in i18n
+
+
+def _selectors(text):
+    selectors = []
+    for block in text.split('}'):
+        if '{' not in block:
+            continue
+        selector = block.rsplit('{', 1)[0].strip()
+        if selector.startswith('@'):
+            continue
+        selectors.extend(_split_selector(selector))
+    return selectors
+
+
+def _split_selector(selector):
+    parts, depth, quote, start = [], 0, None, 0
+    for index, char in enumerate(selector):
+        if quote:
+            if char == quote and selector[index - 1] != '\\':
+                quote = None
+        elif char in ('"', "'"):
+            quote = char
+        elif char in '([':
+            depth += 1
+        elif char in ')]':
+            depth -= 1
+        elif char == ',' and depth == 0:
+            parts.append(selector[start:index].strip())
+            start = index + 1
+    parts.append(selector[start:].strip())
+    return [part for part in parts if part]
