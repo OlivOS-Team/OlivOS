@@ -4,6 +4,28 @@
 box-shadow: none;
 }
 
+/* 窄宽度进程行：基类把背景切成品牌蓝，行内文字必须同步为白色。 */
+@media (max-width: 1100px) {
+  :root[data-theme-id='olivos-avant-garde']
+    .process-tree-list > .process-node > .process-branch > .process-row {
+    color: #ffffff;
+  }
+
+  :root[data-theme-id='olivos-avant-garde']
+    .process-tree-list > .process-node > .process-branch > .process-row .process-pid,
+  :root[data-theme-id='olivos-avant-garde']
+    .process-tree-list > .process-node > .process-branch > .process-row .process-meta {
+    color: rgba(255, 255, 255, 0.92);
+  }
+
+  :root[data-theme-id='olivos-avant-garde']
+    .process-tree-list > .process-node > .process-branch > .process-row .process-root-badge {
+    color: #ffffff;
+    border-color: rgba(255, 255, 255, 0.7);
+  }
+}
+
+
 :root[data-theme-id='olivos-avant-garde'] aside,
 :root[data-theme-id='olivos-avant-garde'] .panel,
 :root[data-theme-id='olivos-avant-garde'] .theme-card,
