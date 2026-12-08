@@ -1061,7 +1061,7 @@ def test_notification_cards_and_toasts_use_inset_accent_bars(browser):
 
     for theme_id in (
         'classic', 'fluent', 'console', 'dashboard', 'olivos-tech',
-        'olivos-neo-brutalism', 'olivos-avant-garde', 'dense-ai',
+        'olivos-neo-brutalism', 'olivos-avant-garde', 'dense-ai', 'dense-ai-plus',
     ):
         driver.execute_script(
             "OlivOSThemes.apply(arguments[0]); notify('侧条样式通知 ' + arguments[0])", theme_id)
@@ -1073,7 +1073,7 @@ def test_notification_cards_and_toasts_use_inset_accent_bars(browser):
         card_radius = float(values['cardRadius'].removesuffix('px'))
         max_radius = float(values['toast']['maxRadius'].removesuffix('px'))
         inset = 0 if card_radius == 0 else 5
-        # 圆角达到阈值后强调条按设计收为 0；dense-ai 的 16px 表面圆角属于这种情况。
+        # 圆角达到阈值后强调条按设计收为 0；dense-ai / dense-ai-plus 属于这种情况。
         expected_width = 0 if card_radius >= max_radius else 3
         for key in ('toast', 'item'):
             bar = values[key]
@@ -1267,14 +1267,14 @@ def test_theme_page_switches_builtin_themes_and_modes(browser):
     """)
     assert [card['id'] for card in cards] == [
         'classic', 'olivos-avant-garde', 'fluent', 'olivos-tech',
-        'olivos-neo-brutalism', 'dashboard', 'console', 'dense-ai',
+        'olivos-neo-brutalism', 'dashboard', 'console', 'dense-ai', 'dense-ai-plus',
     ]
     assert [card['name'] for card in cards] == [
-        '经典', '青果先锋', 'Fluent', '青果科技', '青果新粗野派', '仪表', '终端', '浓郁智能',
+        '经典', '青果先锋', 'Fluent', '青果科技', '青果新粗野派', '仪表', '终端', '浓郁智能', '真·浓郁智能',
     ]
     assert cards[0]['checked'] == 'true'
     assert [card['darkOnly'] for card in cards] == [
-        'false', 'false', 'false', 'false', 'false', 'true', 'true', 'true',
+        'false', 'false', 'false', 'false', 'false', 'true', 'true', 'true', 'false',
     ]
 
     browser.click('#theme-list .theme-card[data-theme-id="console"]')
@@ -1401,6 +1401,7 @@ def test_theme_descriptions_are_localized(browser):
         '深夜，仪表盘与监控室老大爷',
         '直来直去，属于极客的终端',
         '我去，一眼AI！',
+        '听说浓郁智能 AI 味不足？',
     ]
     driver.execute_script("document.querySelector('#sidebar [data-language-toggle]').click()")
     browser.wait.until(lambda _: driver.execute_script(
@@ -1414,7 +1415,10 @@ def test_theme_descriptions_are_localized(browser):
         'Late at night, the dashboard and the old-timer in the control room.',
         'No-nonsense, a terminal for geeks.',
         'Yes, indeed. It is called AI.',
+        'Think Dense AI was not AI enough?',
     ])
+    assert browser.text(
+        '#theme-list .theme-card[data-theme-id="dense-ai-plus"] .theme-card-name') == 'Dense AI Plus'
 
 
 @pytest.mark.browser
@@ -1594,6 +1598,8 @@ def test_theme_previews_follow_current_scheme(browser):
     assert light['console']['background'] == 'rgb(13, 15, 17)', light
     assert light['olivos-avant-garde']['background'] == 'rgb(0, 160, 234)', light
     assert light['dense-ai']['background'] == 'rgb(5, 6, 15)', light
+    assert light['dense-ai-plus']['scheme'] == 'light', light
+    assert light['dense-ai-plus']['background'] == 'rgb(238, 244, 255)', light
 
     driver.execute_script("OlivOSThemes.setMode('dark')")
     browser.wait.until(lambda _: driver.execute_script(
@@ -1609,6 +1615,8 @@ def test_theme_previews_follow_current_scheme(browser):
     assert dark['console']['background'] == light['console']['background'], dark
     assert dark['olivos-avant-garde']['background'] == light['olivos-avant-garde']['background'], dark
     assert dark['dense-ai']['background'] == light['dense-ai']['background'], dark
+    assert dark['dense-ai-plus']['scheme'] == 'dark', dark
+    assert dark['dense-ai-plus']['background'] == 'rgb(12, 22, 43)', dark
 
 
 @pytest.mark.browser
@@ -1649,6 +1657,7 @@ def test_theme_previews_show_component_details(browser):
         'dashboard': '10px',
         'console': '0px',
         'dense-ai': '16px',
+        'dense-ai-plus': '18px',
     }
     assert [preview['id'] for preview in previews] == list(radii), previews
     for preview in previews:
@@ -1681,6 +1690,7 @@ def test_theme_tokens_drive_shapes_and_fonts(browser):
         'olivos-neo-brutalism': ('0px', '0px', 'Segoe UI'),
         'olivos-avant-garde': ('0px', '0px', 'Segoe UI'),
         'dense-ai': ('10px', '16px', 'Segoe UI'),
+        'dense-ai-plus': ('999px', '24px', 'Segoe UI'),
     }
     for theme_id, (segmented, surface, font_marker) in expectations.items():
         browser.click(f'#theme-list .theme-card[data-theme-id="{theme_id}"]')
@@ -1828,7 +1838,7 @@ def test_tech_theme_cards_keep_complete_selection_outline(browser):
           selectedChecked: selected.getAttribute('aria-checked'),
         };
     """)
-    assert len(values['clips']) == 8, values
+    assert len(values['clips']) == 9, values
     assert set(values['clips']) == {'none'}, values
     assert values['selectedBorder'] == '1px', values
     assert values['selectedShadow'] != 'none' and 'inset' in values['selectedShadow'], values
@@ -2291,6 +2301,393 @@ def test_dense_ai_theme_dialog_uses_gaussian_blur(browser):
 
 
 @pytest.mark.browser
+@pytest.mark.parametrize('mode', ['light', 'dark'])
+def test_dense_ai_plus_explicit_mode_and_theme_persist(browser, mode):
+    driver = browser.driver
+    opposite = 'dark' if mode == 'light' else 'light'
+    driver.execute_cdp_cmd('Emulation.setEmulatedMedia', {
+        'features': [{'name': 'prefers-color-scheme', 'value': opposite}],
+    })
+    try:
+        browser.click('[data-page="themes"]')
+        browser.click('#theme-list .theme-card[data-theme-id="dense-ai-plus"]')
+        driver.execute_script('OlivOSThemes.setMode(arguments[0])', opposite)
+        button = 2 if mode == 'light' else 3
+        browser.click(f'#theme-mode-switch button:nth-child({button})')
+        browser.wait.until(lambda _: driver.execute_script(
+            'return document.documentElement.dataset.theme') == mode)
+        driver.refresh()
+        browser.wait.until(lambda _: browser.find('#shell').is_displayed())
+        browser.wait.until(lambda _: driver.execute_script('return state.page') == 'themes')
+        values = driver.execute_script("""
+            const card = document.querySelector('#theme-list .theme-card[data-theme-id="dense-ai-plus"]');
+            return {
+              id: document.documentElement.dataset.themeId,
+              scheme: document.documentElement.dataset.theme,
+              mode: OlivOSThemes.current().mode,
+              storedId: localStorage.getItem('olivos.webui.theme.id'),
+              storedMode: localStorage.getItem('olivos.webui.theme'),
+              checked: card.getAttribute('aria-checked'),
+              darkOnly: card.dataset.darkOnly,
+              lightOnly: card.dataset.lightOnly,
+              badge: Boolean(card.querySelector('.theme-card-badge')),
+              disabled: document.querySelectorAll('#theme-mode-switch button:disabled, [data-theme-toggle]:disabled')
+                .length,
+            };
+        """)
+        assert values == {
+            'id': 'dense-ai-plus', 'scheme': mode, 'mode': mode,
+            'storedId': 'dense-ai-plus', 'storedMode': mode, 'checked': 'true',
+            'darkOnly': 'false', 'lightOnly': 'false', 'badge': False, 'disabled': 0,
+        }, values
+        assert driver.execute_script(
+            "return document.querySelectorAll('.theme-atmosphere, .theme-intro').length") == 2
+        assert browser.text('#theme-intro-title') == '为工作空间，注入灵感。'
+    finally:
+        driver.execute_cdp_cmd('Emulation.setEmulatedMedia', {'features': []})
+
+
+@pytest.mark.browser
+def test_dense_ai_plus_system_mode_tracks_changes_after_refresh(browser):
+    driver = browser.driver
+    browser.click('[data-page="themes"]')
+    browser.click('#theme-list .theme-card[data-theme-id="dense-ai-plus"]')
+    driver.execute_script("OlivOSThemes.setMode('dark')")
+    browser.click('#theme-mode-switch button:first-child')
+    try:
+        for scheme in ('light', 'dark', 'light'):
+            driver.execute_cdp_cmd('Emulation.setEmulatedMedia', {
+                'features': [{'name': 'prefers-color-scheme', 'value': scheme}],
+            })
+            browser.wait.until(lambda _: driver.execute_script(
+                'return document.documentElement.dataset.theme') == scheme)
+            driver.refresh()
+            browser.wait.until(lambda _: browser.find('#shell').is_displayed())
+            assert driver.execute_script("""
+                return [document.documentElement.dataset.themeId, document.documentElement.dataset.theme,
+                  OlivOSThemes.current().mode, localStorage.getItem('olivos.webui.theme')];
+            """) == ['dense-ai-plus', scheme, 'system', 'system']
+    finally:
+        driver.execute_cdp_cmd('Emulation.setEmulatedMedia', {'features': []})
+
+
+@pytest.mark.browser
+def test_dense_ai_plus_intro_follows_language_and_navigation(browser):
+    driver = browser.driver
+    driver.execute_script("OlivOSThemes.apply('dense-ai-plus')")
+    browser.click('[data-page="accounts"]')
+
+    def intro():
+        return driver.execute_script("""
+            return ['#theme-intro-title', '#theme-intro-description', '.theme-intro-eyebrow [data-i18n]']
+              .map((selector) => document.querySelector(selector).textContent);
+        """)
+
+    browser.wait.until(lambda _: intro() == [
+        '连接你的世界。', '在一个工作空间，管理每一个平台与账号。', '工作空间',
+    ])
+    assert browser.attribute('.theme-intro-eyebrow [data-i18n]', 'data-i18n') == '工作空间'
+    assert browser.text('.theme-intro-eyebrow [aria-hidden="true"]') == '·'
+    browser.click('#sidebar [data-language-toggle]')
+    browser.wait.until(lambda _: intro() == [
+        'Connect your world.', 'Every platform and account, together in one workspace.', 'Workspace',
+    ])
+    browser.click('[data-page="themes"]')
+    browser.wait.until(lambda _: intro() == [
+        'A little inspiration for your workspace.',
+        'From first light to late night, make this space yours.', 'Workspace',
+    ])
+    browser.select()
+    assert browser.text('h1') == '首页', '插件自己的内容不应被宿主主题翻译或覆盖'
+    driver.switch_to.default_content()
+    assert driver.execute_script('return state.page') == 'plugin-page'
+    assert not browser.find('.theme-intro').is_displayed()
+    assert driver.execute_script("return document.querySelector('.theme-intro').hidden") is True
+    browser.click('[data-page="accounts"]')
+    browser.wait.until(lambda _: browser.find('.theme-intro').is_displayed())
+    assert intro() == [
+        'Connect your world.', 'Every platform and account, together in one workspace.', 'Workspace',
+    ]
+
+
+@pytest.mark.browser
+def test_dense_ai_plus_injects_once_and_removes_nodes_on_theme_exit(browser):
+    driver = browser.driver
+    driver.execute_script("""
+        OlivOSThemes.apply('dense-ai-plus');
+        window.decorationNodes = [...document.querySelectorAll('.theme-atmosphere, .theme-intro')];
+        for (const mode of ['light', 'dark', 'system']) OlivOSThemes.setMode(mode);
+        OlivOSI18N.setLanguage('en-US');
+        OlivOSI18N.setLanguage('zh-CN');
+    """)
+    assert driver.execute_script("""
+        return decorationNodes.length === 2 && decorationNodes.every((node) => node.isConnected) &&
+          document.querySelectorAll('.theme-atmosphere, .theme-intro').length === 2;
+    """)
+    driver.execute_script("OlivOSThemes.apply('classic')")
+    assert driver.execute_script("""
+        return decorationNodes.every((node) => !node.isConnected) &&
+          !document.querySelector('.theme-atmosphere, .theme-intro');
+    """)
+    browser.click('[data-page="notifications"]')
+    driver.execute_script("OlivOSThemes.apply('dense-ai-plus')")
+    browser.wait.until(lambda _: browser.text('#theme-intro-title') == '重要的事，不错过。')
+    assert driver.execute_script("""
+        return decorationNodes.every((node) => !node.isConnected) &&
+          document.querySelectorAll('.theme-atmosphere, .theme-intro').length === 2;
+    """)
+    driver.execute_script("""
+        localStorage.setItem('olivos.webui.theme.id', 'classic');
+        window.dispatchEvent(new StorageEvent('storage', {key: 'olivos.webui.theme.id'}));
+    """)
+    browser.wait.until(lambda _: driver.execute_script(
+        "return !document.querySelector('.theme-atmosphere, .theme-intro')"))
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize('mode', ['light', 'dark'])
+def test_dense_ai_plus_decorations_and_tokens_do_not_leak(browser, mode):
+    driver = browser.driver
+    assert driver.execute_script(
+        "return document.querySelectorAll('.theme-atmosphere, .theme-intro').length") == 0
+    driver.execute_script('OlivOSThemes.setMode(arguments[0])', mode)
+    themes = driver.execute_script("return OlivOSThemes.list().map((theme) => theme.id)")
+
+    def snapshot():
+        return driver.execute_script("""
+            const root = getComputedStyle(document.documentElement);
+            return {
+              tokens: ['--bg', '--font-display', '--radius-surface', '--radius-panel', '--radius-segmented',
+                '--sidebar-bg', '--primary-bg'].map((key) => root.getPropertyValue(key).trim()),
+              decorations: ['.theme-atmosphere', '.theme-intro']
+                .map((selector) => document.querySelectorAll(selector).length),
+              surfaces: ['body', 'header', '#sidebar', '#status-cards .panel'].map((selector) => {
+                const style = getComputedStyle(document.querySelector(selector));
+                return [style.backgroundImage, style.backdropFilter, style.borderRadius, style.fontFamily];
+              }),
+            };
+        """)
+
+    for theme_id in themes:
+        if theme_id == 'dense-ai-plus':
+            continue
+        driver.execute_script('OlivOSThemes.apply(arguments[0])', theme_id)
+        baseline = snapshot()
+        assert baseline['decorations'] == [0, 0], (theme_id, baseline)
+        driver.execute_script("OlivOSThemes.apply('dense-ai-plus')")
+        browser.wait.until(lambda _: browser.find('.theme-atmosphere').is_displayed())
+        assert browser.find('.theme-intro').is_displayed()
+        driver.execute_script('OlivOSThemes.apply(arguments[0])', theme_id)
+        browser.wait.until(lambda _: snapshot() == baseline, f'{theme_id} 切回后仍残留新主题样式')
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize('mode', ['light', 'dark'])
+def test_dense_ai_plus_glass_and_watermark_do_not_block_controls(browser, mode):
+    driver = browser.driver
+    driver.execute_script("OlivOSThemes.apply('dense-ai-plus'); OlivOSThemes.setMode(arguments[0])", mode)
+    browser.wait.until(lambda _: browser.find('.theme-atmosphere').is_displayed())
+    values = driver.execute_script("""
+        const atmosphere = document.querySelector('body > .theme-atmosphere');
+        const watermark = atmosphere.querySelector('span');
+        const panel = getComputedStyle(document.querySelector('#status-cards .panel'));
+        const channels = panel.backgroundColor.match(/[0-9.]+/g).map(Number);
+        const hit = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
+        return {
+          firstIntro: document.getElementById('page-scroll').firstElementChild.matches('.theme-intro'),
+          hiddenFromAT: atmosphere.getAttribute('aria-hidden'),
+          watermark: watermark.textContent,
+          watermarkTransform: getComputedStyle(watermark).transform,
+          watermarkSpacing: parseFloat(getComputedStyle(watermark).letterSpacing),
+          watermarkOpacity: parseFloat(getComputedStyle(watermark).opacity),
+          shadow: panel.boxShadow,
+          pointers: [atmosphere, watermark].map((node) => getComputedStyle(node).pointerEvents),
+          focusable: [atmosphere, watermark].some((node) => node.tabIndex >= 0),
+          hitWatermark: atmosphere.contains(hit),
+          panelBlur: panel.backdropFilter,
+          panelAlpha: channels.length === 4 ? channels[3] : 1,
+          panelRadius: panel.borderRadius,
+          surfaceRadius: getComputedStyle(document.documentElement).getPropertyValue('--radius-surface').trim(),
+        };
+    """)
+    assert values['firstIntro'] is True, values
+    assert values['hiddenFromAT'] == 'true' and values['watermark'] == 'OLIVOS', values
+    assert values['watermarkTransform'] == 'none' and values['watermarkSpacing'] > 0, values
+    assert 0 < values['watermarkOpacity'] <= 0.05, values
+    assert values['shadow'] != 'none' and 'inset' in values['shadow'], values
+    assert values['pointers'] == ['none', 'none'], values
+    assert values['focusable'] is False and values['hitWatermark'] is False, values
+    blur = re.search(r'blur\(([0-9.]+)px\)', values['panelBlur'])
+    assert blur and float(blur.group(1)) > 0, values
+    assert 0 < values['panelAlpha'] < 1, values
+    assert values['panelRadius'] == values['surfaceRadius'] == '24px', values
+    browser.click('[data-page="themes"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.page') == 'themes')
+    assert browser.find('.theme-intro').is_displayed()
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize('mode', ['light', 'dark'])
+def test_dense_ai_plus_input_has_visible_focus_and_accepts_text(browser, mode):
+    driver = browser.driver
+    driver.execute_script("OlivOSThemes.apply('dense-ai-plus'); OlivOSThemes.setMode(arguments[0])", mode)
+    browser.click('[data-page="accounts"]')
+    browser.click('#account-search-toggle')
+    driver.execute_script("document.getElementById('account-search').blur()")
+    browser.wait.until(lambda _: driver.execute_script("""
+        return document.getElementById('account-search').getAnimations()
+          .every((animation) => animation.playState === 'finished');
+    """))
+    idle = driver.execute_script("""
+        const style = getComputedStyle(document.getElementById('account-search'));
+        return [style.boxShadow, style.outlineStyle, style.outlineWidth, style.outlineColor];
+    """)
+    browser.type_text('#account-search', 'dense-ai-plus')
+    browser.wait.until(lambda _: driver.execute_script("""
+        const input = document.getElementById('account-search');
+        const style = getComputedStyle(input);
+        const ring = style.boxShadow !== 'none' ||
+          (style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0 &&
+            !['transparent', 'rgba(0, 0, 0, 0)'].includes(style.outlineColor));
+        const appearance = [style.boxShadow, style.outlineStyle, style.outlineWidth, style.outlineColor];
+        return document.activeElement === input && input.matches(':focus-visible') && ring &&
+          JSON.stringify(appearance) !== JSON.stringify(arguments[0]);
+    """, idle))
+    assert browser.attribute('#account-search', 'value') == 'dense-ai-plus'
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize('mode', ['light', 'dark'])
+def test_dense_ai_plus_dialog_blurs_backdrop_without_displacing_select(browser, mode):
+    driver = browser.driver
+    driver.execute_script("OlivOSThemes.apply('dense-ai-plus'); OlivOSThemes.setMode(arguments[0])", mode)
+    browser.click('[data-page="accounts"]')
+    browser.click('#add-account')
+    browser.wait.until(lambda _: driver.execute_script("return document.getElementById('account-dialog').open"))
+    backdrop = driver.execute_script("""
+        return getComputedStyle(document.getElementById('account-dialog'), '::backdrop').backdropFilter;
+    """)
+    blur = re.search(r'blur\(([0-9.]+)px\)', backdrop)
+    assert blur and float(blur.group(1)) > 0, backdrop
+    browser.click('#account-preset')
+    browser.wait.until(lambda _: browser.find('.select-menu').is_displayed())
+    browser.wait.until(lambda _: driver.execute_script("""
+        return document.querySelector('.select-menu').getAnimations()
+          .every((animation) => animation.playState === 'finished');
+    """))
+    menu = driver.execute_script("""
+        const select = document.getElementById('account-preset').getBoundingClientRect();
+        const menu = document.querySelector('.select-menu').getBoundingClientRect();
+        return {left: menu.left - select.left, top: menu.top - select.bottom,
+          bottom: menu.bottom - innerHeight, width: menu.width - select.width};
+    """)
+    assert abs(menu['left']) <= 2 and menu['top'] >= -1, menu
+    assert menu['bottom'] <= 1 and menu['width'] >= -1, menu
+    browser.click('.select-menu-option[aria-selected="true"]')
+    driver.execute_script("document.getElementById('account-dialog').close()")
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize('mode', ['light', 'dark'])
+def test_dense_ai_plus_collapsed_sidebar_keeps_plugin_flyout_clickable(browser, mode):
+    driver = browser.driver
+    driver.execute_script("OlivOSThemes.apply('dense-ai-plus'); OlivOSThemes.setMode(arguments[0])", mode)
+    browser.click('#sidebar-toggle')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.getElementById('shell').dataset.sidebarCollapsed === 'true'"))
+    browser.click('#plugin-pages-rail')
+    browser.wait.until(lambda _: driver.execute_script("""
+        const navigation = document.getElementById('plugin-navigation');
+        const rect = navigation.getBoundingClientRect();
+        const hit = document.elementFromPoint(rect.right - 12, rect.top + 20);
+        const style = getComputedStyle(navigation);
+        return style.opacity === '1' && style.transform === 'none' &&
+          rect.left >= 60 && rect.right <= innerWidth && navigation.contains(hit);
+    """))
+    browser.click('#plugin-links .plugin-link-entry[data-plugin-namespace="single"]')
+    browser.wait.until(lambda _: driver.execute_script("""
+        return state.page === 'plugin-page' &&
+          document.getElementById('shell').dataset.pluginPagesOpen === 'false';
+    """))
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize('mode', ['light', 'dark'])
+def test_dense_ai_plus_narrow_pages_keep_output_usable(browser, mode):
+    driver = browser.driver
+    bot = OlivOS.API.bot_info_T(id=34567, platform_sdk='terminal_link',
+                                platform_platform='terminal', platform_model='default')
+    with browser.host.lock:
+        browser.host.accounts[bot.hash] = bot
+        browser.host.terminals[('virtual_terminal', bot.hash)] = {}
+    set_viewport(browser, 360, 780, mobile_device=True)
+    driver.execute_script("OlivOSThemes.apply('dense-ai-plus'); OlivOSThemes.setMode(arguments[0])", mode)
+    for page in ('dashboard', 'themes', 'logs', 'terminals'):
+        browser.open_sidebar()
+        browser.click(f'[data-page="{page}"]')
+        browser.wait.until(lambda _: driver.execute_script('return state.page') == page)
+        if page == 'logs':
+            install_log_lines(driver, [{'level': 2, 'time': 1764892800, 'text': 'Dense AI Plus log'}])
+            assert 'Dense AI Plus log' in browser.text('#log-output')
+        elif page == 'terminals':
+            browser.wait.until(lambda _: browser.find('#terminal-content').is_displayed())
+            assert browser.find('#terminal-input').is_displayed()
+        metrics = driver.execute_script("""
+            const scroll = document.getElementById('page-scroll');
+            const intro = document.querySelector('.theme-intro').getBoundingClientRect();
+            const output = document.querySelector('#' + state.page + ' .output')?.getBoundingClientRect();
+            return {
+              viewport: innerWidth,
+              documentWidth: document.documentElement.scrollWidth,
+              scrollWidth: scroll.scrollWidth, clientWidth: scroll.clientWidth,
+              introLeft: intro.left, introRight: intro.right, introHeight: intro.height,
+              outputHeight: output?.height, outputBottom: output?.bottom, height: innerHeight,
+            };
+        """)
+        assert metrics['documentWidth'] <= metrics['viewport'] + 1, (page, metrics)
+        assert metrics['scrollWidth'] <= metrics['clientWidth'] + 1, (page, metrics)
+        assert 0 <= metrics['introLeft'] < metrics['introRight'] <= metrics['viewport'] + 1, (page, metrics)
+        if page in ('logs', 'terminals'):
+            assert metrics['introHeight'] <= metrics['height'] * 0.2, (page, metrics)
+            assert metrics['outputHeight'] >= metrics['height'] * 0.3, (page, metrics)
+            assert metrics['outputBottom'] <= metrics['height'] + 1, (page, metrics)
+    browser.type_text('#terminal-input', 'draft remains usable')
+    assert browser.attribute('#terminal-input', 'value') == 'draft remains usable'
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize('mode', ['light', 'dark'])
+def test_dense_ai_plus_reduced_motion_stops_decorative_animation(browser, mode):
+    driver = browser.driver
+    driver.execute_cdp_cmd('Emulation.setEmulatedMedia', {
+        'features': [{'name': 'prefers-reduced-motion', 'value': 'reduce'}],
+    })
+    try:
+        driver.execute_script("OlivOSThemes.apply('dense-ai-plus'); OlivOSThemes.setMode(arguments[0])", mode)
+        browser.click('[data-page="themes"]')
+        browser.wait.until(lambda _: browser.find('.theme-intro').is_displayed())
+        moving = driver.execute_script("""
+            const maximum = (durations) => Math.max(...durations.split(',').map(parseFloat));
+            const moving = [];
+            for (const selector of ['.theme-atmosphere', '.theme-atmosphere span', '.theme-intro',
+              '#theme-intro-title', '#theme-list .theme-card']) {
+              for (const pseudo of [null, '::before', '::after']) {
+                const style = getComputedStyle(document.querySelector(selector), pseudo);
+                if ((style.animationName !== 'none' && maximum(style.animationDuration) > 0.00001) ||
+                  maximum(style.transitionDuration) > 0.00001) {
+                  moving.push([selector, pseudo, style.animationName,
+                    style.animationDuration, style.transitionDuration]);
+                }
+              }
+            }
+            return moving;
+        """)
+        assert moving == [], moving
+    finally:
+        driver.execute_cdp_cmd('Emulation.setEmulatedMedia', {'features': []})
+
+
+@pytest.mark.browser
 def test_neo_brutalism_select_check_is_explicitly_hidden(browser):
     driver = browser.driver
     driver.execute_script("OlivOSThemes.apply('olivos-neo-brutalism')")
@@ -2557,7 +2954,7 @@ def test_switch_thumb_uses_same_corner_radius_as_track(browser):
     """)
     for theme_id in (
         'classic', 'fluent', 'console', 'dashboard', 'olivos-tech',
-        'olivos-neo-brutalism', 'olivos-avant-garde', 'dense-ai',
+        'olivos-neo-brutalism', 'olivos-avant-garde', 'dense-ai', 'dense-ai-plus',
     ):
         driver.execute_script('OlivOSThemes.apply(arguments[0])', theme_id)
         browser.wait.until(lambda _, target=theme_id: driver.execute_script(
@@ -2613,6 +3010,7 @@ def test_theme_switch_preserves_page_layout(browser):
         """)
 
     baseline = metrics()
+    # dense-ai-plus 有独立导语和排版；其布局由专用窄屏/切回隔离用例验证。
     for theme_id in (
         'classic', 'fluent', 'console', 'dashboard', 'olivos-tech',
         'olivos-neo-brutalism', 'olivos-avant-garde', 'dense-ai',
@@ -2656,6 +3054,7 @@ def test_theme_switch_preserves_dashboard_layout(browser):
         """)
 
     baseline = snapshot()
+    # 不把 dense-ai-plus 刻意增大的卡片/导语强行纳入原有主题的几何不变断言。
     for theme_id in (
         'classic', 'fluent', 'console', 'dashboard', 'olivos-tech',
         'olivos-neo-brutalism', 'olivos-avant-garde', 'dense-ai',
@@ -2692,6 +3091,7 @@ def test_theme_component_tokens_are_themed(browser):
         'olivos-neo-brutalism': ('#fffdf6', '#e5e0d5', '#006c98', '#fffdf6'),
         'olivos-avant-garde': ('#ffffff', 'transparent', '#006c98', '#ffffff'),
         'dense-ai': ('#080a18', '#0b0e1f', '#22d3ee', '#f8faff'),
+        'dense-ai-plus': ('#f4f8ffcc', '#dfe9f8', '#3275cb', '#ffffff'),
     }
     for theme_id, (sidebar, segmented, chart, switch) in expectations.items():
         browser.click(f'#theme-list .theme-card[data-theme-id="{theme_id}"]')
@@ -2734,6 +3134,7 @@ def test_theme_navigation_indicator_uses_theme_tokens(browser):
         'olivos-neo-brutalism': ('0px', '0px'),
         'olivos-avant-garde': ('3px', '0px'),
         'dense-ai': ('2px', '2px'),
+        'dense-ai-plus': ('3px', '999px'),
     }
     for theme_id, (width, radius) in expectations.items():
         browser.click(f'#theme-list .theme-card[data-theme-id="{theme_id}"]')
@@ -3024,7 +3425,7 @@ def test_sidebar_surfaces_share_active_navigation_corner_radius(browser):
     browser.wait.until(lambda _: driver.execute_script('return state.page') == 'themes')
     for theme_id in (
         'classic', 'fluent', 'console', 'dashboard', 'olivos-tech',
-        'olivos-neo-brutalism', 'olivos-avant-garde', 'dense-ai',
+        'olivos-neo-brutalism', 'olivos-avant-garde', 'dense-ai', 'dense-ai-plus',
     ):
         driver.execute_script('OlivOSThemes.apply(arguments[0])', theme_id)
         browser.wait.until(lambda _, target=theme_id: driver.execute_script(
@@ -3045,7 +3446,9 @@ def test_sidebar_surfaces_share_active_navigation_corner_radius(browser):
         assert values['page'] == 'themes', (theme_id, values)
         assert len(values['footer']) == 3, (theme_id, values)
         assert values['active'] == values['panel'], (theme_id, values)
-        assert values['logo'] == values['panel'], (theme_id, values)
+        # 新主题的品牌图标单独采用 20px 圆角，不改变侧栏按钮共享 panel 令牌的约定。
+        expected_logo = '20px' if theme_id == 'dense-ai-plus' else values['panel']
+        assert values['logo'] == expected_logo, (theme_id, values)
         assert all(radius == values['active'] for radius in values['footer']), (theme_id, values)
 
 

@@ -19,6 +19,7 @@ EXPECTED_IDS = [
     'dashboard',
     'console',
     'dense-ai',
+    'dense-ai-plus',
 ]
 
 
