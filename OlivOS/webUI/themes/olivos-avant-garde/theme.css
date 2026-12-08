@@ -359,6 +359,17 @@ color: var(--text);
   color: rgba(255, 255, 255, 0.92);
 }
 
+/* CPU 核心卡与磁盘卷卡是品牌蓝底，进度条填充若继续用品牌蓝会和卡片融为一体。 */
+:root[data-theme-id='olivos-avant-garde'] .performance-core-item .performance-meter,
+:root[data-theme-id='olivos-avant-garde'] .performance-volume-item .performance-meter {
+  background: rgba(0, 59, 85, 0.28);
+}
+
+:root[data-theme-id='olivos-avant-garde'] .performance-core-item .performance-meter-fill,
+:root[data-theme-id='olivos-avant-garde'] .performance-volume-item .performance-meter-fill {
+  background: #ffffff;
+}
+
 :root[data-theme-id='olivos-avant-garde'] input:disabled,
 :root[data-theme-id='olivos-avant-garde'] select:disabled,
 :root[data-theme-id='olivos-avant-garde'] textarea:disabled,
