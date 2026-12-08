@@ -1,0 +1,60 @@
+/* theme: olivos-tech */
+
+:root[data-theme-id='olivos-tech'] nav h2 {
+font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+:root[data-theme-id='olivos-tech'] #page-title {
+font-family: var(--font-display);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+}
+
+:root[data-theme-id='olivos-tech'] #navigation button.active,
+:root[data-theme-id='olivos-tech'] .performance-category.active,
+:root[data-theme-id='olivos-tech'] #plugin-links .plugin-link-entry.active,
+:root[data-theme-id='olivos-tech'] .terminal-drawer-list button[aria-selected='true'] {
+clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 7px, 100% 100%, 0 100%);
+}
+
+:root[data-theme-id='olivos-tech'] #navigation button.active::after {
+content: '';
+  position: absolute;
+  right: 12px;
+  width: 14px;
+  height: 2px;
+  background: currentColor;
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+:root[data-theme-id='olivos-tech'] #shell[data-sidebar-collapsed='true']
+  #navigation button.active::after {
+display: none;
+}
+
+:root[data-theme-id='olivos-tech'] button.primary,
+:root[data-theme-id='olivos-tech'] .button-link.primary {
+clip-path: polygon(0 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%);
+}
+
+:root[data-theme-id='olivos-tech'] .theme-card[aria-checked='true'] {
+box-shadow: inset 0 0 0 1px var(--accent), 0 0 22px color-mix(in srgb, var(--accent) 34%, transparent);
+}
+
+:root[data-theme-id='olivos-tech'] .switch:checked::before {
+background: var(--on-accent);
+}
+
+:root[data-theme-id='olivos-tech'] input[type='radio'],
+:root[data-theme-id='olivos-tech'] input[type='radio']::before,
+:root[data-theme-id='olivos-tech'] .performance-category-icon {
+border-radius: 0;
+}
+
+:root[data-theme-id='olivos-tech'] .log-card-time,
+:root[data-theme-id='olivos-tech'] .log-card-source {
+font-family: var(--font-mono);
+}

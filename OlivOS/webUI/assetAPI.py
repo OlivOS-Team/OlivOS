@@ -40,9 +40,11 @@ def load(directory):
         entry = document['entry']
         root = document['root']
         static = document['static']
+        theme = document.get('theme', [])
     except (OSError, ValueError, KeyError, TypeError) as exc:
         raise ValueError(L10NAPI.t('The WebUI static asset manifest is corrupted: ') + MANIFEST_NAME) from exc
-    if not _filename(entry) or not isinstance(root, dict) or not isinstance(static, list):
+    if (not _filename(entry) or not isinstance(root, dict) or not isinstance(static, list) or
+            not isinstance(theme, list)):
         raise ValueError(L10NAPI.t('The WebUI static asset manifest format is invalid: ') + MANIFEST_NAME)
 
     root_files = {}
@@ -59,6 +61,9 @@ def load(directory):
     static_files = tuple(static)
     if not all(_filename(name) for name in static_files):
         raise ValueError(L10NAPI.t('The WebUI static asset manifest format is invalid: ') + MANIFEST_NAME)
+    theme_files = tuple(theme)
+    if not all(_filename(name) for name in theme_files):
+        raise ValueError(L10NAPI.t('The WebUI static asset manifest format is invalid: ') + MANIFEST_NAME)
     files = (entry, *root_files, *static_files)
     if len(files) != len(set(files)):
         raise ValueError(L10NAPI.t('The WebUI static asset manifest contains duplicate files: ') + MANIFEST_NAME)
@@ -66,5 +71,6 @@ def load(directory):
         'entry': entry,
         'root': root_files,
         'static': static_files,
+        'theme': theme_files,
         'files': files,
     }

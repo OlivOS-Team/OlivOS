@@ -76,6 +76,22 @@ def send(host, data):
     host.consume(OlivOS.API.Control.packet('send', {'data': data}))
 
 
+def test_theme_bundle_assets_are_served_from_sources(client):
+    data = client.get('/static/themeData.js')
+    css = client.get('/static/themes.css')
+    behaviors = client.get('/static/themeBehaviors.js')
+    assert data.status_code == 200
+    assert css.status_code == 200
+    assert behaviors.status_code == 200
+    assert data.mimetype == 'application/javascript'
+    assert css.mimetype == 'text/css'
+    assert behaviors.mimetype == 'application/javascript'
+    for body in (data.get_data(as_text=True), css.get_data(as_text=True)):
+        assert 'theme:classic' in body
+        assert 'theme:dense-ai' in body
+    assert 'window.OlivOSThemeBehaviors' in behaviors.get_data(as_text=True)
+
+
 def test_api_errors_follow_request_language(host):
     client = host.app.test_client()
     english = client.post('/api/login', json={'password': 'wrong'},

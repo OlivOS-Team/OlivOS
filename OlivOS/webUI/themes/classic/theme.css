@@ -1,0 +1,12 @@
+/* theme: classic */
+
+:root[data-theme-id='classic'] .log-card-level,
+:root[data-theme-id='classic'] .log-card-time,
+:root[data-theme-id='classic'] .log-card-source {
+font-family: var(--font-mono);
+  text-transform: uppercase;
+}
+
+:root[data-theme-id='classic'] #connection {
+font-family: var(--font-mono);
+}

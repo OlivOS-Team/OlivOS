@@ -11,11 +11,11 @@ jobs:
   functional:
     name: Functional tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, windows-11-arm, macos-latest, macos-26-intel]
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, windows-11-arm, macos-15, macos-26-intel]
     env:
       PYSTRAY_BACKEND: dummy
       OLIVOS_WEBUI_BROWSER: ${{ (matrix.os == 'ubuntu-latest' || matrix.os == 'windows-latest') && '1' || '' }}

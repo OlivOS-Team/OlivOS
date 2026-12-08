@@ -1,0 +1,264 @@
+/* theme: dense-ai */
+
+:root[data-theme-id='dense-ai'] aside {
+background: linear-gradient(180deg, rgba(9,12,28,.86), rgba(4,6,16,.68));
+  backdrop-filter: blur(30px);
+  border-right-color: var(--line);
+}
+
+:root[data-theme-id='dense-ai'] .sidebar-head,
+:root[data-theme-id='dense-ai'] .sidebar-footer {
+background: transparent;
+  border-color: var(--line);
+}
+
+:root[data-theme-id='dense-ai'] aside .brand-logo {
+border: 1px solid rgba(255,255,255,.16);
+  border-radius: var(--radius-panel);
+  background: rgba(255,255,255,.06);
+  box-shadow: 0 0 26px rgba(34,211,238,.24), inset 0 1px 0 rgba(255,255,255,.14);
+}
+
+:root[data-theme-id='dense-ai'] #shell > main > header {
+background: rgba(5,7,18,.42);
+  backdrop-filter: blur(22px);
+  border-bottom-color: var(--line);
+}
+
+:root[data-theme-id='dense-ai'] .panel {
+border-color: var(--line);
+  backdrop-filter: blur(22px);
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='dense-ai'] #navigation button.active,
+:root[data-theme-id='dense-ai'] .performance-category.active,
+:root[data-theme-id='dense-ai'] #plugin-links .plugin-link-entry.active,
+:root[data-theme-id='dense-ai'] .terminal-drawer-list button[aria-selected='true'] {
+background: linear-gradient(90deg, rgba(34,211,238,.14), rgba(139,92,246,.12) 58%, rgba(244,114,182,.06));
+  border-color: rgba(139,92,246,.3);
+  color: var(--nav-active-text);
+}
+
+:root[data-theme-id='dense-ai'] #navigation button.active::before,
+:root[data-theme-id='dense-ai'] .performance-category.active::before,
+:root[data-theme-id='dense-ai'] #plugin-links .plugin-link-entry.active::before,
+:root[data-theme-id='dense-ai'] .terminal-drawer-list button[aria-selected='true']::before {
+background-color: #22d3ee;
+  background-image: linear-gradient(#22d3ee, #8b5cf6);
+  box-shadow: 0 0 12px rgba(34,211,238,.7);
+}
+
+:root[data-theme-id='dense-ai'] button.primary,
+:root[data-theme-id='dense-ai'] .button-link.primary {
+border-color: transparent;
+  background: linear-gradient(100deg, #22d3ee, #818cf8 45%, #c084fc 72%, #f472b6);
+  color: #070b16;
+  font-weight: 700;
+  box-shadow: 0 0 26px rgba(139,92,246,.28);
+}
+
+:root[data-theme-id='dense-ai'] button.primary:hover:not(:disabled),
+:root[data-theme-id='dense-ai'] .button-link.primary:hover {
+border-color: transparent;
+  background: linear-gradient(100deg, #22d3ee, #818cf8 45%, #c084fc 72%, #f472b6);
+  color: #070b16;
+  filter: brightness(1.06);
+  box-shadow: 0 0 34px rgba(139,92,246,.38);
+}
+
+:root[data-theme-id='dense-ai'] button.primary:active:not(:disabled) {
+filter: brightness(.98);
+  transform: translateY(1px);
+}
+
+:root[data-theme-id='dense-ai'] .segmented-switch,
+:root[data-theme-id='dense-ai'] .performance-window-switch {
+border-color: var(--line);
+  background: rgba(255,255,255,.035);
+}
+
+:root[data-theme-id='dense-ai'] .segmented-switch button,
+:root[data-theme-id='dense-ai'] .performance-window-switch button {
+border-left-color: var(--line);
+  color: var(--muted);
+}
+
+:root[data-theme-id='dense-ai'] .segmented-switch button:hover:not(:disabled, .active, [aria-pressed='true'], [aria-selected='true']),
+:root[data-theme-id='dense-ai'] .performance-window-switch button:hover:not(:disabled, .active) {
+background: rgba(255,255,255,.06);
+  color: var(--text);
+}
+
+:root[data-theme-id='dense-ai'] .segmented-switch button.active,
+:root[data-theme-id='dense-ai'] .segmented-switch button[aria-pressed='true'],
+:root[data-theme-id='dense-ai'] .segmented-switch button[aria-selected='true'],
+:root[data-theme-id='dense-ai'] .performance-window-switch button.active {
+background: linear-gradient(100deg, rgba(34,211,238,.2), rgba(139,92,246,.2));
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px rgba(139,92,246,.22);
+}
+
+:root[data-theme-id='dense-ai'] .switch {
+border-color: var(--line);
+  background: rgba(255,255,255,.09);
+}
+
+:root[data-theme-id='dense-ai'] .switch:checked {
+border-color: transparent;
+  background: linear-gradient(100deg, #22d3ee, #8b5cf6);
+}
+
+:root[data-theme-id='dense-ai'] .switch:checked::before {
+background: var(--switch-thumb);
+}
+
+:root[data-theme-id='dense-ai'] input,
+:root[data-theme-id='dense-ai'] select,
+:root[data-theme-id='dense-ai'] textarea {
+border-color: var(--line);
+  background-color: rgba(255,255,255,.04);
+  color: var(--text);
+}
+
+:root[data-theme-id='dense-ai'] input:focus-visible,
+:root[data-theme-id='dense-ai'] select:focus-visible,
+:root[data-theme-id='dense-ai'] textarea:focus-visible {
+border-color: transparent;
+  box-shadow: 0 0 0 1px rgba(34,211,238,.55), 0 0 18px rgba(139,92,246,.2);
+}
+
+:root[data-theme-id='dense-ai'] th {
+background: rgba(255,255,255,.035);
+  color: var(--muted);
+}
+
+:root[data-theme-id='dense-ai'] tbody tr:hover {
+background: rgba(139,92,246,.07);
+}
+
+:root[data-theme-id='dense-ai'] .metric-card {
+border-color: var(--line);
+  background: rgba(255,255,255,.035);
+}
+
+:root[data-theme-id='dense-ai'] .statistics-chart {
+background: rgba(255,255,255,.02);
+}
+
+:root[data-theme-id='dense-ai'] .metric-card-visual-overlay .metric-ring {
+background: #0d1020;
+  box-shadow: 0 0 0 4px #0d1020;
+}
+
+:root[data-theme-id='dense-ai'] .log-card {
+border-color: var(--line);
+  background: rgba(255,255,255,.035);
+}
+
+:root[data-theme-id='dense-ai'] .theme-card {
+border-color: var(--line);
+  background-color: rgba(13,16,32,.58);
+  background-image: var(--panel-image);
+}
+
+:root[data-theme-id='dense-ai'] .theme-card:hover:not(:disabled),
+:root[data-theme-id='dense-ai'] .theme-card:focus-visible {
+border-color: rgba(139,92,246,.48);
+}
+
+:root[data-theme-id='dense-ai'] .theme-card[aria-checked='true'] {
+border-color: rgba(139,92,246,.6);
+  box-shadow: inset 0 0 0 1px rgba(34,211,238,.35), 0 0 24px rgba(139,92,246,.16);
+}
+
+:root[data-theme-id='dense-ai'] .theme-card-badge {
+border-color: rgba(139,92,246,.3);
+  background: rgba(139,92,246,.12);
+  color: #c084fc;
+}
+
+:root[data-theme-id='dense-ai'] .theme-card-check {
+background: linear-gradient(100deg, #22d3ee, #8b5cf6);
+  color: #070b16;
+}
+
+:root[data-theme-id='dense-ai'] #theme-mode-switch[aria-disabled='true'] button.active {
+opacity: 1;
+}
+
+:root[data-theme-id='dense-ai'] #page-title {
+-webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  background-image: linear-gradient(100deg, #f7f8ff, #b9f4ff 45%, #c4b5fd 78%, #f5d0fe);
+}
+
+:root[data-theme-id='dense-ai'] .panel {
+background-image:
+    linear-gradient(90deg, transparent, rgba(34,211,238,.42), rgba(139,92,246,.32), transparent),
+    var(--panel-image);
+  background-size: 88% 1px, auto;
+  background-position: top center, 0 0;
+  background-repeat: no-repeat, repeat;
+  box-shadow: 0 0 0 1px rgba(139,92,246,.06), var(--shadow-small);
+}
+
+:root[data-theme-id='dense-ai'] .theme-card {
+background-image:
+    linear-gradient(90deg, transparent, rgba(34,211,238,.42), rgba(139,92,246,.32), transparent),
+    var(--panel-image);
+  background-size: 88% 1px, auto;
+  background-position: top center, 0 0;
+  background-repeat: no-repeat, repeat;
+}
+
+:root[data-theme-id='dense-ai'] th {
+background: linear-gradient(100deg, rgba(34,211,238,.09), rgba(139,92,246,.09));
+}
+
+:root[data-theme-id='dense-ai'] .panel,
+:root[data-theme-id='dense-ai'] .theme-card,
+:root[data-theme-id='dense-ai'] .performance-categories,
+:root[data-theme-id='dense-ai'] .performance-nav-toggle,
+:root[data-theme-id='dense-ai'] .terminal-picker,
+:root[data-theme-id='dense-ai'] .terminal-options-panel,
+:root[data-theme-id='dense-ai'] .chart-tooltip,
+:root[data-theme-id='dense-ai'] .select-menu,
+:root[data-theme-id='dense-ai'] .account-split-menu,
+:root[data-theme-id='dense-ai'] .toast,
+:root[data-theme-id='dense-ai'] .notification-item {
+-webkit-backdrop-filter: blur(22px);
+  backdrop-filter: blur(22px);
+}
+
+:root[data-theme-id='dense-ai'] aside {
+-webkit-backdrop-filter: blur(30px);
+  backdrop-filter: blur(30px);
+}
+
+:root[data-theme-id='dense-ai'] #shell > main > header {
+-webkit-backdrop-filter: blur(22px);
+  backdrop-filter: blur(22px);
+}
+
+:root[data-theme-id='dense-ai'] dialog {
+color: var(--text);
+  background-color: rgba(13,16,32,.78);
+  background-image: var(--panel-image);
+}
+
+:root[data-theme-id='dense-ai'] dialog::backdrop {
+background: rgba(2,4,12,.58);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+
+:root[data-theme-id='dense-ai'] .performance-nav-drawer,
+:root[data-theme-id='dense-ai'] .terminal-drawer {
+background-color: rgba(8,10,24,.84);
+  background-image: var(--panel-image);
+  -webkit-backdrop-filter: blur(26px);
+  backdrop-filter: blur(26px);
+}

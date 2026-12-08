@@ -1,0 +1,14 @@
+/* theme: fluent */
+
+:root[data-theme-id='fluent'] .opk-callout {
+border-left: 3px solid var(--accent);
+  border-radius: var(--radius-panel);
+  background-color: color-mix(in srgb, var(--accent) 7%, var(--panel));
+}
+
+:root[data-theme-id='fluent'] .log-card[data-level='-1']::after,
+:root[data-theme-id='fluent'] .log-card[data-level='0']::after,
+:root[data-theme-id='fluent'] .log-card[data-level='1']::after,
+:root[data-theme-id='fluent'] .log-card[data-level='2']::after {
+display: none;
+}

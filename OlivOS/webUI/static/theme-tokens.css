@@ -1,0 +1,2 @@
+/* 主题令牌注入目标：theme.js 通过 CSSStyleSheet.insertRule() 写入，
+   以避开 CSP 对内联样式的限制。此文件保持为空。 */
