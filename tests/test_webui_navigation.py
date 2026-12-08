@@ -4486,6 +4486,107 @@ def test_log_toolbar_and_cards_fit_mobile_width(browser):
 
 
 @pytest.mark.browser
+def test_log_card_stacks_message_for_narrow_desktop(browser):
+    """956px 桌面窗口下正文应换成整行，而不是被标签和时间夹成细列。"""
+    driver = browser.driver
+    driver.execute_script("localStorage.removeItem('olivos.webui.logView')")
+    driver.refresh()
+    browser.wait.until(lambda _: browser.find('#shell').is_displayed())
+    set_viewport(browser, 956, 850)
+    browser.click('[data-page="logs"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.page') == 'logs')
+    browser.wait.until(lambda _: browser.find('#logs').is_displayed())
+
+    install_log_lines(driver, [{
+        'level': 2,
+        'time': 1764892860,
+        'text': '[qqGuild|102072875] - [unity] - group_message - '
+                'Host(-) Group(61552CD0EC6519A8184636F346B76061) '
+                'User[白](0B87F797EEF1EA6CE350F2C5CB36E089) : '
+                '[OP:reply,id=REFIDX_Ltrpy5Z3eKmHxD9yVxRzJLbmJ47rCb] 逃过一小瓶',
+    }])
+    layout = driver.execute_script("""
+        const card = document.querySelector('#log-output .log-card');
+        const cardRect = card.getBoundingClientRect();
+        const meta = card.querySelector('.log-card-meta').getBoundingClientRect();
+        const message = card.querySelector('.log-card-message').getBoundingClientRect();
+        const time = card.querySelector('.log-card-time').getBoundingClientRect();
+        return {
+          cardWidth: cardRect.width,
+          cardHeight: cardRect.height,
+          metaRight: meta.right,
+          metaBottom: meta.bottom,
+          messageTop: message.top,
+          messageWidth: message.width,
+          timeLeft: time.left,
+          timeWidth: time.width,
+          timeHeight: time.height,
+          dividerWidth: getComputedStyle(card, '::before').borderTopWidth,
+        };
+    """)
+    assert layout['messageTop'] >= layout['metaBottom'] - 0.5, layout
+    assert layout['messageWidth'] >= layout['cardWidth'] * 0.8, layout
+    assert layout['timeHeight'] <= 24, layout
+    assert layout['timeWidth'] >= 100, layout
+    assert layout['metaRight'] <= layout['timeLeft'] + 1, layout
+    assert layout['cardHeight'] < 200, layout
+    assert layout['dividerWidth'] == '1px', layout
+
+    set_viewport(browser, 1440, 900)
+    driver.execute_script("localStorage.removeItem('olivos.webui.logView')")
+
+
+@pytest.mark.browser
+def test_log_card_time_stays_single_line_with_long_tags(browser):
+    """多个长标签不能把时间挤成竖排；正文应保持整行宽度。"""
+    driver = browser.driver
+    driver.execute_script("localStorage.removeItem('olivos.webui.logView')")
+    driver.refresh()
+    browser.wait.until(lambda _: browser.find('#shell').is_displayed())
+    set_viewport(browser, 1440, 900)
+    browser.click('[data-page="logs"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.page') == 'logs')
+    browser.wait.until(lambda _: browser.find('#logs').is_displayed())
+
+    install_log_lines(driver, [{
+        'level': 2,
+        'time': 1764892860,
+        'text': '[qqGuild|102072875] - [unity] - group_message - '
+                'Host(-) Group(EB298437098EA00282377141F86DBB79) '
+                'User[万年历](0A9B49B9A8E62568B8E79F3EFF7706D12) : 继续查了，退出',
+    }])
+
+    for width, height in ((800, 720), (471, 838), (390, 844), (320, 640)):
+        set_viewport(browser, width, height, mobile_device=True)
+        layout = driver.execute_script("""
+            const card = document.querySelector('#log-output .log-card');
+            const cardRect = card.getBoundingClientRect();
+            const meta = card.querySelector('.log-card-meta').getBoundingClientRect();
+            const message = card.querySelector('.log-card-message').getBoundingClientRect();
+            const time = card.querySelector('.log-card-time');
+            const timeRect = time.getBoundingClientRect();
+            return {
+              cardWidth: cardRect.width,
+              metaRight: meta.right,
+              messageWidth: message.width,
+              timeLeft: timeRect.left,
+              timeWidth: timeRect.width,
+              timeHeight: timeRect.height,
+              timeOverflow: time.scrollWidth > time.clientWidth + 1,
+            };
+        """)
+        label = f'{width}x{height}'
+        assert layout['timeHeight'] <= 24, (label, layout)
+        assert layout['timeWidth'] >= 100, (label, layout)
+        assert layout['timeOverflow'] is False, (label, layout)
+        assert layout['metaRight'] <= layout['timeLeft'] + 1, (label, layout)
+        assert layout['messageWidth'] >= layout['cardWidth'] * 0.8, (label, layout)
+
+    set_viewport(browser, 1440, 900)
+    driver.execute_script("localStorage.removeItem('olivos.webui.logView')")
+
+
+@pytest.mark.browser
 def test_log_output_keeps_bottom_gap_aligned_with_inline_padding(browser):
     # 宽窄屏下日志面板的底边距离都应与页面左右内边距一致，且不随视口高度或工具栏换行漂移。
     driver = browser.driver
