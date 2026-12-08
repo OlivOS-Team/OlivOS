@@ -79,9 +79,16 @@ def sendOpenWebviewPage(
     control_queue,
     name: str,
     title: str,
-    url: str
+    url: str,
+    forward_webui: bool = True
 ):
     if control_queue is not None:
+        data = {
+            'title': title,
+            'url': url
+        }
+        if not forward_webui:
+            data['forward_webui'] = False
         control_queue.put(
             OlivOS.API.Control.packet(
                 'init_type_open_webview_page',
@@ -90,10 +97,7 @@ def sendOpenWebviewPage(
                         'action': 'init',
                         'name': name
                     },
-                    'data': {
-                        'title': title,
-                        'url': url
-                    }
+                    'data': data
                 }
             ),
             block=False

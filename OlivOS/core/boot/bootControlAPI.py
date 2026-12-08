@@ -157,11 +157,16 @@ def _start_page(ctx, page_conf, proc_name, page_proc):
 def handle_open_webview_page(ctx, packet):
     if isinstance(packet.key, dict):
         page_data = packet.key.get('data', {})
-        for web_proc in list(ctx.procs.values()):
-            if web_proc.Proc_type == 'webUI':
-                web_proc.consume(ctx.control.packet('send', {
-                    'data': dict(page_data, action='webui_open_page')
-                }))
+        should_forward_webui = (
+            isinstance(page_data, dict)
+            and page_data.get('forward_webui', True) is not False
+        )
+        if should_forward_webui:
+            for web_proc in list(ctx.procs.values()):
+                if web_proc.Proc_type == 'webUI':
+                    web_proc.consume(ctx.control.packet('send', {
+                        'data': dict(page_data, action='webui_open_page')
+                    }))
     if not getattr(ctx, 'flag_no_gui', False) and platform.system() == 'Windows':
         if (
             type(packet.key) is dict

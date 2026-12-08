@@ -208,3 +208,44 @@ def test_init_type_open_tx_turing_page_is_skipped_with_no_gui(monkeypatch, tmp_p
     ], no_gui=True)
 
     assert not any(name.startswith('txpage+') for _kind, name in harness.records['constructed'])
+
+
+def test_open_webview_page_respects_forward_webui_flag(monkeypatch):
+    from types import SimpleNamespace
+    from OlivOS.core.boot import bootControlAPI, bootRuntimeAPI
+
+    consumed = []
+
+    class FakeWebUI:
+        Proc_type = 'webUI'
+
+        def consume(self, packet):
+            consumed.append(packet)
+
+    ctx = bootRuntimeAPI.BootContext(
+        config={'models': {}},
+        control=SimpleNamespace(packet=lambda action, key: SimpleNamespace(action=action, key=key)),
+        queues={},
+    )
+    ctx.procs['webui'] = FakeWebUI()
+    monkeypatch.setattr(bootControlAPI.platform, 'system', lambda: 'Linux')
+
+    # 显式关闭 forward_webui 时，绝不转发到 WebUI 沙箱。
+    bootControlAPI.handle_open_webview_page(ctx, SimpleNamespace(key={
+        'target': {'action': 'init', 'name': 'forum_page'},
+        'data': {'title': 'OlivOS Forum', 'url': 'https://forum.olivos.run/', 'forward_webui': False},
+    }))
+    assert consumed == []
+
+    # 未关闭 forward_webui 时（包括名为 forum_page 的普通调用），保持原有转发行为。
+    bootControlAPI.handle_open_webview_page(ctx, SimpleNamespace(key={
+        'target': {'action': 'init', 'name': 'forum_page'},
+        'data': {'title': 'Plugin Forum', 'url': 'https://example.invalid/forum'},
+    }))
+    assert len(consumed) == 1
+    assert consumed[0].action == 'send'
+    assert consumed[0].key['data'] == {
+        'title': 'Plugin Forum',
+        'url': 'https://example.invalid/forum',
+        'action': 'webui_open_page',
+    }
