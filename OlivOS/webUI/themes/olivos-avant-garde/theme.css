@@ -19,7 +19,9 @@ box-shadow: none;
 :root[data-theme-id='olivos-avant-garde'] .account-split-menu,
 :root[data-theme-id='olivos-avant-garde'] .toast,
 :root[data-theme-id='olivos-avant-garde'] .notification-item,
-:root[data-theme-id='olivos-avant-garde'] .log-card {
+:root[data-theme-id='olivos-avant-garde'] .log-card,
+:root[data-theme-id='olivos-avant-garde'] .performance-fact,
+:root[data-theme-id='olivos-avant-garde'] .performance-fact-empty {
 --text: #006c98;
   --muted: rgba(0, 108, 152, 0.65);
   --control-text: #006c98;
@@ -315,4 +317,86 @@ color: rgba(255, 255, 255, 0.72);
 
 :root[data-theme-id='olivos-avant-garde'] #plugin-rows td {
 color: var(--text);
+}
+
+/* 配对修正：品牌蓝保持 #00a0ea，只处理白底白字与蓝底深色字。 */
+:root[data-theme-id='olivos-avant-garde'] .login-card {
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='olivos-avant-garde'] #page-scroll button.danger:not(:disabled),
+:root[data-theme-id='olivos-avant-garde'] #page-scroll .button-link.danger {
+  box-shadow: var(--button-glow);
+}
+
+:root[data-theme-id='olivos-avant-garde'] #page-scroll button.danger:hover:not(:disabled),
+:root[data-theme-id='olivos-avant-garde'] #page-scroll .button-link.danger:hover {
+  box-shadow: var(--button-glow-hover);
+}
+
+:root[data-theme-id='olivos-avant-garde'] #page-scroll button.danger:active:not(:disabled),
+:root[data-theme-id='olivos-avant-garde'] #page-scroll .button-link.danger:active {
+  transform: translate(2px, 2px);
+  box-shadow: var(--button-glow-active);
+}
+
+:root[data-theme-id='olivos-avant-garde'] .performance-view-value {
+  color: #ffffff;
+}
+
+:root[data-theme-id='olivos-avant-garde'] .performance-core-item,
+:root[data-theme-id='olivos-avant-garde'] .performance-volume-item,
+:root[data-theme-id='olivos-avant-garde'] .performance-interface-item {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+:root[data-theme-id='olivos-avant-garde'] .performance-core-value,
+:root[data-theme-id='olivos-avant-garde'] .performance-volume-value,
+:root[data-theme-id='olivos-avant-garde'] .performance-interface-value,
+:root[data-theme-id='olivos-avant-garde'] .performance-volume-meta,
+:root[data-theme-id='olivos-avant-garde'] .performance-interface-meta {
+  color: rgba(255, 255, 255, 0.92);
+}
+
+/* CPU 核心卡与磁盘卷卡是品牌蓝底，进度条填充若继续用品牌蓝会和卡片融为一体。 */
+:root[data-theme-id='olivos-avant-garde'] .performance-core-item .performance-meter,
+:root[data-theme-id='olivos-avant-garde'] .performance-volume-item .performance-meter {
+  background: rgba(0, 59, 85, 0.28);
+}
+
+:root[data-theme-id='olivos-avant-garde'] .performance-core-item .performance-meter-fill,
+:root[data-theme-id='olivos-avant-garde'] .performance-volume-item .performance-meter-fill {
+  background: #ffffff;
+}
+
+:root[data-theme-id='olivos-avant-garde'] input:disabled,
+:root[data-theme-id='olivos-avant-garde'] select:disabled,
+:root[data-theme-id='olivos-avant-garde'] textarea:disabled,
+:root[data-theme-id='olivos-avant-garde'] input[readonly],
+:root[data-theme-id='olivos-avant-garde'] textarea[readonly] {
+  opacity: 1;
+  background: #eaf9ff;
+  color: #006c98;
+}
+
+/* 窄宽度进程行：基类把背景切成品牌蓝，行内文字必须同步为白色。 */
+@media (max-width: 1100px) {
+  :root[data-theme-id='olivos-avant-garde']
+    .process-tree-list > .process-node > .process-branch > .process-row {
+    color: #ffffff;
+  }
+
+  :root[data-theme-id='olivos-avant-garde']
+    .process-tree-list > .process-node > .process-branch > .process-row .process-pid,
+  :root[data-theme-id='olivos-avant-garde']
+    .process-tree-list > .process-node > .process-branch > .process-row .process-meta {
+    color: rgba(255, 255, 255, 0.92);
+  }
+
+  :root[data-theme-id='olivos-avant-garde']
+    .process-tree-list > .process-node > .process-branch > .process-row .process-root-badge {
+    color: #ffffff;
+    border-color: rgba(255, 255, 255, 0.7);
+  }
 }

@@ -2124,6 +2124,42 @@ def test_avant_garde_theme_uses_white_cards_and_offset_glow(browser):
 
 
 @pytest.mark.browser
+def test_avant_garde_performance_meter_fill_contrasts_with_brand_cards(browser):
+    driver = browser.driver
+    browser.host.runtime['statistics'] = SimpleNamespace(
+        Proc_type='statistics', snapshot=statistics_snapshot,
+        process_tree_snapshot=process_tree_snapshot,
+        process_detail_snapshot=process_detail_snapshot)
+    driver.execute_script("OlivOSThemes.apply('olivos-avant-garde')")
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.documentElement.dataset.themeId === 'olivos-avant-garde'"))
+    browser.open_sidebar()
+    browser.click('[data-page="performance"]')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return state.page === 'performance' && !document.getElementById('performance-content').hidden"))
+    values = driver.execute_script("""
+        const selectors = [
+          '#performance-cpu-cores .performance-core-item',
+          '#performance-disk-volumes .performance-volume-item',
+        ];
+        return selectors.map((selector) => {
+          const item = document.querySelector(selector);
+          const meter = item.querySelector('.performance-meter');
+          const fill = item.querySelector('.performance-meter-fill');
+          return {
+            item: getComputedStyle(item).backgroundColor,
+            meter: getComputedStyle(meter).backgroundColor,
+            fill: getComputedStyle(fill).backgroundColor,
+          };
+        });
+    """)
+    for value in values:
+        assert value['item'] == 'rgb(0, 160, 234)', values
+        assert value['meter'] == 'rgba(0, 59, 85, 0.28)', values
+        assert value['fill'] == 'rgb(255, 255, 255)', values
+
+
+@pytest.mark.browser
 def test_avant_garde_segmented_and_toolbar_buttons_keep_contrast(browser):
     from selenium.webdriver.common.action_chains import ActionChains
 
