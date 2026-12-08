@@ -1153,6 +1153,7 @@ def test_notification_cards_and_toasts_use_inset_accent_bars(browser):
     for theme_id in (
         'classic', 'fluent', 'console', 'dashboard', 'olivos-tech',
         'olivos-neo-brutalism', 'olivos-avant-garde', 'dense-ai', 'dense-ai-plus',
+        'prts',
     ):
         driver.execute_script(
             "OlivOSThemes.apply(arguments[0]); notify('侧条样式通知 ' + arguments[0])", theme_id)
@@ -1359,15 +1360,15 @@ def test_theme_page_switches_builtin_themes_and_modes(browser):
     assert [card['id'] for card in cards] == [
         'classic', 'olivos-avant-garde', 'fluent', 'olivos-tech',
         'olivos-neo-brutalism', 'dashboard', 'console', 'dense-ai', 'dense-ai-plus',
-        'tactical-terminal',
+        'tactical-terminal', 'prts',
     ]
     assert [card['name'] for card in cards] == [
         '经典', '青果先锋', 'Fluent', '青果科技', '青果新粗野派', '仪表', '终端', '浓郁智能', '真·浓郁智能',
-        '战术终端',
+        '战术终端', 'PRTS 终端',
     ]
     assert cards[0]['checked'] == 'true'
     assert [card['darkOnly'] for card in cards] == [
-        'false', 'false', 'false', 'false', 'false', 'true', 'true', 'true', 'false', 'true',
+        'false', 'false', 'false', 'false', 'false', 'true', 'true', 'true', 'false', 'true', 'true',
     ]
 
     browser.click('#theme-list .theme-card[data-theme-id="console"]')
@@ -1496,6 +1497,7 @@ def test_theme_descriptions_are_localized(browser):
         '我去，一眼AI！',
         '听说浓郁智能 AI 味不足？',
         '部署状态正常，等待下一步指令',
+        '博士，系统已就绪。',
     ]
     driver.execute_script("document.querySelector('#sidebar [data-language-toggle]').click()")
     browser.wait.until(lambda _: driver.execute_script(
@@ -1511,6 +1513,7 @@ def test_theme_descriptions_are_localized(browser):
         'Yes, indeed. It is called AI.',
         'Think Dense AI was not AI enough?',
         'Deployment status nominal. Awaiting the next order.',
+        'Doctor, the system is ready.',
     ])
     assert browser.text(
         '#theme-list .theme-card[data-theme-id="dense-ai-plus"] .theme-card-name') == 'Dense AI Plus'
@@ -2007,6 +2010,7 @@ def test_theme_previews_show_component_details(browser):
         'dense-ai': '16px',
         'dense-ai-plus': '18px',
         'tactical-terminal': '2px',
+        'prts': '0px',
     }
     assert [preview['id'] for preview in previews] == list(radii), previews
     for preview in previews:
@@ -2041,6 +2045,7 @@ def test_theme_tokens_drive_shapes_and_fonts(browser):
         'dense-ai': ('10px', '16px', 'Segoe UI'),
         'dense-ai-plus': ('999px', '24px', 'Segoe UI'),
         'tactical-terminal': ('0px', '2px', 'Bahnschrift'),
+        'prts': ('0px', '0px', 'Bahnschrift'),
     }
     for theme_id, (segmented, surface, font_marker) in expectations.items():
         browser.click(f'#theme-list .theme-card[data-theme-id="{theme_id}"]')
@@ -2188,7 +2193,7 @@ def test_tech_theme_cards_keep_complete_selection_outline(browser):
           selectedChecked: selected.getAttribute('aria-checked'),
         };
     """)
-    assert len(values['clips']) == 10, values
+    assert len(values['clips']) == 11, values
     assert set(values['clips']) == {'none'}, values
     assert values['selectedBorder'] == '1px', values
     assert values['selectedShadow'] != 'none' and 'inset' in values['selectedShadow'], values
@@ -3444,6 +3449,7 @@ def test_theme_component_tokens_are_themed(browser):
         'dense-ai': ('#080a18', '#0b0e1f', '#22d3ee', '#f8faff'),
         'dense-ai-plus': ('#f4f8ffcc', '#dfe9f8', '#3275cb', '#ffffff'),
         'tactical-terminal': ('#0a0f1e', 'transparent', '#1cc3e6', '#ffffff'),
+        'prts': ('#0b0c0d', '#141516', '#18d1ff', '#f0f0f0'),
     }
     for theme_id, (sidebar, segmented, chart, switch) in expectations.items():
         browser.click(f'#theme-list .theme-card[data-theme-id="{theme_id}"]')
@@ -3488,6 +3494,7 @@ def test_theme_navigation_indicator_uses_theme_tokens(browser):
         'dense-ai': ('2px', '2px'),
         'dense-ai-plus': ('3px', '999px'),
         'tactical-terminal': ('3px', '0px'),
+        'prts': ('2px', '0px'),
     }
     for theme_id, (width, radius) in expectations.items():
         browser.click(f'#theme-list .theme-card[data-theme-id="{theme_id}"]')

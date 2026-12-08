@@ -1,0 +1,718 @@
+/* theme: prts */
+
+/* PRTS 终端：黑白灰为体、青为用；直角、细框、色条、角标与半调网点。
+   整体为深色终端，浅色纸面组件全部重映射为深灰表面。 */
+
+:root[data-theme-id='prts'] body {
+  background-attachment: fixed;
+}
+
+/* ===== 顶栏：黑色终端框 ===== */
+:root[data-theme-id='prts'] #shell > main > header {
+  background: #0b0c0d;
+  border-bottom-color: #2f3133;
+  box-shadow: inset 0 -1px 0 #18d1ff38;
+}
+
+:root[data-theme-id='prts'] #shell > main > header::before {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.16) 1px, transparent 1.4px);
+  background-position: 0 1px;
+  background-size: 6px 6px;
+  content: '';
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent 52%, #000 100%);
+  mask-image: linear-gradient(90deg, transparent 52%, #000 100%);
+}
+
+:root[data-theme-id='prts'] #shell > main > header > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* ===== 侧栏 ===== */
+:root[data-theme-id='prts'] :is(aside, .sidebar-head, .sidebar-footer) {
+  background-color: #0b0c0d;
+  background-image: none;
+  border-color: #2f3133;
+}
+
+:root[data-theme-id='prts'] aside .brand-logo {
+  border: 1px solid #4a4c4f;
+  border-radius: 0;
+  background: #141516;
+}
+
+:root[data-theme-id='prts'] #navigation {
+  counter-reset: prts-nav;
+}
+
+:root[data-theme-id='prts'] #navigation::before {
+  flex: 0 0 auto;
+  margin: 2px 8px 4px;
+  color: #18d1ff;
+  content: '// MAIN';
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.16em;
+}
+
+:root[data-theme-id='prts'] #navigation button {
+  padding-right: 34px;
+  color: var(--muted);
+}
+
+:root[data-theme-id='prts'] #navigation button:hover:not(:disabled, .active) {
+  color: var(--text);
+}
+
+:root[data-theme-id='prts'] #navigation button::after {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  color: #6f7071;
+  content: counter(prts-nav, decimal-leading-zero);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  transform: translateY(-50%);
+  counter-increment: prts-nav;
+}
+
+:root[data-theme-id='prts'] #navigation button.active {
+  border-color: transparent;
+  background: rgba(24, 209, 255, 0.10);
+  color: #18d1ff;
+  font-weight: 700;
+}
+
+:root[data-theme-id='prts'] #navigation button.active::after {
+  color: #18d1ff;
+  opacity: 0.7;
+}
+
+:root[data-theme-id='prts'] #navigation .nav-badge {
+  right: 38px;
+  border-radius: 0;
+  background: #18d1ff;
+  color: #000000;
+}
+
+:root[data-theme-id='prts'] #plugin-navigation::before {
+  display: block;
+  margin: 4px 8px;
+  color: #18d1ff;
+  content: '// AUX';
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.16em;
+}
+
+:root[data-theme-id='prts'] .sidebar-footer::before {
+  margin-bottom: 4px;
+  color: #18d1ff;
+  content: '// PRTS SYSTEM';
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.14em;
+}
+
+:root[data-theme-id='prts'] .performance-category {
+  border-radius: 0;
+  color: var(--muted);
+}
+
+:root[data-theme-id='prts'] .performance-category:hover:not(:disabled, .active) {
+  color: var(--text);
+}
+
+:root[data-theme-id='prts'] .performance-category.active {
+  border-color: transparent;
+  background: rgba(24, 209, 255, 0.10);
+  box-shadow: inset 2px 0 0 #18d1ff;
+  color: #18d1ff;
+  font-weight: 700;
+}
+
+/* ===== 标题与文本 ===== */
+:root[data-theme-id='prts'] #page-title {
+  color: #f0f0f0;
+  font-family: var(--font-display);
+  font-weight: 800;
+  letter-spacing: 0.03em;
+}
+
+:root[data-theme-id='prts'] :is(.section-heading h2, .theme-section h2, .theme-toolbar) {
+  color: #f0f0f0;
+  font-family: var(--font-display);
+  letter-spacing: 0.04em;
+}
+
+:root[data-theme-id='prts'] :is(.card strong, .metric-card .metric-value) {
+  color: #f0f0f0;
+  font-family: var(--font-display);
+  font-weight: 800;
+  letter-spacing: 0;
+}
+
+:root[data-theme-id='prts'] #status-cards .card > span:first-child {
+  color: var(--muted);
+  font-family: var(--font-mono-ui);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+/* ===== 面板 ===== */
+:root[data-theme-id='prts'] .panel {
+  border-color: #2f3133;
+  background-color: #1a1b1c;
+  background-image: none;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035), 0 4px 14px rgba(0, 0, 0, 0.5);
+}
+
+:root[data-theme-id='prts'] .panel-heading h3 {
+  color: #f0f0f0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+:root[data-theme-id='prts'] .panel-heading h3::before {
+  display: inline-block;
+  width: 4px;
+  height: 0.9em;
+  margin-right: 8px;
+  background: #18d1ff;
+  content: '';
+  vertical-align: -0.08em;
+}
+
+:root[data-theme-id='prts'] .panel-heading h3::after {
+  margin-left: 8px;
+  color: #18d1ff;
+  content: '// SYSTEM';
+  font-family: var(--font-mono-ui);
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  opacity: 0.7;
+  white-space: nowrap;
+}
+
+/* ===== 状态卡与指标卡 ===== */
+:root[data-theme-id='prts'] #status-cards .card {
+  position: relative;
+  overflow: hidden;
+  border-color: #2f3133;
+  background: #141516;
+}
+
+:root[data-theme-id='prts'] #status-cards .card::before {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 2px;
+  background: #18d1ff;
+  content: '';
+}
+
+:root[data-theme-id='prts'] #status-cards .card:nth-child(2n)::before {
+  background: #18d1ff;
+}
+
+:root[data-theme-id='prts'] #status-cards .card::after {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 0;
+  height: 0;
+  border-style: solid;
+  border-width: 0 0 10px 10px;
+  border-color: transparent transparent #18d1ff40 transparent;
+  content: '';
+}
+
+:root[data-theme-id='prts'] .cards .card {
+  border-color: #2f3133;
+  background: #141516;
+}
+
+:root[data-theme-id='prts'] .metric-card {
+  border-color: #2f3133;
+  background: #141516;
+}
+
+/* ===== 图表 ===== */
+:root[data-theme-id='prts'] .statistics-chart {
+  border: 1px solid #2f3133;
+  background-color: #0b0c0d;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(180deg, #121314, #090a0a);
+  background-size: 10% 32px, 32px 100%, auto;
+  box-shadow: inset 0 0 0 1px #18d1ff0f;
+}
+
+:root[data-theme-id='prts'] .statistics-chart::before,
+:root[data-theme-id='prts'] .statistics-chart::after {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  content: '';
+  pointer-events: none;
+}
+
+:root[data-theme-id='prts'] .statistics-chart::before {
+  top: 6px;
+  left: 6px;
+  border-top: 1px solid #18d1ff;
+  border-left: 1px solid #18d1ff;
+}
+
+:root[data-theme-id='prts'] .statistics-chart::after {
+  right: 6px;
+  bottom: 6px;
+  border-right: 1px solid #4a4c4f;
+  border-bottom: 1px solid #4a4c4f;
+}
+
+:root[data-theme-id='prts'] .chart-tooltip {
+  border-color: #18d1ff;
+  border-radius: 0;
+  background: #1a1b1c;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
+}
+
+/* ===== 表格 ===== */
+:root[data-theme-id='prts'] :is(th, td) {
+  border-bottom-color: #2f3133;
+}
+
+:root[data-theme-id='prts'] th {
+  background: #232425;
+  color: #c9c9c9;
+  font-family: var(--font-mono-ui);
+  font-size: 10px;
+  letter-spacing: 0.10em;
+  text-transform: uppercase;
+}
+
+:root[data-theme-id='prts'] tbody tr:nth-child(even) {
+  background: #171819;
+}
+
+:root[data-theme-id='prts'] tbody tr:hover {
+  background: rgba(24, 209, 255, 0.06);
+}
+
+/* ===== 性能页 ===== */
+:root[data-theme-id='prts'] .performance-fact-grid {
+  background: #2f3133;
+}
+
+:root[data-theme-id='prts'] .performance-fact {
+  border-color: #2f3133;
+  background: #1a1b1c;
+}
+
+:root[data-theme-id='prts'] .performance-fact-empty {
+  color: var(--muted);
+  background: #141516;
+}
+
+/* ===== 主题卡 / 日志 / 通知 / 弹层 ===== */
+:root[data-theme-id='prts'] .theme-card {
+  position: relative;
+  border-color: #2f3133;
+  background: #1a1b1c;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+}
+
+:root[data-theme-id='prts'] .theme-card:hover:not(:disabled),
+:root[data-theme-id='prts'] .theme-card:focus-visible {
+  border-color: #18d1ff;
+}
+
+:root[data-theme-id='prts'] .theme-card[aria-checked='true'] {
+  border-color: #18d1ff;
+  box-shadow: inset 0 0 0 1px #18d1ff, 0 4px 14px rgba(0, 0, 0, 0.45);
+}
+
+:root[data-theme-id='prts'] .theme-card[aria-checked='true']::before {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-style: solid;
+  border-width: 10px 10px 0 0;
+  border-color: #18d1ff transparent transparent transparent;
+  content: '';
+  pointer-events: none;
+}
+
+:root[data-theme-id='prts'] .theme-card-name {
+  color: #f0f0f0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+:root[data-theme-id='prts'] .theme-card-desc {
+  color: var(--muted);
+}
+
+:root[data-theme-id='prts'] .theme-card-badge {
+  border-color: #4a4c4f;
+  border-radius: 0;
+  background: #2d2e30;
+  color: #c9c9c9;
+  font-family: var(--font-mono-ui);
+  font-size: 9px;
+  letter-spacing: 0.06em;
+}
+
+:root[data-theme-id='prts'] .theme-card-check {
+  border-radius: 0;
+  background: #18d1ff;
+  color: #000000;
+}
+
+:root[data-theme-id='prts'] .log-card {
+  border-color: #2f3133;
+  border-left: 3px solid var(--log-level-color);
+  background: #141516;
+}
+
+:root[data-theme-id='prts'] .log-card-level {
+  border-radius: 0;
+  font-family: var(--font-mono-ui);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+}
+
+:root[data-theme-id='prts'] :is(.notification-item, .toast) {
+  border-color: #2f3133;
+  border-radius: 0;
+  background: #1a1b1c;
+}
+
+:root[data-theme-id='prts'] :is(dialog, .select-menu, .account-split-menu, .terminal-options-panel) {
+  border-color: #4a4c4f;
+  border-radius: 0;
+  background: #1a1b1c;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65);
+}
+
+:root[data-theme-id='prts'] dialog::backdrop {
+  background: rgba(0, 0, 0, 0.72);
+}
+
+:root[data-theme-id='prts'] .select-menu-option:hover {
+  background: #232425;
+}
+
+:root[data-theme-id='prts'] .select-menu-option::after {
+  color: #18d1ff;
+}
+
+/* ===== 按钮与分段控件 ===== */
+:root[data-theme-id='prts'] :is(button.primary, .button-link.primary) {
+  border-color: #18d1ff;
+  background: #18d1ff;
+  color: #000000;
+  font-weight: 700;
+  box-shadow: none;
+}
+
+:root[data-theme-id='prts'] :is(button.primary:hover:not(:disabled), .button-link.primary:hover) {
+  border-color: #7ee5ff;
+  background: #7ee5ff;
+  color: #000000;
+}
+
+:root[data-theme-id='prts'] .segmented-switch,
+:root[data-theme-id='prts'] .performance-window-switch {
+  border-color: #2f3133;
+  border-radius: 0;
+  background: #141516;
+  box-shadow: none;
+}
+
+:root[data-theme-id='prts'] :is(
+  .segmented-switch button.active,
+  .segmented-switch button[aria-pressed='true'],
+  .segmented-switch button[aria-selected='true'],
+  .performance-window-switch button.active
+) {
+  border-radius: 0;
+  background: #18d1ff;
+  color: #000000;
+  font-weight: 700;
+  box-shadow: none;
+}
+
+/* 专用主题下模式按钮全部禁用；保持禁用态的辨识度，同时让未选项仍然可读 */
+:root[data-theme-id='prts'] #theme-mode-switch button:disabled {
+  opacity: 0.78;
+}
+
+:root[data-theme-id='prts'] #theme-mode-switch button:disabled:not(.active):not([aria-pressed='true']):not([aria-selected='true']) {
+  color: #b1b1b1;
+}
+
+/* ===== 终端页 ===== */
+:root[data-theme-id='prts'] :is(.performance-categories, .terminal-picker, .terminal-drawer) {
+  border-color: #2f3133;
+  background-color: #0b0c0d;
+  background-image: none;
+}
+
+:root[data-theme-id='prts'] .terminal-drawer-list button[aria-selected='true'] {
+  border-color: transparent;
+  background: rgba(24, 209, 255, 0.10);
+  box-shadow: inset 2px 0 0 #18d1ff;
+  color: #18d1ff;
+}
+
+:root[data-theme-id='prts'] #plugin-links .plugin-link-entry.active {
+  border-color: transparent;
+  background: rgba(24, 209, 255, 0.10);
+  box-shadow: inset 2px 0 0 #18d1ff;
+  color: #18d1ff;
+}
+
+:root[data-theme-id='prts'] #terminal-form {
+  position: relative;
+}
+
+:root[data-theme-id='prts'] #terminal-form::before {
+  position: absolute;
+  top: -10px;
+  right: 0;
+  left: 0;
+  height: 6px;
+  background: repeating-linear-gradient(-45deg, #ffd800 0 6px, #141516 6px 12px);
+  content: '';
+}
+
+:root[data-theme-id='prts'] #terminal-form > input,
+:root[data-theme-id='prts'] #terminal-input {
+  font-family: var(--font-mono-cn);
+}
+
+:root[data-theme-id='prts'] #log-output {
+  border-color: #2f3133;
+  background: #0b0c0d;
+}
+
+:root[data-theme-id='prts'] #log-output .log-card {
+  border-color: #262729;
+  background: #141516;
+  box-shadow: none;
+}
+
+:root[data-theme-id='prts'] #log-output .log-line {
+  font-family: var(--font-mono-cn);
+}
+
+/* ===== 插件页与预览 ===== */
+:root[data-theme-id='prts'] #plugin-frame-container iframe {
+  border-color: #2f3133;
+  background: #141516;
+}
+
+:root[data-theme-id='prts'] .theme-preview {
+  background-color: #0b0c0d;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+  background-size: 7px 7px;
+}
+
+[data-theme-preview='prts'] .theme-preview {
+  box-shadow: inset 0 0 0 1px rgba(24, 209, 255, 0.22);
+}
+
+[data-theme-preview='prts'] .theme-preview-button {
+  box-shadow: none;
+}
+
+/* ===== 主题自有 HUD ===== */
+:root[data-theme-id='prts'] body {
+  isolation: isolate;
+}
+
+:root[data-theme-id='prts'] .prts-atmosphere {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+:root[data-theme-id='prts'] .prts-atmosphere::before {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size: 7px 7px;
+  content: '';
+  -webkit-mask-image: radial-gradient(ellipse at 80% 20%, #000 0%, transparent 62%);
+  mask-image: radial-gradient(ellipse at 80% 20%, #000 0%, transparent 62%);
+}
+
+:root[data-theme-id='prts'] .prts-atmosphere::after {
+  position: absolute;
+  inset: 0;
+  background:
+    repeating-linear-gradient(0deg, transparent 0 3px, rgba(0, 0, 0, 0.18) 3px 4px),
+    radial-gradient(ellipse at center, transparent 52%, rgba(0, 0, 0, 0.5) 100%);
+  content: '';
+  opacity: 0.35;
+}
+
+:root[data-theme-id='prts'] .prts-top-hud {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+  color: var(--muted);
+  font-family: var(--font-mono-ui);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+}
+
+:root[data-theme-id='prts'] .prts-top-hud b {
+  color: #f0f0f0;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+}
+
+:root[data-theme-id='prts'] .prts-status-dot {
+  width: 6px;
+  height: 6px;
+  background: #18d1ff;
+  box-shadow: 0 0 0 2px rgba(24, 209, 255, 0.18);
+}
+
+:root[data-theme-id='prts'] .prts-top-hud[data-state='sync'] .prts-status-dot {
+  background: #ffd800;
+  box-shadow: 0 0 0 2px rgba(255, 216, 0, 0.16);
+}
+
+:root[data-theme-id='prts'] .prts-top-hud[data-state='lost'] .prts-status-dot {
+  background: #ff5c5c;
+  box-shadow: 0 0 0 2px rgba(255, 92, 92, 0.16);
+}
+
+:root[data-theme-id='prts'] .prts-clock {
+  color: #6f7071;
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-theme-id='prts'] #connection {
+  display: none;
+}
+
+:root[data-theme-id='prts'] #shell > main > header .page-heading {
+  position: relative;
+}
+
+:root[data-theme-id='prts'] .prts-eyebrow {
+  position: absolute;
+  bottom: calc(100% + 2px);
+  left: 52px;
+  color: #18d1ff;
+  font-family: var(--font-mono-ui);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  line-height: 1.2;
+  text-transform: uppercase;
+  pointer-events: none;
+}
+
+:root[data-theme-id='prts'] .prts-alert-strip {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 calc(-1 * var(--page-padding-inline)) 16px;
+  padding: 8px calc(var(--page-padding-inline) + 12px);
+  border-left: 3px solid #18d1ff;
+  background: #141516;
+  color: #c9c9c9;
+  font-family: var(--font-mono-ui);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+}
+
+:root[data-theme-id='prts'] .prts-alert-tag {
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  background: #18d1ff;
+  color: #000000;
+  font-weight: 700;
+  letter-spacing: 0.10em;
+}
+
+:root[data-theme-id='prts'] .prts-alert-message {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+:root[data-theme-id='prts'] .prts-page-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 18px;
+  padding-top: 8px;
+  border-top: 1px solid #2f3133;
+  color: #9a9a9a;
+  font-family: var(--font-mono-ui);
+  font-size: 9px;
+  letter-spacing: 0.12em;
+}
+
+/* 侧栏折叠态：编号、分组标签与页脚标记不占位 */
+:root[data-theme-id='prts'] #shell[data-sidebar-collapsed='true'] #navigation::before,
+:root[data-theme-id='prts'] #shell[data-sidebar-collapsed='true'] #plugin-navigation::before,
+:root[data-theme-id='prts'] #shell[data-sidebar-collapsed='true'] #navigation button::after,
+:root[data-theme-id='prts'] #shell[data-sidebar-collapsed='true'] .sidebar-footer::before {
+  display: none;
+}
+
+:root[data-theme-id='prts'] #shell[data-sidebar-collapsed='true'] #navigation button {
+  padding-right: 0;
+}
+
+:root[data-theme-id='prts'] #shell[data-sidebar-collapsed='true'] #navigation .nav-badge {
+  right: 8px;
+}
+
+@media (max-width: 1100px) {
+  :root[data-theme-id='prts'] .prts-top-hud {
+    display: none;
+  }
+
+  :root[data-theme-id='prts'] #connection {
+    display: inline-block;
+  }
+}
+
+@media (max-width: 800px) {
+  :root[data-theme-id='prts'] .prts-top-hud {
+    display: none;
+  }
+
+  :root[data-theme-id='prts'] .prts-eyebrow {
+    display: none;
+  }
+
+  :root[data-theme-id='prts'] .prts-alert-strip {
+    display: none;
+  }
+}
