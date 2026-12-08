@@ -20,6 +20,15 @@
       'zh-CN': 'ALL SYSTEMS NOMINAL // 部署状态正常，等待下一步指令。',
       'en-US': 'ALL SYSTEMS NOMINAL // DEPLOYMENT NOMINAL. AWAITING NEXT ORDER.',
     },
+    eventLog: { 'zh-CN': '事件日志', 'en-US': 'EVENT LOG' },
+    themeModules: { 'zh-CN': '主题模块', 'en-US': 'THEME MODULES' },
+    command: { 'zh-CN': '命令台', 'en-US': 'COMMAND CONSOLE' },
+    emptyLog: { 'zh-CN': 'NO SIGNAL // 等待日志流', 'en-US': 'NO SIGNAL // WAITING FOR LOG STREAM' },
+    errorLog: { 'zh-CN': 'LOG LINK LOST // 日志读取失败', 'en-US': 'LOG LINK LOST // UNABLE TO READ LOGS' },
+    commandPlaceholder: { 'zh-CN': '输入终端指令', 'en-US': 'Enter a terminal command' },
+    openTerminal: { 'zh-CN': '打开终端', 'en-US': 'Open terminal' },
+    checkUpdate: { 'zh-CN': '检查更新', 'en-US': 'Check updates' },
+    access: { 'zh-CN': '访问级别 // 03 · 操作员', 'en-US': 'ACCESS LEVEL // 03 · OPERATOR' },
   };
   const footerPages = new Set(['dashboard', 'accounts', 'notifications', 'themes', 'plugins']);
   const levelNames = {
@@ -43,6 +52,18 @@
   let logList = null;
   let logTimer = null;
   let logRequest = 0;
+  let logLoading = false;
+  let logState = 'empty';
+  let logItems = [];
+  let eventTitle = null;
+  let themesTitle = null;
+  let commandTitle = null;
+  let commandInput = null;
+  let commandSubmit = null;
+  let commandUpdate = null;
+  let commandNote = null;
+  let commandTimer = null;
+  let currentContext = null;
   let cardObserver = null;
   let cardFrame = null;
   let currentPage = null;
@@ -79,6 +100,11 @@
     if (host) host.append(pageFooter);
   }
 
+  function localeText(key) {
+    const value = copy[key];
+    return currentContext ? currentContext.localize(value) : value['zh-CN'];
+  }
+
   function extraHead(title, code) {
     const head = document.createElement('div');
     head.className = 'tt-extra-head';
@@ -91,23 +117,29 @@
   }
 
   function logTime(value) {
+    if (typeof value === 'string') {
+      const match = value.match(/(\d{1,2}:\d{2}:\d{2})/);
+      if (match) return match[1];
+    }
     const number = Number(value);
     if (!Number.isFinite(number) || number <= 0) return '--:--:--';
     const date = new Date(number > 1e12 ? number : number * 1000);
     return date.toLocaleTimeString('en-GB', { hour12: false });
   }
 
-  function renderLogs(items) {
+  function renderLogs(items, state = 'items') {
     if (!logList) return;
+    logState = state;
+    logItems = Array.isArray(items) ? items : [];
     logList.replaceChildren();
-    if (!items.length) {
+    if (state === 'error' || !logItems.length) {
       const empty = document.createElement('div');
       empty.className = 'tt-log-empty';
-      empty.textContent = 'NO SIGNAL // 等待日志流';
+      empty.textContent = localeText(state === 'error' ? 'errorLog' : 'emptyLog');
       logList.append(empty);
       return;
     }
-    for (const item of items.slice(0, 6)) {
+    for (const item of logItems.slice(-6)) {
       const line = document.createElement('div');
       line.className = 'tt-log-line';
       line.dataset.level = String(item.level ?? '');
@@ -126,14 +158,18 @@
   }
 
   async function loadLogs() {
-    if (currentPage !== 'dashboard' || !logList || typeof window.api !== 'function') return;
+    if (currentPage !== 'dashboard' || !logList || logLoading ||
+        typeof window.api !== 'function') return;
     const request = ++logRequest;
+    logLoading = true;
     try {
-      const result = await window.api('/api/logs?level=&limit=6');
+      const result = await window.api('/api/logs?level=&tail=6');
       if (request !== logRequest || currentPage !== 'dashboard') return;
       renderLogs(Array.isArray(result?.items) ? result.items : []);
     } catch {
-      if (request === logRequest) renderLogs([]);
+      if (request === logRequest && currentPage === 'dashboard') renderLogs([], 'error');
+    } finally {
+      if (request === logRequest) logLoading = false;
     }
   }
 
@@ -218,7 +254,8 @@
   function buildThemesPanel() {
     const panel = document.createElement('section');
     panel.className = 'tt-theme-panel';
-    panel.append(extraHead('主题模块', '// 03 INSTALLED'));
+    panel.append(extraHead('', '// 03 INSTALLED'));
+    themesTitle = panel.querySelector('.tt-extra-head strong');
     const list = document.createElement('div');
     list.className = 'tt-theme-list';
     const themes = window.OlivOSThemes?.list?.() || [];
@@ -253,43 +290,45 @@
   function buildCommandPanel() {
     const panel = document.createElement('section');
     panel.className = 'tt-command-panel';
-    panel.append(extraHead('命令台', '// COMMAND CONSOLE'));
+    panel.append(extraHead('', '// COMMAND CONSOLE'));
+    commandTitle = panel.querySelector('.tt-extra-head strong');
     const form = document.createElement('form');
     form.className = 'tt-command-form';
-    const field = document.createElement('label');
+    const field = document.createElement('div');
     field.className = 'tt-command-field';
-    const input = document.createElement('input');
-    input.type = 'text';
-    input.placeholder = '输入指令或搜索账号 / 插件';
-    input.autocomplete = 'off';
-    field.append(input);
+    commandInput = document.createElement('input');
+    commandInput.type = 'text';
+    commandInput.autocomplete = 'off';
+    field.append(commandInput);
     const actions = document.createElement('div');
     actions.className = 'tt-command-actions';
-    const submit = document.createElement('button');
-    submit.type = 'submit';
-    submit.className = 'primary';
-    submit.textContent = '打开终端';
-    const update = document.createElement('button');
-    update.type = 'button';
-    update.textContent = '检查更新';
-    update.addEventListener('click', () => document.getElementById('check-update')?.click());
-    const note = document.createElement('span');
-    note.className = 'tt-command-note';
-    note.textContent = 'ACCESS LEVEL // 03 · OPERATOR';
-    actions.append(submit, update);
-    form.append(field, actions, note);
+    commandSubmit = document.createElement('button');
+    commandSubmit.type = 'submit';
+    commandSubmit.className = 'primary';
+    commandUpdate = document.createElement('button');
+    commandUpdate.type = 'button';
+    commandUpdate.addEventListener('click', () => document.getElementById('check-update')?.click());
+    commandNote = document.createElement('span');
+    commandNote.className = 'tt-command-note';
+    actions.append(commandSubmit, commandUpdate);
+    form.append(field, actions, commandNote);
     form.addEventListener('submit', (event) => {
       event.preventDefault();
-      const value = input.value.trim();
+      const value = commandInput.value.trim();
+      if (commandTimer !== null) window.clearTimeout(commandTimer);
       document.querySelector('[data-page="terminals"]')?.click();
-      window.setTimeout(() => {
+      commandTimer = window.setTimeout(() => {
+        commandTimer = null;
+        if (!dashboardExtra) return;
         const terminal = document.getElementById('terminal-input');
         if (!terminal) return;
-        if (value) {
+        if (value && !terminal.value.trim()) {
           terminal.value = value;
           terminal.dispatchEvent(new Event('input', { bubbles: true }));
+          terminal.focus();
+        } else if (!value && document.activeElement !== terminal) {
+          terminal.focus();
         }
-        terminal.focus();
       }, 160);
     });
     panel.append(form);
@@ -304,7 +343,8 @@
 
     const logPanel = document.createElement('section');
     logPanel.className = 'tt-log-panel';
-    logPanel.append(extraHead('事件日志', '// LIVE'));
+    logPanel.append(extraHead('', '// LIVE'));
+    eventTitle = logPanel.querySelector('.tt-extra-head strong');
     logList = document.createElement('div');
     logList.className = 'tt-log-list';
     logPanel.append(logList);
@@ -314,11 +354,27 @@
     lower.append(buildThemesPanel(), buildCommandPanel());
     dashboardExtra.append(logPanel, lower);
     dashboard.append(dashboardExtra);
-    renderLogs([]);
+    renderLogs([], 'empty');
+  }
+
+  function localizeDashboard(context) {
+    if (eventTitle) eventTitle.textContent = context.localize(copy.eventLog);
+    if (themesTitle) themesTitle.textContent = context.localize(copy.themeModules);
+    if (commandTitle) commandTitle.textContent = context.localize(copy.command);
+    if (commandInput) {
+      const label = context.localize(copy.commandPlaceholder);
+      commandInput.placeholder = label;
+      commandInput.setAttribute('aria-label', label);
+    }
+    if (commandSubmit) commandSubmit.textContent = context.localize(copy.openTerminal);
+    if (commandUpdate) commandUpdate.textContent = context.localize(copy.checkUpdate);
+    if (commandNote) commandNote.textContent = context.localize(copy.access);
+    if (logState !== 'items') renderLogs([], logState);
   }
 
   function render(context) {
     currentPage = context.page;
+    currentContext = context;
     if (pageTitle) {
       const code = `OPS / ${pageCodes[context.page] || 'TACTICAL / 00'}`;
       pageTitle.dataset.ttEyebrow = code;
@@ -329,6 +385,7 @@
       alertTag.textContent = context.localize(copy.tag);
       alertMessage.textContent = context.localize(copy.alert);
     }
+    localizeDashboard(context);
     syncLogTimer(context.page);
     placeFooter(context.page);
   }
@@ -421,7 +478,12 @@
         window.clearInterval(logTimer);
         logTimer = null;
       }
+      if (commandTimer !== null) {
+        window.clearTimeout(commandTimer);
+        commandTimer = null;
+      }
       logRequest += 1;
+      logLoading = false;
       if (cardFrame !== null) {
         cancelAnimationFrame(cardFrame);
         cardFrame = null;
@@ -449,8 +511,18 @@
       pageFooter = null;
       dashboardExtra = null;
       logList = null;
+      eventTitle = null;
+      themesTitle = null;
+      commandTitle = null;
+      commandInput = null;
+      commandSubmit = null;
+      commandUpdate = null;
+      commandNote = null;
+      currentContext = null;
       connectionSource = null;
       currentPage = null;
+      logState = 'empty';
+      logItems = [];
     },
   };
 })();

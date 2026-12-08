@@ -1153,7 +1153,6 @@ def test_notification_cards_and_toasts_use_inset_accent_bars(browser):
     for theme_id in (
         'classic', 'fluent', 'console', 'dashboard', 'olivos-tech',
         'olivos-neo-brutalism', 'olivos-avant-garde', 'dense-ai', 'dense-ai-plus',
-        'tactical-terminal',
     ):
         driver.execute_script(
             "OlivOSThemes.apply(arguments[0]); notify('侧条样式通知 ' + arguments[0])", theme_id)
@@ -1608,6 +1607,79 @@ def test_tactical_terminal_header_dividers_align_across_viewport_heights(browser
 
 
 @pytest.mark.browser
+def test_tactical_terminal_dashboard_logs_and_copy_follow_host(browser):
+    driver = browser.driver
+    driver.execute_script("""
+        window.__ttOriginalApi = window.api;
+        window.__ttLogCalls = [];
+        window.api = async (path) => {
+          window.__ttLogCalls.push(path);
+          return {items: Array.from({length: 8}, (_, index) => ({
+            level: 2,
+            time: `2026-12-09 05:22:0${index + 1}`,
+            op_text: `LOG ${index}`,
+          }))};
+        };
+    """)
+    try:
+        driver.execute_script("OlivOSThemes.apply('tactical-terminal')")
+        browser.wait.until(lambda _: driver.execute_script(
+            "return document.documentElement.dataset.themeId === 'tactical-terminal'"))
+        browser.wait.until(lambda _: driver.execute_script(
+            "return document.querySelectorAll('.tt-log-line').length === 6"))
+        values = driver.execute_script("""
+            return {
+              call: window.__ttLogCalls.at(-1),
+              first: document.querySelector('.tt-log-message').textContent,
+              last: [...document.querySelectorAll('.tt-log-message')].at(-1).textContent,
+              time: document.querySelector('.tt-log-time').textContent,
+            };
+        """)
+        assert 'tail=6' in values['call'], values
+        assert values['first'] == 'LOG 2', values
+        assert values['last'] == 'LOG 7', values
+        assert values['time'] == '05:22:03', values
+
+        driver.execute_script("OlivOSI18N.setLanguage('en-US')")
+        browser.wait.until(lambda _: driver.execute_script(
+            "return document.documentElement.lang === 'en-US'"))
+        browser.wait.until(lambda _: driver.execute_script(
+            "return document.querySelector('.tt-command-panel .tt-extra-head strong')"
+            ".textContent === 'COMMAND CONSOLE'"))
+        localized = driver.execute_script("""
+            const input = document.querySelector('.tt-command-field input');
+            return {
+              event: document.querySelector('.tt-log-panel .tt-extra-head strong').textContent,
+              command: document.querySelector('.tt-command-panel .tt-extra-head strong').textContent,
+              placeholder: input.placeholder,
+              label: input.getAttribute('aria-label'),
+            };
+        """)
+        assert localized == {
+            'event': 'EVENT LOG',
+            'command': 'COMMAND CONSOLE',
+            'placeholder': 'Enter a terminal command',
+            'label': 'Enter a terminal command',
+        }, localized
+
+        driver.execute_script("window.api = async () => { throw new Error('offline'); }")
+        browser.click('[data-page="logs"]')
+        browser.wait.until(lambda _: driver.execute_script('return state.page') == 'logs')
+        browser.click('[data-page="dashboard"]')
+        browser.wait.until(lambda _: driver.execute_script('return state.page') == 'dashboard')
+        browser.wait.until(lambda _: driver.execute_script(
+            "return document.querySelector('.tt-log-empty')?.textContent.includes('LOG LINK LOST')"))
+    finally:
+        driver.execute_script("""
+            OlivOSI18N.setLanguage('zh-CN');
+            OlivOSThemes.apply('classic');
+            window.api = window.__ttOriginalApi;
+            delete window.__ttOriginalApi;
+            delete window.__ttLogCalls;
+        """)
+
+
+@pytest.mark.browser
 def test_tactical_terminal_hud_follows_page_and_unmounts(browser):
     driver = browser.driver
     driver.execute_script("OlivOSThemes.apply('tactical-terminal')")
@@ -1622,6 +1694,7 @@ def test_tactical_terminal_hud_follows_page_and_unmounts(browser):
         const header = document.querySelector('#shell > main > header');
         const sidebarHead = document.querySelector('#sidebar .sidebar-head');
         const scanline = getComputedStyle(document.body, '::after');
+        const connection = getComputedStyle(document.getElementById('connection'));
         return {
           eyebrow: title.dataset.ttEyebrow,
           eyebrowText: document.querySelector('.tt-eyebrow')?.textContent || '',
@@ -1647,6 +1720,11 @@ def test_tactical_terminal_hud_follows_page_and_unmounts(browser):
             image: scanline.backgroundImage,
             opacity: scanline.opacity,
           },
+          connection: {
+            display: connection.display,
+            position: connection.position,
+            width: connection.width,
+          },
         };
     """)
     assert values['eyebrow'] == 'OPS / DASHBOARD / 07', values
@@ -1667,6 +1745,9 @@ def test_tactical_terminal_hud_follows_page_and_unmounts(browser):
     assert values['scanline']['position'] == 'fixed', values
     assert values['scanline']['pointerEvents'] == 'none', values
     assert 'repeating-linear-gradient' in values['scanline']['image'], values
+    assert values['connection']['display'] != 'none', values
+    assert values['connection']['position'] == 'absolute', values
+    assert values['connection']['width'] == '1px', values
 
     browser.click('[data-page="logs"]')
     browser.wait.until(lambda _: driver.execute_script('return state.page') == 'logs')
