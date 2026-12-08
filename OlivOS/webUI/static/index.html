@@ -15,6 +15,7 @@
     <link rel="apple-touch-icon" href="/static/apple-touch-icon.png" />
     <script src="/static/theme.js"></script>
     <link rel="stylesheet" href="/static/style.css" />
+    <link rel="stylesheet" href="/static/themes.css" />
     <script src="/static/i18n.js" defer></script>
     <script src="/static/timezone-cities-zh.js" defer></script>
     <script src="/static/app.js" defer></script>
@@ -134,6 +135,15 @@
               <path d="M4 18h16M6 15l4-5 3 3 5-8"></path>
             </svg>
             <span class="nav-label" data-i18n="性能">性能</span>
+          </button>
+          <button data-page="themes" aria-label="主题" title="主题" data-i18n-aria-label="主题" data-i18n-title="主题">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 0-4h-1a2 2 0 0 1 0-4h4a5 5 0 0 0 0-10h-4Z"></path>
+              <circle cx="7.8" cy="10" r="1"></circle>
+              <circle cx="10" cy="6.8" r="1"></circle>
+              <circle cx="14" cy="7" r="1"></circle>
+            </svg>
+            <span class="nav-label" data-i18n="主题">主题</span>
           </button>
           <button data-page="terminals" aria-label="终端" title="终端" data-i18n-aria-label="终端" data-i18n-title="终端">
             <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -997,6 +1007,21 @@
             </table>
           </div>
           <p data-i18n="双击插件或点击菜单按钮执行插件菜单事件。">双击插件或点击菜单按钮执行插件菜单事件。</p>
+        </section>
+        <section id="themes" class="page" hidden>
+          <div class="toolbar theme-toolbar">
+            <span id="theme-current"></span>
+          </div>
+          <section class="theme-section" aria-labelledby="theme-mode-title">
+            <h2 id="theme-mode-title" data-i18n="外观模式">外观模式</h2>
+            <div id="theme-mode-switch" class="segmented-switch" role="group"
+                 aria-label="外观模式" data-i18n-aria-label="外观模式"></div>
+          </section>
+          <section class="theme-section" aria-labelledby="theme-list-title">
+            <h2 id="theme-list-title" data-i18n="主题">主题</h2>
+            <div id="theme-list" class="theme-grid" role="radiogroup"
+                 aria-label="主题" data-i18n-aria-label="主题"></div>
+          </section>
         </section>
         <section id="plugin-page" class="page" hidden>
           <div id="plugin-frame-container"></div>
