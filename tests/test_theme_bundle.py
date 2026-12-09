@@ -22,6 +22,7 @@ EXPECTED_IDS = [
     'dense-ai-plus',
     'tactical-terminal',
     'prts',
+    'metro',
 ]
 
 
