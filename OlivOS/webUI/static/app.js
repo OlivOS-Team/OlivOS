@@ -4764,6 +4764,8 @@ function openSelectMenu(select) {
   select.setAttribute('aria-expanded', 'true');
   select.setAttribute('aria-controls', id);
   positionSelectMenu();
+  // 入场方向只在打开时确定；搜索缩短列表时可翻转位置，但不重播透明入场。
+  menu.classList.toggle('enter-from-above', menu.classList.contains('opens-above'));
   const selectedIndex = items.findIndex((item) => item.option.selected && !item.disabled);
   setSelectActiveIndex(selectedIndex >= 0 ? selectedIndex : firstEnabledSelectItem());
   menu.style.visibility = '';

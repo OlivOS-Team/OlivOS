@@ -616,6 +616,10 @@ def test_schedule_timezone_browser_keeps_saved_and_active_separate(browser, phon
     browser.click(dropdown)
     search = browser.find('.select-menu input[type="search"]')
     assert search == browser.driver.switch_to.active_element
+    browser.wait.until(lambda _: browser.driver.execute_script('''
+        return document.querySelector('.select-menu').getAnimations()
+          .every(animation => animation.playState === 'finished');
+    '''))
     search.send_keys('上海')
     active = '.select-menu-option[data-active="true"]'
     assert browser.find(f'{active} .select-menu-option-detail').text == 'Asia/Shanghai'
@@ -2396,6 +2400,15 @@ def test_avant_garde_theme_uses_white_cards_and_offset_glow(browser):
           primaryShadow: primary.boxShadow,
           panelPrimaryBg: panelPrimary.backgroundColor,
           panelPrimaryColor: panelPrimary.color,
+          panelPrimaryContrast: (() => {
+            const luminance = (rgb) => rgb.match(/\\d+/g).slice(0, 3).map((value) => {
+              const channel = Number(value) / 255;
+              return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+            }).reduce((sum, channel, i) => sum + channel * [0.2126, 0.7152, 0.0722][i], 0);
+            const fg = luminance(panelPrimary.color);
+            const bg = luminance(panelPrimary.backgroundColor);
+            return (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05);
+          })(),
         };
     """)
     assert values['scheme'] == 'light', values
@@ -2424,7 +2437,7 @@ def test_avant_garde_theme_uses_white_cards_and_offset_glow(browser):
     assert '4px 4px 12px' in values['primaryShadow'], values
     assert 'rgba(255, 255, 255' in values['primaryShadow'], values
     assert values['panelPrimaryBg'] == 'rgb(0, 160, 234)', values
-    assert values['panelPrimaryColor'] == 'rgb(255, 255, 255)', values
+    assert values['panelPrimaryContrast'] >= 4.5, values
     driver.execute_script("""
         document.getElementById('avant-primary-probe')?.remove();
         document.getElementById('avant-panel-probe')?.remove();
@@ -3204,14 +3217,21 @@ def test_avant_garde_sidebar_scrollbar_uses_local_muted(browser):
           .find((node) => !node.hidden && node.dataset.visible === 'true' &&
             Math.abs(parseFloat(node.style.left) - (sidebar.right - 9)) <= 2);
         const style = getComputedStyle(thumb);
+        const localMuted = getComputedStyle(document.querySelector('#sidebar .sidebar-scroll'))
+          .getPropertyValue('--muted').trim();
+        const expected = document.createElement('span').style;
+        expected.color = localMuted;
         return {
           color: style.backgroundColor,
           token: thumb.style.getPropertyValue('--overlay-scrollbar-color'),
+          localMuted,
+          rootMuted: getComputedStyle(document.documentElement).getPropertyValue('--muted').trim(),
+          expectedColor: expected.color,
         };
     """)
-    assert '0, 108, 152' in values['color'], values
-    assert '255, 255, 255' not in values['color'], values
-    assert '0, 108, 152' in values['token'], values
+    assert values['localMuted'] != values['rootMuted'], values
+    assert values['token'] == values['localMuted'], values
+    assert values['color'] == values['expectedColor'], values
     driver.execute_script("""
         const scroll = document.querySelector('#sidebar .sidebar-scroll');
         scroll.scrollTop = 0;
@@ -7169,11 +7189,12 @@ def test_mobile_custom_select_menu_opens_above_and_fits_viewport(browser):
     driver.execute_script('''
         const select = document.createElement('select');
         select.id = 'edge-select';
+        select.setAttribute('data-searchable', '');
         for (let index = 0; index < 12; index += 1) {
           select.append(new Option(`选项 ${index}`, `v${index}`));
         }
         Object.assign(select.style, {
-          position: 'fixed', left: '8px', bottom: '8px', width: '190px', zIndex: '100',
+          position: 'fixed', left: '8px', top: '330px', width: '190px', zIndex: '100',
         });
         document.body.append(select);
         enhanceSelects(document);
@@ -7201,6 +7222,14 @@ def test_mobile_custom_select_menu_opens_above_and_fits_viewport(browser):
     assert geometry == {
         'inViewport': True, 'aboveSelect': True, 'touchHeight': True, 'fitsPage': True,
     }
+    browser.find('.select-menu input').send_keys('v11')
+    assert driver.execute_script('''
+        const menu = document.querySelector('.select-menu');
+        const option = menu.querySelector('[data-active="true"]');
+        const anchor = document.getElementById('edge-select').getBoundingClientRect();
+        return option?.textContent === '选项 11' && menu.getBoundingClientRect().top >= anchor.bottom &&
+          getComputedStyle(menu).opacity === '1' && !menu.getAnimations().length;
+    ''')
     driver.execute_script('''
         closeSelectMenu();
         document.getElementById('edge-select').remove();

@@ -1186,6 +1186,8 @@ nav h2 {
 }
 .select-menu.opens-above {
   transform-origin: bottom center;
+}
+.select-menu.enter-from-above {
   animation-name: select-menu-in-up;
 }
 .select-menu-option {
