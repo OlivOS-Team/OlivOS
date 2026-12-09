@@ -1692,9 +1692,9 @@ def test_tactical_terminal_hud_follows_page_and_unmounts(browser):
     browser.wait.until(lambda _: driver.execute_script('return state.page') == 'dashboard')
     browser.wait.until(lambda _: driver.execute_script(
         "return Boolean(document.querySelector('.tt-top-hud') && document.querySelector('.tt-alert-strip'))"))
-    browser.wait.until(lambda _: driver.execute_script(
-        "return document.querySelectorAll('.tt-card-meter').length === 3"))
-    values = driver.execute_script("""
+
+    def snapshot():
+        return driver.execute_script("""
         const title = document.getElementById('page-title');
         const header = document.querySelector('#shell > main > header');
         const sidebarHead = document.querySelector('#sidebar .sidebar-head');
@@ -1732,6 +1732,8 @@ def test_tactical_terminal_hud_follows_page_and_unmounts(browser):
           },
         };
     """)
+    values = browser.wait.until(
+        lambda _: (lambda current: current if current['cardMeters'] == 3 else False)(snapshot()))
     assert values['eyebrow'] == 'OPS / DASHBOARD / 07', values
     assert values['eyebrowText'] == values['eyebrow'], values
     assert abs(values['headerBottom'] - values['sidebarHeadBottom']) <= 1, values
