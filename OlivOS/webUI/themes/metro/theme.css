@@ -1,0 +1,184 @@
+/* theme: metro */
+
+/* Win8 / Win10 Metro 磁贴：直角、纯色磁贴、轻量标题。
+   只覆盖外观，不改变宿主布局几何。 */
+
+/* 主导航：每个入口是一块彩色宽磁贴，悬停提亮，按下回缩。 */
+:root[data-theme-id='metro'] #navigation button {
+  --metro-tile: #0063b1;
+  color: #ffffff;
+  background: linear-gradient(var(--metro-tile), var(--metro-tile));
+  border-color: transparent;
+  font-weight: 400;
+  letter-spacing: 0.01em;
+  transition:
+    filter calc(100ms * var(--motion-scale)) ease,
+    transform calc(100ms * var(--motion-scale)) ease;
+}
+
+:root[data-theme-id='metro'] #navigation button:nth-child(1) {
+  --metro-tile: #0063b1;
+}
+
+:root[data-theme-id='metro'] #navigation button:nth-child(2) {
+  --metro-tile: #107c10;
+}
+
+:root[data-theme-id='metro'] #navigation button:nth-child(3) {
+  --metro-tile: #68217a;
+}
+
+:root[data-theme-id='metro'] #navigation button:nth-child(4) {
+  --metro-tile: #ac193d;
+}
+
+:root[data-theme-id='metro'] #navigation button:nth-child(5) {
+  --metro-tile: #b34700;
+}
+
+:root[data-theme-id='metro'] #navigation button:nth-child(6) {
+  --metro-tile: #9a0089;
+}
+
+:root[data-theme-id='metro'] #navigation button:nth-child(7) {
+  --metro-tile: #008272;
+}
+
+:root[data-theme-id='metro'] #navigation button:nth-child(8) {
+  --metro-tile: #5133ab;
+}
+
+:root[data-theme-id='metro'] #navigation button:hover:not(:disabled, .active) {
+  background-color: transparent;
+  color: #ffffff;
+  filter: brightness(1.12);
+}
+
+:root[data-theme-id='metro'] #navigation button.active {
+  background: linear-gradient(var(--metro-tile), var(--metro-tile));
+  border-color: transparent;
+  color: #ffffff;
+  font-weight: 600;
+  filter: brightness(1.08);
+}
+
+/* 选中磁贴用底部白色条标记，而不是侧边竖线。 */
+:root[data-theme-id='metro'] #navigation button.active::before {
+  top: auto;
+  right: 0;
+  bottom: 0;
+  width: auto;
+  height: 3px;
+  border-radius: 0;
+  background: #ffffff;
+  box-shadow: none;
+}
+
+:root[data-theme-id='metro'] #navigation button:active:not(:disabled) {
+  border-color: transparent;
+  transform: scale(0.97);
+}
+
+:root[data-theme-id='metro'] #navigation .nav-badge {
+  border-radius: 0;
+  background: #ffffff;
+  color: #1d1d1d;
+}
+
+/* 仪表盘状态卡：四块磁贴，数字使用轻字重。 */
+:root[data-theme-id='metro'] #status-cards .card {
+  --metro-card: #0063b1;
+  border-color: transparent;
+  background-color: var(--metro-card);
+  color: #ffffff;
+}
+
+:root[data-theme-id='metro'] #status-cards .card:nth-child(2) {
+  --metro-card: #107c10;
+}
+
+:root[data-theme-id='metro'] #status-cards .card:nth-child(3) {
+  --metro-card: #68217a;
+}
+
+:root[data-theme-id='metro'] #status-cards .card:nth-child(4) {
+  --metro-card: #b34700;
+}
+
+:root[data-theme-id='metro'] #status-cards .card span {
+  color: #ffffff;
+}
+
+:root[data-theme-id='metro'] #status-cards .card strong {
+  color: #ffffff;
+  font-family: var(--font-display);
+  font-weight: 200;
+}
+
+/* 页头与品牌：Metro 的大字轻排。 */
+:root[data-theme-id='metro'] header {
+  border-bottom-color: transparent;
+}
+
+:root[data-theme-id='metro'] header h1 {
+  font-weight: 200;
+  letter-spacing: -0.01em;
+}
+
+:root[data-theme-id='metro'] #connection {
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+:root[data-theme-id='metro'] .brand-text strong {
+  font-weight: 300;
+  letter-spacing: 0.01em;
+}
+
+:root[data-theme-id='metro'] .brand-text span {
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+:root[data-theme-id='metro'] nav h2,
+:root[data-theme-id='metro'] .theme-section h2,
+:root[data-theme-id='metro'] .section-heading h2,
+:root[data-theme-id='metro'] .panel-heading h3 {
+  font-weight: 300;
+  letter-spacing: 0.02em;
+}
+
+:root[data-theme-id='metro'] nav h2 {
+  font-weight: 400;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+/* 按钮、输入框与表格：方角、细线、聚焦时加一道内描边。 */
+:root[data-theme-id='metro'] button,
+:root[data-theme-id='metro'] .button-link {
+  font-weight: 400;
+  letter-spacing: 0.01em;
+}
+
+:root[data-theme-id='metro'] input:focus-visible,
+:root[data-theme-id='metro'] select:focus-visible,
+:root[data-theme-id='metro'] textarea:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+:root[data-theme-id='metro'] th {
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* 主题卡：选中态是 2px 的 Metro 强调色方框。 */
+:root[data-theme-id='metro'] .theme-card[aria-checked='true'] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+:root[data-theme-id='metro'] .theme-preview {
+  border-color: var(--line);
+}
