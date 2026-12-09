@@ -31,9 +31,10 @@
     alert: 'SYSTEM ONLINE · DOCTOR AUTHORIZATION VERIFIED · AWAITING COMMAND',
     footer: 'RHODES ISLAND // PRTS SYSTEM',
   };
+  // 插件页由 #plugin-page 横向承载 iframe，不能追加页脚，否则会挤压 iframe。
   const footerPages = new Set([
     'dashboard', 'accounts', 'logs', 'notifications', 'performance',
-    'themes', 'terminals', 'plugins', 'plugin-page',
+    'themes', 'terminals', 'plugins',
   ]);
 
   let atmosphere = null;
