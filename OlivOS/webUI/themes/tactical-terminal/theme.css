@@ -16,7 +16,20 @@
   .performance-fact-empty,
   .segmented-switch,
   .performance-window-switch,
-  details,
+  .plugin-tabs,
+  .account-card,
+  .account-select-all-control,
+  .plugin-card,
+  .opk-file-card,
+  .account-empty,
+  .plugin-empty,
+  .plugin-options-popover,
+  .opk-callout,
+  .opk-management,
+  .market-guide,
+  .floating-dirty-bar,
+  .floating-top-btn,
+  details:not(.process-detail-group),
   dialog,
   .select-menu,
   .account-split-menu,
@@ -43,6 +56,7 @@
   --selection-bg: #1cc3e6;
   --selection-text: #061014;
   --accent: #0b7f96;
+  --on-accent: #ffffff;
   --brand: #b34a00;
   --primary-bg: #1cc3e6;
   --primary-hover: #38d2f2;
@@ -959,6 +973,7 @@
   --selection-bg: #1cc3e6;
   --selection-text: #061014;
   --accent: #0b7f96;
+  --on-accent: #ffffff;
   --brand: #b34a00;
   --nav-active-bg: #ececea;
   --nav-active-text: #111318;
@@ -1313,9 +1328,15 @@
   --muted: #a7adb8;
   --line: #ffffff1f;
   --accent: #1cc3e6;
+  --on-accent: #061014;
   --brand: #ff6a00;
   --bg: #11182a;
   --hover: #ffffff10;
+  --control-bg: #11182a;
+  --control-bg-hover: #191f31;
+  --control-bg-active: #20273a;
+  --control-text: #f4f5f7;
+  --control-border: #ffffff24;
   border-color: #ffffff2b;
   background: #0b1020;
   color: #f4f5f7;
@@ -1374,4 +1395,220 @@
 
 :root[data-theme-id='tactical-terminal'] #performance .performance-panel .chart-legend {
   color: #a7adb8;
+}
+
+/* ===== 账号 / 插件 / OPK / 市场 / 浮动栏 / 弹窗 ===== */
+:root[data-theme-id='tactical-terminal'] :is(
+  .account-card,
+  .plugin-card,
+  .account-empty,
+  .plugin-empty,
+  .market-guide,
+  .opk-management
+) {
+  border-color: #00000030;
+  background-color: #ececea;
+  background-image: linear-gradient(180deg, #ffffff, #efefe9);
+  box-shadow: inset 0 1px 0 #ffffff, 4px 4px 0 #1113181f, 0 14px 30px #00000059;
+}
+
+:root[data-theme-id='tactical-terminal'] .account-card.is-disabled {
+  border-color: #00000024;
+  background-color: #e2e2da;
+  background-image: none;
+}
+
+:root[data-theme-id='tactical-terminal'] .account-card.is-selected {
+  background-color: color-mix(in srgb, var(--accent) 14%, var(--bg));
+  background-image: none;
+}
+
+:root[data-theme-id='tactical-terminal'] .account-card:is(
+  .is-dirty,
+  [data-dirty='true']
+):not(.is-offline):not([data-connection='offline']):not([data-account-status='offline']) {
+  --account-indicator-width: 0px;
+  --account-indicator-color: transparent;
+  border-color: #ff6a00;
+  box-shadow: inset 0 0 0 1px #ff6a00, 4px 4px 0 #1113181f, 0 14px 30px #00000059;
+}
+
+:root[data-theme-id='tactical-terminal'] .account-card:is(
+  .is-dirty,
+  [data-dirty='true']
+):not(.is-offline):not([data-connection='offline']):not([data-account-status='offline'])::before {
+  content: none;
+}
+
+:root[data-theme-id='tactical-terminal'] .account-card:is(
+  .is-offline,
+  [data-connection='offline'],
+  [data-account-status='offline']
+),
+:root[data-theme-id='tactical-terminal'] .account-card:is(
+  .is-offline,
+  [data-connection='offline'],
+  [data-account-status='offline']
+):hover {
+  --account-indicator-width: 0px;
+  --account-indicator-color: transparent;
+  border-color: #d92d20;
+  box-shadow:
+    inset 0 0 0 1px #d92d20,
+    0 0 0 2px #ff4b3e59,
+    0 14px 30px #00000066;
+}
+
+:root[data-theme-id='tactical-terminal'] .account-card:is(
+  .is-offline,
+  [data-connection='offline'],
+  [data-account-status='offline']
+)::before {
+  content: none;
+}
+
+:root[data-theme-id='tactical-terminal'] .account-status-badge .status-dot {
+  border-radius: 0;
+}
+
+:root[data-theme-id='tactical-terminal'] :is(
+  .account-card-name,
+  .account-nickname,
+  .plugin-card-name,
+  .opk-file-card-name,
+  .market-guide-copy h2
+) {
+  color: #111318;
+  font-family: var(--font-display);
+  font-weight: 800;
+  letter-spacing: 0.01em;
+}
+
+:root[data-theme-id='tactical-terminal'] :is(
+  .region-label,
+  .plugin-prio-label
+) {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+:root[data-theme-id='tactical-terminal'] :is(
+  .account-card-id,
+  .region-value.mono,
+  .region-sub.mono,
+  .plugin-version,
+  .plugin-card-namespace,
+  .plugin-prio-num,
+  .plugin-prio-default,
+  .plugin-path-line,
+  .plugin-tab-badge,
+  .opk-file-path,
+  .opk-source code,
+  .market-roadmap code,
+  #menu-namespace,
+  #menu-priority,
+  .account-details code
+) {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-theme-id='tactical-terminal'] .plugin-tabs {
+  border-color: #00000026;
+  background: #e6e6e0;
+  background-image: none;
+  box-shadow: inset 0 1px 2px #0000001f, 0 10px 24px #0000004d;
+}
+
+:root[data-theme-id='tactical-terminal'] .plugin-tab {
+  border-left-color: #0000001f;
+  color: #4b4f56;
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+:root[data-theme-id='tactical-terminal'] .plugin-tab:hover:not(:disabled, .active, [aria-selected='true']) {
+  background: #dadad2;
+  color: #111318;
+}
+
+:root[data-theme-id='tactical-terminal'] .plugin-tab:is(.active, [aria-selected='true']) {
+  background: #111318;
+  color: #f4f5f7;
+  box-shadow: inset 0 -2px 0 #1cc3e6;
+}
+
+:root[data-theme-id='tactical-terminal'] .plugin-tab:is(.active, [aria-selected='true']) .plugin-tab-badge {
+  background: #1cc3e6;
+  color: #061014;
+}
+
+:root[data-theme-id='tactical-terminal'] .plugin-prio-cell.is-custom {
+  border-color: #0b7f96;
+  background: #1cc3e624;
+  color: #111318;
+}
+
+:root[data-theme-id='tactical-terminal'] .plugin-prio-cell.is-custom :is(
+  .plugin-prio-label,
+  .plugin-prio-num,
+  .plugin-prio-default
+) {
+  color: #061014;
+}
+
+:root[data-theme-id='tactical-terminal'] .opk-file-card {
+  border-color: #00000026;
+  background: #f4f4ef;
+  box-shadow: none;
+}
+
+:root[data-theme-id='tactical-terminal'] .opk-file-card .card-region {
+  background: #ffffff;
+}
+
+:root[data-theme-id='tactical-terminal'] .opk-file-card.is-selected {
+  border-color: #0b7f96;
+  box-shadow: inset 3px 0 0 #1cc3e6;
+}
+
+:root[data-theme-id='tactical-terminal'] .market-guide-icon {
+  border-color: #111318;
+  background: #111318;
+  color: #1cc3e6;
+}
+
+:root[data-theme-id='tactical-terminal'] .market-roadmap code {
+  background: #ffffff;
+}
+
+:root[data-theme-id='tactical-terminal'] .plugin-options-popover {
+  border-color: #111318;
+  background-color: #f3f3ef;
+  background-image: linear-gradient(180deg, #ffffff, #efefe9);
+  box-shadow: 6px 6px 0 #ff6a0059, 0 18px 44px #00000073;
+}
+
+:root[data-theme-id='tactical-terminal'] .floating-dirty-bar {
+  border-color: #111318;
+  border-left: 4px solid #ff6a00;
+  background-color: #f3f3ef;
+  background-image: linear-gradient(180deg, #ffffff, #efefe9);
+  box-shadow: 6px 6px 0 #ff6a0059, 0 18px 44px #00000073;
+}
+
+:root[data-theme-id='tactical-terminal'] .floating-top-btn {
+  border-color: #111318;
+  background-color: #f3f3ef;
+  background-image: linear-gradient(180deg, #ffffff, #efefe9);
+  box-shadow: 4px 4px 0 #ff6a0059, 0 12px 26px #00000066;
+}
+
+:root[data-theme-id='tactical-terminal'] .floating-top-btn:hover:not(:disabled) {
+  border-color: #1cc3e6;
+  background: #111318;
+  color: #1cc3e6;
 }

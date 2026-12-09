@@ -59,13 +59,79 @@ min-width: 0;
 
 :root[data-theme-id='olivos-neo-brutalism'] .card,
 :root[data-theme-id='olivos-neo-brutalism'] .performance-panel,
-:root[data-theme-id='olivos-neo-brutalism'] .opk-card {
-box-shadow: var(--shadow-small), inset 0 0 0 1px var(--text);
+:root[data-theme-id='olivos-neo-brutalism'] .opk-card,
+:root[data-theme-id='olivos-neo-brutalism'] .account-card,
+:root[data-theme-id='olivos-neo-brutalism'] .plugin-card,
+:root[data-theme-id='olivos-neo-brutalism'] .opk-file-card,
+:root[data-theme-id='olivos-neo-brutalism'] .account-empty,
+:root[data-theme-id='olivos-neo-brutalism'] .plugin-empty,
+:root[data-theme-id='olivos-neo-brutalism'] .market-guide,
+:root[data-theme-id='olivos-neo-brutalism'] .opk-management {
+  border-color: var(--text);
+  box-shadow: var(--shadow-small), inset 0 0 0 1px var(--text);
+}
+
+:root[data-theme-id='olivos-neo-brutalism'] .account-card.is-disabled {
+  background-color: var(--cached-bg);
+}
+
+:root[data-theme-id='olivos-neo-brutalism'] .account-card.is-disabled.is-selected {
+  background-color: color-mix(in srgb, var(--selected-bg) 32%, var(--cached-bg));
+}
+
+:root[data-theme-id='olivos-neo-brutalism'] .account-card:is(
+  .is-dirty,
+  [data-dirty='true']
+):not(.is-offline):not([data-connection='offline']):not([data-account-status='offline']) {
+  --account-indicator-width: 0px;
+  --account-indicator-color: transparent;
+  border-color: var(--toast-warning);
+  box-shadow: var(--shadow-small), inset 0 0 0 2px var(--toast-warning);
+}
+
+:root[data-theme-id='olivos-neo-brutalism'] .account-card:is(
+  .is-dirty,
+  [data-dirty='true']
+):not(.is-offline):not([data-connection='offline']):not([data-account-status='offline'])::before {
+  content: none;
+}
+
+:root[data-theme-id='olivos-neo-brutalism'] .account-card:is(
+  .is-offline,
+  [data-connection='offline'],
+  [data-account-status='offline']
+),
+:root[data-theme-id='olivos-neo-brutalism'] .account-card:is(
+  .is-offline,
+  [data-connection='offline'],
+  [data-account-status='offline']
+):hover {
+  --account-indicator-width: 0px;
+  --account-indicator-color: transparent;
+  border-color: var(--danger);
+  box-shadow: var(--shadow-small), inset 0 0 0 2px var(--danger);
+}
+
+:root[data-theme-id='olivos-neo-brutalism'] .account-card:is(
+  .is-offline,
+  [data-connection='offline'],
+  [data-account-status='offline']
+)::before {
+  content: none;
+}
+
+:root[data-theme-id='olivos-neo-brutalism'] .opk-file-card {
+  background: var(--panel);
+}
+
+:root[data-theme-id='olivos-neo-brutalism'] .opk-file-card.is-selected {
+  border-color: var(--accent);
+  box-shadow: var(--shadow-small), inset 0 0 0 2px var(--accent);
 }
 
 :root[data-theme-id='olivos-neo-brutalism'] button.primary,
 :root[data-theme-id='olivos-neo-brutalism'] .button-link.primary {
-border-color: var(--text);
+  border-color: var(--text);
   border-radius: 0;
   background: var(--accent);
   color: var(--on-accent);
@@ -74,7 +140,7 @@ border-color: var(--text);
 
 :root[data-theme-id='olivos-neo-brutalism'] button.primary:hover:not(:disabled),
 :root[data-theme-id='olivos-neo-brutalism'] .button-link.primary:hover {
-border-color: var(--text);
+  border-color: var(--text);
   background: var(--primary-hover);
   color: var(--on-accent);
   box-shadow:
@@ -83,7 +149,7 @@ border-color: var(--text);
 }
 
 :root[data-theme-id='olivos-neo-brutalism'] button.primary:active:not(:disabled) {
-background: var(--primary-hover);
+  background: var(--primary-hover);
   color: var(--on-accent);
   transform: translate(1px, 1px);
   box-shadow:
@@ -91,43 +157,141 @@ background: var(--primary-hover);
     2px 2px 0 var(--text);
 }
 
-:root[data-theme-id='olivos-neo-brutalism'] #page-scroll button:not(.segmented-switch button):not(.performance-window-switch button):not(.performance-category):not(.theme-card):not(.terminal-drawer-list button):not(.active):hover:not(:disabled),
+:root[data-theme-id='olivos-neo-brutalism'] #page-scroll button:not(.segmented-switch button):not(.performance-window-switch button):not(.performance-category):not(.theme-card):not(.terminal-drawer-list button):not(.plugin-tab):not(.active):hover:not(:disabled),
 :root[data-theme-id='olivos-neo-brutalism'] #page-scroll .button-link:not(.primary):hover {
-box-shadow: 3px 3px 0 var(--text);
+  box-shadow: 3px 3px 0 var(--text);
 }
 
-:root[data-theme-id='olivos-neo-brutalism'] #page-scroll button:not(.segmented-switch button):not(.performance-window-switch button):not(.performance-category):not(.theme-card):not(.terminal-drawer-list button):not(.active):active:not(:disabled) {
-transform: translate(1px, 1px);
+:root[data-theme-id='olivos-neo-brutalism'] #page-scroll button:not(.segmented-switch button):not(.performance-window-switch button):not(.performance-category):not(.theme-card):not(.terminal-drawer-list button):not(.plugin-tab):not(.active):active:not(:disabled) {
+  transform: translate(1px, 1px);
   box-shadow: 2px 2px 0 var(--text);
 }
 
 :root[data-theme-id='olivos-neo-brutalism'] .switch:checked::before {
-background: var(--on-accent);
+  background: var(--on-accent);
 }
 
 :root[data-theme-id='olivos-neo-brutalism'] input[type='radio'],
 :root[data-theme-id='olivos-neo-brutalism'] input[type='radio']::before,
-:root[data-theme-id='olivos-neo-brutalism'] .performance-category-icon {
-border-radius: 0;
+:root[data-theme-id='olivos-neo-brutalism'] .performance-category-icon,
+:root[data-theme-id='olivos-neo-brutalism'] .account-status-badge .status-dot {
+  border-radius: 0;
 }
 
 :root[data-theme-id='olivos-neo-brutalism'] .log-card-time,
 :root[data-theme-id='olivos-neo-brutalism'] .log-card-source {
-font-family: var(--font-mono);
+  font-family: var(--font-mono);
 }
 
 :root[data-theme-id='olivos-neo-brutalism'] .select-menu-option::after {
-display: none;
+  display: none;
 }
 
 :root[data-theme-id='olivos-neo-brutalism'] .select-menu-option[aria-selected='true'] .select-menu-option-detail,
 :root[data-theme-id='olivos-neo-brutalism'] .select-menu-option[data-active='true'] .select-menu-option-detail {
-color: var(--selected-text);
+  color: var(--selected-text);
   opacity: 0.72;
 }
 
 :root[data-theme-id='olivos-neo-brutalism'] aside .brand-logo {
-box-shadow:
+  box-shadow:
     0 0 0 2px var(--text),
     3px 3px 0 var(--text);
+}
+
+:root[data-theme-id='olivos-neo-brutalism'] :is(
+  .account-card-name,
+  .account-nickname,
+  .plugin-card-name,
+  .opk-file-card-name,
+  .market-guide-copy h2
+) {
+  font-family: var(--font-display);
+  font-weight: 800;
+}
+
+:root[data-theme-id='olivos-neo-brutalism'] :is(
+  .account-card-id,
+  .region-value.mono,
+  .region-sub.mono,
+  .plugin-version,
+  .plugin-card-namespace,
+  .plugin-prio-num,
+  .plugin-prio-default,
+  .plugin-path-line,
+  .plugin-tab-badge,
+  .opk-file-path,
+  .opk-source code,
+  .market-roadmap code,
+  #menu-namespace,
+  #menu-priority,
+  .account-details code
+) {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-theme-id='olivos-neo-brutalism'] .plugin-tabs {
+  border-color: var(--text);
+  background: var(--segmented-bg);
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='olivos-neo-brutalism'] .plugin-tab {
+  border-left-color: var(--text);
+  color: var(--text);
+  font-weight: 600;
+}
+
+:root[data-theme-id='olivos-neo-brutalism'] .plugin-tab:is(.active, [aria-selected='true']) {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 800;
+  box-shadow: inset 0 -3px 0 var(--text);
+}
+
+:root[data-theme-id='olivos-neo-brutalism'] .plugin-tab:is(.active, [aria-selected='true']) .plugin-tab-badge {
+  background: var(--text);
+  color: var(--panel);
+}
+
+:root[data-theme-id='olivos-neo-brutalism'] .plugin-prio-cell.is-custom {
+  border-color: var(--text);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+:root[data-theme-id='olivos-neo-brutalism'] .plugin-prio-cell.is-custom :is(
+  .plugin-prio-label,
+  .plugin-prio-num,
+  .plugin-prio-default
+) {
+  color: var(--on-accent);
+}
+
+:root[data-theme-id='olivos-neo-brutalism'] .market-guide-icon {
+  border-color: var(--text);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+:root[data-theme-id='olivos-neo-brutalism'] :is(
+  .plugin-options-popover,
+  .floating-dirty-bar,
+  .floating-top-btn,
+  #account-info-dialog,
+  #menu-dialog
+) {
+  border-color: var(--text);
+  box-shadow: var(--shadow-dialog), inset 0 0 0 1px var(--text);
+}
+
+:root[data-theme-id='olivos-neo-brutalism'] .floating-dirty-bar {
+  border-left: 5px solid var(--accent);
+}
+
+:root[data-theme-id='olivos-neo-brutalism'] .floating-top-btn:hover:not(:disabled) {
+  border-color: var(--text);
+  background: var(--accent);
+  color: var(--on-accent);
 }

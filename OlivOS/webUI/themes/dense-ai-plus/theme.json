@@ -124,6 +124,7 @@
       "--muted": "#a9bdd8",
       "--line": "#9ecbff29",
       "--accent": "#8ab8ff",
+      "--on-accent": "#0c162b",
       "--brand": "#a0c8ff",
       "--primary-bg": "#346ed1",
       "--primary-hover": "#417cdf",

@@ -128,8 +128,19 @@ content: '';
   pointer-events: none;
 }
 
-:root[data-theme-id='dense-ai-plus'] :is(.panel, .theme-card, .notification-item, .toast) {
-border-color: var(--line);
+:root[data-theme-id='dense-ai-plus'] :is(
+  .panel,
+  .theme-card,
+  .notification-item,
+  .toast,
+  .account-card,
+  .plugin-card,
+  .account-empty,
+  .plugin-empty,
+  .market-guide,
+  .opk-management
+) {
+  border-color: var(--line);
   background-color: var(--panel);
   background-image: var(--panel-image);
   -webkit-backdrop-filter: blur(20px);
@@ -211,23 +222,24 @@ background: var(--ai-gradient);
   box-shadow: 0 8px 24px var(--ai-glow), inset 0 1px 0 #ffffff26;
 }
 
-:root[data-theme-id='dense-ai-plus'] :is(.segmented-switch, .performance-window-switch) {
-padding: 4px;
+:root[data-theme-id='dense-ai-plus'] :is(.segmented-switch, .performance-window-switch, .plugin-tabs) {
+  padding: 4px;
   gap: 3px;
   border-color: var(--line);
   background: var(--segmented-bg);
+  background-image: none;
   border-radius: var(--radius-segmented);
 }
 
-:root[data-theme-id='dense-ai-plus'] :is(.segmented-switch, .performance-window-switch) button {
-border: 0;
+:root[data-theme-id='dense-ai-plus'] :is(.segmented-switch, .performance-window-switch, .plugin-tabs) button {
+  border: 0;
   border-radius: var(--radius-pill);
   color: var(--muted);
 }
 
-:root[data-theme-id='dense-ai-plus'] :is(.segmented-switch, .performance-window-switch)
+:root[data-theme-id='dense-ai-plus'] :is(.segmented-switch, .performance-window-switch, .plugin-tabs)
   :is(button.active, button[aria-pressed='true'], button[aria-selected='true']) {
-background: var(--popover);
+  background: var(--popover);
   color: var(--brand);
   box-shadow: 0 3px 8px #16385e26, inset 0 0 0 1px var(--line);
 }
@@ -237,12 +249,7 @@ background: var(--ai-gradient);
   border-color: transparent;
 }
 
-:root[data-theme-id='dense-ai-plus'] :is(input:not([type='checkbox'], [type='radio']), select, textarea) {
-background-color: var(--control-bg);
-  border-color: var(--control-border);
-}
-
-:root[data-theme-id='dense-ai-plus'] :is(button, .button-link, input, select, textarea):focus-visible {
+:root[data-theme-id='dense-ai-plus'] :is(button, .button-link, input, select, textarea):focus-visible:not([aria-invalid='true']) {
 outline: var(--focus-ring-width) solid var(--accent);
   outline-offset: 3px;
   box-shadow: 0 0 0 6px var(--control-focus-ring);
@@ -416,7 +423,200 @@ transition: none;
 display: none;
   }
   :root[data-theme-id='dense-ai-plus'] :is(#theme-intro-title, .login-card h1, .card strong) {
-background: none;
+    background: none;
     color: CanvasText;
   }
+}
+
+:root[data-theme-id='dense-ai-plus'] .account-card {
+  --account-indicator-inset-block: 16px;
+  --account-indicator-radius: var(--radius-pill);
+}
+
+:root[data-theme-id='dense-ai-plus'] .account-card::before {
+  left: 5px;
+}
+
+:root[data-theme-id='dense-ai-plus'] .account-card.is-disabled {
+  background-color: var(--control-bg);
+}
+
+:root[data-theme-id='dense-ai-plus'] .account-card.is-selected {
+  background-color: var(--selected-bg);
+}
+
+:root[data-theme-id='dense-ai-plus'] .account-card:is(
+  .is-dirty,
+  [data-dirty='true']
+):not(.is-offline):not([data-connection='offline']):not([data-account-status='offline']) {
+  --account-indicator-width: 3.5px;
+  --account-indicator-inset-block: 16px;
+  --account-indicator-radius: var(--radius-pill);
+  --account-indicator-color: var(--toast-warning);
+}
+
+:root[data-theme-id='dense-ai-plus'] .account-card:is(
+  .is-offline,
+  [data-connection='offline'],
+  [data-account-status='offline']
+) {
+  --account-indicator-width: 3.5px;
+  --account-indicator-inset-block: 16px;
+  --account-indicator-radius: var(--radius-pill);
+  --account-indicator-color: var(--danger);
+}
+
+:root[data-theme-id='dense-ai-plus'] .account-card:is(
+  .is-offline,
+  [data-connection='offline'],
+  [data-account-status='offline']
+)::before {
+  box-shadow: 0 0 10px color-mix(in srgb, var(--danger) 42%, transparent);
+}
+
+:root[data-theme-id='dense-ai-plus'] :is(
+  .card-regions,
+  .plugin-meta-regions,
+  .account-details
+) {
+  border-radius: 14px;
+  border-color: var(--line);
+  background: var(--line);
+}
+
+:root[data-theme-id='dense-ai-plus'] :is(
+  .card-region,
+  .account-detail-item,
+  .plugin-prio-cell:not(.is-custom),
+  .plugin-path-line,
+  .market-roadmap
+) {
+  background: var(--control-bg);
+}
+
+:root[data-theme-id='dense-ai-plus'] :is(
+  .plugin-prio-cell,
+  .plugin-path-line,
+  .market-roadmap
+) {
+  border-radius: 14px;
+}
+
+:root[data-theme-id='dense-ai-plus'] .account-details:not(:has(> .account-detail-item)) > dt,
+:root[data-theme-id='dense-ai-plus'] .account-details:not(:has(> .account-detail-item)) > dd {
+  background: var(--control-bg);
+}
+
+:root[data-theme-id='dense-ai-plus'] .opk-file-card {
+  border-radius: 16px;
+  border-color: var(--line);
+  background: var(--control-bg);
+}
+
+:root[data-theme-id='dense-ai-plus'] .opk-file-card.is-selected {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent), 0 6px 20px var(--ai-glow);
+}
+
+:root[data-theme-id='dense-ai-plus'] :is(
+  .account-card-id,
+  .region-value.mono,
+  .region-sub.mono,
+  .plugin-version,
+  .plugin-card-namespace,
+  .plugin-prio-num,
+  .plugin-prio-default,
+  .plugin-path-line,
+  .plugin-tab-badge,
+  .opk-file-path,
+  .opk-source code,
+  .market-roadmap code,
+  #menu-namespace,
+  #menu-priority,
+  .account-details code
+) {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-theme-id='dense-ai-plus'] .plugin-tab:hover:not(:disabled, .active, [aria-selected='true']) {
+  background: var(--hover);
+  color: var(--text);
+}
+
+:root[data-theme-id='dense-ai-plus'] .plugin-tab-badge {
+  background: var(--ai-gradient);
+  color: #ffffff;
+}
+
+:root[data-theme-id='dense-ai-plus'] .plugin-prio-cell.is-custom {
+  border-color: var(--nav-active-border);
+  background: var(--ai-tint), var(--nav-active-bg);
+  color: var(--nav-active-text);
+}
+
+:root[data-theme-id='dense-ai-plus'] .plugin-prio-cell.is-custom :is(
+  .plugin-prio-label,
+  .plugin-prio-num,
+  .plugin-prio-default
+) {
+  color: var(--nav-active-text);
+}
+
+:root[data-theme-id='dense-ai-plus'] .market-guide-icon {
+  border-color: transparent;
+  border-radius: 14px;
+  background: var(--ai-gradient);
+  color: #ffffff;
+  box-shadow: 0 6px 18px var(--ai-glow);
+}
+
+:root[data-theme-id='dense-ai-plus'] .plugin-options-popover {
+  border-radius: 18px;
+  border-color: var(--ai-edge);
+  background: var(--panel-image), var(--ai-glass);
+  -webkit-backdrop-filter: blur(24px) saturate(130%);
+  backdrop-filter: blur(24px) saturate(130%);
+  box-shadow: var(--menu-shadow);
+}
+
+:root[data-theme-id='dense-ai-plus'] .floating-dirty-bar {
+  position: relative;
+  padding-left: 20px;
+  border-color: var(--ai-edge);
+  border-left: 1px solid var(--ai-edge);
+  border-radius: var(--radius-panel);
+  background: var(--panel-image), var(--ai-glass);
+  -webkit-backdrop-filter: blur(24px) saturate(130%);
+  backdrop-filter: blur(24px) saturate(130%);
+  box-shadow: var(--shadow-dialog);
+}
+
+:root[data-theme-id='dense-ai-plus'] .floating-dirty-bar::before {
+  content: '';
+  position: absolute;
+  top: 12px;
+  bottom: 12px;
+  left: 6px;
+  width: 3.5px;
+  border-radius: var(--radius-pill);
+  background: var(--ai-gradient);
+  box-shadow: 0 0 10px var(--ai-glow);
+  pointer-events: none;
+}
+
+:root[data-theme-id='dense-ai-plus'] .floating-top-btn {
+  border-color: var(--ai-edge);
+  border-radius: var(--radius-pill);
+  background: var(--panel-image), var(--ai-glass);
+  -webkit-backdrop-filter: blur(24px) saturate(130%);
+  backdrop-filter: blur(24px) saturate(130%);
+  box-shadow: var(--shadow-dialog);
+}
+
+:root[data-theme-id='dense-ai-plus'] .floating-top-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--popover);
+  color: var(--brand);
+  box-shadow: 0 6px 20px var(--ai-glow), var(--shadow-dialog);
 }
