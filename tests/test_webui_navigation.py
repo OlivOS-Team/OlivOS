@@ -420,15 +420,12 @@ def test_plugin_navigation_always_shows_namespace_and_uses_page_title_for_single
 def test_plugin_menu_dialog_shows_namespace_priority_and_info(browser):
     browser.click('[data-page="plugins"]')
     browser.wait.until(lambda _: browser.driver.execute_script(
-        'return document.querySelectorAll("#plugin-rows tr").length') == 2)
-    browser.driver.execute_script('''
-        const row = [...document.querySelectorAll('#plugin-rows tr')]
-          .find(item => item.cells[0].textContent === '独立插件');
-        row.cells[row.cells.length - 1].querySelector('button').click();
-    ''')
+        'return document.querySelectorAll("#plugin-rows .plugin-card").length') == 2)
+    browser.click('#plugin-rows .plugin-card[data-plugin-namespace="single"] .actions button:last-child')
     browser.wait.until(lambda _: browser.driver.execute_script(
         'return document.getElementById("menu-dialog").open'))
     assert browser.find('#menu-title').text == '独立插件'
+    assert browser.text('#menu-version') == '1.0'
     labels = browser.driver.execute_script(
         'return [...document.querySelectorAll("#menu-meta dt")].map(item => item.textContent)')
     assert labels == ['命名空间', '优先级', '介绍']
@@ -439,24 +436,64 @@ def test_plugin_menu_dialog_shows_namespace_priority_and_info(browser):
 
 @pytest.mark.browser
 def test_plugin_menu_priority_refreshes_while_dialog_open(browser):
+    from selenium.webdriver.common.keys import Keys
+
     browser.click('[data-page="plugins"]')
     browser.wait.until(lambda _: browser.driver.execute_script(
-        'return document.querySelectorAll("#plugin-rows tr").length') == 2)
-    browser.driver.execute_script('''
-        const row = [...document.querySelectorAll('#plugin-rows tr')]
-          .find(item => item.cells[0].textContent === '独立插件');
-        row.cells[row.cells.length - 1].querySelector('button').click();
-    ''')
+        'return document.querySelectorAll("#plugin-rows .plugin-card").length') == 2)
+    browser.click('#plugin-rows .plugin-card[data-plugin-namespace="single"] .actions button:last-child')
     browser.wait.until(lambda _: browser.driver.execute_script(
         'return document.getElementById("menu-dialog").open'))
     assert browser.find('#menu-priority').text == '1（默认）'
+    field = '#menu-priority-input'
+    browser.find(field).send_keys(Keys.CONTROL, 'a', Keys.NULL, '75', Keys.TAB)
     # 模拟另一个会话调整优先级：宿主只广播 priority_only，弹窗需要跟着刷新。
     with browser.host.lock:
         browser.host.plugin_priority['single'] = {
             'default': 1, 'user': 50, 'effective': 50, 'source': 'user'}
         browser.host.publish('events', {'type': 'plugins', 'ready': True, 'priority_only': True})
     browser.wait.until(
-        lambda _: browser.find('#menu-priority').text == '50（用户 50 / 默认 1）')
+        lambda _: browser.find('#menu-priority').text == '50（默认 1）')
+    assert browser.attribute(field, 'value') == '75'
+
+
+@pytest.mark.browser
+def test_plugin_tabs_and_options_keep_actions_in_their_own_panels(browser):
+    from selenium.webdriver.common.keys import Keys
+
+    browser.click('[data-page="plugins"]')
+    first_card = '#plugin-rows .plugin-card'
+    browser.wait.until(lambda _: browser.find(first_card).is_displayed())
+    browser.click('#plugin-options-toggle')
+    assert browser.attribute('#plugin-options-toggle', 'aria-expanded') == 'true'
+    browser.click('#toggle-path')
+    assert browser.find(f'{first_card} .plugin-path-line').is_displayed()
+    browser.find('#toggle-path').send_keys(Keys.ESCAPE)
+    assert not browser.find('#plugin-options-popover').is_displayed()
+    assert browser.driver.switch_to.active_element == browser.find('#plugin-options-toggle').raw()
+
+    tabs = '#plugin-tab-loaded', '#manage-plugin-files', '#plugin-tab-market'
+
+    def expect_tab(tab, pane):
+        assert [browser.attribute(node, 'aria-selected') for node in tabs] == [
+            str(node == tab).lower() for node in tabs]
+        assert browser.find(pane).is_displayed()
+
+    browser.find(tabs[0]).send_keys(Keys.ARROW_RIGHT)
+    expect_tab(tabs[1], '#plugin-pane-files')
+    assert browser.driver.switch_to.active_element == browser.find(tabs[1]).raw()
+    browser.find(tabs[1]).send_keys(Keys.END)
+    expect_tab(tabs[2], '#plugin-pane-market')
+    assert not browser.find(first_card).is_displayed()
+    assert browser.attribute('.market-actions a', 'href') == 'https://forum.olivos.run/'
+    browser.click('#market-upload-opk')
+    assert browser.find('#plugin-batch-dialog').is_displayed()
+    browser.click('#plugin-batch-dialog .dialog-title [data-close="plugin-batch-dialog"]')
+    browser.click('#market-open-files')
+    expect_tab(tabs[1], '#plugin-pane-files')
+    browser.find(tabs[1]).send_keys(Keys.HOME)
+    expect_tab(tabs[0], '#plugin-pane-loaded')
+    assert browser.find(f'{first_card} .plugin-path-line').is_displayed()
 
 
 @pytest.mark.browser
@@ -556,6 +593,8 @@ def test_schedule_timezone_browser_keeps_saved_and_active_separate(browser, phon
         set_viewport(browser, phone_width, 640, mobile_device=True)
         browser.open_sidebar()
     browser.click('[data-page="plugins"]')
+    assert not browser.find('#plugin-options-popover').is_displayed()
+    browser.click('#plugin-options-toggle')
     browser.wait.until(lambda _: '当前生效：上海（Asia/Shanghai）' in browser.find('#plugin-schedule-status').text)
     dropdown = '#plugin-schedule-timezone'
     assert browser.find(dropdown).get_attribute('value') == 'system'
@@ -569,13 +608,18 @@ def test_schedule_timezone_browser_keeps_saved_and_active_separate(browser, phon
         ''', phone_width)
     else:
         assert browser.driver.execute_script('''
-            const reload = document.getElementById('reload-plugins').getBoundingClientRect();
+            const popover = document.getElementById('plugin-options-popover').getBoundingClientRect();
             const zone = document.getElementById('plugin-schedule-timezone').getBoundingClientRect();
-            return zone.left > reload.right && Math.abs(zone.top - reload.top) < 4;
+            return zone.left >= popover.left && zone.right <= popover.right &&
+                zone.top >= popover.top && zone.bottom <= popover.bottom;
         ''')
     browser.click(dropdown)
     search = browser.find('.select-menu input[type="search"]')
     assert search == browser.driver.switch_to.active_element
+    browser.wait.until(lambda _: browser.driver.execute_script('''
+        return document.querySelector('.select-menu').getAnimations()
+          .every(animation => animation.playState === 'finished');
+    '''))
     search.send_keys('上海')
     active = '.select-menu-option[data-active="true"]'
     assert browser.find(f'{active} .select-menu-option-detail').text == 'Asia/Shanghai'
@@ -687,7 +731,7 @@ def test_tk_bridge_paginates_only_target_table_and_waits_for_release(browser, mo
     revoke = revokes.get(timeout=2)
     browser.wait.until(lambda _: '正在撤销' in browser.find('#tk-bridge-panels').text)
     reply(revoke)
-    browser.wait.until(lambda _: '只读菜单 · Tk 兼容' in browser.find('#tk-bridge-panels').text)
+    browser.wait.until(lambda _: '只读菜单（Tk 兼容）' in browser.find('#tk-bridge-panels').text)
 
 
 @pytest.mark.browser
@@ -2356,6 +2400,15 @@ def test_avant_garde_theme_uses_white_cards_and_offset_glow(browser):
           primaryShadow: primary.boxShadow,
           panelPrimaryBg: panelPrimary.backgroundColor,
           panelPrimaryColor: panelPrimary.color,
+          panelPrimaryContrast: (() => {
+            const luminance = (rgb) => rgb.match(/\\d+/g).slice(0, 3).map((value) => {
+              const channel = Number(value) / 255;
+              return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+            }).reduce((sum, channel, i) => sum + channel * [0.2126, 0.7152, 0.0722][i], 0);
+            const fg = luminance(panelPrimary.color);
+            const bg = luminance(panelPrimary.backgroundColor);
+            return (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05);
+          })(),
         };
     """)
     assert values['scheme'] == 'light', values
@@ -2384,7 +2437,7 @@ def test_avant_garde_theme_uses_white_cards_and_offset_glow(browser):
     assert '4px 4px 12px' in values['primaryShadow'], values
     assert 'rgba(255, 255, 255' in values['primaryShadow'], values
     assert values['panelPrimaryBg'] == 'rgb(0, 160, 234)', values
-    assert values['panelPrimaryColor'] == 'rgb(255, 255, 255)', values
+    assert values['panelPrimaryContrast'] >= 4.5, values
     driver.execute_script("""
         document.getElementById('avant-primary-probe')?.remove();
         document.getElementById('avant-panel-probe')?.remove();
@@ -2481,7 +2534,7 @@ def test_avant_garde_segmented_and_toolbar_buttons_keep_contrast(browser):
         const category = getComputedStyle(document.getElementById('account-category'));
         const chevron = getComputedStyle(
           document.querySelector('.account-filters .select-chevron'));
-        const empty = document.querySelector('#account-rows td');
+        const empty = document.querySelector('#account-rows .account-empty');
         return {
           refreshShadow: refresh.boxShadow,
           primaryBg: primary.backgroundColor,
@@ -2537,7 +2590,7 @@ def test_avant_garde_segmented_and_toolbar_buttons_keep_contrast(browser):
     browser.click('[data-page="plugins"]')
     browser.wait.until(lambda _: driver.execute_script('return state.page') == 'plugins')
     plugin_color = driver.execute_script("""
-        const cell = document.querySelector('#plugin-rows td');
+        const cell = document.querySelector('#plugin-rows .plugin-card-name');
         return cell ? getComputedStyle(cell).color : '';
     """)
     assert plugin_color == 'rgb(0, 108, 152)', plugin_color
@@ -3164,14 +3217,21 @@ def test_avant_garde_sidebar_scrollbar_uses_local_muted(browser):
           .find((node) => !node.hidden && node.dataset.visible === 'true' &&
             Math.abs(parseFloat(node.style.left) - (sidebar.right - 9)) <= 2);
         const style = getComputedStyle(thumb);
+        const localMuted = getComputedStyle(document.querySelector('#sidebar .sidebar-scroll'))
+          .getPropertyValue('--muted').trim();
+        const expected = document.createElement('span').style;
+        expected.color = localMuted;
         return {
           color: style.backgroundColor,
           token: thumb.style.getPropertyValue('--overlay-scrollbar-color'),
+          localMuted,
+          rootMuted: getComputedStyle(document.documentElement).getPropertyValue('--muted').trim(),
+          expectedColor: expected.color,
         };
     """)
-    assert '0, 108, 152' in values['color'], values
-    assert '255, 255, 255' not in values['color'], values
-    assert '0, 108, 152' in values['token'], values
+    assert values['localMuted'] != values['rootMuted'], values
+    assert values['token'] == values['localMuted'], values
+    assert values['color'] == values['expectedColor'], values
     driver.execute_script("""
         const scroll = document.querySelector('#sidebar .sidebar-scroll');
         scroll.scrollTop = 0;
@@ -6020,10 +6080,10 @@ def account_file_rows(host):
 
 def account_table(browser):
     return browser.driver.execute_script('''
-        return Array.from(document.querySelectorAll('#account-rows tr:has(.account-select)'), row => ({
-          id: row.cells[2].textContent.trim().split(' ')[0],
+        return Array.from(document.querySelectorAll('#account-rows .account-card'), row => ({
+          id: (row.querySelector('.account-card-name') || row.querySelector('.account-card-id')).textContent.trim(),
           checked: row.querySelector('.account-select').checked,
-          offline: row.cells[2].textContent.includes('离线'),
+          offline: row.querySelector('.account-status-badge').textContent.includes('离线'),
         }));
     ''')
 
@@ -6037,7 +6097,7 @@ def selected_accounts(browser):
 
 
 def account_row(position):
-    return f'#account-rows tr:nth-child({position})'
+    return f'#account-rows .account-card:nth-child({position})'
 
 
 def wait_account_menu_open(browser, selector):
@@ -6076,14 +6136,150 @@ def account_transfer(browser):
     return browser
 
 
+def assert_card_layout(browser, selector, count, columns):
+    metrics = browser.wait.until(lambda _: browser.driver.execute_script('''
+        const cards = [...document.querySelectorAll(arguments[0])];
+        if (cards.length !== arguments[1] || !cards[0].getClientRects().length) return null;
+        const grid = cards[0].parentElement.getBoundingClientRect();
+        const rects = cards.map(card => card.getBoundingClientRect());
+        return {
+          positions: rects.map(rect => [Math.round(rect.left), Math.round(rect.top)]),
+          noOverflow: document.documentElement.scrollWidth <= innerWidth + 1 &&
+            rects.every((rect, i) => rect.left >= grid.left - 1 && rect.right <= grid.right + 1 &&
+              cards[i].scrollWidth <= cards[i].clientWidth + 1),
+        };
+    ''', selector, count))
+    assert metrics['noOverflow'], metrics
+    assert len({x for x, _ in metrics['positions']}) == columns, metrics
+    assert len({y for _, y in metrics['positions']}) == (count + columns - 1) // columns, metrics
+
+
 @pytest.mark.browser
-def test_empty_account_table_spans_all_columns_and_disables_selection(browser):
+def test_account_and_plugin_cards_adapt_from_one_to_multiple_columns(account_transfer):
+    browser = account_transfer
+    for width, columns in ((320, 1), (650, 2), (1600, 3)):
+        set_viewport(browser, width, 800, mobile_device=width < 800)
+        assert_card_layout(browser, '#account-rows .account-card', len(ACCOUNT_IDS), columns)
+
+    with browser.host.lock:
+        for index in range(3):
+            browser.host.plugins[f'demo-{index}'] = [
+                f'插件 {index}', '2.0.0', 'OlivOS', [], '说明' * 60, '', 1]
+    browser.click('[data-page="plugins"]')
+    for width, columns in ((1600, 4), (650, 2), (320, 1)):
+        set_viewport(browser, width, 800, mobile_device=width < 800)
+        assert_card_layout(browser, '#plugin-rows .plugin-card', 5, columns)
+
+
+@pytest.mark.browser
+def test_account_card_details_are_read_only_until_edit_is_selected(account_transfer):
+    browser = account_transfer
+    set_viewport(browser, 320, 700, mobile_device=True)
+    view = f'{account_row(1)} .account-card-actions button:first-child'
+    browser.click(view)
+    info = '#account-info-dialog'
+    assert browser.find(info).is_displayed()
+    assert not browser.find('#account-dialog').is_displayed()
+    details = browser.driver.execute_script('''
+        return Object.fromEntries([...document.querySelectorAll('#account-details > div')]
+          .map(item => [item.querySelector('dt').textContent, item.querySelector('dd').textContent]));
+    ''')
+    assert details['账号 ID'] == '51001'
+    assert details['平台'] == 'qq'
+    assert details['连接地址'] == 'http://127.0.0.1:5700'
+    assert browser.wait.until(lambda _: browser.text('#account-connection') == '状态未知')
+    assert 'fixture-token' not in browser.text(info)
+    assert 'fixture-password' not in browser.text(info)
+    assert not browser.driver.find_elements('css selector', f'{info} input, {info} textarea')
+    browser.click('#account-info-edit-btn')
+    assert not browser.find(info).is_displayed()
+    assert browser.find('#account-dialog').is_displayed()
+    assert browser.attribute('#account-form [data-field="id"]', 'value') == '51001'
+    browser.click('#account-form button[data-close="account-dialog"]')
+    assert not browser.text('#accounts-dirty')
+
+
+@pytest.mark.browser
+def test_account_card_ignores_a_failed_status_request_after_reopening_details(account_transfer):
+    browser = account_transfer
+    script = browser.driver.execute_script
+    script('''
+        const request = window.api;
+        window.api = (url, ...args) => {
+          if (url === '/api/status' && document.getElementById('account-info-dialog').open &&
+              !window.rejectFirstAccountStatus) {
+            return new Promise((_, reject) => {
+              window.rejectFirstAccountStatus = () => reject(new Error('stale account status fixture'));
+            });
+          }
+          return request(url, ...args);
+        };
+    ''')
+    browser.click(f'{account_row(1)} .account-card-actions button:first-child')
+    assert browser.text('#account-connection') == '正在读取…'
+    browser.click('#account-info-dialog .dialog-title [data-close="account-info-dialog"]')
+    browser.click(f'{account_row(2)} .account-card-actions button:first-child')
+    browser.wait.until(lambda _: browser.text('#account-connection') == '状态未知')
+    browser.driver.execute_async_script('''
+        window.rejectFirstAccountStatus();
+        requestAnimationFrame(() => requestAnimationFrame(arguments[0]));
+    ''')
+    assert '51002' in browser.text('#account-details')
+    assert browser.text('#account-connection') == '状态未知'
+    assert 'stale account status fixture' not in toast_text(browser)
+
+
+@pytest.mark.browser
+def test_offline_account_cards_keep_theme_indicator_when_selected(account_transfer):
+    browser = account_transfer
+    with browser.host.lock:
+        for links, bot in enumerate(list(browser.host.accounts.values())[:2]):
+            browser.host.runtime[f'fixture-link-{links}'] = SimpleNamespace(
+                Proc_type='fixture', bot_info=bot, active_links=links)
+    browser.click('#refresh-accounts')
+    browser.wait.until(lambda _: browser.text(f'{account_row(1)} .account-status-badge') == '离线')
+    assert browser.text(f'{account_row(2)} .account-status-badge') == '在线'
+    browser.click(f'{account_row(1)} .account-select')
+
+    rings = {'classic', 'console', 'olivos-neo-brutalism', 'olivos-tech', 'tactical-terminal'}
+    stripes = {'fluent', 'dashboard', 'dense-ai', 'dense-ai-plus', 'olivos-avant-garde', 'prts'}
+    driver = browser.driver
+    for mode in ('light', 'dark'):
+        for theme in sorted(rings | stripes):
+            driver.execute_script('OlivOSThemes.apply(arguments[0]); OlivOSThemes.setMode(arguments[1]);', theme, mode)
+            markers = driver.execute_script('''
+                const cards = [...document.querySelectorAll('#account-rows .account-card')];
+                const isRed = (color) => {
+                  const [red, green, blue, alpha = 1] = color.match(/[\\d.]+/g).map(Number);
+                  return alpha > 0 && red > Math.max(green, blue) + 20;
+                };
+                return cards.slice(0, 2).map(card => {
+                  const border = getComputedStyle(card);
+                  const before = getComputedStyle(card, '::before');
+                  return {
+                    ring: ['Top', 'Right', 'Bottom', 'Left'].every(side =>
+                      parseFloat(border[`border${side}Width`]) > 0 && isRed(border[`border${side}Color`])),
+                    stripe: before.content !== 'none' && parseFloat(before.width) > 0 &&
+                      parseFloat(before.left) < card.clientWidth / 4 && isRed(before.backgroundColor),
+                  };
+                });
+            ''')
+            assert markers == [
+                {'ring': theme in rings, 'stripe': theme in stripes},
+                {'ring': False, 'stripe': False},
+            ], (theme, mode, markers)
+    assert selected_accounts(browser) == [51001]
+
+
+@pytest.mark.browser
+def test_empty_account_grid_spans_all_columns_and_disables_selection(browser):
     browser.click('[data-page="accounts"]')
-    browser.wait.until(lambda _: browser.driver.execute_script(
-        'return document.querySelectorAll("#account-rows td").length === 1'))
-    assert browser.driver.execute_script(
-        'return document.querySelectorAll("#accounts thead th").length') == 6
-    assert browser.attribute('#account-rows td', 'colspan') == '6'
+    browser.wait.until(lambda _: browser.find('#account-rows .account-empty').is_displayed())
+    assert browser.driver.execute_script('''
+        const grid = document.querySelector('#account-rows').getBoundingClientRect();
+        const empty = document.querySelector('#account-rows .account-empty').getBoundingClientRect();
+        return Math.abs(grid.width - empty.width) < 1;
+    ''')
     assert not browser.find('#accounts-select-all').is_enabled()
     assert not browser.find('#export-accounts-copy').is_enabled()
     assert not browser.find('#export-accounts-menu-toggle').is_enabled()
@@ -6208,17 +6404,19 @@ def account_pointer_capture(browser, pointer_type):
         const pointer = window.accountTestPointer;
         return !!pointer && pointer.trusted && pointer.type === arguments[0] &&
           pointer.handle.hasPointerCapture(pointer.id) &&
-          pointer.handle.closest('tr').classList.contains('account-row-dragging');
+          pointer.handle.closest('.account-card').classList.contains('account-row-dragging');
     ''', pointer_type)
 
 
 def account_drag_coordinates(browser):
     return browser.driver.execute_script('''
-        const row = document.querySelector('#account-rows tr:first-child');
-        const handle = row.querySelector('.account-drag-handle').getBoundingClientRect();
-        const last = document.querySelector('#account-rows tr:last-child').getBoundingClientRect();
-        return [Math.round(handle.left + handle.width / 2), Math.round(handle.top + handle.height / 2),
-          Math.floor(last.top + last.height * 0.8)];
+        const cards = [...document.querySelectorAll('#account-rows .account-card')];
+        const row = cards[0].getBoundingClientRect();
+        const handle = cards[0].querySelector('.account-drag-handle').getBoundingClientRect();
+        const last = cards.at(-1).getBoundingClientRect();
+        const x = Math.round(handle.left + handle.width / 2), y = Math.round(handle.top + handle.height / 2);
+        return [x, y, Math.round(x + last.left - row.left + (last.width - row.width) / 2),
+          Math.round(y + last.top - row.top + (last.height - row.height) / 2)];
     ''')
 
 
@@ -6235,9 +6433,15 @@ def mouse_account_pointer(browser, event_type, x, y):
 @pytest.mark.browser
 def test_account_mouse_drag_uses_threshold_and_captures_outside_handle(account_transfer):
     browser = account_transfer
+    set_viewport(browser, 1600, 900)
     browser.click(f'{account_row(1)} .account-select')
     observe_account_pointer(browser)
-    x, y, target = account_drag_coordinates(browser)
+    x, y, target_x, target_y = account_drag_coordinates(browser)
+    baseline = browser.driver.execute_script('''
+        return [...document.querySelectorAll('#account-rows .account-card')]
+          .map(card => card.getBoundingClientRect().toJSON());
+    ''')
+    assert baseline[0]['top'] == baseline[-1]['top'] and baseline[0]['left'] < baseline[-1]['left']
     mouse_account_pointer(browser, 'mousePressed', x, y)
     try:
         mouse_account_pointer(browser, 'mouseMoved', x, y + 2)
@@ -6249,40 +6453,48 @@ def test_account_mouse_drag_uses_threshold_and_captures_outside_handle(account_t
 
     mouse_account_pointer(browser, 'mousePressed', x, y)
     try:
-        mouse_account_pointer(browser, 'mouseMoved', x, target)
+        mouse_account_pointer(browser, 'mouseMoved', target_x, target_y)
         assert account_pointer_capture(browser, 'mouse')
         assert account_order(browser) == list(ACCOUNT_IDS)
         assert not browser.text('#accounts-dirty')
         motion = browser.driver.execute_script('''
-            const rows = [...document.querySelectorAll('#account-rows tr')];
-            const shiftY = (node) => new DOMMatrixReadOnly(getComputedStyle(node).transform).m42;
-            const targetY = (node) => {
-              const match = node.style.transform.match(/translate3d\\([^,]+,\\s*([-\\d.]+)px/);
-              return match ? Number(match[1]) : 0;
+            const rows = [...document.querySelectorAll('#account-rows .account-card')];
+            const target = (node) => {
+              const matrix = new DOMMatrixReadOnly(node.style.transform);
+              return [matrix.m41, matrix.m42];
             };
             return {
               sorting: document.getElementById('account-rows').classList.contains('account-rows-sorting'),
               bodyDragging: document.body.classList.contains('account-dragging-active'),
-              draggedY: shiftY(rows[0]),
-              sibling1TargetY: targetY(rows[1]),
-              sibling2TargetY: targetY(rows[2]),
+              dragged: target(rows[0]),
+              siblings: [target(rows[1]), target(rows[2])],
               siblingTransition: getComputedStyle(rows[1]).transitionProperty,
             };
         ''')
         assert motion['sorting'] and motion['bodyDragging']
-        assert motion['draggedY'] > 20
-        assert motion['sibling1TargetY'] < -20 and motion['sibling2TargetY'] < -20
+        assert motion['dragged'] == pytest.approx([target_x - x, target_y - y])
+        for i, shift in enumerate(motion['siblings'], start=1):
+            assert shift == pytest.approx([baseline[i - 1]['left'] - baseline[i]['left'],
+                                          baseline[i - 1]['top'] - baseline[i]['top']])
         assert 'transform' in motion['siblingTransition']
+        browser.wait.until(lambda _: browser.driver.execute_script('''
+            const slot = document.querySelector('#account-rows > .account-drop-slot:not([hidden])');
+            if (!slot) return false;
+            const rect = slot.getBoundingClientRect();
+            const base = arguments[0];
+            return ['left', 'top', 'width', 'height'].every(key => Math.abs(rect[key] - base[key]) < 1);
+        ''', baseline[-1]))
     finally:
-        mouse_account_pointer(browser, 'mouseReleased', x, target)
+        mouse_account_pointer(browser, 'mouseReleased', target_x, target_y)
     assert account_order(browser) == [51002, 51003, 51001]
     assert selected_accounts(browser) == [51001]
     assert browser.text('#accounts-dirty') == '有未应用的修改'
     assert browser.driver.execute_script('''
-        const rows = [...document.querySelectorAll('#account-rows tr')];
+        const rows = [...document.querySelectorAll('#account-rows .account-card')];
+        const slots = document.querySelectorAll('#account-rows > .account-drop-slot');
         return !document.getElementById('account-rows').classList.contains('account-rows-sorting') &&
           !document.body.classList.contains('account-dragging-active') &&
-          rows.every(row => row.style.transform === '');
+          slots.length === 1 && slots[0].hidden && rows.every(row => row.style.transform === '');
     ''')
 
 
@@ -6296,7 +6508,7 @@ def test_account_sort_animates_reorder_and_respects_reduced_motion(account_trans
         const originalAnimate = Element.prototype.animate;
         window.accountSortAnimations = [];
         Element.prototype.animate = function(keyframes, options) {
-          if (this.matches('#account-rows tr')) {
+          if (this.matches('#account-rows .account-card')) {
             window.accountSortAnimations.push({
               rowId: this.dataset.accountRowId,
               from: keyframes[0]?.transform || '',
@@ -6315,10 +6527,10 @@ def test_account_sort_animates_reorder_and_respects_reduced_motion(account_trans
         assert account_order(browser) == [51002, 51001, 51003]
         recorded = driver.execute_script('return window.accountSortAnimations')
         assert len(recorded) == 2
-        assert all(item['from'].startswith('translate3d(0, ') and item['to'] == 'translate3d(0, 0, 0)'
+        assert all(item['from'].startswith('translate3d(') and item['to'] == 'translate3d(0, 0, 0)'
                    and item['duration'] > 0 for item in recorded)
         browser.wait.until(lambda _: driver.execute_script('''
-            const rows = [...document.querySelectorAll('#account-rows tr')];
+            const rows = [...document.querySelectorAll('#account-rows .account-card')];
             return rows.every(row => !row.classList.contains('account-row-settling') &&
               row.getAnimations().every(animation => animation.playState === 'finished'));
         '''))
@@ -6343,10 +6555,10 @@ def test_account_drag_defers_status_redraw_and_escape_keeps_selection(account_tr
     browser = account_transfer
     observe_account_pointer(browser)
     browser.click(f'{account_row(1)} .account-select')
-    x, y, target = account_drag_coordinates(browser)
+    x, y, target_x, target_y = account_drag_coordinates(browser)
     mouse_account_pointer(browser, 'mousePressed', x, y)
     try:
-        mouse_account_pointer(browser, 'mouseMoved', x, target)
+        mouse_account_pointer(browser, 'mouseMoved', target_x, target_y)
         assert account_pointer_capture(browser, 'mouse')
         # 真正的状态轮询应读到连接变化，但拖动中的行要保持不动，直到 Escape 取消。
         with browser.host.lock:
@@ -6364,9 +6576,54 @@ def test_account_drag_defers_status_redraw_and_escape_keeps_selection(account_tr
         browser.wait.until(lambda _: account_table(browser)[0]['offline'])
         assert not account_pointer_capture(browser, 'mouse')
     finally:
-        mouse_account_pointer(browser, 'mouseReleased', x, target)
+        mouse_account_pointer(browser, 'mouseReleased', target_x, target_y)
     assert account_order(browser) == list(ACCOUNT_IDS)
     assert selected_accounts(browser) == [51001]
+    assert not browser.text('#accounts-dirty')
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize('active', [False, True], ids=['before-threshold', 'dragging'])
+def test_account_drag_defers_websocket_reload_until_window_blur(account_transfer, active):
+    from OlivOS.webUI import pageAPI
+
+    browser = account_transfer
+    host = browser.host
+    script = browser.driver.execute_script
+    script('''
+        const request = window.api;
+        window.accountReloads = 0;
+        window.api = (url, ...args) => {
+          if (url === '/api/accounts') window.accountReloads++;
+          return request(url, ...args);
+        };
+    ''')
+    observe_account_pointer(browser)
+    x, y, target_x, target_y = account_drag_coordinates(browser)
+    mouse_account_pointer(browser, 'mousePressed', x, y)
+    try:
+        if active:
+            mouse_account_pointer(browser, 'mouseMoved', target_x, target_y)
+            assert account_pointer_capture(browser, 'mouse')
+        rows = account_file_rows(host) + [transfer_account(51004)]
+        with host.lock:
+            host.account_path.write_text(json.dumps({'account': rows}), encoding='utf-8')
+            host.accounts = pageAPI.load_accounts(host)
+            host.publish('events', {'type': 'accounts'})
+            sequence = host.sequence
+        browser.wait.until(lambda _: script('return state.seenEvents.has(arguments[0])', sequence))
+        assert script('return window.accountReloads') == 0
+        assert account_order(browser) == list(ACCOUNT_IDS)
+        assert account_pointer_capture(browser, 'mouse') == active
+        script("window.dispatchEvent(new Event('blur'))")
+        browser.wait.until(lambda _: account_order(browser) == [*ACCOUNT_IDS, 51004])
+        assert script('return window.accountReloads') == 1
+        mouse_account_pointer(browser, 'mouseMoved', target_x, target_y)
+        assert not account_pointer_capture(browser, 'mouse')
+        assert not browser.find('#account-rows > .account-drop-slot').is_displayed()
+    finally:
+        mouse_account_pointer(browser, 'mouseReleased', target_x, target_y)
+    assert account_order(browser) == [*ACCOUNT_IDS, 51004]
     assert not browser.text('#accounts-dirty')
 
 
@@ -6374,8 +6631,8 @@ def test_account_drag_defers_status_redraw_and_escape_keeps_selection(account_tr
 def test_account_drag_scrolls_to_rows_below_the_viewport(account_transfer):
     browser = account_transfer
     driver = browser.driver
-    set_viewport(browser, 1000, 315)
-    x, y, target = account_drag_coordinates(browser)
+    set_viewport(browser, 600, 490)
+    x, y, _, target = account_drag_coordinates(browser)
     bottom = driver.execute_script('return innerHeight')
     assert y < bottom < target
     observe_account_pointer(browser)
@@ -6384,12 +6641,28 @@ def test_account_drag_scrolls_to_rows_below_the_viewport(account_transfer):
     ''', x, y)
     mouse_account_pointer(browser, 'mousePressed', x, y)
     try:
+        mouse_account_pointer(browser, 'mouseMoved', x + 8, y + 10)
+        assert account_pointer_capture(browser, 'mouse')
+        pointer_top = driver.execute_script('''
+            const card = document.querySelector('#account-rows .account-row-dragging');
+            const top = card.getBoundingClientRect().top;
+            document.getElementById('page-scroll').scrollTop += 60;
+            return top;
+        ''')
+        browser.wait.until(lambda _: driver.execute_script('''
+            const card = document.querySelector('#account-rows .account-row-dragging');
+            return document.getElementById('page-scroll').scrollTop >= 60 &&
+                Math.abs(card.getBoundingClientRect().top - arguments[0]) < 1;
+        ''', pointer_top))
         mouse_account_pointer(browser, 'mouseMoved', x, bottom - 8)
         assert account_pointer_capture(browser, 'mouse')
         browser.wait.until(lambda _: driver.execute_script('''
             const main = document.getElementById('page-scroll');
-            const last = document.querySelector('#account-rows tr:last-child');
-            return main.scrollTop > 0 && last.classList.contains('account-drop-after');
+            const slot = document.querySelector('#account-rows > .account-drop-slot:not([hidden])');
+            const grid = document.getElementById('account-rows');
+            const last = grid.querySelector('.account-card:last-of-type');
+            return main.scrollTop > 0 && slot &&
+                Math.abs(slot.getBoundingClientRect().top - (grid.getBoundingClientRect().top + last.offsetTop)) < 1;
         '''))
     finally:
         mouse_account_pointer(browser, 'mouseReleased', x, bottom - 8)
@@ -6400,7 +6673,7 @@ def test_account_drag_scrolls_to_rows_below_the_viewport(account_transfer):
 def test_account_touch_drag_can_cancel_and_reorder_at_320px(account_transfer):
     browser = account_transfer
     driver = browser.driver
-    set_viewport(browser, 320, 640, mobile_device=True)
+    set_viewport(browser, 320, 1200, mobile_device=True)
     assert driver.execute_script('''
         const handle = document.querySelector('#account-rows .account-drag-handle');
         const check = document.querySelector('#account-rows .account-select');
@@ -6412,7 +6685,7 @@ def test_account_touch_drag_can_cancel_and_reorder_at_320px(account_transfer):
           getComputedStyle(handle).touchAction === 'none';
     ''')
     observe_account_pointer(browser)
-    x, y, target = account_drag_coordinates(browser)
+    x, y, _, target = account_drag_coordinates(browser)
 
     def touch(event_type, point_y=None):
         points = [] if point_y is None else [{'x': x, 'y': point_y, 'id': 0}]
@@ -6428,17 +6701,18 @@ def test_account_touch_drag_can_cancel_and_reorder_at_320px(account_transfer):
         assert not browser.text('#accounts-dirty')
         assert not account_pointer_capture(browser, 'touch')
         browser.wait.until(lambda _: driver.execute_script('''
-            return [...document.querySelectorAll('#account-rows tr')].every(
+            return [...document.querySelectorAll('#account-rows .account-card')].every(
               row => row.getAnimations().every(animation => animation.playState === 'finished'));
         '''))
 
-        x, y, target = account_drag_coordinates(browser)
+        x, y, _, target = account_drag_coordinates(browser)
         assert driver.execute_script('''
             return document.elementFromPoint(arguments[0], arguments[1])?.matches('.account-drag-handle');
         ''', x, y)
         touch('touchStart', y)
         touch('touchMove', target)
         browser.wait.until(lambda _: account_pointer_capture(browser, 'touch'))
+        assert browser.attribute('#sidebar-toggle', 'aria-expanded') == 'false'
         touch('touchEnd')
         assert account_order(browser) == [51002, 51003, 51001]
         assert browser.text('#accounts-dirty') == '有未应用的修改'
@@ -6518,7 +6792,7 @@ def test_account_row_copy_and_batch_copy_use_browser_clipboard(account_transfer)
         preview = browser.wait.until(lambda _: import_list(browser))
         assert len(preview) == 3
         for row, account_id in zip(preview, [51002, 51001, 51003]):
-            assert str(account_id) in row['text'] and '重复 · 覆盖' in row['text']
+            assert str(account_id) in row['text'] and '重复（覆盖）' in row['text']
         assert not browser.find('#account-import-text').is_displayed()
         browser.click(ACCOUNT_IMPORT_CANCEL)
     finally:
@@ -6660,7 +6934,7 @@ def test_account_json_download_and_repeated_upload_round_trip(account_transfer, 
         preview = browser.wait.until(lambda _: import_list(browser))
         assert len(preview) == 3
         for row, account_id in zip(preview, [51002, 51001, 51003]):
-            assert str(account_id) in row['text'] and '重复 · 覆盖' in row['text']
+            assert str(account_id) in row['text'] and '重复（覆盖）' in row['text']
             assert row['checked'] and not row['disabled']
         browser.click(ACCOUNT_IMPORT_CANCEL)
         assert not browser.find(ACCOUNT_IMPORT).is_displayed()
@@ -6771,13 +7045,12 @@ def test_account_import_merges_duplicates_sanitizes_and_selectively_replaces_dra
     assert len(preview) == 6
     assert sum(row['disabled'] for row in preview) == 2
     assert all(row['checked'] != row['disabled'] for row in preview)
-    assert sum('重复 · 覆盖' in row['text'] for row in preview) == 3
+    assert sum('重复（覆盖）' in row['text'] for row in preview) == 3
     assert sum('无效' in row['text'] for row in preview) == 2
     assert any('新增' in row['text'] and '51005' in row['text'] for row in preview)
     assert any('51006' in row['text'] and re.search(r'脱敏|占位', row['text']) for row in preview)
     counts = browser.text('#account-import-counts')
-    assert re.search(r'总数\s*7\s*·\s*新增\s*1\s*·\s*重复\s*3\s*·\s*无效\s*2', counts)
-    assert re.search(r'已合并批内重复\s*1\s*条', counts)
+    assert counts == '总数 7 / 新增 1 / 重复 3 / 无效 2 / 已合并批内重复 1 条'
     assert browser.text('#account-import-confirm') == '确认导入（新增 1，覆盖 3）'
     assert driver.execute_script('''
         const confirm = document.querySelector('#account-import-confirm');
@@ -6874,8 +7147,8 @@ def test_account_transfer_review_edge_cases(account_transfer):
     open_clipboard_import(browser)
     preview = browser.wait.until(lambda _: import_list(browser))
     assert len(preview) == 2
-    assert '重复 · 覆盖' in preview[0]['text'] and '51009' in preview[0]['text'] and '配置相同' in preview[0]['text']
-    assert '无效' in preview[1]['text'] and '账号 —' in preview[1]['text'] and '— · — / —' in preview[1]['text']
+    assert '重复（覆盖）' in preview[0]['text'] and '51009' in preview[0]['text'] and '配置相同' in preview[0]['text']
+    assert '无效' in preview[1]['text'] and '账号 —' in preview[1]['text'] and '— / — / —' in preview[1]['text']
     browser.click(ACCOUNT_IMPORT_CANCEL)
     assert not browser.find(ACCOUNT_IMPORT).is_displayed()
 
@@ -6902,7 +7175,7 @@ def test_account_transfer_review_edge_cases(account_transfer):
         const tx = new DOMMatrixReadOnly(thumb.transform).m41;
         const leftInset = parseFloat(track.borderLeftWidth) + parseFloat(track.paddingLeft);
         const rightGapChecked = rect.width - (leftInset + tx + thumbW);
-        return track.display === 'inline-flex' && track.alignItems === 'center' &&
+        return track.display.endsWith('flex') && track.alignItems === 'center' &&
           Math.abs((rect.height - borderY - padY) - thumbH) < 0.5 &&
           Math.abs(leftInset - rightGapChecked) < 0.5 &&
           Math.abs((rect.width - borderX - padX) - (thumbW + tx)) < 0.5;
@@ -6916,11 +7189,12 @@ def test_mobile_custom_select_menu_opens_above_and_fits_viewport(browser):
     driver.execute_script('''
         const select = document.createElement('select');
         select.id = 'edge-select';
+        select.setAttribute('data-searchable', '');
         for (let index = 0; index < 12; index += 1) {
           select.append(new Option(`选项 ${index}`, `v${index}`));
         }
         Object.assign(select.style, {
-          position: 'fixed', left: '8px', bottom: '8px', width: '190px', zIndex: '100',
+          position: 'fixed', left: '8px', top: '330px', width: '190px', zIndex: '100',
         });
         document.body.append(select);
         enhanceSelects(document);
@@ -6948,6 +7222,14 @@ def test_mobile_custom_select_menu_opens_above_and_fits_viewport(browser):
     assert geometry == {
         'inViewport': True, 'aboveSelect': True, 'touchHeight': True, 'fitsPage': True,
     }
+    browser.find('.select-menu input').send_keys('v11')
+    assert driver.execute_script('''
+        const menu = document.querySelector('.select-menu');
+        const option = menu.querySelector('[data-active="true"]');
+        const anchor = document.getElementById('edge-select').getBoundingClientRect();
+        return option?.textContent === '选项 11' && menu.getBoundingClientRect().top >= anchor.bottom &&
+          getComputedStyle(menu).opacity === '1' && !menu.getAnimations().length;
+    ''')
     driver.execute_script('''
         closeSelectMenu();
         document.getElementById('edge-select').remove();
@@ -7473,7 +7755,7 @@ def test_mobile_sidebar_swipe_commits_short_flick_but_not_held_drag(browser, qr_
 
 
 @pytest.mark.browser
-def test_mobile_sidebar_swipe_leaves_controls_and_vertical_scroll_alone(browser, qr_device):
+def test_mobile_sidebar_swipe_suppresses_button_click_and_preserves_vertical_scroll(browser, qr_device):
     script = browser.driver.execute_script
     browser.open_sidebar()
     browser.click('[data-page="accounts"]')
@@ -7487,12 +7769,13 @@ def test_mobile_sidebar_swipe_leaves_controls_and_vertical_scroll_alone(browser,
     drawer_touch(browser, 'touchStart', x, y)
     drawer_touch(browser, 'touchMove', x + 40, y)
     drawer_touch(browser, 'touchMove', x + 195, y)
-    assert not script('return document.getElementById("sidebar").getBoundingClientRect().right > 0')
+    browser.wait.until(lambda _: script('return document.getElementById("sidebar").getBoundingClientRect().right > 60'))
     drawer_touch(browser, 'touchEnd')
     browser.driver.execute_async_script('requestAnimationFrame(() => requestAnimationFrame(arguments[0]))')
     assert script('return document.querySelector("#accounts").hidden') is False
     assert not browser.find('#account-dialog').is_displayed()
-    assert browser.attribute('#sidebar-toggle', 'aria-expanded') == 'false'
+    browser.wait.until(lambda _: browser.attribute('#sidebar-toggle', 'aria-expanded') == 'true')
+    close_sidebar(browser)
     browser.click('#add-account')
     assert browser.find('#account-dialog').is_displayed()
     browser.click('#account-form button[data-close="account-dialog"]')
@@ -7528,40 +7811,42 @@ def test_mobile_sidebar_swipe_leaves_controls_and_vertical_scroll_alone(browser,
 
 
 @pytest.mark.browser
-def test_mobile_sidebar_swipe_does_not_steal_horizontal_table_scroll(account_transfer):
+def test_mobile_account_card_swipe_opens_sidebar_without_opening_details(account_transfer):
     browser = account_transfer
     driver = browser.driver
     set_viewport(browser, 390, 700, mobile_device=True)
     driver.execute_cdp_cmd('Emulation.setTouchEmulationEnabled', {'enabled': True, 'maxTouchPoints': 1})
-    x, y, start = driver.execute_script('''
-        const table = document.querySelector('#accounts .table-wrap');
-        table.scrollIntoView({block: 'center'});
-        table.scrollLeft = table.scrollWidth;
-        const rect = table.querySelector('thead').getBoundingClientRect();
-        return [90, rect.top + rect.height / 2, table.scrollLeft];
-    ''')
-    assert start > 0
-    assert driver.execute_script('''
-        return !!document.elementFromPoint(arguments[0], arguments[1])?.closest('#accounts .table-wrap th');
-    ''', x, y)
-    drawer_touch(browser, 'touchStart', x, y)
-    drawer_touch(browser, 'touchMove', x + 40, y)
-    drawer_touch(browser, 'touchMove', x + 200, y)
     try:
-        browser.wait.until(lambda _: driver.execute_script(
-            "return document.querySelector('#accounts .table-wrap').scrollLeft") < start - 20)
-        assert driver.execute_script('return document.getElementById("sidebar").getBoundingClientRect().right <= 0')
+        x, y = driver.execute_script('''
+            const card = document.querySelector('#account-rows .account-card');
+            card.scrollIntoView({block: 'center'});
+            const button = card.querySelector('.account-card-actions button');
+            const rect = button.getBoundingClientRect();
+            const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+            return button.contains(document.elementFromPoint(x, y)) ? [x, y] : null;
+        ''')
+        drawer_touch(browser, 'touchStart', x, y)
+        try:
+            drawer_touch(browser, 'touchMove', x + 40, y)
+            drawer_touch(browser, 'touchMove', x + 165, y)
+            browser.wait.until(lambda _: driver.execute_script(
+                'return document.getElementById("sidebar").getBoundingClientRect().right > 60'))
+        finally:
+            drawer_touch(browser, 'touchEnd')
+        browser.wait.until(lambda _: browser.attribute('#sidebar-toggle', 'aria-expanded') == 'true')
+        assert not browser.find('#account-info-dialog').is_displayed()
+        assert account_order(browser) == list(ACCOUNT_IDS)
+        assert not browser.text('#accounts-dirty')
     finally:
-        drawer_touch(browser, 'touchEnd')
         driver.execute_cdp_cmd('Emulation.setTouchEmulationEnabled', {'enabled': False})
-    assert browser.attribute('#sidebar-toggle', 'aria-expanded') == 'false'
 
 
 @pytest.mark.browser
-def test_mobile_plugin_timezone_label_swipes_without_opening_select(browser, qr_device):
+def test_mobile_plugin_timezone_label_swipe_stays_in_options_popover(browser, qr_device):
     script = browser.driver.execute_script
     browser.open_sidebar()
     browser.click('[data-page="plugins"]')
+    browser.click('#plugin-options-toggle')
     browser.wait.until(lambda _: browser.find('#plugin-schedule-timezone').is_enabled())
     browser.wait.until(lambda _: script('return document.getElementById("sidebar").getBoundingClientRect().right <= 0'))
     x, y = script('''
@@ -7572,55 +7857,48 @@ def test_mobile_plugin_timezone_label_swipes_without_opening_select(browser, qr_
     ''')
     drawer_touch(browser, 'touchStart', x, y)
     drawer_touch(browser, 'touchMove', x + 80, y)
+    drawer_touch(browser, 'touchMove', x + 160, y)
     drawer_touch(browser, 'touchEnd')
-    browser.wait.until(lambda _: browser.attribute('#sidebar-toggle', 'aria-expanded') == 'true')
+    assert browser.attribute('#sidebar-toggle', 'aria-expanded') == 'false'
+    assert browser.attribute('#plugin-options-toggle', 'aria-expanded') == 'true'
     assert not script('return !!document.querySelector(".select-menu")')
-    close_sidebar(browser)
     browser.click('label[for="plugin-schedule-timezone"]')
     assert browser.attribute('#plugin-schedule-timezone', 'aria-expanded') == 'true'
 
 
 @pytest.mark.browser
-@pytest.mark.parametrize('start,delta,opens', [(0, 85, True), (0, -110, False), (150, 85, False)],
-                         ids=['edge-opens', 'left-scrolls', 'right-scrolls'])
-def test_mobile_plugin_table_routes_swipe_by_scroll_position(browser, qr_device, start, delta, opens):
+@pytest.mark.parametrize('delta', [165, -110], ids=['right-opens', 'left-stays-closed'])
+@pytest.mark.parametrize('page,selector', [
+    ('plugins', '#plugin-rows .plugin-card'),
+    ('themes', '#theme-list .theme-card[data-theme-id="fluent"]'),
+])
+def test_mobile_card_routes_swipe_without_activating_card(browser, qr_device, delta, page, selector):
     script = browser.driver.execute_script
     browser.open_sidebar()
-    browser.click('[data-page="plugins"]')
-    browser.wait.until(lambda _: script('return document.querySelector("#plugin-rows tr") && '
-                                        'document.getElementById("sidebar").getBoundingClientRect().right <= 0'))
-    x, y = script('''
-        const table = document.querySelector('#plugins > .table-wrap');
-        table.scrollIntoView({block: 'center'});
-        table.scrollLeft = arguments[0];
-        const row = document.querySelector('#plugin-rows tr').getBoundingClientRect();
-        const y = row.top + row.height / 2;
-        for (const x of [155, 112, 205, 247, 83]) {
-            const hit = document.elementFromPoint(x, y);
-            if (hit?.matches('td') && table.contains(hit) && x + arguments[1] > 0) return [x, y];
-        }
-        return null;
-    ''', start, delta)
-    if start:
-        browser.wait.until(lambda _: script('return document.querySelector("#plugins > .table-wrap")'
-                                            '.classList.contains("scrolled-x")'))
+    browser.click(f'[data-page="{page}"]')
+    browser.wait.until(lambda _: script('return document.querySelector(arguments[0]) && '
+                                        'document.getElementById("sidebar").getBoundingClientRect().right <= 0',
+                                        selector))
+    theme = script('return document.documentElement.dataset.themeId')
+    x, y = browser.wait.until(lambda _: script('''
+        const card = document.querySelector(arguments[0]);
+        card.scrollIntoView({block: 'center'});
+        const rect = card.getBoundingClientRect();
+        const x = Math.max(120, rect.left + 24), y = rect.top + 25;
+        return card.contains(document.elementFromPoint(x, y)) ? [x, y] : null;
+    ''', selector))
     drawer_touch(browser, 'touchStart', x, y)
     try:
         drawer_touch(browser, 'touchMove', x + delta // 3, y)
         drawer_touch(browser, 'touchMove', x + delta, y)
-        if opens:
+        if delta > 0:
             browser.wait.until(lambda _: script(
                 'return document.getElementById("sidebar").getBoundingClientRect().right > 60'))
-            assert script('return document.querySelector("#plugins > .table-wrap").scrollLeft') == start
-        else:
-            browser.wait.until(lambda _: script('''
-                const scrollLeft = document.querySelector('#plugins > .table-wrap').scrollLeft;
-                return (arguments[0] - scrollLeft) * Math.sign(arguments[1]) > 20;
-            ''', start, delta))
     finally:
         drawer_touch(browser, 'touchEnd')
-    assert browser.attribute('#sidebar-toggle', 'aria-expanded') == str(opens).lower()
+    browser.wait.until(lambda _: browser.attribute('#sidebar-toggle', 'aria-expanded') == str(delta > 0).lower())
     assert not script('return !!document.querySelector("dialog[open]")')
+    assert script('return document.documentElement.dataset.themeId') == theme
 
 
 @pytest.mark.browser
@@ -8114,6 +8392,52 @@ def test_dashboard_version_card_keeps_slogan_within_viewport(browser, width):
         return [card.scrollWidth <= card.clientWidth + 1,
                 document.documentElement.scrollWidth <= innerWidth];
     """) == [True, True]
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize('language', ['zh-CN', 'en-US'])
+def test_dashboard_actions_fit_two_equal_rows_on_mobile(browser, language):
+    driver = browser.driver
+    driver.execute_script('OlivOSI18N.setLanguage(arguments[0])', language)
+    for width in (320, 390, 500):
+        set_viewport(browser, width, 700, mobile_device=True)
+        actions = driver.execute_script('''
+            const toolbar = document.querySelector('#dashboard .runtime-summary > .toolbar');
+            const bounds = toolbar.getBoundingClientRect();
+            return [...toolbar.children].map(control => {
+              const rect = control.getBoundingClientRect();
+              return {x: rect.left, y: rect.top, width: rect.width, height: rect.height,
+                fits: rect.left >= bounds.left && rect.right <= bounds.right &&
+                  control.scrollWidth <= control.clientWidth + 1};
+            });
+        ''')
+        first, second, third, fourth = actions
+        assert first['y'] == second['y'] < third['y'] == fourth['y'], actions
+        assert first['x'] == third['x'] < second['x'] == fourth['x'], actions
+        assert all(action['fits'] and action['height'] >= 44 for action in actions), actions
+        assert max(action['width'] for action in actions) - min(action['width'] for action in actions) < 1, actions
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize('language,label,warning,notice', [
+    ('zh-CN', '关闭 OlivOS', '关闭 OlivOS 会停止所有账号和插件。确定关闭吗？', '正在关闭 OlivOS…'),
+    ('en-US', 'Close OlivOS', 'Closing OlivOS will stop all accounts and plugins. Close OlivOS?', 'Closing OlivOS…'),
+])
+def test_dashboard_close_olivos_localizes_confirmation_and_progress(browser, language, label, warning, notice):
+    from selenium.webdriver.support import expected_conditions as ec
+
+    browser.driver.execute_script('OlivOSI18N.setLanguage(arguments[0])', language)
+    assert browser.text('#exit') == label
+    browser.click('#exit')
+    prompt = browser.wait.until(ec.alert_is_present())
+    assert prompt.text == warning
+    prompt.dismiss()
+    assert not toast_text(browser)
+
+    # 浏览器夹具没有真实的主控进程，确认只会向测试队列发送关停请求。
+    browser.click('#exit')
+    browser.wait.until(ec.alert_is_present()).accept()
+    browser.wait.until(lambda _: toast_text(browser) == notice)
 
 
 @pytest.mark.browser
@@ -10414,6 +10738,8 @@ def test_external_plugin_link_opens_separate_tab(browser):
 
 @pytest.mark.browser
 def test_plugin_priority_editor_updates_order_and_file(browser):
+    from selenium.webdriver.common.keys import Keys
+
     host = browser.host
     with host.lock:
         host.plugin_order = ['multi', 'single']
@@ -10422,24 +10748,31 @@ def test_plugin_priority_editor_updates_order_and_file(browser):
             for namespace in ('multi', 'single')
         }
     browser.click('[data-page="plugins"]')
-    # 登录时已用空优先级渲染过一轮列表，行数条件对旧渲染同样成立；
+    # 登录时已用空优先级渲染过一轮插件卡；不能把旧卡当作已加载新版优先级。
     # 必须等点击触发的 loadPlugins 把 20000 拉回 state 后再断言，否则会读到旧渲染。
     browser.wait.until(lambda _: browser.driver.execute_script(
         "return state.pluginPriority['single']?.effective === 20000"))
-    row = browser.driver.execute_script('''
-        return [...document.querySelectorAll('#plugin-rows tr')]
-          .find(item => item.cells[0].textContent === '独立插件');
-    ''')
-    assert row is not None and '20000' in row.text
-    field = row.find_element('css selector', '.priority-input')
-    field.clear()
-    field.send_keys('100')
-    row.find_element('css selector', '.priority-editor button').click()
-    browser.wait.until(lambda _: browser.driver.execute_script(
-        "return state.pluginPriority['single'] && state.pluginPriority['single'].effective === 100"))
+    card = '#plugin-rows .plugin-card[data-plugin-namespace="single"]'
+    assert browser.text(f'{card} .plugin-prio-num') == '20000'
+    assert not browser.find(card).find_elements('css selector', 'input, .plugin-prio-default')
+    browser.click(f'{card} .actions button:last-child')
+    assert browser.find('#menu-dialog').is_displayed()
+    browser.find('#menu-priority-input').send_keys(Keys.CONTROL, 'a', Keys.NULL, '100')
+    browser.click('#menu-priority-apply')
+    browser.wait.until(lambda _: browser.text('#menu-priority') == '100（默认 20000）')
     document = json.loads((host.root / 'conf/plugin_priority.json').read_text(encoding='utf-8'))
     assert document['plugins']['single'] == {'priority': 100}
-    assert browser.driver.execute_script('return state.pluginOrder[0]') == 'single'
+    browser.click('#menu-dialog [data-close="menu-dialog"]')
+    assert browser.text(f'{card} .plugin-prio-num') == '100'
+    assert browser.text(f'{card} .plugin-prio-default') == '默认 20000'
+    assert browser.attribute('#plugin-rows .plugin-card:first-child', 'data-plugin-namespace') == 'single'
+    browser.click(f'{card} .actions button:last-child')
+    browser.click('#menu-priority-reset')
+    browser.wait.until(lambda _: browser.text('#menu-priority') == '20000（默认）')
+    browser.click('#menu-dialog [data-close="menu-dialog"]')
+    assert browser.text(f'{card} .plugin-prio-num') == '20000'
+    assert 'single' not in json.loads((host.root / 'conf/plugin_priority.json').read_text(encoding='utf-8'))['plugins']
+    assert not browser.driver.find_elements('css selector', f'{card} .plugin-prio-default')
 
 
 @pytest.mark.browser
@@ -10750,11 +11083,11 @@ def test_sidebar_head_divider_matches_footer_on_desktop_and_mobile(browser, mode
 
 
 @pytest.mark.browser
-@pytest.mark.parametrize('width,height,mobile', [
-    (1280, 900, False),
-    (390, 760, True),
+@pytest.mark.parametrize('width,height,mobile,columns', [
+    (1600, 900, False, 4),
+    (320, 760, True, 1),
 ])
-def test_plugin_files_renders_operable_opks_above_source_plugins(browser, width, height, mobile):
+def test_plugin_files_renders_operable_opks_above_source_plugins(browser, width, height, mobile, columns):
     import zipfile
 
     app_dir = browser.host.root / 'plugin/app'
@@ -10772,12 +11105,15 @@ def test_plugin_files_renders_operable_opks_above_source_plugins(browser, width,
 
     opk_dir = app_dir / '实用'
     opk_dir.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(opk_dir / 'OpkDemo.opk', 'w') as archive:
-        archive.writestr('app.json', json.dumps({
-            'name': 'OPK演示', 'namespace': 'OpkDemo', 'version': '1.0.0', 'svn': 1, 'compatible_svn': 190,
-        }))
-        archive.writestr('__init__.py', 'from . import main\n')
-        archive.writestr('main.py', 'class Event:\n    pass\n')
+    for index in range(4):
+        namespace = f'OpkDemo{index}'
+        with zipfile.ZipFile(opk_dir / f'{namespace}.opk', 'w') as archive:
+            archive.writestr('app.json', json.dumps({
+                'name': f'OPK演示 {index}', 'namespace': namespace, 'version': '1.0.0', 'svn': 1,
+                'compatible_svn': 190,
+            }))
+            archive.writestr('__init__.py', 'from . import main\n')
+            archive.writestr('main.py', 'class Event:\n    pass\n')
 
     driver = browser.driver
     set_viewport(browser, width, height, mobile_device=mobile)
@@ -10792,9 +11128,10 @@ def test_plugin_files_renders_operable_opks_above_source_plugins(browser, width,
         const table = document.getElementById('plugin-files-table');
         const sources = document.getElementById('plugin-files-sources');
         return !panel.hidden && !table.hidden && !sources.hidden
-          && document.querySelectorAll('#plugin-file-rows tr').length > 0
+          && document.querySelectorAll('#plugin-file-rows .opk-file-card').length > 0
           && sources.querySelectorAll('.opk-source').length >= 2;
     '''))
+    assert_card_layout(browser, '#plugin-file-rows .opk-file-card', 4, columns)
 
     all_metrics = driver.execute_script('''
         const table = document.getElementById('plugin-files-table');
@@ -10819,6 +11156,14 @@ def test_plugin_files_renders_operable_opks_above_source_plugins(browser, width,
         'sourcesDividerShown': True,
         'enabledOptionsBeforeDisabled': True,
     }, all_metrics
+    first_opk = '#plugin-file-rows .opk-file-card:first-child'
+    assert browser.text(f'{first_opk} .opk-file-card-name') == 'OPK演示 0'
+    assert 'OpkDemo0.opk' in browser.text(f'{first_opk} .opk-file-path')
+    assert '·' not in browser.text(first_opk)
+    assert '·' not in browser.text('#plugin-files-sources')
+    browser.click(f'{first_opk} .opk-file-select')
+    assert browser.find('#plugin-files-delete-selected').is_enabled()
+    browser.click(f'{first_opk} .opk-file-select')
 
     opk_only_metrics = driver.execute_script('''
         const filter = document.getElementById('plugin-files-filter');

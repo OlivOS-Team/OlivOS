@@ -3,10 +3,105 @@
 :root[data-theme-id='classic'] .log-card-level,
 :root[data-theme-id='classic'] .log-card-time,
 :root[data-theme-id='classic'] .log-card-source {
-font-family: var(--font-mono);
+  font-family: var(--font-mono);
   text-transform: uppercase;
 }
 
 :root[data-theme-id='classic'] #connection {
-font-family: var(--font-mono);
+  font-family: var(--font-mono);
+}
+
+:root[data-theme-id='classic'] :is(
+  .account-card-id,
+  .region-value.mono,
+  .region-sub.mono,
+  .plugin-version,
+  .plugin-card-namespace,
+  .plugin-prio-num,
+  .plugin-prio-default,
+  .plugin-path-line,
+  .plugin-tab-badge,
+  .opk-file-path,
+  .opk-source code,
+  .market-roadmap code,
+  #menu-namespace,
+  #menu-priority,
+  .account-details code
+) {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-theme-id='classic'] :is(.account-card, .plugin-card, .opk-file-card, .market-guide) {
+  border-color: var(--line);
+}
+
+:root[data-theme-id='classic'] .account-card:is(
+  .is-dirty,
+  [data-dirty='true']
+):not(.is-offline):not([data-connection='offline']):not([data-account-status='offline']) {
+  --account-indicator-width: 0px;
+  --account-indicator-color: transparent;
+  border-color: var(--toast-warning);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--toast-warning) 28%, transparent);
+}
+
+:root[data-theme-id='classic'] .account-card:is(
+  .is-dirty,
+  [data-dirty='true']
+):not(.is-offline):not([data-connection='offline']):not([data-account-status='offline'])::before {
+  content: none;
+}
+
+:root[data-theme-id='classic'] .account-card:is(
+  .is-offline,
+  [data-connection='offline'],
+  [data-account-status='offline']
+),
+:root[data-theme-id='classic'] .account-card:is(
+  .is-offline,
+  [data-connection='offline'],
+  [data-account-status='offline']
+):hover {
+  --account-indicator-width: 0px;
+  --account-indicator-color: transparent;
+  border-color: var(--danger);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--danger) 42%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--danger) 28%, transparent);
+}
+
+:root[data-theme-id='classic'] .account-card:is(
+  .is-offline,
+  [data-connection='offline'],
+  [data-account-status='offline']
+)::before {
+  content: none;
+}
+
+:root[data-theme-id='classic'] .plugin-tabs {
+  background: var(--segmented-bg);
+}
+
+:root[data-theme-id='classic'] .plugin-tab:is(.active, [aria-selected='true']) {
+  background: var(--selected-bg);
+  color: var(--selected-text);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+:root[data-theme-id='classic'] :is(.plugin-options-popover, .floating-dirty-bar, .floating-top-btn) {
+  border-color: var(--line);
+  background: var(--popover);
+  box-shadow: var(--menu-shadow);
+}
+
+:root[data-theme-id='classic'] .floating-dirty-bar {
+  border-color: var(--primary-border);
+  border-left: 3px solid var(--accent);
+}
+
+:root[data-theme-id='classic'] .floating-top-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--hover);
+  color: var(--brand);
 }

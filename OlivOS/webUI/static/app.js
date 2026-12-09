@@ -141,6 +141,9 @@ const state = {
   accountCategory: '',
   selectedAccounts: new Set(),
   accountDragging: null,
+  pendingAccountsReload: false,
+  pendingAccountsRedraw: false,
+  accountOperation: false,
   revision: '',
   schema: null,
   plugins: {},
@@ -148,6 +151,8 @@ const state = {
   pluginPriority: {},
   priorityRevision: '',
   priorityError: '',
+  pluginTab: 'loaded',
+  pluginSearch: '',
   scheduleSettings: null,
   scheduleRequest: 0,
   scheduleSaving: false,
@@ -156,6 +161,9 @@ const state = {
   tkBridge: null,
   // 当前菜单弹窗展示的 namespace，用于优先级变更后同步刷新弹窗内容。
   menuNamespace: '',
+  menuPriorityDirty: false,
+  menuPrioritySaving: false,
+  menuPriorityError: '',
   pages: [],
   collapsedPluginGroups: new Set(),
   terminals: [],
@@ -706,7 +714,11 @@ function armSuppressSidebarSwipeClick() {
   }, 450);
 }
 
-const sidebarSwipeControls = 'button, a[href], input, select, textarea, label, summary, iframe, canvas, ' +
+const sidebarSwipeControls =
+  'input:not([type="checkbox"]):not([type="radio"]), textarea, select, [contenteditable], ' +
+  'iframe, canvas, [role="slider"], .account-drag-handle:not(:disabled), .select-menu';
+const sidebarSwipeCloseControls =
+  'button, a[href], input, select, textarea, label, summary, iframe, canvas, ' +
   '[contenteditable], [draggable="true"], [tabindex]:not([tabindex="-1"]), ' +
   '[role="button"], [role="link"], [role="slider"], [role="tab"], [role="option"], .select-menu';
 
@@ -727,25 +739,27 @@ function startSidebarSwipe(event) {
   const shell = $('shell');
   if (!sidebarIsMobile() || shell.hidden || state.accountDragging || state.performanceNavOpen ||
       document.querySelector('dialog[open]') || selectMenuState.select || activeAccountMenu ||
+      !$('plugin-options-popover').hidden || !$('terminal-drawer').hidden ||
       window.visualViewport?.scale > 1.02 || window.getSelection()?.isCollapsed === false) return;
   const target = event.target;
   const open = state.sidebarOpen;
   if (!(target instanceof Element)) return;
   if (open) {
     if (!target.closest('#sidebar, #sidebar-backdrop')) return;
-  } else if (!target.closest('#shell > main') || (state.page === 'plugin-page' &&
-      !target.closest('#shell > main > header'))) return;
-  // 这些行仍可轻点；只有锁定方向的拖动才由侧栏接管。
-  const control = target.closest(sidebarSwipeControls);
-  if (control && !(open ? control.matches(
-    '#navigation button, #plugin-navigation-toggle, .plugin-group-toggle, .plugin-link-entry, .plugin-link-external',
-  ) : control.matches('label[for="plugin-schedule-timezone"]'))) return;
+    const control = target.closest(sidebarSwipeCloseControls);
+    if (control && !control.matches(
+      '#navigation button, #plugin-navigation-toggle, .plugin-group-toggle, .plugin-link-entry, .plugin-link-external',
+    )) return;
+  } else {
+    if (!target.closest('#shell > main') || (state.page === 'plugin-page' &&
+        !target.closest('#shell > main > header'))) return;
+    if (target.closest(sidebarSwipeControls)) return;
+  }
   // 打开时给浏览器原生边缘手势留出空间；已打开的抽屉可以就近收起。
   if (!open && (event.clientX < 16 || event.clientX > document.documentElement.clientWidth - 16)) return;
   for (let node = target; node && node !== shell; node = node.parentElement) {
     if (node.scrollWidth <= node.clientWidth + 1 || !/^(auto|scroll)$/.test(getComputedStyle(node).overflowX)) continue;
-    // 插件表格只在左端把无处可滚的右滑让给侧栏，其余方向仍由浏览器滚动。
-    if (node.id !== 'plugin-list-table' || node.scrollLeft > 1) return;
+    if (node.scrollLeft > 1) return;
   }
   sidebarSwipe = {
     id: event.pointerId, x: event.clientX, y: event.clientY, open,
@@ -773,7 +787,11 @@ function moveSidebarSwipe(event) {
     // 斜着起手时先等方向变清楚，不因第一帧恰好对角就放弃整个手势。
     if (!sidebarSwipeHasDirection(distance, dy)) return;
     swipe.width = $('sidebar').getBoundingClientRect().width;
-    shell.setPointerCapture(event.pointerId);
+    try {
+      shell.setPointerCapture(event.pointerId);
+    } catch {
+      // 合成触控可能没有可捕获的指针，仍用 document 级监听处理手势。
+    }
     armSuppressSidebarSwipeClick();
     hideSidebarScrollbar();
   }
@@ -951,23 +969,21 @@ function initializeSidebar() {
   document.addEventListener('pointercancel', (event) => {
     if (sidebarSwipe?.id === event.pointerId) clearSidebarSwipe();
   }, { passive: true });
+  document.addEventListener('keydown', clearSuppressSidebarSwipeClick, true);
   document.addEventListener('click', (event) => {
-    // 有的移动浏览器仍把触屏合成成鼠标 click，不能只匹配 pointerId。
-    if (!suppressSidebarSwipeClick || !event.isTrusted || event.detail === 0) return;
+    // 有的移动浏览器仍把触屏合成成鼠标 click，不能只匹配 pointerId；
+    // 复选框/开关在 label 转发或触控合成时也可能携带 detail === 0，统一依赖 pointerdown/keydown 清除。
+    if (!suppressSidebarSwipeClick || !event.isTrusted) return;
     clearSuppressSidebarSwipeClick();
     event.preventDefault();
     event.stopImmediatePropagation();
   }, true);
   window.addEventListener('resize', clearSidebarSwipe);
-  const pluginTable = $('plugin-list-table');
-  pluginTable.addEventListener('scroll', () => {
-    pluginTable.classList.toggle('scrolled-x', pluginTable.scrollLeft > 1);
-  }, { passive: true });
   if (!CSS.supports('touch-action', 'pan-right pan-y pinch-zoom')) {
-    // Safari 不支持方向限制。只取消表格左端已符合侧栏手势的右滑，保留原生滚动。
-    pluginTable.addEventListener('touchmove', (event) => {
+    // Safari 不支持方向限制。只取消容器左端已符合侧栏手势的右滑，保留原生滚动。
+    $('shell').addEventListener('touchmove', (event) => {
       const swipe = sidebarSwipe;
-      if (!swipe || event.touches.length !== 1 || !event.cancelable) return;
+      if (!swipe || swipe.open || event.touches.length !== 1 || !event.cancelable) return;
       const touch = event.touches[0];
       const dy = Math.abs(touch.clientY - swipe.y);
       if (swipe.progress !== null || sidebarSwipeHasDirection(touch.clientX - swipe.x, dy)) {
@@ -1158,6 +1174,7 @@ async function login(ev, token = null, ticket = null) {
     $('login').hidden = true;
     $('loading').hidden = true;
     $('shell').hidden = false;
+    updateBackToTop();
     if (state.page === 'logs') renderLogs();
     else if (state.page === 'terminals') renderTerminalLogs();
     startEventStream(result.cursor);
@@ -1211,6 +1228,8 @@ async function logout() {
 function resetLogin(message = '') {
   closeQRCode();
   closeAccountMenu();
+  state.pendingAccountsReload = false;
+  state.pendingAccountsRedraw = false;
   finishAccountDrag(false, false);
   revokeExportBlobUrls();
   state.selectedAccounts.clear();
@@ -1238,6 +1257,7 @@ function resetLogin(message = '') {
   state.sessionCheckedAt = 0;
   state.accounts = [];
   state.savedAccounts = [];
+  state.revision = '';
   state.accountConnections = {};
   state.accountNicknames = {};
   state.accountCategory = '';
@@ -1248,15 +1268,20 @@ function resetLogin(message = '') {
   state.terminalLogs = [];
   state.seenEvents.clear();
   state.dirty = false;
+  setAccountOperation(false);
+  syncAccountsDirtyBar();
   state.draft = null;
   state.schema = null;
   state.plugins = {};
   state.pages = [];
   state.pluginReload = null;
   state.pluginListGeneration++;
+  state.menuPrioritySaving = false;
+  state.pluginSearch = '';
+  if ($('plugin-search')) $('plugin-search').value = '';
+  setPluginOptionsOpen(false);
+  applyPluginTabUi('loaded');
   state.opk = newOpkDraft();
-  $('plugin-files').hidden = true;
-  $('manage-plugin-files').setAttribute('aria-expanded', 'false');
   renderOpkFiles();
   renderOpkBatch();
   state.scheduleSettings = null;
@@ -1394,21 +1419,27 @@ async function navigate(page) {
   clearSidebarSwipe();
   closeSelectMenu();
   closeAccountMenu();
-  if (page !== state.page) {
+  const changed = page !== state.page;
+  if (changed) {
     finishAccountDrag(false, false);
     finishAccountDeletion();
     $('account-import-dialog').close();
     $('account-copy-fallback-dialog').close();
     closeQRCode();
+    $('account-info-dialog').close();
     if ($('account-dialog').open) $('account-dialog').close();
   }
   state.navigationGeneration++;
   if (state.sidebarOpen) setSidebarOpen(false);
   if (state.performanceNavOpen) setPerformanceNavOpen(false, { restoreFocus: false });
+  setPluginOptionsOpen(false);
   state.page = page;
+  syncAccountsDirtyBar();
   document.querySelectorAll('.page').forEach((node) => {
     node.hidden = node.id !== page;
   });
+  if (changed) $('page-scroll').scrollTop = 0;
+  updateBackToTop();
   document
     .querySelectorAll('[data-page]')
     .forEach((node) => {
@@ -1427,7 +1458,10 @@ async function navigate(page) {
   else stopUptimeLoop();
   if (isStatusPage(page)) await refreshStatus();
   if (page === 'accounts') {
-    if (!state.dirty) await loadAccounts();
+    if (!state.dirty) {
+      if (changed) state.selectedAccounts.clear();
+      await loadAccounts();
+    }
     await refreshStatus();
     if (state.page === 'accounts') loadAccountNicknames().catch(notifyError);
   }
@@ -3432,7 +3466,7 @@ async function refreshStatus() {
     connection === 'online' && state.accountConnections[hash] !== 'online');
   state.accountConnections = connections;
   if (nicknameVersion === accountNicknameVersion) state.accountNicknames = status.account_nicknames || {};
-  if (state.page === 'accounts' && !state.accountDragging) renderAccounts();
+  if (state.page === 'accounts') renderAccounts();
   if (needsNicknames) loadAccountNicknames().catch(notifyError);
 }
 
@@ -3440,6 +3474,8 @@ const accountRowIds = new WeakMap();
 const replacedAccounts = new WeakSet();
 let lastAccountRowId = 0;
 let accountDeleteRequest = null;
+let viewAccountRequest = 0;
+let loadAccountsRequest = 0;
 
 function accountRowId(account) {
   if (!accountRowIds.has(account)) accountRowIds.set(account, ++lastAccountRowId);
@@ -3517,26 +3553,24 @@ function accountListFiltering() {
 }
 
 function accountScrollContainer() {
-  const main = $('accounts').parentElement;
-  return getComputedStyle(main).overflowY === 'visible' ? document.scrollingElement : main;
+  return $('page-scroll');
 }
 
 function openAccountDeletion(account) {
   const dialog = $('account-delete-dialog');
   if (dialog.open) return;
   const scroll = accountScrollContainer();
-  const table = $('account-rows').closest('.table-wrap');
-  accountDeleteRequest = { account, scroll, top: scroll.scrollTop, table, left: table.scrollLeft };
+  accountDeleteRequest = { account, scroll, top: scroll.scrollTop, left: scroll.scrollLeft };
   $('account-delete-message').textContent = t('删除账号 {0}？保存并应用后生效。', { 0: account.id });
   dialog.showModal();
   // 不依赖手机系统确认框恢复页面视口，也不让弹窗聚焦移动下面的列表。
   scroll.scrollTop = accountDeleteRequest.top;
-  table.scrollLeft = accountDeleteRequest.left;
+  scroll.scrollLeft = accountDeleteRequest.left;
 }
 
 function finishAccountDeletion(confirmed = false) {
   if (!accountDeleteRequest) return;
-  const { account, scroll, top, table, left } = accountDeleteRequest;
+  const { account, scroll, top, left } = accountDeleteRequest;
   accountDeleteRequest = null;
   $('account-delete-dialog').close();
   if (confirmed) {
@@ -3550,15 +3584,55 @@ function finishAccountDeletion(confirmed = false) {
     }
   }
   scroll.scrollTop = top;
-  table.scrollLeft = left;
+  scroll.scrollLeft = left;
+  updateBackToTop();
+  flushAccountsReload();
+}
+
+function canonicalAccountValue(value) {
+  if (Array.isArray(value)) return value.map(canonicalAccountValue);
+  if (!value || typeof value !== 'object') return value;
+  const result = {};
+  for (const key of Object.keys(value).sort()) {
+    if (key === '_source_index') continue;
+    result[key] = canonicalAccountValue(value[key]);
+  }
+  return result;
+}
+
+function isAccountDirty(account, index) {
+  if (!state.dirty) return false;
+  const saved = state.savedAccounts[index];
+  if (!saved) return true;
+  return JSON.stringify(canonicalAccountValue(account)) !==
+    JSON.stringify(canonicalAccountValue(saved));
+}
+
+function syncAccountsDirtyBar() {
+  const bar = $('accounts-dirty-bar');
+  if (!bar) return;
+  bar.hidden = !(state.dirty && state.page === 'accounts');
+  const text = $('accounts-dirty-bar-text');
+  if (text) text.textContent = t('有未应用的修改');
+}
+
+function setAccountSelection(rowId, selected, card = null) {
+  if (selected) state.selectedAccounts.add(rowId);
+  else state.selectedAccounts.delete(rowId);
+  const target = card || $('account-rows')?.querySelector(`.account-card[data-account-row-id="${rowId}"]`);
+  target?.classList.toggle('is-selected', selected);
+  const checkbox = target?.querySelector('.account-select');
+  if (checkbox) checkbox.checked = selected;
 }
 
 function updateAccountSelection(entries) {
   const count = state.selectedAccounts.size;
   const all = $('accounts-select-all');
-  all.disabled = entries.length === 0;
-  all.checked = count > 0 && count === entries.length;
-  all.indeterminate = count > 0 && !all.checked;
+  if (all) {
+    all.disabled = entries.length === 0;
+    all.checked = count > 0 && count === entries.length;
+    all.indeterminate = count > 0 && !all.checked;
+  }
   const copy = $('export-accounts-copy');
   copy.textContent = count
     ? t('复制所选 ({0})', { 0: count })
@@ -3574,10 +3648,48 @@ function selectedAccounts() {
 function dirty() {
   state.dirty = true;
   state.accountEditGeneration += 1;
+  finishAccountDrag(false, false);
   $('accounts-dirty').textContent = t('有未应用的修改');
+  syncAccountsDirtyBar();
 }
-async function loadAccounts() {
-  const result = await api('/api/accounts');
+function setAccountOperation(busy) {
+  state.accountOperation = busy;
+  for (const id of ['save-accounts', 'accounts-apply-bar', 'accounts-discard', 'refresh-accounts']) {
+    $(id).disabled = busy;
+  }
+}
+
+function accountReloadBlocked() {
+  return state.dirty || state.accountOperation || state.accountDragging || pendingAccountDrag ||
+    accountDeleteRequest || $('account-dialog').open || $('account-info-dialog').open;
+}
+
+function flushAccountsReload() {
+  if (state.pendingAccountsReload && !accountReloadBlocked()) loadAccounts().catch(notifyError);
+}
+
+async function loadAccounts({ discard = false } = {}) {
+  if (!discard && accountReloadBlocked()) {
+    state.pendingAccountsReload = true;
+    return false;
+  }
+  state.pendingAccountsReload = false;
+  const request = ++loadAccountsRequest;
+  const generation = state.accountEditGeneration;
+  let result;
+  try {
+    result = await api('/api/accounts');
+  } catch (error) {
+    if (request === loadAccountsRequest) throw error;
+    return false;
+  }
+  if (request !== loadAccountsRequest || generation !== state.accountEditGeneration) return false;
+  if (!discard && accountReloadBlocked()) {
+    state.pendingAccountsReload = true;
+    return false;
+  }
+  if (discard && $('account-dialog').open) return false;
+  if (!discard && result.revision === state.revision) return true;
   finishAccountDeletion();
   state.accounts = result.account;
   state.selectedAccounts.clear();
@@ -3587,18 +3699,54 @@ async function loadAccounts() {
   state.accountEditGeneration += 1;
   $('accounts-dirty').textContent = '';
   renderAccounts();
+  return true;
 }
-function renderAccounts() {
+
+async function discardAccountChanges() {
+  if (state.accountOperation) return;
+  const auth = state.authGeneration;
+  setAccountOperation(true);
   finishAccountDrag(false, false);
+  try {
+    if (await loadAccounts({ discard: true })) {
+      await refreshStatus();
+      await loadAccountNicknames();
+    }
+  } finally {
+    if (auth === state.authGeneration) {
+      setAccountOperation(false);
+      flushAccountsReload();
+    }
+  }
+}
+function cardRegion(label, valueNode, valueClass = '') {
+  const region = element('div', null, { class: 'card-region' });
+  region.append(element('span', label, { class: 'region-label' }));
+  const value = element('div', null, {
+    class: valueClass ? `region-value ${valueClass}` : 'region-value',
+  });
+  if (typeof valueNode === 'string') value.textContent = valueNode;
+  else if (Array.isArray(valueNode)) value.append(...valueNode);
+  else value.append(valueNode);
+  region.append(value);
+  return region;
+}
+
+function renderAccounts() {
+  if (state.accountDragging || pendingAccountDrag) {
+    state.pendingAccountsRedraw = true;
+    return;
+  }
+  state.pendingAccountsRedraw = false;
   const rows = $('account-rows');
   const scroll = accountScrollContainer();
   const top = scroll.scrollTop;
-  const table = rows.closest('.table-wrap');
-  const left = table.scrollLeft;
+  const left = scroll.scrollLeft;
   updateAccountCategories();
   const entries = accountListEntries();
   const filtering = accountListFiltering();
   $('account-filter-note').hidden = !filtering;
+  syncAccountsDirtyBar();
   if (state.selectedAccounts.size) {
     const visibleIds = new Set(entries.map(({ account }) => accountRowId(account)));
     for (const id of state.selectedAccounts) {
@@ -3606,18 +3754,63 @@ function renderAccounts() {
     }
   }
   const active = document.activeElement;
-  const focusClass = ['account-drag-handle', 'account-select'].find((name) => active?.classList.contains(name));
-  const focusRow = focusClass ? active.closest('tr')?.dataset.accountRowId : null;
+  const focusClass = ['account-drag-handle', 'account-select', 'switch']
+    .find((name) => active?.classList.contains(name));
+  const focusRow = focusClass ? active.closest('.account-card')?.dataset.accountRowId : null;
+  const savedByHash = new Map(state.savedAccounts.map((row) => [row.hash, row]));
   rows.replaceChildren();
   if (!entries.length) {
-    const row = element('tr');
-    row.append(element('td', filtering ? '没有符合条件的账号。' : '暂无账号，请新增账号。', { colspan: 6 }));
-    rows.append(row);
+    rows.append(element('div', filtering ? '没有符合条件的账号。' : '暂无账号，请新增账号。', {
+      class: 'account-empty',
+    }));
   }
   for (const { account, index, category, nickname } of entries) {
-    const row = element('tr');
     const rowId = accountRowId(account);
-    row.dataset.accountRowId = rowId;
+    const savedRow = account.hash ? savedByHash.get(account.hash) : null;
+    const sameIdentity = Boolean(
+      savedRow &&
+      !replacedAccounts.has(account) &&
+      ['id', 'sdk_type', 'platform_type'].every(
+        (key) => String(savedRow[key] ?? '') === String(account[key] ?? ''),
+      ),
+    );
+    let statusKey;
+    let statusText;
+    if (!account.enable) {
+      statusKey = 'disabled';
+      statusText = t('已停用');
+    } else if (!sameIdentity) {
+      statusKey = 'pending';
+      statusText = t('待应用');
+    } else {
+      const connection = state.accountConnections[account.hash];
+      if (connection === 'online') {
+        statusKey = 'online';
+        statusText = t('在线');
+      } else if (connection === 'offline') {
+        statusKey = 'offline';
+        statusText = t('离线');
+      } else {
+        statusKey = 'unknown';
+        statusText = t('状态未知');
+      }
+    }
+    const isDirty = isAccountDirty(account, index);
+    const cardClasses = ['account-card'];
+    if (statusKey === 'disabled') cardClasses.push('is-disabled');
+    else if (statusKey === 'offline') cardClasses.push('is-offline');
+    if (isDirty) cardClasses.push('is-dirty');
+    if (state.selectedAccounts.has(rowId)) cardClasses.push('is-selected');
+    const card = element('article', null, {
+      class: cardClasses.join(' '),
+      role: 'listitem',
+    });
+    card.dataset.accountRowId = String(rowId);
+    card.dataset.accountStatus = statusKey;
+    card.dataset.connection = statusKey;
+    card.dataset.dirty = isDirty ? 'true' : 'false';
+
+    const head = element('div', null, { class: 'account-card-head' });
     const controls = element('div', null, { class: 'account-row-controls' });
     const handle = element('button', '⠿', {
       type: 'button', class: 'account-drag-handle', 'aria-label': t('调整账号 {0} 的顺序', { 0: account.id }),
@@ -3625,18 +3818,16 @@ function renderAccounts() {
     });
     handle.disabled = filtering;
     handle.onpointerdown = (event) => startAccountDrag(event, index);
-    handle.onpointermove = moveAccountDrag;
-    handle.onpointerup = (event) => endAccountDrag(event, true);
-    handle.onpointercancel = handle.onlostpointercapture = (event) => endAccountDrag(event, false);
+    handle.onlostpointercapture = (event) => endAccountDrag(event, false);
     handle.onkeydown = (event) => {
       const direction = { ArrowUp: -1, ArrowDown: 1 }[event.key];
-      if (!direction || state.accountDragging) return;
+      if (!direction || state.accountOperation || state.accountDragging || pendingAccountDrag) return;
       event.preventDefault();
-      const beforeTops = captureAccountRowTops();
+      const beforeRects = captureAccountCardRects();
       if (reorderAccounts(index, index + direction)) {
         renderAccounts();
         document.activeElement.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-        animateAccountRows(beforeTops, String(rowId));
+        animateAccountCards(beforeRects, String(rowId));
       }
     };
     const select = element('input', null, {
@@ -3644,62 +3835,88 @@ function renderAccounts() {
     });
     select.checked = state.selectedAccounts.has(rowId);
     select.onchange = () => {
-      if (select.checked) state.selectedAccounts.add(rowId);
-      else state.selectedAccounts.delete(rowId);
+      setAccountSelection(rowId, select.checked, card);
       updateAccountSelection(entries);
     };
     controls.append(handle, select);
-    const controlCell = element('td', null, { class: 'account-controls-cell' });
-    controlCell.append(controls);
-    row.append(controlCell);
+
+    const preset = presetFor(account);
+    const typeLabel = presetLabel(preset) || state.schema?.custom_label || t('自定义');
+    const identity = element('div', null, { class: 'account-card-identity' });
+    const titleRow = element('div', null, { class: 'account-card-title-row' });
+    if (nickname) {
+      titleRow.append(rawElement('span', nickname, { class: 'account-nickname' }));
+    } else {
+      titleRow.append(rawElement('span', String(account.id), { class: 'account-card-name' }));
+    }
+    const statusBadge = element('span', null, {
+      class: `account-status-badge is-${statusKey}`,
+      'data-status': statusKey,
+    });
+    statusBadge.append(
+      element('span', null, { class: 'status-dot', 'aria-hidden': 'true' }),
+      rawElement('span', statusText),
+    );
+    titleRow.append(statusBadge);
+    if (isDirty) {
+      titleRow.append(element('span', '未保存', { class: 'account-draft-badge' }));
+    }
+    const subtitle = rawElement(
+      'div',
+      nickname ? String(account.id) : (presetLabel(preset) || category),
+      { class: 'account-card-id' },
+    );
+    identity.append(titleRow, subtitle);
+
     const enabled = element('input', null, {
       type: 'checkbox',
       class: 'switch',
       role: 'switch',
       'aria-label': t('启用账号 {0}', { 0: account.id }),
     });
-    enabled.checked = account.enable;
+    enabled.checked = Boolean(account.enable);
     enabled.onchange = () => {
       account.enable = enabled.checked;
       dirty();
+      renderAccounts();
     };
-    const cell = element('td');
-    cell.append(enabled);
-    row.append(cell);
-    const connection = state.accountConnections[account.hash];
-    const accountText = account.enable && connection === 'offline'
-      ? t('{0} (离线)', { 0: account.id })
-      : String(account.id);
-    const identity = rawElement('td', accountText);
-    if (nickname) identity.append(' ', rawElement('span', nickname, { class: 'muted account-detail account-nickname' }));
-    const protocol = rawElement('td', `${account.sdk_type} / ${account.model_type}`);
-    if (category !== `${account.platform_type} / ${account.sdk_type} / ${account.model_type}`) {
-      protocol.append(rawElement('span', category, { class: 'muted account-detail' }));
-    }
-    row.append(
-      identity,
-      rawElement('td', account.platform_type),
-      protocol,
+    head.append(controls, identity, enabled);
+
+    const regions = element('div', null, { class: 'card-regions' });
+    const typeNodes = [rawElement('span', typeLabel)];
+    if (account.debug) typeNodes.push(element('span', '调试', { class: 'account-inline-tag' }));
+    const host = String(account.server?.host ?? '').trim();
+    const port = String(account.server?.port ?? '').trim();
+    const endpoint = host && port ? `${host}:${port}` : host ? host : port ? `:${port}` : '';
+    const connNodes = [rawElement('span', account.server?.type || '—')];
+    if (account.server?.auto) connNodes.push(element('span', '自动配置', { class: 'account-inline-tag' }));
+    if (endpoint) connNodes.push(rawElement('span', endpoint, { class: 'region-sub mono' }));
+    regions.append(
+      cardRegion('账号类型', typeNodes),
+      cardRegion('平台', account.platform_type || '—'),
+      cardRegion('SDK / 协议', `${account.sdk_type} / ${account.model_type}`, 'mono'),
+      cardRegion('连接配置', connNodes),
     );
-    const actions = element('div', null, { class: 'actions' });
+
+    const actions = element('div', null, { class: 'actions account-card-actions' });
     actions.append(
       button('查看', () => viewAccount(index)),
       button('编辑', () => editAccount(index)),
       button('复制', () => copyAccounts([account])),
       button('删除', () => openAccountDeletion(account), 'danger'),
     );
-    const last = element('td');
-    last.append(actions);
-    row.append(last);
-    row.ondblclick = (ev) => {
-      if (!ev.target.closest('button, input')) editAccount(index);
+    card.append(head, regions, actions);
+    card.ondblclick = (ev) => {
+      if (!ev.target.closest('button, input, a, label')) editAccount(index);
     };
-    rows.append(row);
-    if (String(rowId) === focusRow) row.querySelector(`.${focusClass}`).focus({ preventScroll: true });
+    rows.append(card);
+    if (String(rowId) === focusRow) card.querySelector(`.${focusClass}`)?.focus({ preventScroll: true });
   }
+  rows.append(accountDropSlot);
   updateAccountSelection(entries);
   scroll.scrollTop = top;
-  table.scrollLeft = left;
+  scroll.scrollLeft = left;
+  updateBackToTop();
 }
 
 function reorderAccounts(from, to) {
@@ -3711,170 +3928,270 @@ function reorderAccounts(from, to) {
 }
 
 const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+const accountDropSlot = element('div', null, { class: 'account-drop-slot', hidden: '', 'aria-hidden': 'true' });
+let pendingAccountDrag = null;
 
-function captureAccountRowTops() {
-  const tops = new Map();
-  for (const row of $('account-rows').rows) {
-    if (row.dataset.accountRowId) tops.set(row.dataset.accountRowId, row.getBoundingClientRect().top);
+function captureAccountCardRects() {
+  const rects = new Map();
+  const container = $('account-rows');
+  if (!container) return rects;
+  for (const card of container.querySelectorAll('.account-card')) {
+    if (card.dataset.accountRowId) {
+      const rect = card.getBoundingClientRect();
+      rects.set(card.dataset.accountRowId, { left: rect.left, top: rect.top });
+    }
   }
-  return tops;
+  return rects;
 }
 
-function animateAccountRows(beforeTops, elevatedRowId = null) {
-  if (!beforeTops?.size || reducedMotionQuery.matches) return;
-  for (const row of $('account-rows').rows) {
-    const before = beforeTops.get(row.dataset.accountRowId);
-    if (before === undefined || typeof row.animate !== 'function') continue;
-    const deltaY = before - row.getBoundingClientRect().top;
-    if (Math.abs(deltaY) < 0.5) continue;
-    const elevated = elevatedRowId !== null && row.dataset.accountRowId === elevatedRowId;
-    const animation = row.animate(
-      [{ transform: `translate3d(0, ${deltaY}px, 0)` }, { transform: 'translate3d(0, 0, 0)' }],
-      { duration: 160, easing: 'cubic-bezier(0.2, 0, 0, 1)' },
+function animateAccountCards(beforeRects, elevatedRowId = null) {
+  if (!beforeRects?.size || reducedMotionQuery.matches) return;
+  const container = $('account-rows');
+  if (!container) return;
+  for (const card of container.querySelectorAll('.account-card')) {
+    const rowId = card.dataset.accountRowId;
+    const before = beforeRects.get(rowId);
+    if (!before || typeof card.animate !== 'function') continue;
+    const after = card.getBoundingClientRect();
+    const dx = before.left - after.left;
+    const dy = before.top - after.top;
+    if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue;
+    const elevated = elevatedRowId !== null && rowId === String(elevatedRowId);
+    const xStr = Math.abs(dx) < 0.01 ? '0' : `${dx}px`;
+    const yStr = Math.abs(dy) < 0.01 ? '0' : `${dy}px`;
+    const animation = card.animate(
+      [
+        { transform: `translate3d(${xStr}, ${yStr}, 0)` },
+        { transform: 'translate3d(0, 0, 0)' },
+      ],
+      { duration: 220, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' },
     );
     if (elevated) {
-      row.classList.add('account-row-settling');
-      animation.onfinish = animation.oncancel = () => row.classList.remove('account-row-settling');
+      card.classList.add('account-row-settling');
+      animation.onfinish = animation.oncancel = () => card.classList.remove('account-row-settling');
     }
   }
 }
 
+function attachAccountDragListeners(drag) {
+  drag.onMove = (event) => moveAccountDrag(event);
+  drag.onUp = (event) => endAccountDrag(event, true);
+  drag.onCancel = (event) => endAccountDrag(event, false);
+  document.addEventListener('pointermove', drag.onMove);
+  document.addEventListener('pointerup', drag.onUp);
+  document.addEventListener('pointercancel', drag.onCancel);
+}
+
+function removeAccountDragListeners(drag) {
+  if (!drag) return;
+  if (drag.onMove) document.removeEventListener('pointermove', drag.onMove);
+  if (drag.onUp) document.removeEventListener('pointerup', drag.onUp);
+  if (drag.onCancel) document.removeEventListener('pointercancel', drag.onCancel);
+}
+
 function startAccountDrag(event, from) {
-  if (accountListFiltering() || !event.isPrimary || event.button !== 0 || state.accountDragging ||
-      state.accounts.length < 2) return;
+  if (accountListFiltering() || !event.isPrimary || event.button !== 0 || state.accountOperation ||
+      state.accountDragging || pendingAccountDrag || state.accounts.length < 2) return;
   const handle = event.currentTarget;
-  const rows = $('account-rows');
-  handle.setPointerCapture(event.pointerId);
-  handle.focus({ preventScroll: true });
+  const container = $('account-rows');
+  const cards = [...container.querySelectorAll('.account-card')];
+  if (!cards[from]) return;
   event.preventDefault();
-  state.accountDragging = {
-    handle, tbody: rows, rows: rows.rows, from, to: from, pointerId: event.pointerId, startY: event.clientY,
-    scroll: accountScrollContainer(),
-    active: false, y: event.clientY, frame: null, marker: null,
-    baseTops: null, heights: null, height: 0, startAnchor: 0,
+  handle.focus({ preventScroll: true });
+  pendingAccountDrag = {
+    handle, container, cards, from, to: from, pointerId: event.pointerId,
+    startX: event.clientX, startY: event.clientY, x: event.clientX, y: event.clientY,
+    scroll: accountScrollContainer(), frame: null, dx: 0, dy: 0,
   };
+  attachAccountDragListeners(pendingAccountDrag);
 }
 
 function activateAccountDrag(drag) {
-  for (const row of drag.rows) {
-    for (const animation of row.getAnimations?.() || []) animation.cancel();
-    row.style.transform = '';
+  for (const card of drag.cards) {
+    for (const animation of card.getAnimations?.() || []) animation.cancel();
+    card.style.transform = '';
   }
-  const tbodyTop = drag.tbody.getBoundingClientRect().top;
-  drag.baseTops = Array.from(drag.rows, (row) => row.getBoundingClientRect().top - tbodyTop);
-  drag.heights = Array.from(drag.rows, (row) => row.getBoundingClientRect().height);
-  drag.height = drag.heights[drag.from] || 0;
-  drag.startAnchor = drag.startY - tbodyTop;
-  drag.active = true;
+  drag.startScrollLeft = drag.scroll.scrollLeft;
+  drag.startScrollTop = drag.scroll.scrollTop;
+  const grid = drag.container.getBoundingClientRect();
+  drag.gridLeft = grid.left + drag.container.clientLeft;
+  drag.gridTop = grid.top + drag.container.clientTop;
+  drag.baseRects = drag.cards.map((el) => {
+    const rect = el.getBoundingClientRect();
+    return {
+      el,
+      left: rect.left,
+      top: rect.top,
+      width: rect.width,
+      height: rect.height,
+      cx: rect.left + rect.width / 2,
+      cy: rect.top + rect.height / 2,
+    };
+  });
+  drag.onScroll = () => syncAccountDragPosition(drag);
+  drag.scroll.addEventListener('scroll', drag.onScroll, { passive: true });
   document.body.classList.add('account-dragging-active');
-  drag.tbody.classList.add('account-rows-sorting');
-  drag.rows[drag.from].classList.add('account-row-dragging');
+  drag.container.classList.add('account-rows-sorting');
+  drag.cards[drag.from].classList.add('account-row-dragging');
 }
 
-function updateAccountDragOffset(drag) {
-  if (!drag.active || !drag.baseTops) return;
-  const tbodyTop = drag.tbody.getBoundingClientRect().top;
-  const rawDy = (drag.y - tbodyTop) - drag.startAnchor;
-  const minDy = -drag.baseTops[drag.from];
-  const lastIndex = drag.baseTops.length - 1;
-  const maxDy = (drag.baseTops[lastIndex] + drag.heights[lastIndex]) - (drag.baseTops[drag.from] + drag.height);
-  const dy = Math.max(minDy, Math.min(maxDy, rawDy));
-  drag.rows[drag.from].style.transform = `translate3d(0, ${dy}px, 0)`;
+function syncAccountDragPosition(drag) {
+  const dx = drag.x - drag.startX + drag.scroll.scrollLeft - drag.startScrollLeft;
+  const dy = drag.y - drag.startY + drag.scroll.scrollTop - drag.startScrollTop;
+  if (dx === drag.dx && dy === drag.dy) return;
+  drag.dx = dx;
+  drag.dy = dy;
+  drag.cards[drag.from].style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(1.015)`;
+  markAccountDrop(drag);
 }
 
 function applyAccountDragShifts(drag) {
-  for (let index = 0; index < drag.rows.length; index += 1) {
+  const rects = drag.baseRects;
+  for (let index = 0; index < rects.length; index += 1) {
     if (index === drag.from) continue;
-    let shift = 0;
-    if (drag.to > drag.from && index > drag.from && index <= drag.to) shift = -drag.height;
-    else if (drag.to < drag.from && index >= drag.to && index < drag.from) shift = drag.height;
-    drag.rows[index].style.transform = shift ? `translate3d(0, ${shift}px, 0)` : '';
+    let slot = index;
+    if (drag.to > drag.from && index > drag.from && index <= drag.to) slot = index - 1;
+    else if (drag.to < drag.from && index >= drag.to && index < drag.from) slot = index + 1;
+    const tx = rects[slot].left - rects[index].left;
+    const ty = rects[slot].top - rects[index].top;
+    rects[index].el.style.transform = tx || ty ? `translate3d(${tx}px, ${ty}px, 0)` : '';
   }
 }
 
+function accountSlotVerticalDistance(cy, rect) {
+  if (cy < rect.top) return rect.top - cy;
+  if (cy > rect.top + rect.height) return cy - (rect.top + rect.height);
+  return 0;
+}
+
 function markAccountDrop(drag) {
-  const tbodyTop = drag.tbody.getBoundingClientRect().top;
-  let first = 0;
-  let last = drag.rows.length;
-  while (first < last) {
-    const index = (first + last) >> 1;
-    const middle = drag.baseTops
-      ? tbodyTop + drag.baseTops[index] + drag.heights[index] / 2
-      : (() => {
-          const bounds = drag.rows[index].getBoundingClientRect();
-          return (bounds.top + bounds.bottom) / 2;
-        })();
-    if (drag.y < middle || (drag.y === middle && index < drag.from)) last = index;
-    else first = index + 1;
+  const rects = drag.baseRects;
+  const base = rects[drag.from];
+  const currentCx = base.cx + drag.dx;
+  const currentCy = base.cy + drag.dy;
+  let bestIndex = drag.to;
+  let bestRowDist = Infinity;
+  let bestColDist = Infinity;
+  let bestCenterDist = Infinity;
+  for (let index = 0; index < rects.length; index += 1) {
+    const rect = rects[index];
+    const rowDist = accountSlotVerticalDistance(currentCy, rect);
+    const colDist = Math.abs(currentCx - rect.cx);
+    const centerDist = Math.hypot(currentCx - rect.cx, currentCy - rect.cy);
+    if (
+      rowDist < bestRowDist - 0.5 ||
+      (Math.abs(rowDist - bestRowDist) <= 0.5 && (
+        colDist < bestColDist - 0.5 ||
+        (Math.abs(colDist - bestColDist) <= 0.5 && centerDist < bestCenterDist)
+      ))
+    ) {
+      bestIndex = index;
+      bestRowDist = rowDist;
+      bestColDist = colDist;
+      bestCenterDist = centerDist;
+    }
   }
-  const to = first > drag.from ? first - 1 : first;
+  let to = bestIndex;
+  if (to !== drag.to) {
+    const currRect = rects[drag.to];
+    const candRect = rects[to];
+    const currRowDist = accountSlotVerticalDistance(currentCy, currRect);
+    const sameRow = Math.abs(currRect.top - candRect.top) < Math.min(currRect.height, candRect.height) * 0.5;
+    if (sameRow) {
+      const currColDist = Math.abs(currentCx - currRect.cx);
+      const candColDist = Math.abs(currentCx - candRect.cx);
+      const hysteresis = Math.min(12, Math.min(currRect.width, candRect.width) * 0.08);
+      if (candColDist + hysteresis >= currColDist) to = drag.to;
+    } else {
+      const currCenterDy = Math.abs(currentCy - currRect.cy);
+      const candCenterDy = Math.abs(currentCy - candRect.cy);
+      const hysteresis = Math.min(12, Math.min(currRect.height, candRect.height) * 0.08);
+      if (bestRowDist >= currRowDist - 0.5 && candCenterDy + hysteresis >= currCenterDy) to = drag.to;
+    }
+  }
   if (to === drag.to) return;
-  drag.marker?.classList.remove('account-drop-before', 'account-drop-after');
   drag.to = to;
-  drag.marker = to === drag.from ? null : drag.rows[to];
-  drag.marker?.classList.add(to < drag.from ? 'account-drop-before' : 'account-drop-after');
+  accountDropSlot.hidden = to === drag.from;
+  if (!accountDropSlot.hidden) {
+    const { left, top, width, height } = rects[to];
+    accountDropSlot.style.transform = `translate3d(${left - drag.gridLeft}px, ${top - drag.gridTop}px, 0)`;
+    accountDropSlot.style.width = `${width}px`;
+    accountDropSlot.style.height = `${height}px`;
+  }
   applyAccountDragShifts(drag);
 }
 
 function scrollAccountDrag(drag) {
   drag.frame = null;
-  const root = drag.scroll === document.scrollingElement;
-  const bounds = root ? null : drag.scroll.getBoundingClientRect();
-  const top = Math.max(0, bounds?.top ?? 0);
-  const bottom = Math.min(window.innerHeight, bounds?.bottom ?? window.innerHeight);
+  if (state.accountDragging !== drag) return;
+  const bounds = drag.scroll.getBoundingClientRect();
+  const top = Math.max(0, bounds.top);
+  const bottom = Math.min(window.innerHeight, bounds.bottom);
   const edge = 52;
   const distance = drag.y < top + edge ? drag.y - top - edge : Math.max(0, drag.y - bottom + edge);
   const before = drag.scroll.scrollTop;
   drag.scroll.scrollTop += Math.sign(distance) * Math.min(24, Math.ceil(Math.abs(distance) / 3));
   if (drag.scroll.scrollTop !== before) {
-    updateAccountDragOffset(drag);
-    markAccountDrop(drag);
+    syncAccountDragPosition(drag);
     drag.frame = requestAnimationFrame(() => scrollAccountDrag(drag));
   }
 }
 
 function moveAccountDrag(event) {
-  const drag = state.accountDragging;
+  const drag = state.accountDragging || pendingAccountDrag;
   if (drag?.pointerId !== event.pointerId) return;
+  drag.x = event.clientX;
   drag.y = event.clientY;
-  if (!drag.active) {
-    if (Math.abs(drag.y - drag.startY) < 4) return;
+  if (pendingAccountDrag === drag) {
+    if (Math.hypot(drag.x - drag.startX, drag.y - drag.startY) < 6) return;
+    pendingAccountDrag = null;
+    state.accountDragging = drag;
+    try {
+      drag.handle.setPointerCapture(event.pointerId);
+    } catch {
+      // 某些合成事件环境不支持捕获，保留 document 级监听继续跟踪。
+    }
     activateAccountDrag(drag);
   }
-  updateAccountDragOffset(drag);
-  markAccountDrop(drag);
+  syncAccountDragPosition(drag);
   if (drag.frame === null) drag.frame = requestAnimationFrame(() => scrollAccountDrag(drag));
 }
 
 function endAccountDrag(event, commit) {
-  const drag = state.accountDragging;
+  const drag = state.accountDragging || pendingAccountDrag;
   if (drag?.pointerId !== event.pointerId) return;
-  if (commit && drag.active) {
+  if (commit && state.accountDragging === drag) {
+    drag.x = event.clientX;
     drag.y = event.clientY;
-    updateAccountDragOffset(drag);
-    markAccountDrop(drag);
+    syncAccountDragPosition(drag);
   }
   finishAccountDrag(commit);
 }
 
 function finishAccountDrag(commit, repaint = true) {
+  const pending = pendingAccountDrag;
   const drag = state.accountDragging;
-  if (!drag) return;
-  const beforeTops = repaint && drag.active ? captureAccountRowTops() : null;
-  const movedRowId = drag.active ? drag.rows[drag.from]?.dataset.accountRowId ?? null : null;
-  state.accountDragging = null;
-  if (drag.frame !== null) cancelAnimationFrame(drag.frame);
-  if (drag.handle.hasPointerCapture(drag.pointerId)) drag.handle.releasePointerCapture(drag.pointerId);
-  document.body.classList.remove('account-dragging-active');
-  drag.tbody.classList.remove('account-rows-sorting');
-  for (const row of drag.rows) row.style.transform = '';
-  drag.rows[drag.from]?.classList.remove('account-row-dragging');
-  drag.marker?.classList.remove('account-drop-before', 'account-drop-after');
-  if (commit && drag.active) reorderAccounts(drag.from, drag.to);
-  if (repaint) {
-    renderAccounts();
-    animateAccountRows(beforeTops, movedRowId);
+  if (!pending && !drag) return;
+  pendingAccountDrag = state.accountDragging = null;
+  removeAccountDragListeners(pending || drag);
+  const beforeRects = repaint && drag ? captureAccountCardRects() : null;
+  const movedRowId = drag?.cards[drag.from].dataset.accountRowId;
+  if (drag) {
+    if (drag.frame !== null) cancelAnimationFrame(drag.frame);
+    drag.scroll.removeEventListener('scroll', drag.onScroll);
+    if (drag.handle.hasPointerCapture(drag.pointerId)) drag.handle.releasePointerCapture(drag.pointerId);
+    document.body.classList.remove('account-dragging-active');
+    drag.container.classList.remove('account-rows-sorting');
+    for (const card of drag.cards) card.style.transform = '';
+    drag.cards[drag.from].classList.remove('account-row-dragging');
+    accountDropSlot.hidden = true;
+    if (commit) reorderAccounts(drag.from, drag.to);
   }
+  if (repaint && (drag || state.pendingAccountsRedraw)) {
+    renderAccounts();
+    animateAccountCards(beforeRects, movedRowId);
+  }
+  flushAccountsReload();
 }
 
 function portableAccount(account) {
@@ -4074,16 +4391,16 @@ function renderAccountImportPreview(session, matches) {
     };
     title.append(
       select,
-      element('span', !account ? '无效' : entry.old ? '重复 · 覆盖' : '新增', { class: 'account-import-badge' }),
+      element('span', !account ? '无效' : entry.old ? '重复（覆盖）' : '新增', { class: 'account-import-badge' }),
       element('strong', t('账号 {0}', { 0: display('id') })),
     );
-    item.append(title, rawElement('p', `${display('platform_type')} · ${display('sdk_type')} / ${display('model_type')}`));
+    item.append(title, rawElement('p', `${display('platform_type')} / ${display('sdk_type')} / ${display('model_type')}`));
     if (error || entry.old) item.append(rawElement('p', error || accountImportDiff(entry.old, account)));
     list.append(item);
   }
-  const merged = session.duplicates ? t(' · 已合并批内重复 {0} 条', { 0: session.duplicates }) : '';
+  const merged = session.duplicates ? t(' / 已合并批内重复 {0} 条', { 0: session.duplicates }) : '';
   $('account-import-counts').textContent = t(
-    '总数 {0} · 新增 {1} · 重复 {2} · 无效 {3}{4}',
+    '总数 {0} / 新增 {1} / 重复 {2} / 无效 {3}{4}',
     { 0: session.items.length + session.duplicates, 1: added, 2: duplicates, 3: invalid, 4: merged },
   );
   $('account-import-summary').hidden = false;
@@ -4211,10 +4528,17 @@ function confirmAccountImport() {
 
 async function viewAccount(index) {
   const account = state.accounts[index];
-  const saved = state.savedAccounts.find((row) => row.hash === account.hash);
-  const sameIdentity = saved && ['id', 'sdk_type', 'platform_type'].every(
-    (key) => saved[key] === account[key],
-  );
+  if (!account) return;
+  const request = ++viewAccountRequest;
+  const dialog = $('account-info-dialog');
+  const currentRequest = () => request === viewAccountRequest && dialog.open;
+  const saved = account.hash ? state.savedAccounts.find((row) => row.hash === account.hash) : null;
+  const sameIdentity = Boolean(saved && !replacedAccounts.has(account) && ['id', 'sdk_type', 'platform_type'].every(
+    (key) => String(saved[key] ?? '') === String(account[key] ?? ''),
+  ));
+  const host = String(account.server?.host ?? '').trim();
+  const port = String(account.server?.port ?? '').trim();
+  const endpoint = host && port ? `${host}:${port}` : host ? host : port ? `:${port}` : '';
   const details = $('account-details');
   details.replaceChildren();
   for (const [label, value] of [
@@ -4225,35 +4549,50 @@ async function viewAccount(index) {
     ['平台', account.platform_type],
     ['SDK', account.sdk_type],
     ['型号', account.model_type],
-    ['连接类型', account.server.type],
-    ['自动配置服务器', account.server.auto ? '是' : '否'],
-    ['调试模式', account.debug ? '开启' : '关闭'],
+    ['连接类型', account.server?.type || '—'],
+    ...(endpoint ? [['连接地址', endpoint]] : []),
+    ['自动配置服务器', account.server?.auto ? '是' : '否'],
+    ['调试模式', account.debug ? '开启' : '调试关闭'],
     ['bot_hash', sameIdentity ? account.hash : '保存并应用后生成'],
   ]) {
     const valueNode = element('dd');
     const translatedValue = ['启用状态', '连接状态', '自动配置服务器', '调试模式', 'bot_hash']
       .includes(label);
-    if (label === 'bot_hash' && sameIdentity) valueNode.append(rawElement('code', value));
-    else valueNode.textContent = translatedValue ? t(value) : value;
+    if ((label === 'bot_hash' && sameIdentity) || label === '连接地址') {
+      valueNode.append(rawElement('code', value));
+    } else {
+      valueNode.textContent = translatedValue ? t(value) : value;
+    }
     if (label === '连接状态') {
       valueNode.id = 'account-connection';
       valueNode.setAttribute('role', 'status');
     }
-    details.append(element('dt', window.OlivOSI18N?.t(label) || label), valueNode);
+    const item = element('div', null, {
+      class: label === 'bot_hash' || label === '连接地址' ? 'account-detail-item wide' : 'account-detail-item',
+    });
+    item.append(element('dt', window.OlivOSI18N?.t(label) || label), valueNode);
+    details.append(item);
   }
+  $('account-info-edit-btn').onclick = () => {
+    const current = state.accounts.indexOf(account);
+    dialog.close();
+    if (current >= 0) editAccount(current);
+  };
   $('account-info-note').hidden = !state.dirty;
-  $('account-info-dialog').showModal();
+  dialog.showModal();
   if (sameIdentity) {
     const connection = $('account-connection');
     try {
       const status = await api('/api/status');
+      if (!currentRequest()) return;
       connection.textContent = t({
         online: '在线',
         offline: '离线',
         unknown: '状态未知',
         disabled: '未启用',
-      }[status.account_connections[account.hash]] || '状态未知');
+      }[status.account_connections?.[account.hash]] || '状态未知');
     } catch (error) {
+      if (!currentRequest()) return;
       connection.textContent = t('读取失败');
       throw error;
     }
@@ -4425,6 +4764,8 @@ function openSelectMenu(select) {
   select.setAttribute('aria-expanded', 'true');
   select.setAttribute('aria-controls', id);
   positionSelectMenu();
+  // 入场方向只在打开时确定；搜索缩短列表时可翻转位置，但不重播透明入场。
+  menu.classList.toggle('enter-from-above', menu.classList.contains('opens-above'));
   const selectedIndex = items.findIndex((item) => item.option.selected && !item.disabled);
   setSelectActiveIndex(selectedIndex >= 0 ? selectedIndex : firstEnabledSelectItem());
   menu.style.visibility = '';
@@ -5071,11 +5412,11 @@ function fillScannedAccount(credentials) {
 }
 
 async function saveAccounts(options = {}) {
-  if (!state.dirty || state.accountDragging) return false;
+  if (!state.dirty || state.accountOperation || state.accountDragging || pendingAccountDrag) return false;
   const notifySuccess = options.notifySuccess !== false;
   const sourcePage = state.page;
-  const submit = $('save-accounts');
-  submit.disabled = true;
+  const auth = state.authGeneration;
+  setAccountOperation(true);
   const submittedGeneration = state.accountEditGeneration;
   try {
     const accounts = clone(state.accounts);
@@ -5094,10 +5435,15 @@ async function saveAccounts(options = {}) {
     state.revision = result.revision;
     const current = state.accountEditGeneration === submittedGeneration;
     if (current) {
+      if (accountDeleteRequest) {
+        const index = state.accounts.indexOf(accountDeleteRequest.account);
+        accountDeleteRequest.account = result.account[index];
+      }
       state.accounts = result.account;
       state.selectedAccounts.clear();
       state.dirty = false;
       $('accounts-dirty').textContent = '';
+      syncAccountsDirtyBar();
       if (notifySuccess) {
         notify(t('账号已保存，连接配置正在热更新。'), { kind: 'success', page: sourcePage });
       }
@@ -5110,7 +5456,10 @@ async function saveAccounts(options = {}) {
     renderAccounts();
     return current;
   } finally {
-    submit.disabled = false;
+    if (auth === state.authGeneration) {
+      setAccountOperation(false);
+      flushAccountsReload();
+    }
   }
 }
 
@@ -5820,6 +6169,7 @@ async function loadPlugins() {
   state.pages = result.shallow_plugin_webui_list || [];
   renderPlugins();
   renderPluginNavigation();
+  updateBackToTop();
   return result;
 }
 function newOpkDraft() {
@@ -5911,12 +6261,12 @@ function renderOpkDuplicates(groups) {
   for (const group of groups) {
     const section = element('div', null, { class: 'opk-duplicate-group' });
     section.append(rawElement('strong', group.namespaces.join(' / ')));
-    if (group.has_case_conflict) section.append(t(' · 命名空间大小写冲突'));
+    if (group.has_case_conflict) section.append(' ', element('span', '命名空间大小写冲突'));
     for (const item of group.items) {
       const line = element('div', null, { class: 'opk-duplicate-entry' });
       line.append(rawElement('code', item.path, { class: 'opk-file-path' }),
         element('span', item.is_opk ? 'OPK' : '源码插件', { class: item.is_opk ? 'opk-badge' : 'opk-badge muted' }),
-        rawElement('span', `${item.namespace} · ${opkVersion(item)}`));
+        rawElement('span', `${item.namespace} / ${opkVersion(item)}`));
       if (item.loaded || item.path === group.active_path) {
         line.append(element('span', '当前正在加载', { class: 'opk-badge' }));
       }
@@ -5952,6 +6302,17 @@ function renderOpkSelection() {
     : t('删除所选 OPK');
 }
 
+function updateOpkFilesBadge() {
+  const badge = $('plugin-files-badge');
+  if (!badge) return;
+  const draft = state.opk;
+  const pendingCount = draft.uploads.size + draft.deletes.size;
+  const duplicateCount = (draft.inventory?.duplicates || []).length;
+  const count = pendingCount > 0 ? pendingCount : duplicateCount;
+  badge.hidden = count === 0;
+  badge.textContent = count > 0 ? String(count) : '';
+}
+
 function renderOpkFiles() {
   const draft = state.opk;
   const inventory = draft.inventory;
@@ -5959,6 +6320,7 @@ function renderOpkFiles() {
   $('plugin-files-review').textContent = t('查看待执行变更 ({0})', {
     0: draft.uploads.size + draft.deletes.size,
   });
+  updateOpkFilesBadge();
   renderOpkDuplicates(inventory?.duplicates || []);
   const filter = $('plugin-files-filter');
   filter.replaceChildren();
@@ -5970,7 +6332,7 @@ function renderOpkFiles() {
     if (draft.filter !== '*' && source.parent_dir !== draft.filter) continue;
     const entry = element('div', null, { class: 'opk-source' });
     entry.append(element('span', '源码插件', { class: 'opk-badge muted' }), ' ',
-      rawElement('code', source.path), t(' · 不可上传到此处或通过 WebUI 删除'));
+      rawElement('code', source.path), ' ', t('不可上传到此处或通过 WebUI 删除'));
     sources.append(entry);
   }
   sources.hidden = !sources.childElementCount;
@@ -5981,34 +6343,52 @@ function renderOpkFiles() {
   $('plugin-files-status').textContent = draft.loadError || (!inventory ? t('正在读取插件文件…') :
     files.length ? t('{0} 个 OPK 文件', { 0: files.length }) : t('当前位置没有 OPK 文件。'));
   for (const item of files) {
-    const row = element('tr');
-    const selectCell = element('td');
-    const select = element('input', null, { type: 'checkbox', 'aria-label': t('选择 {0}', { 0: item.path }) });
+    const card = element('article', null, { class: 'opk-file-card', role: 'listitem' });
     const queued = draft.deletes.has(item.path);
+    card.dataset.queued = queued ? 'true' : 'false';
+    const head = element('div', null, { class: 'opk-file-card-head' });
+    const select = element('input', null, {
+      type: 'checkbox',
+      class: 'opk-file-select',
+      'aria-label': t('选择 {0}', { 0: item.path }),
+    });
     select.disabled = queued || draft.busy;
     select.checked = !queued && draft.selected.has(item.path);
+    if (select.checked) card.classList.add('is-selected');
     select.onchange = () => {
       if (select.checked) draft.selected.add(item.path);
       else draft.selected.delete(item.path);
+      card.classList.toggle('is-selected', select.checked);
       renderOpkSelection();
     };
-    selectCell.append(select);
-    const identity = rawElement('td', item.name || '—');
-    identity.append(rawElement('code', item.path, { class: 'opk-file-path' }));
-    const status = element('td');
-    const states = [item.loaded ? '当前已加载' : '未加载'];
-    if (queued) states.push('待删除');
-    if (item.nested) states.push(item.nested === 'opk' ? '内嵌 OPK' : '目录嵌套');
-    if (item.bom_error) states.push('app.json 含 UTF-8 BOM');
+    const identity = element('div', null, { class: 'opk-file-card-identity' });
+    identity.append(
+      rawElement('div', item.name || item.filename || '—', { class: 'opk-file-card-name' }),
+      rawElement('code', item.path, { class: 'opk-file-path' }),
+    );
+    head.append(select, identity);
+
+    const regions = element('div', null, { class: 'card-regions opk-file-regions' });
+    regions.append(
+      cardRegion('命名空间', item.namespace || '—', 'mono'),
+      cardRegion('版本 / SVN', opkVersion(item), 'mono'),
+    );
+
+    const status = element('div', null, { class: 'opk-file-status' });
+    const states = [item.loaded ? t('当前已加载') : t('未加载')];
+    if (queued) states.push(t('待删除'));
+    if (item.nested) states.push(t(item.nested === 'opk' ? '内嵌 OPK' : '目录嵌套'));
+    if (item.bom_error) states.push(t('app.json 含 UTF-8 BOM'));
     if (item.parse_error) states.push(t('解析失败：{0}', { 0: item.parse_error }));
-    status.className = 'opk-file-status';
-    for (const label of states) status.append(element('span', label, { class: 'opk-badge' }));
-    const action = element('td');
+    for (const label of states) status.append(rawElement('span', label, { class: 'opk-badge' }));
+
+    const actions = element('div', null, { class: 'actions opk-file-card-actions' });
     const remove = button('加入删除草稿', () => queueOpkDeletes([item.path]));
     remove.disabled = queued || draft.busy;
-    action.append(remove);
-    row.append(selectCell, identity, rawElement('td', item.namespace || '—'), rawElement('td', opkVersion(item)), status, action);
-    rows.append(row);
+    actions.append(remove);
+
+    card.append(head, regions, status, actions);
+    rows.append(card);
   }
   renderOpkSelection();
 }
@@ -6096,7 +6476,7 @@ function renderOpkUpload(item, draft, index) {
   const { summary } = item;
   const card = element('section', null, { class: 'opk-card', id: `opk-upload-${index}` });
   card.append(rawElement('h3', summary.filename),
-    rawElement('p', `${summary.name || '—'} · ${summary.namespace || '—'} · ${opkVersion(summary)}`));
+    rawElement('p', `${summary.name || '—'} / ${summary.namespace || '—'} / ${opkVersion(summary)}`));
   if (summary.nested) card.append(element('p',
     t('{0}：提交时重建为标准 OPK。', {
       0: t(summary.nested === 'opk' ? '内嵌 OPK' : '目录嵌套'),
@@ -6138,7 +6518,7 @@ function renderOpkUpload(item, draft, index) {
       radio.onchange = () => editOpkItem(draft, card, radio, () => {
         item.keep = dir;
       });
-      choice.append(radio, rawElement('span', effect.join(' · ')));
+      choice.append(radio, rawElement('span', effect.join(' / ')));
       choices.append(choice);
     }
     card.append(choices);
@@ -6204,7 +6584,7 @@ function renderOpkBatch() {
   for (const path of draft.deletes) {
     const card = element('section', null, { class: 'opk-card' });
     const item = draft.inventory?.opks.find((opk) => opk.path === path);
-    card.append(rawElement('h3', item ? `${item.name || item.filename} · ${opkVersion(item)}` : t('待删除 OPK')),
+    card.append(rawElement('h3', item ? `${item.name || item.filename} / ${opkVersion(item)}` : t('待删除 OPK')),
       rawElement('code', path, { class: 'opk-file-path' }));
     const errors = draft.itemErrors[path] || [];
     if (errors.length) {
@@ -6223,6 +6603,7 @@ function renderOpkBatch() {
     deletes.append(card);
   }
   if (!count) items.append(element('p', '草稿中没有变更。', { class: 'hint' }));
+  updateOpkFilesBadge();
   renderOpkReview();
 }
 
@@ -6244,7 +6625,9 @@ function renderOpkReview() {
     will_write: '写入', will_overwrite: '覆盖', will_delete: '删除', will_dedup_delete: '去重删除', warnings: '警告',
   })) {
     const paths = draft.plan.plan[key];
-    if (paths.length) preview.append(element('strong', `${title}（${paths.length}）`), opkMessages(paths));
+    if (paths.length) {
+      preview.append(rawElement('strong', t('{0}（{1}）', { 0: t(title), 1: paths.length })), opkMessages(paths));
+    }
   }
 }
 
@@ -6382,13 +6765,75 @@ function reviewOpkBatch(commit) {
     if ($('plugin-batch-dialog').open && state.opk.plan) $('plugin-batch-plan').focus();
   });
 }
-bind('manage-plugin-files', async () => {
-  const panel = $('plugin-files');
-  const open = panel.hidden;
-  panel.hidden = !open;
-  $('manage-plugin-files').setAttribute('aria-expanded', String(open));
-  if (open) await loadOpkFiles();
-});
+function applyPluginTabUi(tab) {
+  state.pluginTab = tab;
+  for (const node of document.querySelectorAll('[data-plugin-tab]')) {
+    const active = node.dataset.pluginTab === tab;
+    node.classList.toggle('active', active);
+    node.setAttribute('aria-selected', String(active));
+    node.tabIndex = active ? 0 : -1;
+    if (node.dataset.pluginTab === 'files') node.setAttribute('aria-expanded', String(active));
+    $(node.getAttribute('aria-controls')).hidden = !active;
+  }
+}
+
+async function switchPluginTab(tab) {
+  setPluginOptionsOpen(false);
+  applyPluginTabUi(tab);
+  updateBackToTop();
+  if (state.pluginTab === 'files') {
+    await loadOpkFiles();
+    updateBackToTop();
+  }
+}
+
+function setPluginOptionsOpen(open, { restoreFocus = false } = {}) {
+  const toggle = $('plugin-options-toggle');
+  const popover = $('plugin-options-popover');
+  if (!toggle || !popover) return;
+  const next = Boolean(open);
+  popover.hidden = !next;
+  toggle.setAttribute('aria-expanded', String(next));
+  if (!next && restoreFocus) toggle.focus({ preventScroll: true });
+}
+
+for (const node of document.querySelectorAll('[data-plugin-tab]')) {
+  bind(node.id, () => switchPluginTab(node.dataset.pluginTab));
+  bind(node.id, (event) => {
+    const tabs = [...node.parentElement.querySelectorAll('[data-plugin-tab]')];
+    const index = tabs.indexOf(node);
+    let next;
+    switch (event.key) {
+      case 'ArrowLeft': next = tabs[(index + tabs.length - 1) % tabs.length]; break;
+      case 'ArrowRight': next = tabs[(index + 1) % tabs.length]; break;
+      case 'Home': next = tabs[0]; break;
+      case 'End': next = tabs.at(-1); break;
+      default: return;
+    }
+    event.preventDefault();
+    next.focus({ preventScroll: true });
+    return switchPluginTab(next.dataset.pluginTab);
+  }, 'keydown');
+}
+applyPluginTabUi(state.pluginTab);
+if ($('plugin-options-toggle')) {
+  bind('plugin-options-toggle', () => {
+    const popover = $('plugin-options-popover');
+    if (popover) setPluginOptionsOpen(popover.hidden);
+  });
+}
+if ($('plugin-search')) {
+  bind('plugin-search', (event) => {
+    state.pluginSearch = event.currentTarget.value.trim();
+    renderPlugins();
+  }, 'input');
+}
+if ($('market-upload-opk')) {
+  bind('market-upload-opk', () => $('upload-plugin')?.click());
+}
+if ($('market-open-files')) {
+  bind('market-open-files', () => switchPluginTab('files'));
+}
 bind('upload-plugin', () => openOpkBatch());
 bind('plugin-files-review', () => openOpkBatch());
 bind('reload-plugin-files', () => runAction('reload', '/api/plugins/reload', t('正在重载插件…')));
@@ -6542,17 +6987,25 @@ function renderTkBridgeSettings() {
     }
   }
   const availablePanels = panels.filter((panel) => panel.available);
+  const error = settings?.error;
+  const empty = $('tk-bridge-empty');
   $('tk-bridge-panel').hidden = !availablePanels.length;
-  $('tk-bridge-empty').hidden = !settings || availablePanels.length > 0;
-  $('tk-bridge-panels').replaceChildren(...availablePanels.map((panel) => {
+  empty.hidden = !settings || availablePanels.length > 0;
+  empty.textContent = error || t('当前没有可转换成 WebUI 的 GUI 面板');
+  empty.classList.toggle('danger', Boolean(error));
+  if (error) empty.setAttribute('role', 'alert');
+  else empty.removeAttribute('role');
+  const rows = availablePanels.map((panel) => {
     const row = element('div', null, { class: 'toolbar' });
+    row.dataset.tkNamespace = panel.namespace;
+    row.dataset.tkEvent = panel.event;
     const toggle = element('input', null, { type: 'checkbox' });
     toggle.checked = panel.enabled;
     toggle.disabled = !settings.revision;
     const label = element('label');
-    label.append(toggle, ` ${panel.title} · ${panel.namespace}`);
-    const launch = panel.enabled && panel.applied && !panel.closing
-      ? rawButton(`${panel.title} · ${t('Tk 兼容')}`, () => openTkPreview(panel)) : null;
+    label.append(toggle, ` ${panel.title} / ${panel.namespace}`);
+    const launch = tkPanelCanLaunch(panel)
+      ? rawButton(tkPanelTitle(panel), () => openTkPreview(panel)) : null;
     toggle.addEventListener('change', async () => {
       const sequence = ++state.tkBridgeRequest;
       toggle.disabled = true;
@@ -6578,8 +7031,42 @@ function renderTkBridgeSettings() {
       row.append(element('span', panel.closing || !panel.enabled ? '正在撤销…' : '应用中…', { class: 'hint' }));
     }
     return row;
-  }));
+  });
+  if (availablePanels.length && error) rows.unshift(rawElement('p', error, { class: 'danger', role: 'alert' }));
+  $('tk-bridge-panels').replaceChildren(...rows);
   renderTkMenuStatus(state.menuNamespace);
+  if (state.page === 'plugins' && !$('shell')?.hidden && Object.keys(state.plugins).length) {
+    renderPlugins();
+  }
+  updateBackToTop();
+}
+
+function tkPanelCanLaunch(panel) {
+  return panel.enabled && panel.applied && !panel.closing;
+}
+
+function tkPanelAction(panel) {
+  if (tkPanelCanLaunch(panel)) return t('Tk 预览');
+  return t(!panel.enabled && panel.applied && !panel.closing && state.tkBridgeSettings.revision
+    ? '开启 Tk 预览' : 'Tk 预览设置');
+}
+
+function tkPanelTitle(panel) {
+  return t('{0}（{1}）', { 0: panel.title, 1: t('Tk 兼容') });
+}
+
+function focusTkPanelControl(panel) {
+  const container = $('tk-bridge-panel');
+  if (!container || container.hidden) return;
+  container.scrollIntoView({
+    behavior: reducedMotionQuery.matches ? 'auto' : 'smooth',
+    block: 'nearest',
+  });
+  const rows = [...($('tk-bridge-panels')?.children || [])];
+  const row = rows.find((item) => (
+    item.dataset.tkNamespace === panel.namespace && item.dataset.tkEvent === panel.event
+  ));
+  row?.querySelector('input, button')?.focus({ preventScroll: true });
 }
 async function loadTkBridgeSettings() {
   const sequence = ++state.tkBridgeRequest;
@@ -6712,7 +7199,7 @@ async function openTkPreview(panel) {
     generation: state.tkBridgeSettings.generation };
   state.tkBridge = preview;
   const authGeneration = state.authGeneration;
-  $('tk-bridge-title').textContent = `${panel.title} · ${t('Tk 兼容')}`;
+  $('tk-bridge-title').textContent = tkPanelTitle(panel);
   $('tk-bridge-status').textContent = t('正在打开只读面板…');
   $('tk-bridge-dialog').showModal();
   try {
@@ -6793,14 +7280,12 @@ function pluginEffectivePriority(namespace, plugin) {
   const info = state.pluginPriority[namespace] || {};
   return Number.isInteger(info.effective) ? info.effective : plugin[6] || 0;
 }
-// 与 GUI 侧边栏同一套文案，避免两个界面读到的优先级说法不一致。
 function pluginPriorityText(namespace, plugin) {
   const info = state.pluginPriority[namespace] || {};
   const effective = pluginEffectivePriority(namespace, plugin);
   if (!Number.isInteger(info.user)) return t('{0}（默认）', { 0: effective });
-  return t('{0}（用户 {1} / 默认 {2}）', {
-    0: effective, 1: info.user, 2: info.default ?? effective,
-  });
+  const def = info.default ?? effective;
+  return info.user === def ? String(effective) : t('{0}（默认 {1}）', { 0: effective, 1: def });
 }
 // 与加载器的 (生效优先级, namespace) 排序保持一致。
 function namespaceCompare(a, b) {
@@ -6822,45 +7307,6 @@ function sortedPluginOrder() {
       pluginEffectivePriority(a, state.plugins[a]) - pluginEffectivePriority(b, state.plugins[b]) ||
       namespaceCompare(a, b),
   );
-}
-function priorityCell(namespace, plugin, position) {
-  const info = state.pluginPriority[namespace] || {};
-  const effective = pluginEffectivePriority(namespace, plugin);
-  const user = Number.isInteger(info.user) ? info.user : null;
-  const cell = element('td', null, { class: 'priority-cell' });
-  const editor = element('div', null, { class: 'priority-editor' });
-  const input = document.createElement('input');
-  input.type = 'number';
-  input.step = '1';
-  input.min = '0';
-  input.value = String(effective);
-  input.className = 'priority-input';
-  input.setAttribute('aria-label', t('{0} 的优先级', { 0: plugin[0] }));
-  input.disabled = !!state.priorityError;
-  const current = () => {
-    if (input.value === '') return null;
-    const value = Number(input.value);
-    return Number.isSafeInteger(value) && value >= 0 ? value : null;
-  };
-  const apply = button('应用', () => savePluginPriority(namespace, current()));
-  const reset = button('默认', () => savePluginPriority(namespace, null));
-  apply.disabled = true;
-  reset.disabled = user === null || !!state.priorityError;
-  input.addEventListener('input', () => {
-    apply.disabled = current() === null || current() === effective;
-  });
-  input.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter' && !apply.disabled) apply.click();
-  });
-  editor.append(input, apply, reset);
-  cell.append(editor);
-  const source = element('span', null, { class: 'priority-source' });
-  const rank = t('第 {0} 位', { 0: position + 1 });
-  source.textContent = user === null
-    ? t('{0} · 默认 {1}', { 0: rank, 1: info.default ?? effective })
-    : t('{0} · 用户 {1}（默认 {2}）', { 0: rank, 1: user, 2: info.default ?? '—' });
-  cell.append(source);
-  return cell;
 }
 async function savePluginPriority(namespace, priority) {
   const sourcePage = state.page;
@@ -6887,6 +7333,124 @@ async function savePluginPriority(namespace, priority) {
     page: sourcePage,
   });
 }
+let menuDialogGeneration = 0;
+
+function renderMenuPriorityError() {
+  const node = $('menu-priority-error');
+  const text = state.menuPriorityError || state.priorityError;
+  node.hidden = !text;
+  node.textContent = text;
+}
+
+function syncMenuPriorityControls(namespace, plugin) {
+  const info = state.pluginPriority[namespace] || {};
+  const effective = pluginEffectivePriority(namespace, plugin);
+  const user = Number.isInteger(info.user) ? info.user : null;
+  const def = info.default ?? effective;
+  $('menu-priority').textContent = pluginPriorityText(namespace, plugin);
+  renderMenuPriorityError();
+  $('menu-priority-hint').textContent = user === null
+    ? t('默认值：{0}', { 0: def })
+    : t('自定义（默认 {0}）', { 0: def });
+  const input = $('menu-priority-input');
+  const applyBtn = $('menu-priority-apply');
+  const resetBtn = $('menu-priority-reset');
+  const current = () => {
+    if (input.value === '') return null;
+    const value = Number(input.value);
+    return Number.isSafeInteger(value) && value >= 0 ? value : null;
+  };
+  if (!state.menuPriorityDirty && document.activeElement !== input) input.value = String(effective);
+  const updateControls = () => {
+    const value = current();
+    input.disabled = state.menuPrioritySaving || Boolean(state.priorityError);
+    applyBtn.disabled = input.disabled || value === null || value === effective;
+    resetBtn.disabled = input.disabled || user === null;
+  };
+  const runPrioritySave = async (value) => {
+    if (state.menuPrioritySaving) return;
+    const auth = state.authGeneration;
+    const generation = menuDialogGeneration;
+    const currentDialog = () => $('menu-dialog').open && state.menuNamespace === namespace &&
+      generation === menuDialogGeneration;
+    state.menuPrioritySaving = true;
+    state.menuPriorityError = '';
+    renderMenuPriorityError();
+    updateControls();
+    try {
+      await savePluginPriority(namespace, value);
+      if (currentDialog()) {
+        state.menuPriorityDirty = false;
+        input.value = String(pluginEffectivePriority(namespace, plugin));
+      }
+    } catch (error) {
+      if (currentDialog() && !error.authHandled && !error.authObsolete) state.menuPriorityError = error.message;
+      notifyError(error);
+    } finally {
+      if (auth === state.authGeneration) {
+        state.menuPrioritySaving = false;
+        refreshOpenMenuPriority();
+      }
+    }
+  };
+  applyBtn.onclick = () => runPrioritySave(current());
+  resetBtn.onclick = () => runPrioritySave(null);
+  input.oninput = () => {
+    state.menuPriorityDirty = true;
+    state.menuPriorityError = '';
+    renderMenuPriorityError();
+    updateControls();
+  };
+  input.onkeydown = (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      applyBtn.click();
+    }
+  };
+  updateControls();
+}
+
+function renderMenuFusion(namespace) {
+  const section = $('menu-fusion-section');
+  const actions = $('menu-fusion-actions');
+  if (!section || !actions) return;
+  actions.replaceChildren();
+  const pages = state.pages.filter((page) => (
+    page.namespace === namespace &&
+    (embeddedPluginPage(page) || (page.type === 'link' && safeURL(page.url)))
+  ));
+  for (const page of pages) {
+    if (page.type === 'iframe') {
+      actions.append(rawButton(page.title || t('前端页面'), async () => {
+        $('menu-dialog').close();
+        await openPluginPage(page);
+      }));
+    } else {
+      const link = rawElement('a', page.title || t('前端页面'), {
+        href: page.url,
+        target: '_blank',
+        rel: 'noopener noreferrer',
+        class: 'button-link',
+      });
+      link.addEventListener('click', () => $('menu-dialog').close());
+      actions.append(link);
+    }
+  }
+  const tkPanels = (state.tkBridgeSettings?.panels || []).filter(
+    (panel) => panel.namespace === namespace && panel.available,
+  );
+  for (const panel of tkPanels) {
+    const canLaunch = tkPanelCanLaunch(panel);
+    const label = t('{0}（{1}）', { 0: panel.title, 1: tkPanelAction(panel) });
+    actions.append(rawButton(label, () => {
+      $('menu-dialog').close();
+      if (canLaunch) return openTkPreview(panel);
+      focusTkPanelControl(panel);
+    }));
+  }
+  section.hidden = actions.childElementCount === 0;
+}
+
 // 优先级可能被其它会话改动，弹窗只会在打开时写一次文案；列表重渲染时同步刷新，
 // 避免已打开的菜单一直显示过期的生效优先级。
 function refreshOpenMenuPriority() {
@@ -6903,43 +7467,129 @@ function refreshOpenMenuPriority() {
     $('menu-dialog').close();
     return;
   }
-  $('menu-priority').textContent = pluginPriorityText(namespace, plugin);
+  syncMenuPriorityControls(namespace, plugin);
+  renderMenuFusion(namespace);
 }
+
 function renderPlugins() {
-  const header = element('tr');
-  const columns = [
-    ...(state.showPath ? ['路径'] : []),
-    '插件',
-    '版本',
-    '作者',
-    '优先级',
-    '操作',
-  ];
-  for (const text of columns) header.append(element('th', text));
-  $('plugin-head').replaceChildren(header);
-  $('plugin-rows').replaceChildren();
+  const head = $('plugin-head');
+  if (head) head.replaceChildren();
+  const rows = $('plugin-rows');
+  rows.replaceChildren();
   $('plugin-priority-error').hidden = !state.priorityError;
   $('plugin-priority-error').textContent = state.priorityError || '';
-  const plugins = pluginEntries();
-  plugins.forEach(([namespace, plugin], position) => {
-    const row = element('tr');
+  const allPlugins = pluginEntries();
+  const terms = (state.pluginSearch || '').toLowerCase().split(/\s+/).filter(Boolean);
+  const plugins = terms.length
+    ? allPlugins.filter(([namespace, plugin]) => {
+        const haystack = [plugin[0], namespace, plugin[2], plugin[4]].join(' ').toLowerCase();
+        return terms.every((term) => haystack.includes(term));
+      })
+    : allPlugins;
+  for (const [namespace, plugin] of plugins) {
+    const card = element('article', null, { class: 'plugin-card', role: 'listitem' });
+    card.dataset.pluginNamespace = namespace;
+
+    const cardHead = element('div', null, { class: 'plugin-card-head' });
+    const identity = element('div', null, { class: 'plugin-card-title-group' });
+    const titleRow = element('div', null, { class: 'plugin-card-name-row' });
+    titleRow.append(rawElement('span', plugin[0] || namespace, { class: 'plugin-card-name' }));
+    if (plugin[1]) titleRow.append(rawElement('span', plugin[1], { class: 'plugin-version' }));
+    identity.append(
+      titleRow,
+      rawElement('div', namespace, { class: 'plugin-card-namespace' }),
+    );
+
+    const info = state.pluginPriority[namespace] || {};
+    const effective = pluginEffectivePriority(namespace, plugin);
+    const user = Number.isInteger(info.user) ? info.user : null;
+    const def = info.default ?? effective;
+    const isCustom = user !== null && user !== def;
+    const prioCell = element('div', null, {
+      class: `plugin-prio-cell${isCustom ? ' is-custom' : ''}`,
+    });
+    prioCell.append(
+      element('span', '优先级', { class: 'plugin-prio-label' }),
+      rawElement('span', String(effective), { class: 'plugin-prio-num' }),
+    );
+    if (isCustom) {
+      prioCell.append(element('span', t('默认 {0}', { 0: def }), {
+        class: 'plugin-prio-default',
+      }));
+    }
+    cardHead.append(identity, prioCell);
+
+    const pluginPages = state.pages.filter((page) => (
+      page.namespace === namespace &&
+      (embeddedPluginPage(page) || (page.type === 'link' && safeURL(page.url)))
+    ));
+    const tkPanels = (state.tkBridgeSettings?.panels || []).filter(
+      (panel) => panel.namespace === namespace && panel.available,
+    );
+
+    const regions = element('div', null, { class: 'card-regions plugin-meta-regions' });
+    const statusNodes = [element('span', '已加载', { class: 'plugin-status-text' })];
+    if (tkPanels.length) statusNodes.push(element('span', 'Tk 兼容', { class: 'account-inline-tag' }));
+    if (pluginPages.length) statusNodes.push(element('span', '前端页面', { class: 'account-inline-tag' }));
+    regions.append(
+      cardRegion('作者', plugin[2] || '—'),
+      cardRegion('状态', statusNodes),
+    );
+
+    card.append(cardHead, regions);
+    if (plugin[4]) {
+      const desc = rawElement('p', plugin[4], { class: 'plugin-desc', title: plugin[4] });
+      desc.addEventListener('click', () => desc.classList.toggle('expanded'));
+      card.append(desc);
+    }
     if (state.showPath) {
       // plugin[5] 是插件所在的上级目录，Windows 分隔符统一成正斜杠再拼相对路径。
       const prefix = plugin[5] ? `${plugin[5].replaceAll('\\', '/')}/` : '';
-      row.append(rawElement('td', `/${prefix}${namespace}`));
+      card.append(rawElement('div', `/${prefix}${namespace}`, { class: 'plugin-path-line mono' }));
     }
-    row.append(rawElement('td', plugin[0]), rawElement('td', plugin[1]), rawElement('td', plugin[2]));
-    row.append(priorityCell(namespace, plugin, position));
-    const cell = element('td');
-    cell.append(button('菜单', () => pluginMenu(namespace)));
-    row.append(cell);
-    row.ondblclick = () => pluginMenu(namespace);
-    $('plugin-rows').append(row);
-  });
+
+    const actions = element('div', null, { class: 'actions plugin-card-actions' });
+    if (pluginPages.length) {
+      const first = pluginPages[0];
+      const pageBtnLabel = pluginPages.length > 1
+        ? `${t('前端页面')} (${pluginPages.length})`
+        : t('前端页面');
+      if (first.type === 'iframe') {
+        const pageBtn = rawButton(pageBtnLabel, () => openPluginPage(first), 'primary');
+        pageBtn.title = first.title || t('前端页面');
+        actions.append(pageBtn);
+      } else {
+        actions.append(rawElement('a', pageBtnLabel, {
+          href: first.url,
+          target: '_blank',
+          rel: 'noopener noreferrer',
+          class: 'button-link primary',
+          title: first.title || t('前端页面'),
+        }));
+      }
+    }
+    if (tkPanels.length) {
+      const panel = tkPanels[0];
+      const canLaunch = tkPanelCanLaunch(panel);
+      actions.append(rawButton(tkPanelAction(panel), () => (
+        canLaunch ? openTkPreview(panel) : focusTkPanelControl(panel)
+      )));
+    }
+    const menuLabel = plugin[3]?.length
+      ? t('菜单与设置 ({0})', { 0: plugin[3].length })
+      : t('菜单与设置');
+    actions.append(rawButton(menuLabel, () => pluginMenu(namespace)));
+    card.append(actions);
+    card.ondblclick = (ev) => {
+      if (!ev.target.closest('button, a, input')) pluginMenu(namespace);
+    };
+    rows.append(card);
+  }
   if (!plugins.length) {
-    const row = element('tr');
-    row.append(element('td', '暂无已加载的插件。', { colspan: state.showPath ? 6 : 5 }));
-    $('plugin-rows').append(row);
+    const emptyText = allPlugins.length && terms.length
+      ? '没有符合条件的插件。'
+      : '暂无已加载的插件。';
+    rows.append(element('div', emptyText, { class: 'plugin-empty' }));
   }
   $('toggle-path').textContent = t(state.showPath ? '隐藏路径' : '显示路径');
   refreshOpenMenuPriority();
@@ -6949,21 +7599,32 @@ function renderTkMenuStatus(namespace) {
   const settings = state.tkBridgeSettings;
   const hasMenu = Boolean(state.plugins[namespace]?.[3]?.length);
   status.hidden = !settings || !hasMenu;
-  if (status.hidden) return;
-  const match = settings.panels.some((panel) => panel.namespace === namespace);
-  status.textContent = settings.error || t(match
-    ? '在插件页的「可转换为 WebUI 的 GUI 面板」区域管理只读预览。'
-    : '此插件版本没有已审核的 Tk 兼容描述，不能开启网页预览。原菜单不变。');
+  if (!status.hidden) {
+    const match = settings.panels.some((panel) => panel.namespace === namespace);
+    status.textContent = settings.error || t(match
+      ? '在插件页的「可转换为 WebUI 的 GUI 面板」区域管理只读预览。'
+      : '此插件版本没有已审核的 Tk 兼容描述，不能开启网页预览。原菜单不变。');
+  }
+  if ($('menu-dialog').open && state.menuNamespace === namespace) {
+    renderMenuFusion(namespace);
+  }
 }
 
 function pluginMenu(namespace) {
   const plugin = state.plugins[namespace];
+  if (!plugin) return;
   state.menuNamespace = namespace;
+  menuDialogGeneration++;
+  state.menuPriorityDirty = false;
+  state.menuPriorityError = '';
+  $('menu-priority-input').value = String(pluginEffectivePriority(namespace, plugin));
   $('menu-title').textContent = plugin[0];
-  // 插件名可能重复，信息区固定按 命名空间 / 优先级 / 介绍 展示，与 GUI 侧边栏一致。
+  // 插件名可能重复，信息区固定按 命名空间 / 版本 / 优先级 / 介绍 展示。
+  if ($('menu-version')) $('menu-version').textContent = plugin[1] || '—';
   $('menu-namespace').textContent = namespace;
-  $('menu-priority').textContent = pluginPriorityText(namespace, plugin);
   $('menu-info').textContent = plugin[4];
+  syncMenuPriorityControls(namespace, plugin);
+  renderMenuFusion(namespace);
   $('menu-items').replaceChildren();
   for (const item of plugin[3] || [])
     $('menu-items').append(
@@ -7509,7 +8170,7 @@ async function handleEvent(item) {
       }), rejected: true });
     }
   } else if (item.type === 'accounts') {
-    if (!state.dirty) await loadAccounts();
+    await loadAccounts();
     if (state.page === 'accounts') await refreshStatus();
     if (state.page === 'accounts') loadAccountNicknames().catch(notifyError);
     await loadTerminals();
@@ -7566,7 +8227,7 @@ function eventBatch(items) {
   }
   if (nicknamesChanged) {
     accountNicknameVersion++;
-    if (state.page === 'accounts' && !state.accountDragging) renderAccounts();
+    if (state.page === 'accounts') renderAccounts();
   }
 }
 
@@ -7603,17 +8264,13 @@ function redrawLocalizedUi() {
   updateNotificationBadge();
   if (state.page === 'notifications') renderNotifications();
   if (state.page === 'themes') renderThemes();
-  if (state.accounts.length || state.savedAccounts.length) {
-    renderAccounts();
-    updateAccountSelection(accountListEntries());
-  }
+  if (state.accounts.length || state.savedAccounts.length) renderAccounts();
+  $('accounts-dirty').textContent = state.dirty ? t('有未应用的修改') : '';
+  syncAccountsDirtyBar();
   if (state.token) {
     refreshLocalizedSchema().then(() => {
       if (!state.token) return;
-      if (state.accounts.length || state.savedAccounts.length) {
-        renderAccounts();
-        updateAccountSelection(accountListEntries());
-      }
+      if (state.accounts.length || state.savedAccounts.length) renderAccounts();
     }).catch(notifyError);
   }
   renderPlugins();
@@ -7648,15 +8305,32 @@ document.addEventListener('keydown', trapPerformanceNavFocus);
 bind('plugin-pages-close', closePluginPages);
 bind('plugin-pages-rail', () => setPluginPagesOpen(!state.pluginPagesOpen));
 document.addEventListener('pointerdown', (event) => {
-  if (!state.pluginPagesOpen) return;
-  const target = event.target;
-  if (target instanceof Element && target.closest('#plugin-pages-rail, #plugin-navigation')) return;
-  setPluginPagesOpen(false, { restoreFocus: false });
+  if (state.pluginPagesOpen) {
+    const target = event.target;
+    if (!(target instanceof Element && target.closest('#plugin-pages-rail, #plugin-navigation'))) {
+      setPluginPagesOpen(false, { restoreFocus: false });
+    }
+  }
+  const popover = $('plugin-options-popover');
+  if (popover && !popover.hidden) {
+    const target = event.target;
+    if (!(target instanceof Element && target.closest('#plugin-options-toggle, #plugin-options-popover, .select-menu'))) {
+      setPluginOptionsOpen(false);
+    }
+  }
 });
 document.addEventListener('keydown', (event) => {
-  if (event.key !== 'Escape' || !state.pluginPagesOpen) return;
-  event.preventDefault();
-  setPluginPagesOpen(false);
+  if (event.key !== 'Escape') return;
+  if (state.pluginPagesOpen) {
+    event.preventDefault();
+    setPluginPagesOpen(false);
+    return;
+  }
+  const popover = $('plugin-options-popover');
+  if (popover && !popover.hidden && !selectMenuState.select && !document.querySelector('dialog[open]')) {
+    event.preventDefault();
+    setPluginOptionsOpen(false, { restoreFocus: true });
+  }
 });
 window.addEventListener('resize', () => {
   if (state.pluginPagesOpen) positionPluginPagesFlyout();
@@ -7698,9 +8372,9 @@ bind('sidebar-close', () => setSidebarOpen(false));
 bind('sidebar-backdrop', () => setSidebarOpen(false));
 document.addEventListener('keydown', (ev) => {
   if (ev.key !== 'Escape') return;
-  if (state.accountDragging || activeAccountMenu) {
+  if (state.accountDragging || pendingAccountDrag || activeAccountMenu) {
     ev.preventDefault();
-    if (state.accountDragging) finishAccountDrag(false);
+    if (state.accountDragging || pendingAccountDrag) finishAccountDrag(false);
     else closeAccountMenu(true);
     return;
   }
@@ -7754,6 +8428,9 @@ bind('qr-refresh', () => {
 $('qr-dialog').addEventListener('close', () => {
   if (!$('qr-dialog').open) releaseQRCode();
 });
+for (const id of ['account-dialog', 'account-info-dialog']) {
+  $(id).addEventListener('close', flushAccountsReload);
+}
 $('account-dialog').addEventListener('close', () => {
   if (!$('account-dialog').open && state.qr?.apply === fillScannedAccount) closeQRCode();
 });
@@ -7780,16 +8457,22 @@ for (const split of document.querySelectorAll('.account-split')) {
     }
   });
 }
-window.addEventListener('resize', () => closeAccountMenu());
+window.addEventListener('resize', () => {
+  closeAccountMenu();
+  finishAccountDrag(false);
+});
 bind('account-search-toggle', () => {
+  finishAccountDrag(false, false);
   toggleAccountSearch($('account-search').hidden);
   renderAccounts();
 });
 bind('account-search', (event) => {
+  finishAccountDrag(false, false);
   state.accountSearch = event.currentTarget.value.trim();
   renderAccounts();
 }, 'input');
 bind('account-category', (event) => {
+  finishAccountDrag(false, false);
   state.accountCategory = event.currentTarget.value;
   renderAccounts();
 }, 'change');
@@ -7800,7 +8483,11 @@ bind('accounts-select-all', (event) => {
   if (checked) {
     for (const { account } of entries) state.selectedAccounts.add(accountRowId(account));
   }
-  for (const input of $('account-rows').querySelectorAll('.account-select')) input.checked = checked;
+  for (const card of $('account-rows').querySelectorAll('.account-card')) {
+    card.classList.toggle('is-selected', checked);
+    const input = card.querySelector('.account-select');
+    if (input) input.checked = checked;
+  }
   updateAccountSelection(entries);
 }, 'change');
 bind('export-accounts-copy', () => copyAccounts(selectedAccounts()));
@@ -7840,12 +8527,13 @@ $('account-import-dialog').addEventListener('close', () => {
 $('account-copy-fallback-dialog').addEventListener('close', () => {
   if (!$('account-copy-fallback-dialog').open) $('account-copy-fallback-text').value = '';
 });
-bind('refresh-accounts', async () => {
+bind('refresh-accounts', () => {
   if (state.dirty && !confirm(t('放弃尚未应用的修改并刷新？'))) return;
-  await loadAccounts();
-  await loadAccountNicknames();
+  return discardAccountChanges();
 });
-bind('save-accounts', saveAccounts);
+bind('save-accounts', () => saveAccounts());
+bind('accounts-apply-bar', () => saveAccounts());
+bind('accounts-discard', discardAccountChanges);
 bind(
   'account-preset',
   () => {
@@ -8044,10 +8732,35 @@ bind('plugin-schedule-form', saveScheduleSettings, 'submit');
 bind('tk-bridge-dialog', () => {
   if (!$('tk-bridge-dialog').open) finishTkPreview();
 }, 'close');
+function updateBackToTop() {
+  const btn = $('back-to-top');
+  const scroller = $('page-scroll');
+  if (!btn || !scroller) return;
+  btn.hidden = state.page === 'plugin-page' || scroller.scrollTop <= 200;
+}
+if ($('page-scroll')) {
+  $('page-scroll').addEventListener('scroll', updateBackToTop, { passive: true });
+  window.addEventListener('resize', updateBackToTop);
+}
+if ($('back-to-top')) {
+  bind('back-to-top', () => {
+    const scroller = $('page-scroll');
+    if (!scroller) return;
+    scroller.scrollTo({
+      top: 0,
+      behavior: reducedMotionQuery.matches ? 'auto' : 'smooth',
+    });
+  });
+}
+window.addEventListener('blur', () => {
+  clearSidebarSwipe();
+  finishAccountDrag(false);
+});
 document.addEventListener('visibilitychange', () => {
   const qr = state.qr;
   if (document.hidden) {
     clearSidebarSwipe();
+    finishAccountDrag(false);
     if (qr?.apply && qrIsOpen(qr)) qr.sawHidden = true;
     stopUptimeLoop();
     return;
@@ -8086,9 +8799,9 @@ bind('check-update', async () => {
   await runAction('update', '/api/update/check', t('正在检查更新…'));
 });
 bind('exit', async () => {
-  if (confirm(t('退出 OlivOS 将停止所有账号与插件，确定退出？'))) {
+  if (confirm(t('关闭 OlivOS 会停止所有账号和插件。确定关闭吗？'))) {
     await api('/api/exit', { method: 'POST' });
-    notify(t('正在退出 OlivOS…'));
+    notify(t('正在关闭 OlivOS…'));
   }
 });
 window.addEventListener('beforeunload', (ev) => {

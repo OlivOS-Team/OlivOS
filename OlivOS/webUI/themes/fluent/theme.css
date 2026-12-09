@@ -1,7 +1,7 @@
 /* theme: fluent */
 
 :root[data-theme-id='fluent'] .opk-callout {
-border-left: 3px solid var(--accent);
+  border-left: 3px solid var(--accent);
   border-radius: var(--radius-panel);
   background-color: color-mix(in srgb, var(--accent) 7%, var(--panel));
 }
@@ -10,5 +10,84 @@ border-left: 3px solid var(--accent);
 :root[data-theme-id='fluent'] .log-card[data-level='0']::after,
 :root[data-theme-id='fluent'] .log-card[data-level='1']::after,
 :root[data-theme-id='fluent'] .log-card[data-level='2']::after {
-display: none;
+  display: none;
+}
+
+:root[data-theme-id='fluent'] :is(
+  .account-card,
+  .plugin-card,
+  .account-empty,
+  .plugin-empty,
+  .market-guide,
+  .opk-management
+) {
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='fluent'] .account-card:is(
+  .is-dirty,
+  [data-dirty='true']
+):not(.is-offline):not([data-connection='offline']):not([data-account-status='offline']) {
+  --account-indicator-width: 3px;
+  --account-indicator-inset-block: 8px;
+  --account-indicator-radius: var(--radius-pill);
+  --account-indicator-color: var(--toast-warning);
+}
+
+:root[data-theme-id='fluent'] .account-card:is(
+  .is-offline,
+  [data-connection='offline'],
+  [data-account-status='offline']
+) {
+  --account-indicator-width: 3px;
+  --account-indicator-inset-block: 8px;
+  --account-indicator-radius: var(--radius-pill);
+  --account-indicator-color: var(--danger);
+}
+
+:root[data-theme-id='fluent'] :is(
+  .account-card-id,
+  .region-value.mono,
+  .region-sub.mono,
+  .plugin-version,
+  .plugin-card-namespace,
+  .plugin-prio-num,
+  .plugin-prio-default,
+  .plugin-path-line,
+  .plugin-tab-badge,
+  .opk-file-path,
+  .opk-source code,
+  .market-roadmap code,
+  #menu-namespace,
+  #menu-priority,
+  .account-details code
+) {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-theme-id='fluent'] .plugin-tabs {
+  border-color: var(--line);
+  background: var(--segmented-bg);
+}
+
+:root[data-theme-id='fluent'] .plugin-tab:is(.active, [aria-selected='true']) {
+  background: var(--selected-bg);
+  color: var(--selected-text);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+:root[data-theme-id='fluent'] :is(
+  .plugin-options-popover,
+  .floating-dirty-bar,
+  .floating-top-btn,
+  #account-info-dialog,
+  #menu-dialog
+) {
+  box-shadow: var(--menu-shadow);
+}
+
+:root[data-theme-id='fluent'] .floating-dirty-bar {
+  border-color: var(--line);
+  border-left: 3px solid var(--accent);
 }

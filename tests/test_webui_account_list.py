@@ -153,12 +153,12 @@ def test_account_category_combines_with_search_selects_and_deletes_the_visible_a
     assert [row['id'] for row in account_file_rows(browser.host)] == [62001, 62002, 62003]
 
 
-def account_scroll(browser, mobile):
+def account_scroll(browser):
     return browser.driver.execute_script('''
         const scroller = document.getElementById('page-scroll');
         return {top: scroller.scrollTop, max: scroller.scrollHeight - scroller.clientHeight,
-                left: document.querySelector('#accounts .table-wrap').scrollLeft};
-    ''', mobile)
+                overflow: scroller.scrollWidth - scroller.clientWidth};
+    ''')
 
 
 def tap_account_control(browser, selector):
@@ -180,24 +180,21 @@ def test_account_removal_and_save_keep_actual_scroll(open_accounts, mobile, tail
     browser = open_accounts([transfer_account(account_id) for account_id in ids],
                             width=390 if mobile else 1200, height=640)
     target = len(ids) if tail else 15
-    selector = f'#account-rows tr:nth-child({target}) .actions button.danger'
+    selector = f'#account-rows > .account-card:nth-child({target}) .actions button.danger'
     browser.driver.execute_script('''
-        const button = document.querySelector(arguments[0]);
-        button.scrollIntoView({block: 'center', inline: 'nearest'});
-        if (arguments[2]) {
-            const table = button.closest('.table-wrap');
-            table.scrollLeft = table.scrollWidth - table.clientWidth;
-        }
-        if (arguments[1]) {
+        document.querySelector(arguments[0]).scrollIntoView({block: 'center', inline: 'nearest'});
+    ''', selector)
+    browser.wait.until(lambda _: browser.find('#back-to-top').is_displayed())
+    if tail:
+        browser.driver.execute_script('''
             const scroller = document.getElementById('page-scroll');
             scroller.scrollTop = scroller.scrollHeight;
-        }
-    ''', selector, tail, mobile)
-    before = account_scroll(browser, mobile)
+        ''')
+    before = account_scroll(browser)
     assert before['top'] > 200
     assert (before['top'] == before['max']) == tail
+    assert before['overflow'] == 0
     if mobile:
-        assert before['left'] > 0
         browser.driver.execute_cdp_cmd('Emulation.setTouchEmulationEnabled', {'enabled': True, 'maxTouchPoints': 1})
 
     def activate(control):
@@ -209,27 +206,56 @@ def test_account_removal_and_save_keep_actual_scroll(open_accounts, mobile, tail
     activate(selector)
     browser.wait.until(lambda _: browser.find('#account-delete-dialog').is_displayed())
     assert str(ids[target - 1]) in browser.text('#account-delete-dialog')
-    assert account_scroll(browser, mobile) == before
+    assert account_scroll(browser) == before
     assert account_order(browser) == ids and not browser.text('#accounts-dirty')
     if mobile and tail:
         activate('#account-delete-cancel')
         browser.wait.until(lambda _: not browser.find('#account-delete-dialog').is_displayed())
-        assert account_scroll(browser, mobile) == before
+        assert account_scroll(browser) == before
         assert account_order(browser) == ids and not browser.text('#accounts-dirty')
         activate(selector)
         browser.wait.until(lambda _: browser.find('#account-delete-dialog').is_displayed())
-        assert account_scroll(browser, mobile) == before
+        assert account_scroll(browser) == before
     activate('#account-delete-confirm')
     browser.wait.until(lambda _: not browser.find('#account-delete-dialog').is_displayed())
     remaining = [account_id for i, account_id in enumerate(ids, 1) if i != target]
     assert account_order(browser) == remaining
-    after = account_scroll(browser, mobile)
+    after = account_scroll(browser)
     assert after['top'] == min(before['top'], after['max'])
-    assert after['left'] == before['left']
+    assert after['overflow'] == 0
     # 从视口外激活保存，专测异步响应重绘，不让 WebDriver 自动滚到工具栏。
     browser.driver.execute_script("document.getElementById('save-accounts').click()")
     browser.wait.until(lambda _: not browser.text('#accounts-dirty'))
     assert [row['id'] for row in account_file_rows(browser.host)] == remaining
-    saved = account_scroll(browser, mobile)
+    saved = account_scroll(browser)
     assert saved['top'] == min(after['top'], saved['max'])
-    assert saved['left'] == after['left']
+    assert saved['overflow'] == 0
+
+
+def test_mobile_account_dock_keeps_last_card_reachable_and_can_discard(open_accounts):
+    ids = list(range(64000, 64008))
+    browser = open_accounts([transfer_account(account_id) for account_id in ids], width=320, height=640)
+    driver = browser.driver
+    first_switch = '#account-rows .account-card:first-child .switch'
+    browser.click(first_switch)
+    browser.wait.until(lambda _: browser.find('#accounts-dirty-bar').is_displayed())
+    assert browser.attribute(first_switch, 'checked') is None
+    driver.execute_script("document.getElementById('page-scroll').scrollTop = 240")
+    browser.wait.until(lambda _: browser.find('#back-to-top').is_displayed())
+    driver.execute_script('''
+        const scroll = document.getElementById('page-scroll');
+        scroll.scrollTop = scroll.scrollHeight;
+    ''')
+    assert driver.execute_script('''
+        const deleteButton = [...document.querySelectorAll('.account-card .actions button.danger')].at(-1);
+        const rect = deleteButton.getBoundingClientRect();
+        const target = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+        return deleteButton.contains(target);
+    ''')
+    browser.click('#back-to-top')
+    browser.wait.until(lambda _: account_scroll(browser)['top'] == 0)
+    assert not browser.find('#back-to-top').is_displayed()
+    browser.click('#accounts-discard')
+    browser.wait.until(lambda _: not browser.find('#accounts-dirty-bar').is_displayed())
+    assert browser.attribute(first_switch, 'checked') == 'true'
+    assert account_order(browser) == ids

@@ -277,7 +277,7 @@
               >
                 <span data-i18n="社区论坛">社区论坛</span>
               </a>
-              <button id="exit" class="danger" data-i18n="退出 OlivOS">退出 OlivOS</button>
+              <button id="exit" class="danger" data-i18n="关闭 OlivOS">关闭 OlivOS</button>
             </div>
             <p id="update-status"></p>
             <div id="runtime-details" class="runtime-details">
@@ -761,43 +761,49 @@
           </div>
         </section>
         <section id="accounts" class="page" hidden>
-          <div class="toolbar">
-            <div id="account-add-split" class="account-split">
-              <button id="add-account" class="account-split-primary" type="button" data-i18n="新增账号">新增账号</button>
-              <button id="add-account-menu-toggle" class="account-split-toggle" type="button"
-                      aria-label="更多新增账号方式" data-i18n-aria-label="更多新增账号方式" aria-haspopup="menu" aria-controls="account-add-menu"
-                      aria-expanded="false">
-                <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
-                  <path d="M4 6l4 4 4-4" />
-                </svg>
-              </button>
-              <div id="account-add-menu" class="account-split-menu" role="menu" aria-label="新增账号方式" data-i18n-aria-label="新增账号方式" hidden>
-                <button id="account-add-general" type="button" role="menuitem" data-i18n="新增账号（通用）">新增账号（通用）</button>
-                <button id="account-add-qr" type="button" role="menuitem" data-i18n="QQ 官方扫码创建">QQ 官方扫码创建</button>
-                <button id="account-import-clipboard" type="button" role="menuitem" data-i18n="从剪贴板导入">从剪贴板导入</button>
-                <button id="account-import-file-trigger" type="button" role="menuitem" data-i18n="从 JSON 文件导入">从 JSON 文件导入</button>
+          <div class="toolbar account-toolbar">
+            <div class="account-toolbar-actions">
+              <div id="account-add-split" class="account-split">
+                <button id="add-account" class="account-split-primary" type="button" data-i18n="新增账号">新增账号</button>
+                <button id="add-account-menu-toggle" class="account-split-toggle" type="button"
+                        aria-label="更多新增账号方式" data-i18n-aria-label="更多新增账号方式" aria-haspopup="menu" aria-controls="account-add-menu"
+                        aria-expanded="false">
+                  <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+                    <path d="M4 6l4 4 4-4" />
+                  </svg>
+                </button>
+                <div id="account-add-menu" class="account-split-menu" role="menu" aria-label="新增账号方式" data-i18n-aria-label="新增账号方式" hidden>
+                  <button id="account-add-general" type="button" role="menuitem" data-i18n="新增账号（通用）">新增账号（通用）</button>
+                  <button id="account-add-qr" type="button" role="menuitem" data-i18n="QQ 官方扫码创建">QQ 官方扫码创建</button>
+                  <button id="account-import-clipboard" type="button" role="menuitem" data-i18n="从剪贴板导入">从剪贴板导入</button>
+                  <button id="account-import-file-trigger" type="button" role="menuitem" data-i18n="从 JSON 文件导入">从 JSON 文件导入</button>
+                </div>
               </div>
+              <div id="account-export-split" class="account-split">
+                <button id="export-accounts-copy" class="account-split-primary" type="button" disabled data-i18n="复制所选">复制所选</button>
+                <button id="export-accounts-menu-toggle" class="account-split-toggle" type="button"
+                        aria-label="更多导出方式" data-i18n-aria-label="更多导出方式" aria-haspopup="menu" aria-controls="account-export-menu"
+                        aria-expanded="false" disabled>
+                  <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+                    <path d="M4 6l4 4 4-4" />
+                  </svg>
+                </button>
+                <div id="account-export-menu" class="account-split-menu" role="menu" aria-label="导出账号方式" data-i18n-aria-label="导出账号方式" hidden>
+                  <button id="account-export-clipboard" type="button" role="menuitem" data-i18n="复制所选到剪贴板">复制所选到剪贴板</button>
+                  <button id="account-export-file" type="button" role="menuitem" data-i18n="导出所选为 JSON 文件">导出所选为 JSON 文件</button>
+                </div>
+              </div>
+              <button id="refresh-accounts" type="button" data-i18n="刷新">刷新</button>
+              <button id="save-accounts" type="button" class="primary" data-i18n="保存并应用">保存并应用</button>
             </div>
             <input id="account-import-file" type="file" accept=".json,application/json" hidden />
-            <div id="account-export-split" class="account-split">
-              <button id="export-accounts-copy" class="account-split-primary" type="button" disabled data-i18n="复制所选">复制所选</button>
-              <button id="export-accounts-menu-toggle" class="account-split-toggle" type="button"
-                      aria-label="更多导出方式" data-i18n-aria-label="更多导出方式" aria-haspopup="menu" aria-controls="account-export-menu"
-                      aria-expanded="false" disabled>
-                <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
-                  <path d="M4 6l4 4 4-4" />
-                </svg>
-              </button>
-              <div id="account-export-menu" class="account-split-menu" role="menu" aria-label="导出账号方式" data-i18n-aria-label="导出账号方式" hidden>
-                <button id="account-export-clipboard" type="button" role="menuitem" data-i18n="复制所选到剪贴板">复制所选到剪贴板</button>
-                <button id="account-export-file" type="button" role="menuitem" data-i18n="导出所选为 JSON 文件">导出所选为 JSON 文件</button>
-              </div>
-            </div>
-            <button id="refresh-accounts" data-i18n="刷新">刷新</button>
-            <button id="save-accounts" class="primary" data-i18n="保存并应用">保存并应用</button>
             <span id="accounts-dirty"></span>
           </div>
           <div class="toolbar account-filters">
+            <label class="check account-select-all-control">
+              <input id="accounts-select-all" type="checkbox" aria-label="全选当前列表账号" data-i18n-aria-label="全选当前列表账号" disabled />
+              <span data-i18n="全选">全选</span>
+            </label>
             <button id="account-search-toggle" type="button" aria-expanded="false"
                     aria-controls="account-search" data-i18n="搜索账号">搜索账号</button>
             <input id="account-search" type="search" aria-label="搜索账号" data-i18n-aria-label="搜索账号"
@@ -805,23 +811,7 @@
             <label><span data-i18n="分类">分类</span> <select id="account-category"><option value="" data-i18n="全部分类">全部分类</option></select></label>
             <span id="account-filter-note" class="muted" hidden data-i18n="筛选时不能调整顺序">筛选时不能调整顺序</span>
           </div>
-          <div class="panel table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th class="account-controls-cell">
-                    <input id="accounts-select-all" type="checkbox" aria-label="全选当前列表账号" data-i18n-aria-label="全选当前列表账号" disabled />
-                  </th>
-                  <th data-i18n="启用">启用</th>
-                  <th data-i18n="账号 / 昵称">账号 / 昵称</th>
-                  <th data-i18n="平台">平台</th>
-                  <th data-i18n="协议 / 分类">协议 / 分类</th>
-                  <th data-i18n="操作">操作</th>
-                </tr>
-              </thead>
-              <tbody id="account-rows"></tbody>
-            </table>
-          </div>
+          <div id="account-rows" class="account-grid" role="list"></div>
         </section>
         <section id="logs" class="page" hidden>
           <div class="toolbar output-toolbar">
@@ -955,61 +945,118 @@
           <p id="notification-empty" class="hint" data-i18n="暂无通知。">暂无通知。</p>
         </section>
         <section id="plugins" class="page" hidden>
-          <div class="toolbar plugin-toolbar">
-            <button id="upload-plugin" class="primary" data-i18n="上传插件 (.opk)">上传插件 (.opk)</button>
-            <button id="manage-plugin-files" aria-expanded="false" aria-controls="plugin-files" data-i18n="插件文件管理">插件文件管理</button>
-            <button id="toggle-path" data-i18n="显示路径">显示路径</button>
-            <button id="open-plugin-folder" data-i18n="打开插件文件夹">打开插件文件夹</button>
-            <button id="reload-plugins" class="primary" data-i18n="重载插件">重载插件</button>
-            <form id="plugin-schedule-form" class="plugin-schedule-form">
-              <label for="plugin-schedule-timezone" data-i18n="定时任务时区">定时任务时区</label>
-              <select id="plugin-schedule-timezone" data-searchable aria-describedby="plugin-schedule-status" disabled>
-                <option data-i18n="正在读取…">正在读取…</option>
-              </select>
-              <button id="plugin-schedule-save" type="submit" disabled data-i18n="保存时区">保存时区</button>
-            </form>
+          <div class="plugin-tabs" role="tablist" aria-label="插件视图" data-i18n-aria-label="插件视图">
+            <button id="plugin-tab-loaded" class="plugin-tab active" type="button" role="tab" aria-selected="true"
+                    aria-controls="plugin-pane-loaded" data-plugin-tab="loaded" data-i18n="已加载">已加载</button>
+            <button id="manage-plugin-files" class="plugin-tab" type="button" role="tab" aria-selected="false"
+                    aria-expanded="false" aria-controls="plugin-pane-files" data-plugin-tab="files">
+              <span data-i18n="OPK 文件管理">OPK 文件管理</span>
+              <span id="plugin-files-badge" class="plugin-tab-badge" hidden></span>
+            </button>
+            <button id="plugin-tab-market" class="plugin-tab" type="button" role="tab" aria-selected="false"
+                    aria-controls="plugin-pane-market" data-plugin-tab="market" data-i18n="插件市场">插件市场</button>
           </div>
-          <div id="plugin-files-pending" class="opk-callout opk-pending" hidden>
-            <strong role="status" data-i18n="插件文件已变更，点击重载插件以生效">插件文件已变更，点击重载插件以生效</strong>
-            <button id="reload-plugin-files" class="primary" data-i18n="立即重载插件">立即重载插件</button>
-          </div>
-          <section id="plugin-file-duplicates" class="opk-callout" aria-labelledby="opk-duplicates-title" hidden>
-            <h2 id="opk-duplicates-title" data-i18n="检测到重复插件">检测到重复插件</h2>
-            <p data-i18n="同一命名空间的多份文件可能互相覆盖。选择「保留此份」只会将其它 OPK 加入删除草稿，源码目录不可删除。">同一命名空间的多份文件可能互相覆盖。选择「保留此份」只会将其它 OPK 加入删除草稿，源码目录不可删除。</p>
-            <div id="opk-duplicate-groups"></div>
-          </section>
-          <section id="plugin-files" class="panel opk-management" aria-labelledby="plugin-files-title" hidden>
-            <h2 id="plugin-files-title" data-i18n="插件文件管理">插件文件管理</h2>
-            <div class="toolbar opk-toolbar">
-              <label for="plugin-files-filter" data-i18n="目录">目录</label>
-              <select id="plugin-files-filter"></select>
-              <button id="plugin-files-delete-selected" type="button" disabled data-i18n="删除所选 OPK">删除所选 OPK</button>
-              <button id="plugin-files-review" type="button" class="primary" data-i18n="查看待执行变更 (0)">查看待执行变更 (0)</button>
+          <div id="plugin-pane-loaded" class="plugin-pane" role="tabpanel" aria-labelledby="plugin-tab-loaded">
+            <div class="toolbar plugin-toolbar">
+              <button id="upload-plugin" class="primary" type="button" data-i18n="上传插件 (.opk)">上传插件 (.opk)</button>
+              <button id="reload-plugins" class="primary" type="button" data-i18n="重载插件">重载插件</button>
+              <input id="plugin-search" type="search" aria-label="搜索插件" data-i18n-aria-label="搜索插件"
+                     placeholder="搜索插件名、作者或命名空间…" data-i18n-placeholder="搜索插件名、作者或命名空间…" />
+              <div class="plugin-options-anchor">
+                <button type="button" id="plugin-options-toggle" aria-expanded="false"
+                        aria-controls="plugin-options-popover" data-i18n="选项">选项</button>
+                <div id="plugin-options-popover" class="plugin-options-popover" hidden>
+                  <div class="plugin-options-row">
+                    <button type="button" id="toggle-path" data-i18n="显示路径">显示路径</button>
+                  </div>
+                  <form id="plugin-schedule-form" class="plugin-schedule-form">
+                    <label for="plugin-schedule-timezone" data-i18n="定时任务时区">定时任务时区</label>
+                    <select id="plugin-schedule-timezone" data-searchable aria-describedby="plugin-schedule-status" disabled>
+                      <option data-i18n="正在读取…">正在读取…</option>
+                    </select>
+                    <button id="plugin-schedule-save" type="submit" disabled data-i18n="保存时区">保存时区</button>
+                    <p class="hint plugin-schedule-status" id="plugin-schedule-status" role="status" data-i18n="正在读取时区设置…">正在读取时区设置…</p>
+                  </form>
+                  <div class="plugin-options-row">
+                    <button type="button" id="open-plugin-folder" data-i18n="打开插件文件夹">打开插件文件夹</button>
+                  </div>
+                </div>
+              </div>
             </div>
-            <p id="plugin-files-status" class="hint" role="status"></p>
-            <div class="table-wrap" id="plugin-files-table" hidden>
-              <table>
-                <thead><tr><th scope="col" data-i18n="选择">选择</th><th scope="col" data-i18n="路径 / 名称">路径 / 名称</th><th scope="col" data-i18n="命名空间">命名空间</th><th scope="col" data-i18n="版本 / SVN">版本 / SVN</th><th scope="col" data-i18n="状态">状态</th><th scope="col" data-i18n="操作">操作</th></tr></thead>
-                <tbody id="plugin-file-rows"></tbody>
-              </table>
+            <p class="hint" data-i18n="优先级数字越小越先收到事件；点击卡片「菜单与设置」可直接修改数值。">优先级数字越小越先收到事件；点击卡片「菜单与设置」可直接修改数值。</p>
+            <p id="plugin-priority-error" class="hint danger" hidden></p>
+            <div id="plugin-list-table" class="plugin-list-wrap">
+              <div id="plugin-rows" class="plugin-grid" role="list"></div>
             </div>
-            <div id="plugin-files-sources" class="opk-sources" hidden></div>
-          </section>
-          <p class="hint plugin-schedule-status" id="plugin-schedule-status" role="status" data-i18n="正在读取时区设置…">正在读取时区设置…</p>
-          <section id="tk-bridge-panel" aria-labelledby="tk-bridge-heading" hidden>
-            <h2 id="tk-bridge-heading" data-i18n="可转换为 WebUI 的 GUI 面板">可转换为 WebUI 的 GUI 面板</h2>
-            <div id="tk-bridge-panels"></div>
-          </section>
-          <p class="hint" id="tk-bridge-empty" hidden data-i18n="当前没有可转换成 WebUI 的 GUI 面板">当前没有可转换成 WebUI 的 GUI 面板</p>
-          <p class="hint" data-i18n="优先级数字越小越优先；仅影响事件分发顺序，不会改变插件加载顺序。">优先级数字越小越优先；仅影响事件分发顺序，不会改变插件加载顺序。</p>
-          <p id="plugin-priority-error" class="hint danger" hidden></p>
-          <div id="plugin-list-table" class="panel table-wrap">
-            <table>
-              <thead id="plugin-head"></thead>
-              <tbody id="plugin-rows"></tbody>
-            </table>
+            <section id="tk-bridge-panel" aria-labelledby="tk-bridge-heading" hidden>
+              <h2 id="tk-bridge-heading" data-i18n="可转换为 WebUI 的 GUI 面板">可转换为 WebUI 的 GUI 面板</h2>
+              <div id="tk-bridge-panels"></div>
+            </section>
+            <p class="hint" id="tk-bridge-empty" hidden data-i18n="当前没有可转换成 WebUI 的 GUI 面板">当前没有可转换成 WebUI 的 GUI 面板</p>
           </div>
-          <p data-i18n="双击插件或点击菜单按钮执行插件菜单事件。">双击插件或点击菜单按钮执行插件菜单事件。</p>
+          <div id="plugin-pane-files" class="plugin-pane" role="tabpanel" aria-labelledby="manage-plugin-files" hidden>
+            <div id="plugin-files-pending" class="opk-callout opk-pending" hidden>
+              <strong role="status" data-i18n="插件文件已变更，点击重载插件以生效">插件文件已变更，点击重载插件以生效</strong>
+              <button id="reload-plugin-files" class="primary" type="button" data-i18n="立即重载插件">立即重载插件</button>
+            </div>
+            <section id="plugin-file-duplicates" class="opk-callout" aria-labelledby="opk-duplicates-title" hidden>
+              <h2 id="opk-duplicates-title" data-i18n="检测到重复插件">检测到重复插件</h2>
+              <p data-i18n="同一命名空间的多份文件可能互相覆盖。选择「保留此份」只会将其它 OPK 加入删除草稿，源码目录不可删除。">同一命名空间的多份文件可能互相覆盖。选择「保留此份」只会将其它 OPK 加入删除草稿，源码目录不可删除。</p>
+              <div id="opk-duplicate-groups"></div>
+            </section>
+            <section id="plugin-files" class="panel opk-management" aria-labelledby="plugin-files-title">
+              <h2 id="plugin-files-title" data-i18n="插件文件管理">插件文件管理</h2>
+              <div class="toolbar opk-toolbar">
+                <div class="opk-filter-field">
+                  <label for="plugin-files-filter" data-i18n="目录">目录</label>
+                  <select id="plugin-files-filter"></select>
+                </div>
+                <div class="opk-toolbar-actions">
+                  <button id="plugin-files-delete-selected" type="button" disabled data-i18n="删除所选 OPK">删除所选 OPK</button>
+                  <button id="plugin-files-review" type="button" class="primary" data-i18n="查看待执行变更 (0)">查看待执行变更 (0)</button>
+                </div>
+              </div>
+              <p id="plugin-files-status" class="hint" role="status"></p>
+              <div id="plugin-files-table" class="opk-file-list" hidden>
+                <div id="plugin-file-rows" class="opk-grid" role="list"></div>
+              </div>
+              <div id="plugin-files-sources" class="opk-sources" hidden></div>
+            </section>
+          </div>
+          <div id="plugin-pane-market" class="plugin-pane" role="tabpanel" aria-labelledby="plugin-tab-market" hidden>
+            <section class="panel market-guide" aria-labelledby="market-guide-title">
+              <div class="market-guide-head">
+                <span class="market-guide-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" focusable="false">
+                    <path d="M6 8h12l-1 12H7L6 8Z" />
+                    <path d="M9 8V6a3 3 0 0 1 6 0v2" />
+                  </svg>
+                </span>
+                <div class="market-guide-copy">
+                  <h2 id="market-guide-title" data-i18n="OlivOS 插件市场（即将上线）">OlivOS 插件市场（即将上线）</h2>
+                  <p class="market-guide-desc" data-i18n="后续将支持在 WebUI 内直接浏览、安装与更新来自官方社区的插件。在此之前，您可以前往官方论坛寻找插件，或上传本地 .opk 文件进行安装。">后续将支持在 WebUI 内直接浏览、安装与更新来自官方社区的插件。在此之前，您可以前往官方论坛寻找插件，或上传本地 .opk 文件进行安装。</p>
+                </div>
+              </div>
+              <div class="market-actions">
+                <button id="market-upload-opk" class="primary" type="button" data-i18n="上传本地 .opk 安装">上传本地 .opk 安装</button>
+                <button id="market-open-files" type="button" data-i18n="整理现有 OPK 文件">整理现有 OPK 文件</button>
+                <a class="button-link" href="https://forum.olivos.run/" target="_blank" rel="noopener noreferrer">
+                  <span data-i18n="前往 OlivOS 官方论坛找插件">前往 OlivOS 官方论坛找插件</span>
+                  <svg class="button-link-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M14 5h5v5M10 14 19 5M19 13v6H5V5h6" />
+                  </svg>
+                </a>
+              </div>
+              <div class="market-roadmap">
+                <strong data-i18n="手动安装步骤">手动安装步骤</strong>
+                <ol>
+                  <li><code>.opk</code> <span data-i18n="插件包可从 OlivOS 官方论坛或可信作者处获取">插件包可从 OlivOS 官方论坛或可信作者处获取</span></li>
+                  <li><span data-i18n="点击上方「上传插件 (.opk)」选择并校验文件，确认后提交写入">点击上方「上传插件 (.opk)」选择并校验文件，确认后提交写入</span></li>
+                  <li><span data-i18n="在「已加载」标签页点击「重载插件」使新插件立即生效">在「已加载」标签页点击「重载插件」使新插件立即生效</span></li>
+                </ol>
+              </div>
+            </section>
+          </div>
         </section>
         <section id="themes" class="page" hidden>
           <div class="toolbar theme-toolbar">
@@ -1030,6 +1077,29 @@
           <div id="plugin-frame-container"></div>
         </section>
         </div>
+        <div class="floating-dock">
+          <div id="accounts-dirty-bar" class="floating-dirty-bar" role="region" aria-label="未保存的更改" data-i18n-aria-label="未保存的更改" hidden>
+            <span id="accounts-dirty-bar-text" data-i18n="有未应用的修改">有未应用的修改</span>
+            <div class="floating-dirty-actions">
+              <button id="accounts-discard" type="button" data-i18n="放弃修改">放弃修改</button>
+              <button id="accounts-apply-bar" type="button" class="primary" data-i18n="保存并应用">保存并应用</button>
+            </div>
+          </div>
+          <button
+            id="back-to-top"
+            class="floating-top-btn"
+            type="button"
+            aria-label="返回顶部"
+            data-i18n-aria-label="返回顶部"
+            title="返回顶部"
+            data-i18n-title="返回顶部"
+            hidden
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M12 19V5M5 12l7-7 7 7" />
+            </svg>
+          </button>
+        </div>
       </main>
     </div>
     <div id="toast-stack" aria-live="polite" aria-atomic="false"></div>
@@ -1048,7 +1118,8 @@
       </div>
       <dl id="account-details" class="account-details"></dl>
       <p id="account-info-note" hidden data-i18n="有未应用的修改">有未应用的修改</p>
-      <div class="dialog-actions">
+      <div class="dialog-actions dialog-foot">
+        <button id="account-info-edit-btn" type="button" class="primary" data-i18n="编辑配置">编辑配置</button>
         <button type="button" data-close="account-info-dialog" data-i18n="关闭">关闭</button>
       </div>
     </dialog>
@@ -1067,22 +1138,24 @@
         <h2 id="account-import-title" data-i18n="导入账号">导入账号</h2>
         <button type="button" data-close="account-import-dialog" aria-label="关闭" data-i18n-aria-label="关闭">×</button>
       </div>
-      <details id="account-import-source">
-        <summary data-i18n="手动粘贴 JSON">手动粘贴 JSON</summary>
-        <label for="account-import-text" data-i18n="账号 JSON">账号 JSON</label>
-        <textarea id="account-import-text" rows="6" spellcheck="false" autocomplete="off"></textarea>
-        <button id="account-import-parse" type="button" data-i18n="解析 JSON">解析 JSON</button>
-      </details>
-      <p id="account-import-error" role="status" hidden></p>
-      <div id="account-import-summary" hidden>
-        <p id="account-import-counts" role="status"></p>
-        <div id="account-import-conflict-actions" class="toolbar" hidden>
-          <button id="account-import-check-conflicts" type="button" data-i18n="全部覆盖重复">全部覆盖重复</button>
-          <button id="account-import-uncheck-conflicts" type="button" data-i18n="跳过全部重复">跳过全部重复</button>
+      <div class="account-import-body">
+        <details id="account-import-source">
+          <summary data-i18n="手动粘贴 JSON">手动粘贴 JSON</summary>
+          <label for="account-import-text" data-i18n="账号 JSON">账号 JSON</label>
+          <textarea id="account-import-text" rows="6" spellcheck="false" autocomplete="off"></textarea>
+          <button id="account-import-parse" type="button" data-i18n="解析 JSON">解析 JSON</button>
+        </details>
+        <p id="account-import-error" role="status" hidden></p>
+        <div id="account-import-summary" hidden>
+          <p id="account-import-counts" role="status"></p>
+          <div id="account-import-conflict-actions" class="toolbar" hidden>
+            <button id="account-import-check-conflicts" type="button" data-i18n="全部覆盖重复">全部覆盖重复</button>
+            <button id="account-import-uncheck-conflicts" type="button" data-i18n="跳过全部重复">跳过全部重复</button>
+          </div>
         </div>
+        <ul id="account-import-list" aria-label="账号导入预览" data-i18n-aria-label="账号导入预览"></ul>
+        <p class="hint" data-i18n="确认只更新草稿，点击「保存并应用」后才会写入配置。">确认只更新草稿，点击「保存并应用」后才会写入配置。</p>
       </div>
-      <ul id="account-import-list" aria-label="账号导入预览" data-i18n-aria-label="账号导入预览"></ul>
-      <p class="hint" data-i18n="确认只更新草稿，点击「保存并应用」后才会写入配置。">确认只更新草稿，点击「保存并应用」后才会写入配置。</p>
       <div class="dialog-actions">
         <button type="button" data-close="account-import-dialog" data-i18n="取消">取消</button>
         <button id="account-import-confirm" class="primary" type="button" disabled data-i18n="确认导入（新增 0，覆盖 0）">确认导入（新增 0，覆盖 0）</button>
@@ -1176,10 +1249,13 @@
         <button id="plugin-batch-confirm" type="button" class="danger" hidden data-i18n="确认提交变更">确认提交变更</button>
       </div>
     </dialog>
-    <dialog id="menu-dialog">
+    <dialog id="menu-dialog" aria-labelledby="menu-title">
       <div class="dialog-title">
-        <h2 id="menu-title" data-i18n="插件菜单">插件菜单</h2>
-        <button data-close="menu-dialog" aria-label="关闭" data-i18n-aria-label="关闭">×</button>
+        <div class="menu-dialog-heading">
+          <h2 id="menu-title" data-i18n="插件菜单">插件菜单</h2>
+          <span id="menu-version" class="plugin-version"></span>
+        </div>
+        <button type="button" data-close="menu-dialog" aria-label="关闭" data-i18n-aria-label="关闭">×</button>
       </div>
       <dl id="menu-meta" class="plugin-meta">
         <dt data-i18n="命名空间">命名空间</dt>
@@ -1189,13 +1265,27 @@
         <dt data-i18n="介绍">介绍</dt>
         <dd id="menu-info"></dd>
       </dl>
+      <section id="menu-priority-section" class="menu-section" aria-labelledby="menu-priority-label">
+        <label id="menu-priority-label" for="menu-priority-input" data-i18n="修改优先级">修改优先级</label>
+        <div class="menu-priority-controls">
+          <input type="number" id="menu-priority-input" class="priority-input" min="0" step="1" />
+          <button type="button" id="menu-priority-apply" class="primary" data-i18n="应用">应用</button>
+          <button type="button" id="menu-priority-reset" data-i18n="恢复默认">恢复默认</button>
+        </div>
+        <p id="menu-priority-hint" class="hint" data-i18n="优先级数字越小越优先；仅影响事件分发顺序，不会改变插件加载顺序。">优先级数字越小越优先；仅影响事件分发顺序，不会改变插件加载顺序。</p>
+        <p id="menu-priority-error" class="hint danger" role="alert" hidden></p>
+      </section>
       <div id="menu-items"></div>
+      <section id="menu-fusion-section" class="menu-section" aria-labelledby="menu-fusion-heading" hidden>
+        <h3 id="menu-fusion-heading" class="menu-section-title" data-i18n="页面与兼容面板">页面与兼容面板</h3>
+        <div id="menu-fusion-actions" class="menu-fusion-actions"></div>
+      </section>
       <p class="hint" id="menu-tk-status" hidden></p>
     </dialog>
     <dialog id="qr-dialog" aria-labelledby="qr-title">
       <div class="dialog-title">
         <h2 id="qr-title" data-i18n="扫码登录">扫码登录</h2>
-        <button data-close="qr-dialog" aria-label="关闭" data-i18n-aria-label="关闭">×</button>
+        <button type="button" data-close="qr-dialog" aria-label="关闭" data-i18n-aria-label="关闭">×</button>
       </div>
       <div id="qr-jump" hidden>
         <p id="qr-jump-hint" class="hint" data-i18n="将跳转到 QQ 完成官方机器人授权。也可以改用二维码或网页授权。">将跳转到 QQ 完成官方机器人授权。也可以改用二维码或网页授权。</p>
@@ -1206,7 +1296,7 @@
       </div>
       <div id="qr-code">
         <img id="qr-image" alt="账号登录二维码" data-i18n-alt="账号登录二维码" hidden />
-        <a id="qr-link" target="_blank" rel="noopener noreferrer" hidden data-i18n="打开扫码登录页面">打开扫码登录页面</a>
+        <a id="qr-link" class="button-link" target="_blank" rel="noopener noreferrer" hidden data-i18n="打开扫码登录页面">打开扫码登录页面</a>
       </div>
       <div id="qr-confirm" hidden>
         <p id="qr-confirm-message" role="alert"></p>

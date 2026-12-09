@@ -26,10 +26,112 @@ display: none;
 }
 
 :root[data-theme-id='dashboard'] #status-cards .card {
-border-color: color-mix(in srgb, var(--accent) 16%, var(--line));
+  border-color: color-mix(in srgb, var(--accent) 16%, var(--line));
 }
 
 :root[data-theme-id='dashboard'] .log-card-time,
 :root[data-theme-id='dashboard'] .log-card-source {
-font-family: var(--font-mono);
+  font-family: var(--font-mono);
+}
+
+:root[data-theme-id='dashboard'] :is(
+  .account-card,
+  .plugin-card,
+  .account-empty,
+  .plugin-empty,
+  .market-guide,
+  .opk-management
+) {
+  border-color: color-mix(in srgb, var(--accent) 16%, var(--line));
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='dashboard'] .account-card:is(
+  .is-dirty,
+  [data-dirty='true']
+):not(.is-offline):not([data-connection='offline']):not([data-account-status='offline']) {
+  --account-indicator-width: 3px;
+  --account-indicator-inset-block: 8px;
+  --account-indicator-radius: var(--radius-pill);
+  --account-indicator-color: var(--toast-warning);
+}
+
+:root[data-theme-id='dashboard'] .account-card:is(
+  .is-offline,
+  [data-connection='offline'],
+  [data-account-status='offline']
+) {
+  --account-indicator-width: 3px;
+  --account-indicator-inset-block: 8px;
+  --account-indicator-radius: var(--radius-pill);
+  --account-indicator-color: var(--danger);
+}
+
+:root[data-theme-id='dashboard'] .account-card:is(
+  .is-offline,
+  [data-connection='offline'],
+  [data-account-status='offline']
+)::before {
+  box-shadow: 0 0 8px color-mix(in srgb, var(--danger) 55%, transparent);
+}
+
+:root[data-theme-id='dashboard'] :is(
+  .region-label,
+  .plugin-prio-label
+) {
+  letter-spacing: 0.03em;
+}
+
+:root[data-theme-id='dashboard'] :is(
+  .account-card-id,
+  .region-value.mono,
+  .region-sub.mono,
+  .plugin-version,
+  .plugin-card-namespace,
+  .plugin-prio-num,
+  .plugin-prio-default,
+  .plugin-path-line,
+  .plugin-tab-badge,
+  .opk-file-path,
+  .opk-source code,
+  .market-roadmap code,
+  #menu-namespace,
+  #menu-priority,
+  .account-details code
+) {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-theme-id='dashboard'] .plugin-tabs {
+  border-color: var(--line);
+  background: var(--segmented-bg);
+}
+
+:root[data-theme-id='dashboard'] .plugin-tab:is(.active, [aria-selected='true']) {
+  background: var(--selected-bg);
+  color: var(--selected-text);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+:root[data-theme-id='dashboard'] :is(
+  .plugin-options-popover,
+  .floating-dirty-bar,
+  .floating-top-btn,
+  #account-info-dialog,
+  #menu-dialog
+) {
+  border-color: color-mix(in srgb, var(--accent) 22%, var(--line));
+  box-shadow: var(--menu-shadow);
+}
+
+:root[data-theme-id='dashboard'] .floating-dirty-bar {
+  border-left: 3px solid var(--accent);
+}
+
+:root[data-theme-id='dashboard'] .floating-top-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  box-shadow:
+    0 0 12px color-mix(in srgb, var(--accent) 24%, transparent),
+    var(--shadow-dialog);
 }
