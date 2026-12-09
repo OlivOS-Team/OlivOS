@@ -8062,6 +8062,39 @@ def test_plugin_page_frame_insets_match_page_padding(browser, width, height):
 
 
 @pytest.mark.browser
+def test_prts_plugin_page_keeps_iframe_full_width(browser):
+    """PRTS 页脚不能注入插件页，否则会与 iframe 并排并挤压 iframe。"""
+    driver = browser.driver
+    driver.execute_script("OlivOSThemes.apply('prts')")
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.documentElement.dataset.themeId === 'prts'"))
+    try:
+        browser.select()
+        driver.switch_to.default_content()
+        values = driver.execute_script("""
+            const page = document.getElementById('plugin-page');
+            const frame = document.querySelector('#plugin-frame-container iframe:not([hidden])');
+            const scroll = document.getElementById('page-scroll');
+            const style = getComputedStyle(scroll);
+            const frameRect = frame.getBoundingClientRect();
+            const scrollRect = scroll.getBoundingClientRect();
+            return {
+              footerInPage: Boolean(page.querySelector('.prts-page-footer')),
+              left: frameRect.left - scrollRect.left,
+              right: scrollRect.right - frameRect.right,
+              paddingLeft: parseFloat(style.paddingLeft),
+              paddingRight: parseFloat(style.paddingRight),
+            };
+        """)
+        assert values['footerInPage'] is False, values
+        assert abs(values['left'] - values['paddingLeft']) <= 1, values
+        assert abs(values['right'] - values['paddingRight']) <= 1, values
+    finally:
+        driver.switch_to.default_content()
+        driver.execute_script("OlivOSThemes.apply('classic')")
+
+
+@pytest.mark.browser
 @pytest.mark.parametrize('width', [320, 390, 1440])
 def test_dashboard_version_card_keeps_slogan_within_viewport(browser, width):
     driver = browser.driver
