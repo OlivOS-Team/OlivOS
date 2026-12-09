@@ -5521,6 +5521,19 @@ dialog a.button-link:focus-visible {
   textarea {
     min-height: 44px;
   }
+  .runtime-summary > .toolbar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: 1fr;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .runtime-summary > .toolbar > :is(button, .button-link) {
+    min-width: 0;
+    padding-inline: 8px;
+    overflow-wrap: anywhere;
+    text-align: center;
+  }
   .account-split-toggle {
     min-width: 44px;
   }

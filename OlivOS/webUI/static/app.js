@@ -8797,9 +8797,9 @@ bind('check-update', async () => {
   await runAction('update', '/api/update/check', t('正在检查更新…'));
 });
 bind('exit', async () => {
-  if (confirm(t('退出 OlivOS 将停止所有账号与插件，确定退出？'))) {
+  if (confirm(t('关闭 OlivOS 会停止所有账号和插件。确定关闭吗？'))) {
     await api('/api/exit', { method: 'POST' });
-    notify(t('正在退出 OlivOS…'));
+    notify(t('正在关闭 OlivOS…'));
   }
 });
 window.addEventListener('beforeunload', (ev) => {

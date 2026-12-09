@@ -8333,6 +8333,52 @@ def test_dashboard_version_card_keeps_slogan_within_viewport(browser, width):
 
 
 @pytest.mark.browser
+@pytest.mark.parametrize('language', ['zh-CN', 'en-US'])
+def test_dashboard_actions_fit_two_equal_rows_on_mobile(browser, language):
+    driver = browser.driver
+    driver.execute_script('OlivOSI18N.setLanguage(arguments[0])', language)
+    for width in (320, 390, 500):
+        set_viewport(browser, width, 700, mobile_device=True)
+        actions = driver.execute_script('''
+            const toolbar = document.querySelector('#dashboard .runtime-summary > .toolbar');
+            const bounds = toolbar.getBoundingClientRect();
+            return [...toolbar.children].map(control => {
+              const rect = control.getBoundingClientRect();
+              return {x: rect.left, y: rect.top, width: rect.width, height: rect.height,
+                fits: rect.left >= bounds.left && rect.right <= bounds.right &&
+                  control.scrollWidth <= control.clientWidth + 1};
+            });
+        ''')
+        first, second, third, fourth = actions
+        assert first['y'] == second['y'] < third['y'] == fourth['y'], actions
+        assert first['x'] == third['x'] < second['x'] == fourth['x'], actions
+        assert all(action['fits'] and action['height'] >= 44 for action in actions), actions
+        assert max(action['width'] for action in actions) - min(action['width'] for action in actions) < 1, actions
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize('language,label,warning,notice', [
+    ('zh-CN', '关闭 OlivOS', '关闭 OlivOS 会停止所有账号和插件。确定关闭吗？', '正在关闭 OlivOS…'),
+    ('en-US', 'Close OlivOS', 'Closing OlivOS will stop all accounts and plugins. Close OlivOS?', 'Closing OlivOS…'),
+])
+def test_dashboard_close_olivos_localizes_confirmation_and_progress(browser, language, label, warning, notice):
+    from selenium.webdriver.support import expected_conditions as ec
+
+    browser.driver.execute_script('OlivOSI18N.setLanguage(arguments[0])', language)
+    assert browser.text('#exit') == label
+    browser.click('#exit')
+    prompt = browser.wait.until(ec.alert_is_present())
+    assert prompt.text == warning
+    prompt.dismiss()
+    assert not toast_text(browser)
+
+    # 浏览器夹具没有真实的主控进程，确认只会向测试队列发送关停请求。
+    browser.click('#exit')
+    browser.wait.until(ec.alert_is_present()).accept()
+    browser.wait.until(lambda _: toast_text(browser) == notice)
+
+
+@pytest.mark.browser
 def test_dashboard_uptime_advances_smoothly_between_status_refreshes(browser):
     driver = browser.driver
     browser.open_sidebar()
