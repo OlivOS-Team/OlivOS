@@ -1147,6 +1147,8 @@ async function login(ev, token = null, ticket = null) {
   const generation = ++state.authGeneration;
   state.sessionRefresh = null;
   $('login-error').textContent = '';
+  $('login-error').dataset.kind = 'error';
+  $('login-error').setAttribute('role', 'alert');
   const submit = $('login-form').querySelector('button[type=submit]');
   submit.disabled = true;
   try {
@@ -1226,7 +1228,7 @@ async function logout() {
   resetLogin();
   await pending;
 }
-function resetLogin(message = '') {
+function resetLogin(message = '', kind = 'error') {
   closeQRCode();
   closeAccountMenu();
   state.pendingAccountsReload = false;
@@ -1307,6 +1309,8 @@ function resetLogin(message = '') {
   $('account-rows').replaceChildren();
   $('toast-stack').replaceChildren();
   $('token').value = '';
+  $('login-error').dataset.kind = kind;
+  $('login-error').setAttribute('role', kind === 'success' ? 'status' : 'alert');
   $('login-error').textContent = message;
   $('login-form').querySelector('button[type=submit]').disabled = false;
 }
@@ -8155,7 +8159,7 @@ async function watchInstanceRestart(pending) {
       if (pending.cancelled || state.actions.restart !== pending || pending.authGeneration !== state.authGeneration) return;
       if (health.instance_id && pending.instanceId && health.instance_id !== pending.instanceId) {
         clearAction('restart');
-        resetLogin(t('OlivOS 已恢复，请重新登录。'));
+        resetLogin(t('OlivOS 已恢复，请重新登录。'), 'success');
         return;
       }
     } catch {

@@ -307,6 +307,16 @@ button.danger {
 button.danger:hover:not(:disabled) {
   border-color: var(--danger);
 }
+#dashboard-restart {
+  background: color-mix(in srgb, var(--toast-warning) 10%, var(--panel));
+  border-color: color-mix(in srgb, var(--toast-warning) 45%, var(--line));
+  color: color-mix(in srgb, var(--toast-warning) 60%, var(--control-text));
+}
+#dashboard-restart:hover:not(:disabled),
+#dashboard-restart:active:not(:disabled) {
+  background: color-mix(in srgb, var(--toast-warning) 18%, var(--panel));
+  border-color: var(--toast-warning);
+}
 :focus-visible {
   outline: var(--focus-ring-width) solid var(--control-focus-ring);
   outline-offset: 2px;
@@ -5213,6 +5223,11 @@ dialog a.button-link:focus-visible {
   border-radius: var(--control-radius);
   background: var(--danger-bg);
 }
+#login-error[data-kind='success']:not(:empty) {
+  color: color-mix(in srgb, var(--success) 85%, var(--control-text));
+  border-color: color-mix(in srgb, var(--success) 45%, var(--line));
+  background: color-mix(in srgb, var(--success) 10%, var(--panel));
+}
 .qsign-row {
   display: grid;
   grid-template-columns: 1fr 1fr auto;
@@ -5529,6 +5544,9 @@ dialog a.button-link:focus-visible {
     grid-auto-rows: 1fr;
     align-items: stretch;
     gap: 8px;
+  }
+  .runtime-summary > .toolbar > #community-forum {
+    grid-column: 1 / -1;
   }
   .runtime-summary > .toolbar > :is(button, .button-link) {
     min-width: 0;

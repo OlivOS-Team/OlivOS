@@ -126,6 +126,8 @@ def test_restart_confirmation_cancel_and_actual_recovery(browser, live_instance)
     browser.find_element(By.ID, 'dashboard-restart').click()
     wait.until(ec.alert_is_present()).accept()
     wait.until(lambda driver: driver.execute_script('return !document.getElementById("login").hidden'))
+    assert browser.execute_script('return document.getElementById("login-error").dataset.kind') == 'success'
+    assert browser.execute_script('return document.getElementById("login-error").getAttribute("role")') == 'status'
     wait.until(lambda _: requests.get(url + '/api/health', timeout=3).json()['instance_id'] != first)
     assert process.poll() is None
     assert (root / 'save-complete').read_text(encoding='utf-8') == 'saved'

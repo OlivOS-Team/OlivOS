@@ -8419,10 +8419,100 @@ def test_dashboard_actions_fit_equal_columns_on_mobile(browser, language):
             });
         ''')
         first, second, third, fourth, fifth = actions
-        assert first['y'] == second['y'] < third['y'] == fourth['y'] < fifth['y'], actions
-        assert first['x'] == third['x'] == fifth['x'] < second['x'] == fourth['x'], actions
+        assert first['y'] == second['y'] < third['y'] < fourth['y'] == fifth['y'], actions
+        assert first['x'] == third['x'] == fourth['x'] < second['x'] == fifth['x'], actions
         assert all(action['fits'] and action['height'] >= 44 for action in actions), actions
-        assert max(action['width'] for action in actions) - min(action['width'] for action in actions) < 1, actions
+        buttons = [first, second, fourth, fifth]
+        assert max(action['width'] for action in buttons) - min(action['width'] for action in buttons) < 1, actions
+        assert abs(third['width'] - (first['width'] + second['width'] + 8)) < 1, actions
+
+
+@pytest.mark.browser
+def test_recovery_notice_and_login_errors_follow_all_theme_colors(browser):
+    driver = browser.driver
+    themes = driver.execute_script('return OlivOSThemes.list().map(theme => theme.id)')
+    for theme in themes:
+        for mode in ('light', 'dark'):
+            colors = driver.execute_script('''
+                OlivOSThemes.apply(arguments[0]);
+                OlivOSThemes.setMode(arguments[1]);
+                const probe = document.createElement('span');
+                document.body.append(probe);
+                const resolve = color => {
+                  document.querySelector('.login-card').append(probe);
+                  probe.style.color = color;
+                  return getComputedStyle(probe).color;
+                };
+                resetLogin('OlivOS 已恢复，请重新登录。', 'success');
+                const notice = document.getElementById('login-error');
+                const success = {color: getComputedStyle(notice).color, role: notice.getAttribute('role')};
+                const expectedSuccess = resolve('color-mix(in srgb, var(--success) 85%, var(--control-text))');
+                resetLogin('fixture login error');
+                const error = {color: getComputedStyle(notice).color, role: notice.getAttribute('role')};
+                const expectedError = resolve('var(--danger)');
+                resetLogin();
+                const empty = {text: notice.textContent, background: getComputedStyle(notice).backgroundColor};
+                probe.remove();
+                return {success, expectedSuccess, error, expectedError, empty};
+            ''', theme, mode)
+            assert colors['success'] == {'color': colors['expectedSuccess'], 'role': 'status'}, (theme, mode, colors)
+            assert colors['error'] == {'color': colors['expectedError'], 'role': 'alert'}, (theme, mode, colors)
+            assert colors['success']['color'] != colors['error']['color'], (theme, mode, colors)
+            assert colors['empty'] == {'text': '', 'background': 'rgba(0, 0, 0, 0)'}, (theme, mode, colors)
+    driver.execute_script('''
+        resetLogin('recovered', 'success');
+        document.getElementById('token').value = 'wrong-fixture';
+        login(null);
+    ''')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.getElementById('login-error').textContent.length > 0"))
+    assert driver.execute_script("return document.getElementById('login-error').dataset.kind") == 'error'
+    assert driver.execute_script("return document.getElementById('login-error').getAttribute('role')") == 'alert'
+    driver.execute_script("OlivOSThemes.apply('classic'); OlivOSThemes.setMode('light')")
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize('width', [320, 1440])
+def test_restart_and_stop_are_adjacent_and_theme_colored(browser, width):
+    driver = browser.driver
+    set_viewport(browser, width, 844, mobile_device=width == 320)
+    themes = driver.execute_script('return OlivOSThemes.list().map(theme => theme.id)')
+    for theme in themes:
+        for mode in ('light', 'dark'):
+            colors = driver.execute_script('''
+                OlivOSThemes.apply(arguments[0]);
+                OlivOSThemes.setMode(arguments[1]);
+                state.instance = {restart_supported: true, ready: true};
+                syncRestartButton();
+                const restart = document.getElementById('dashboard-restart');
+                const stop = document.getElementById('exit');
+                const controls = [...restart.parentElement.children].map(node => node.id);
+                const first = restart.getBoundingClientRect(), second = stop.getBoundingClientRect();
+                const styles = getComputedStyle(restart), stopStyles = getComputedStyle(stop);
+                const probe = document.createElement('span');
+                probe.style.color = 'color-mix(in srgb, var(--toast-warning) 60%, var(--control-text))';
+                document.body.append(probe);
+                restart.parentElement.append(probe);
+                const expected = getComputedStyle(probe).color;
+                probe.remove();
+                const enabled = {color: styles.color, background: styles.backgroundColor, opacity: styles.opacity};
+                state.instance.ready = false;
+                syncRestartButton();
+                return {controls, sameRow: Math.abs(first.top - second.top) < 1, next: first.right <= second.left,
+                  color: enabled.color, expected, background: enabled.background,
+                  stopColor: stopStyles.color, stopBackground: stopStyles.backgroundColor,
+                  enabledOpacity: enabled.opacity, disabled: restart.disabled,
+                  disabledOpacity: getComputedStyle(restart).opacity,
+                  overflow: document.documentElement.scrollWidth > innerWidth};
+            ''', theme, mode)
+            assert colors['controls'] == [
+                'check-update', 'dashboard-reload-plugins', 'community-forum', 'dashboard-restart', 'exit',
+            ], (theme, mode, width, colors)
+            assert colors['sameRow'] and colors['next'] and not colors['overflow'], (theme, mode, width, colors)
+            assert colors['color'] == colors['expected'] != colors['stopColor'], (theme, mode, width, colors)
+            assert colors['background'] != colors['stopBackground'], (theme, mode, width, colors)
+            assert colors['disabled'] and float(colors['disabledOpacity']) < float(colors['enabledOpacity'])
+    driver.execute_script("OlivOSThemes.apply('classic'); OlivOSThemes.setMode('light')")
 
 
 @pytest.mark.browser
