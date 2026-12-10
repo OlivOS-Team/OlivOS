@@ -101,19 +101,24 @@ pip install .
 ```bash
 pip install .[py37]
 ```
-+ 启动环境
++ 启动环境（推荐，支持整实例重启）
+```bash
+python main.py --booter
 ```
-python main.py
+Windows 已安装 Python 3.12 和 Python Launcher 时，也可以使用：
+```bat
+py -3.12 main.py --booter
 ```
+请在实例根目录启动，确保继续使用该目录的账号、配置与插件数据。`--booter` 不是源码运行的必选参数；不加仍能正常运行，但仪表盘和托盘的整实例重启功能不可用。
 + 启动参数
 ```bash
 python main.py --help
 python main.py --version
-python main.py --basic-conf ./conf/basic.json --patch-conf ./conf/config.json
-python main.py --noblock
-python main.py --lang en-US
+python main.py --booter --basic-conf ./conf/basic.json --patch-conf ./conf/config.json
+python main.py --booter --noblock
+python main.py --booter --lang en-US
 ```
-`--noblock` 跳过启动时的多账号登录界面；`--reset-webui-password` 用于在本机交互式终端重置 WebUI 密码；`--lang` 选择界面语言（`zh-CN` / `en-US`，也可用 `OLIVOS_LANGUAGE` 或配置 `system.language`）。未知参数会保持忽略，兼容既有包装脚本。
+`--booter` 启用常驻启动器；`--noblock` 跳过启动时的多账号登录界面；`--reset-webui-password` 用于在本机交互式终端重置 WebUI 密码；`--lang` 选择界面语言（`zh-CN` / `en-US`，也可用 `OLIVOS_LANGUAGE` 或配置 `system.language`）。未知参数会保持忽略，兼容既有包装脚本。
 + 调试 WebUI 前端  
 免构建前端资源位于 `OlivOS/webUI/static`，源码运行与 pip 安装均直接服务该目录，改前端刷新即生效，无需任何生成步骤（`OLIVOS_WEBUI_STATIC` 可用于指向其他前端目录）。  
 `OlivOS/webUI/staticData.py` 是把这些资源 base64 内嵌的产物，仅供 PyInstaller 打包（盘上无 `static` 目录）时回退使用；它不入 Git 跟踪，由 `tools/build/embed_webui.py` 在打包流程中按需生成，本地开发无需关心。
@@ -138,8 +143,25 @@ pip 安装后也可以直接使用统一命令行入口
 ```bash
 python -m OlivOS --help
 olivos --help
+python -m OlivOS --booter
+olivos --booter
 ```
-这两个入口与仓库根目录的 `main.py` 共享同一套参数。嵌入到自己的程序时，继续使用上面的 `Entity().start()` 即可。
+这两个入口与仓库根目录的 `main.py` 共享同一套参数。嵌入到自己的程序时，继续使用上面的 `Entity().start()` 即可，但直接调用 `Entity().start()` 不会自动接入 booter。
+
+### 整实例重启与自更新
+
+| 运行方式 | booter 启用方式 | 升级方式 |
+| --- | --- | --- |
+| 集成本启动器的 PyInstaller／Nuitka 可执行发行物 | 正常启动自动启用，无需手动加 `--booter`；保留 GUI／CLI、debug 等原构建模式 | 匹配构建的内置自更新 |
+| 源码、pip 命令行入口、pack（源码＋随包 Python） | 启动命令显式加 `--booter` | 不自更新，仍按 Git／pip 或原部署方式升级 |
+| Docker | 容器内启动命令显式启用 booter 后可重启核心 | 更新镜像并重建容器 |
+
+- 核心初始化就绪后，可在仪表盘或 Windows GUI 托盘确认“重启 OlivOS”。这是整个核心实例的重启，不只是重载插件；托盘顺序为“更新OlivOS → 重启OlivOS → 退出OlivOS”。
+- 重启保留原工作目录、启动参数及 GUI／CLI 模式，并在重启后的核心参数中追加一次 `--noblock`。首次启动不因此跳过登录界面。
+- 重启和更新均先等待插件任务及框架 full 模式下已派发的消息回调收尾，再执行保存。保存失败或收尾超时会取消操作并提示，不强杀正在保存的插件。
+- 自更新需要发行物包含构建身份，且更新 API 已提供匹配包与完整校验信息；不会静默切换构建模式。旧程序备份最多一份，更新失败仅提示并记录日志，不自动回退或重启旧版本。
+
+旧发行物不会因新文档自动获得这些能力，首次接入需手动更换为包含 booter 的版本。帮助、版本查询和密码重置等一次性操作不会启动常驻 booter；源码、pip 和 pack 即使启用 booter，也不会自动覆盖代码、Python 环境或额外依赖。
 
 ## 插件
 请参考插件默认模板[OlivOSPluginTemplate](https://github.com/OlivOS-Team/OlivOSPluginTemplate)和[官方文档](https://doc.olivos.wiki)进行插件开发。
