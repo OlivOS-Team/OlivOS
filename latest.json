@@ -1,0 +1,65 @@
+{
+    "schema": 2,
+    "channel": "latest",
+    "tag": "1.0.8",
+    "version": "1.0.8",
+    "svn": 308,
+    "platforms": {
+        "windows-x64-gui": {
+            "asset": "OlivOS-Win.zip",
+            "url": "https://olivos-update-1253866028.cos.ap-shanghai.myqcloud.com/latest/OlivOS-Win.zip",
+            "mirrors": [
+                "https://github.com/OlivOS-Team/OlivOS/releases/download/1.0.8/OlivOS-Win.zip"
+            ]
+        },
+        "windows-x64-cli": {
+            "asset": "OlivOS-Win-CLI.zip",
+            "url": "https://olivos-update-1253866028.cos.ap-shanghai.myqcloud.com/latest/OlivOS-Win-CLI.zip",
+            "mirrors": [
+                "https://github.com/OlivOS-Team/OlivOS/releases/download/1.0.8/OlivOS-Win-CLI.zip"
+            ]
+        },
+        "windows-arm64-gui": {
+            "asset": "OlivOS-Win-arm64.zip",
+            "url": "https://olivos-update-1253866028.cos.ap-shanghai.myqcloud.com/latest/OlivOS-Win-arm64.zip",
+            "mirrors": [
+                "https://github.com/OlivOS-Team/OlivOS/releases/download/1.0.8/OlivOS-Win-arm64.zip"
+            ]
+        },
+        "windows-arm64-cli": {
+            "asset": "OlivOS-Win-CLI-arm64.zip",
+            "url": "https://olivos-update-1253866028.cos.ap-shanghai.myqcloud.com/latest/OlivOS-Win-CLI-arm64.zip",
+            "mirrors": [
+                "https://github.com/OlivOS-Team/OlivOS/releases/download/1.0.8/OlivOS-Win-CLI-arm64.zip"
+            ]
+        },
+        "linux-x64-cli": {
+            "asset": "OlivOS-Linux.zip",
+            "url": "https://olivos-update-1253866028.cos.ap-shanghai.myqcloud.com/latest/OlivOS-Linux.zip",
+            "mirrors": [
+                "https://github.com/OlivOS-Team/OlivOS/releases/download/1.0.8/OlivOS-Linux.zip"
+            ]
+        },
+        "linux-arm64-cli": {
+            "asset": "OlivOS-Linux-arm64.zip",
+            "url": "https://olivos-update-1253866028.cos.ap-shanghai.myqcloud.com/latest/OlivOS-Linux-arm64.zip",
+            "mirrors": [
+                "https://github.com/OlivOS-Team/OlivOS/releases/download/1.0.8/OlivOS-Linux-arm64.zip"
+            ]
+        },
+        "macos-x64-cli": {
+            "asset": "OlivOS-MacOS.zip",
+            "url": "https://olivos-update-1253866028.cos.ap-shanghai.myqcloud.com/latest/OlivOS-MacOS.zip",
+            "mirrors": [
+                "https://github.com/OlivOS-Team/OlivOS/releases/download/1.0.8/OlivOS-MacOS.zip"
+            ]
+        },
+        "macos-arm64-cli": {
+            "asset": "OlivOS-MacOS-arm64.zip",
+            "url": "https://olivos-update-1253866028.cos.ap-shanghai.myqcloud.com/latest/OlivOS-MacOS-arm64.zip",
+            "mirrors": [
+                "https://github.com/OlivOS-Team/OlivOS/releases/download/1.0.8/OlivOS-MacOS-arm64.zip"
+            ]
+        }
+    }
+}
