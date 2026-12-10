@@ -8523,10 +8523,10 @@ def test_restart_and_stop_are_adjacent_and_theme_colored(browser, width):
 
 @pytest.mark.browser
 @pytest.mark.parametrize('language,label,warning,notice', [
-    ('zh-CN', '关闭 OlivOS', '关闭 OlivOS 会停止所有账号和插件。确定关闭吗？', '正在关闭 OlivOS…'),
-    ('en-US', 'Close OlivOS', 'Closing OlivOS will stop all accounts and plugins. Close OlivOS?', 'Closing OlivOS…'),
+    ('zh-CN', '停止 OlivOS', '确定停止 OlivOS？所有账号和插件都将停止运行。', '正在停止 OlivOS…'),
+    ('en-US', 'Stop OlivOS', 'Stop OlivOS? This will stop all accounts and plugins.', 'Stopping OlivOS…'),
 ])
-def test_dashboard_close_olivos_localizes_confirmation_and_progress(browser, language, label, warning, notice):
+def test_dashboard_stop_olivos_localizes_confirmation_and_progress(browser, language, label, warning, notice):
     from selenium.webdriver.support import expected_conditions as ec
 
     browser.driver.execute_script('OlivOSI18N.setLanguage(arguments[0])', language)

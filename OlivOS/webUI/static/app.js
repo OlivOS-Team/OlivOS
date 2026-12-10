@@ -8880,9 +8880,9 @@ bind('dashboard-restart', async () => {
   }
 });
 bind('exit', async () => {
-  if (confirm(t('关闭 OlivOS 会停止所有账号和插件。确定关闭吗？'))) {
+  if (confirm(t('确定停止 OlivOS？所有账号和插件都将停止运行。'))) {
     await api('/api/exit', { method: 'POST' });
-    notify(t('正在关闭 OlivOS…'));
+    notify(t('正在停止 OlivOS…'));
   }
 });
 window.addEventListener('beforeunload', (ev) => {
