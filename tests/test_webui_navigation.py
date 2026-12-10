@@ -8403,7 +8403,7 @@ def test_dashboard_version_card_keeps_slogan_within_viewport(browser, width):
 
 @pytest.mark.browser
 @pytest.mark.parametrize('language', ['zh-CN', 'en-US'])
-def test_dashboard_actions_fit_two_equal_rows_on_mobile(browser, language):
+def test_dashboard_actions_fit_equal_columns_on_mobile(browser, language):
     driver = browser.driver
     driver.execute_script('OlivOSI18N.setLanguage(arguments[0])', language)
     for width in (320, 390, 500):
@@ -8418,9 +8418,9 @@ def test_dashboard_actions_fit_two_equal_rows_on_mobile(browser, language):
                   control.scrollWidth <= control.clientWidth + 1};
             });
         ''')
-        first, second, third, fourth = actions
-        assert first['y'] == second['y'] < third['y'] == fourth['y'], actions
-        assert first['x'] == third['x'] < second['x'] == fourth['x'], actions
+        first, second, third, fourth, fifth = actions
+        assert first['y'] == second['y'] < third['y'] == fourth['y'] < fifth['y'], actions
+        assert first['x'] == third['x'] == fifth['x'] < second['x'] == fourth['x'], actions
         assert all(action['fits'] and action['height'] >= 44 for action in actions), actions
         assert max(action['width'] for action in actions) - min(action['width'] for action in actions) < 1, actions
 

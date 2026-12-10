@@ -571,6 +571,10 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
       - name: Download Windows Artifact
         uses: actions/download-artifact@v7
         with:
@@ -662,6 +666,7 @@ jobs:
           cd ../
           cp ./OlivOS-MacOS-arm64.zip "./OlivOS-MacOS-arm64-${GITHUB_REF_NAME}.zip"
           
+          python3 ./tools/build/build_identity.py release ./*.zip
           ls -R
       
       - name: Create Draft Release
@@ -689,3 +694,5 @@ jobs:
             ./OlivOS-MacOS-${{ github.ref_name }}.zip
             ./OlivOS-MacOS-arm64.zip
             ./OlivOS-MacOS-arm64-${{ github.ref_name }}.zip
+            ./*.zip.build.json
+            ./*.zip.sha256

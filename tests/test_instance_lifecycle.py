@@ -1,0 +1,268 @@
+import queue
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
+
+import OlivOS
+from OlivOS.core.boot import bootLifecycleAPI as lifecycle
+
+
+def context():
+    control = SimpleNamespace(control_queue=queue.Queue(), packet=OlivOS.API.Control.packet)
+    proc = SimpleNamespace(
+        Proc_name='plugin', Proc_type='plugin', schedule_generation='generation',
+        Proc_info=SimpleNamespace(rx_queue=queue.Queue(), dead_interval=2),
+    )
+    return SimpleNamespace(
+        procs={'plugin': proc}, proc_handles={'plugin': Mock()}, control=control,
+        instance_lifecycle=None, cancelled_instance_requests={}, retiring_plugins={}, instance_ready=False,
+        initial_pending=set(), initial_plugins_ready={}, startup_failed=False,
+        stop_component=Mock(),
+    )
+
+
+def test_unmanaged_restart_does_not_stop_plugins(monkeypatch):
+    ctx = context()
+    monkeypatch.setattr(lifecycle.booter, 'runtime_info', lambda: {'restart_supported': False})
+    assert lifecycle.request(ctx, 'restart') is False
+    assert ctx.procs['plugin'].Proc_info.rx_queue.empty()
+    assert ctx.instance_lifecycle is None
+
+
+def test_restart_does_not_wait_for_an_already_stopped_plugin(monkeypatch):
+    ctx = context()
+    ctx.proc_handles['plugin'].is_alive.return_value = False
+    monkeypatch.setattr(lifecycle.booter, 'runtime_info', lambda: {'restart_supported': True})
+    assert lifecycle.request(ctx, 'restart')
+    assert ctx.instance_lifecycle['waiting'] == {}
+    assert ctx.procs['plugin'].Proc_info.rx_queue.empty()
+    ctx.stop_component.assert_called_once_with('plugin', timeout=0)
+
+
+def test_restart_uses_existing_plugin_stop_contract(monkeypatch):
+    ctx = context()
+    monkeypatch.setattr(lifecycle.booter, 'runtime_info', lambda: {'restart_supported': True})
+    assert lifecycle.request(ctx, 'restart', started_at=7)
+    packet = ctx.procs['plugin'].Proc_info.rx_queue.get_nowait()
+    assert packet.action == 'plugin_stop'
+    assert packet.key['generation'] == 'generation'
+    assert packet.key['started_at'] == 7
+    assert packet.key['instance_request'] == ctx.instance_lifecycle['id']
+    assert lifecycle.request(ctx, 'restart') is False
+
+
+def test_save_timeout_cancels_without_killing_waiting_plugin(monkeypatch):
+    ctx = context()
+    monkeypatch.setattr(lifecycle.booter, 'runtime_info', lambda: {'restart_supported': True})
+    monkeypatch.setattr(lifecycle.time, 'monotonic', lambda: 1)
+    cancel = Mock()
+    monkeypatch.setattr(lifecycle.booter, 'cancel_update', cancel)
+    assert lifecycle.request(ctx, 'restart')
+    monkeypatch.setattr(lifecycle.time, 'monotonic', lambda: 10)
+    lifecycle.tick(ctx)
+    assert ctx.instance_lifecycle is None
+    ctx.stop_component.assert_not_called()
+    assert ctx.cancelled_instance_requests
+
+
+def test_stale_completion_never_terminates_new_generation():
+    ctx = context()
+    ctx.cancelled_instance_requests['old-request'] = {'plugin': 'generation'}
+    packet = OlivOS.API.Control.packet('plugin_lifecycle_complete', {
+        'name': 'plugin', 'generation': 'old-generation', 'operation': 'stop',
+        'instance_request': 'old-request',
+    })
+    assert lifecycle.complete(ctx, packet)
+    ctx.stop_component.assert_not_called()
+
+
+def test_late_saved_plugin_is_recreated_after_cancel():
+    ctx = context()
+    ctx.cancelled_instance_requests['old-request'] = {'plugin': 'generation'}
+    packet = OlivOS.API.Control.packet('plugin_lifecycle_complete', {
+        'name': 'plugin', 'generation': 'generation', 'operation': 'stop',
+        'instance_request': 'old-request',
+    })
+    assert lifecycle.complete(ctx, packet)
+    ctx.stop_component.assert_called_once_with('plugin', timeout=3)
+    assert ctx.control.control_queue.get_nowait().key == 'plugin'
+    assert ctx.cancelled_instance_requests == {}
+
+
+def test_core_ready_waits_for_plugin_and_webui(monkeypatch):
+    ctx = context()
+    ready = Mock()
+    monkeypatch.setattr(lifecycle.booter, 'mark_ready', ready)
+    lifecycle.tick(ctx)
+    ready.assert_not_called()
+    ctx.initial_plugins_ready['plugin'] = 'generation'
+    lifecycle.tick(ctx)
+    ready.assert_called_once()
+
+
+def test_stop_request_promotes_existing_save_without_changing_id(monkeypatch):
+    ctx = context()
+    monkeypatch.setattr(lifecycle.booter, 'runtime_info', lambda: {'restart_supported': True})
+    assert lifecycle.request(ctx, 'restart')
+    pending = ctx.instance_lifecycle
+    assert lifecycle.request(ctx, 'stop')
+    assert ctx.instance_lifecycle is pending
+    assert pending['operation'] == 'stop'
+    assert ctx.procs['plugin'].Proc_info.rx_queue.qsize() == 1
+
+
+def test_reloaded_plugin_generation_is_not_already_ready(monkeypatch):
+    ctx = context()
+    ctx.initial_plugins_ready['plugin'] = 'old-generation'
+    ready = Mock()
+    monkeypatch.setattr(lifecycle.booter, 'mark_ready', ready)
+    lifecycle.tick(ctx)
+    ready.assert_not_called()
+
+
+def test_cleanup_error_still_exits_with_requested_reason(monkeypatch):
+    ctx = context()
+    ctx.stop_component.side_effect = OSError('cleanup failed')
+    monkeypatch.setattr(lifecycle.OlivOS.bootAPI, 'kill_process_children', lambda parent: None)
+    exits = []
+    monkeypatch.setattr(lifecycle.booter, 'exit_reason', lambda reason: exits.append(reason))
+    lifecycle.finish(ctx, {'operation': 'restart', 'started_at': 1})
+    assert exits == ['restart']
+
+
+def test_saved_plugin_is_not_recreated_before_its_old_process_exits(monkeypatch):
+    ctx = context()
+    monkeypatch.setattr(lifecycle.booter, 'runtime_info', lambda: {'restart_supported': True})
+    assert lifecycle.request(ctx, 'restart')
+    pending = ctx.instance_lifecycle
+    ctx.stop_component.side_effect = TimeoutError('still alive')
+    ctx.proc_handles['plugin'].is_alive.return_value = True
+    packet = ctx.control.packet('plugin_lifecycle_complete', {
+        'name': 'plugin', 'generation': 'generation', 'operation': 'stop', 'instance_request': pending['id'],
+    })
+    lifecycle.complete(ctx, packet)
+    assert ctx.instance_lifecycle is None
+    assert ctx.retiring_plugins == {'plugin': 'generation'}
+    assert ctx.control.control_queue.empty()
+    lifecycle.tick(ctx)
+    assert ctx.control.control_queue.empty()
+    ctx.proc_handles['plugin'].is_alive.return_value = False
+    ctx.stop_component.side_effect = None
+    lifecycle.tick(ctx)
+    assert ctx.retiring_plugins == {}
+    assert ctx.control.control_queue.get_nowait().key == 'plugin'
+
+
+def test_irreversible_plugin_close_failure_cancels_and_recreates(monkeypatch):
+    ctx = context()
+    monkeypatch.setattr(lifecycle.booter, 'runtime_info', lambda: {'restart_supported': True})
+    lifecycle.request(ctx, 'restart')
+    request_id = ctx.instance_lifecycle['id']
+    lifecycle.failed(ctx, {'name': 'plugin', 'generation': 'generation', 'operation': 'stop',
+                           'instance_request': request_id, 'reason': 'close_failed'})
+    assert ctx.instance_lifecycle is None
+    assert ctx.control.control_queue.get_nowait().key == 'plugin'
+    ctx.stop_component.assert_called_once_with('plugin', timeout=3)
+
+
+def test_prepared_update_atomically_enters_saving_without_cancel_event(monkeypatch):
+    from OlivOS.core.boot import bootControlAPI
+
+    ctx = context()
+    ctx.update_preparing = True
+    monkeypatch.setattr(lifecycle.booter, 'runtime_info', lambda: {'update_supported': True})
+    bootControlAPI.dispatch(ctx, ctx.control.packet('update_prepare_done', {'prepared': True}))
+    assert ctx.instance_lifecycle['operation'] == 'update'
+    assert ctx.update_preparing is False
+    assert ctx.procs['plugin'].Proc_info.rx_queue.get_nowait().action == 'plugin_stop'
+    assert ctx.control.control_queue.empty()
+
+
+def test_fork_children_restore_original_signal_handlers(monkeypatch):
+    ctx = context()
+    handlers = []
+    monkeypatch.setattr(lifecycle.signal, 'signal', lambda sig, handler: handlers.append((sig, handler)) or 0)
+    registered = []
+    monkeypatch.setattr(lifecycle.multiprocessing.util, 'register_after_fork',
+                        lambda instance, callback: registered.append((instance, callback)))
+    lifecycle.install_signals(ctx)
+    assert registered == [(ctx, lifecycle.restore_worker_signals)]
+    lifecycle.restore_worker_signals(ctx)
+    assert handlers[-2:] == [(lifecycle.signal.SIGINT, 0), (lifecycle.signal.SIGTERM, 0)]
+
+
+def test_instance_save_waits_for_existing_message_callbacks():
+    from threading import Event, Thread
+
+    loader = OlivOS.pluginAPI.shallow(
+        enable_gui=False, rx_queue=queue.Queue(), control_queue=queue.Queue(), dead_interval=5,
+    )
+    loader._schedule = Mock()
+    loader._schedule.drain_state.return_value = ([], [])
+    loader._schedule.running_tasks.return_value = []
+    loader.run_plugin_func = Mock(return_value=[])
+    loader.database = Mock()
+    release = Event()
+    thread = Thread(target=lambda: release.wait(5))
+    loader._message_threads.add(thread)
+    thread.start()
+    try:
+        loader._request_schedule_lifecycle('stop', {
+            'generation': loader.schedule_generation, 'instance_request': 'instance-test',
+            'instance_deadline': lifecycle.time.monotonic() + 5,
+        })
+        assert loader._advance_schedule_lifecycle() is None
+        loader.run_plugin_func.assert_not_called()
+        release.set()
+        thread.join(2)
+        loader._advance_schedule_lifecycle()
+        loader.run_plugin_func.assert_called_once_with(None, 'save', return_errors=True)
+        loader.database.stop.assert_called_once()
+    finally:
+        release.set()
+        thread.join(2)
+
+
+def test_expired_instance_request_never_starts_save():
+    loader = OlivOS.pluginAPI.shallow(enable_gui=False, rx_queue=queue.Queue(), control_queue=queue.Queue())
+    loader._schedule = Mock()
+    loader._schedule.running_tasks.return_value = []
+    loader.run_plugin_func = Mock()
+    loader._request_schedule_lifecycle('stop', {
+        'generation': loader.schedule_generation, 'instance_request': 'expired',
+        'instance_deadline': lifecycle.time.monotonic() - 1,
+    })
+    assert loader._schedule_lifecycle is None
+    loader._schedule.close_gate.assert_not_called()
+    loader.run_plugin_func.assert_not_called()
+    result = loader.Proc_info.control_queue.get_nowait()
+    assert result.action == 'plugin_lifecycle_rejected'
+    assert result.key['instance_request'] == 'expired'
+
+
+def test_lost_update_helper_cancels_before_stopping_plugins(monkeypatch):
+    ctx = context()
+    monkeypatch.setattr(lifecycle.booter, 'runtime_info', lambda: {'update_supported': True})
+    monkeypatch.setattr(lifecycle.booter, 'update_ready', lambda: False)
+    monkeypatch.setattr(lifecycle.booter, 'cancel_update', Mock())
+    assert lifecycle.request(ctx, 'update')
+    lifecycle.tick(ctx)
+    assert ctx.instance_lifecycle is None
+    ctx.stop_component.assert_not_called()
+    assert ctx.cancelled_instance_requests
+
+
+@pytest.mark.parametrize('action', ['restart', 'update'])
+def test_rejected_save_cancels_instance_operation(monkeypatch, action):
+    ctx = context()
+    monkeypatch.setattr(lifecycle.booter, 'runtime_info', lambda: {
+        'restart_supported': True, 'update_supported': True,
+    })
+    monkeypatch.setattr(lifecycle.booter, 'cancel_update', Mock())
+    assert lifecycle.request(ctx, action)
+    pending = ctx.instance_lifecycle
+    assert lifecycle.reject(ctx, {'name': 'plugin', 'generation': 'generation',
+                                  'instance_request': pending['id'], 'reason': 'save_failed'})
+    assert ctx.instance_lifecycle is None
+    ctx.stop_component.assert_not_called()

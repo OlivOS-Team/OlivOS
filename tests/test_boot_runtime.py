@@ -116,10 +116,10 @@ def test_update_get_func_only_queues_replace_when_update_exists(monkeypatch, upd
     control_queue = queue.Queue()
     OlivOS.bootAPI.update_get_func(
         {'logger': object()}, {'logger_proc': 'logger'}, control_queue)
-    if update_available:
-        assert control_queue.get_nowait().action == 'init_type'
-    else:
-        assert control_queue.empty()
+    packet = control_queue.get_nowait()
+    assert packet.action == 'update_prepare_done'
+    assert packet.key == {'prepared': update_available}
+    assert control_queue.empty()
 
 
 def test_boot_monitor_tracks_registration_changes(monkeypatch):
@@ -132,6 +132,31 @@ def test_boot_monitor_tracks_registration_changes(monkeypatch):
     OlivOS.bootAPI.bootMonitor({'Proc_dict': {'b': object()}})
     assert OlivOS.bootAPI.gMonitorReg['Proc_dict']['keys'] == ['b']
     assert len(messages) == 3
+
+
+@pytest.mark.parametrize('failed_model,expected', [('link', False), ('plugin', True), ('webui', True)])
+def test_initial_component_failure_only_blocks_readiness_for_required_models(
+    monkeypatch, tmp_path, failed_model, expected
+):
+    from OlivOS.core.boot import bootLifecycleAPI, bootModelAPI
+
+    harness = install_boot_harness(monkeypatch)
+    config_path = tmp_path / 'basic.json'
+    config_path.write_text(json.dumps(harness.config), encoding='utf-8')
+    original_dispatch = bootModelAPI.dispatch
+    contexts = []
+
+    def dispatch(ctx, model, mode):
+        if model['name'] == failed_model:
+            raise RuntimeError('fixture startup failure')
+        return original_dispatch(ctx, model, mode)
+
+    monkeypatch.setattr(bootModelAPI, 'dispatch', dispatch)
+    monkeypatch.setattr(bootLifecycleAPI, 'tick', lambda ctx: contexts.append(ctx))
+    with pytest.raises(KeyboardInterrupt):
+        OlivOS.bootAPI.Entity(basic_conf=str(config_path), patch_conf=str(tmp_path / 'patch.json')).start()
+    assert contexts[-1].initial_pending == set()
+    assert contexts[-1].startup_failed is expected
 
 
 def test_entity_start_assembles_models_and_routes_control_packets(monkeypatch, tmp_path):

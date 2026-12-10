@@ -18,7 +18,6 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 
 import enum
 import multiprocessing
-import os
 import platform
 import time
 
@@ -535,6 +534,10 @@ def handle_update_check(ctx, model_conf, mode):
 
 def handle_update_get(ctx, model_conf, mode):
     from . import bootAPI
+    if getattr(ctx, 'instance_lifecycle', None) is not None or getattr(ctx, 'update_preparing', False):
+        return ModelResult.SKIP
+    ctx.update_preparing = True
+    bootAPI.bootLifecycleAPI.publish(ctx, 'update', 'preparing')
     ctx.start_auxiliary_task(
         model_conf['name'],
         bootAPI.update_get_func,
@@ -544,18 +547,11 @@ def handle_update_get(ctx, model_conf, mode):
 
 
 def handle_update_replace(ctx, model_conf, mode):
-    exe_name = OlivOS.updateAPI.get_exe_name() if platform.system() == 'Windows' else None
-    if exe_name is None or not os.path.isfile(os.path.join('resource', exe_name)):
+    from . import bootAPI
+    if not OlivOS.updateAPI.OlivOSUpdateReplace(ctx.procs[model_conf['logger_proc']]):
         return ModelResult.SKIP
-    plugin_proc = next(
-        (proc for proc in ctx.procs.values() if proc.Proc_type == 'plugin'), None)
-    if plugin_proc is not None:
-        from . import bootAPI
-        bootAPI.request_plugin_lifecycle(plugin_proc, 'update_hit')
-        return ModelResult.SKIP
-    OlivOS.updateAPI.OlivOSUpdateReplace(
-        logger_proc=ctx.procs[model_conf['logger_proc']],
-    )
+    ctx.update_preparing = False
+    bootAPI.bootLifecycleAPI.request(ctx, 'update')
     return ModelResult.HANDLED
 
 

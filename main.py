@@ -18,12 +18,15 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 
 import os
 import sys
+import subprocess
 import traceback
 from datetime import datetime
 from pathlib import Path
 
+import olivos_booter
+
 # Windows CLI 控制台可能使用 GBK；启动 banner 含 Unicode 字符，必须避免编码异常。
-if os.getenv('OLIVOS_CLI') == '1':
+if os.getenv('OLIVOS_CLI') == '1' or '--no-gui' in sys.argv[1:]:
     for _stream in (sys.stdout, sys.stderr):
         try:
             _stream.reconfigure(errors='replace')
@@ -93,7 +96,16 @@ def report_startup_error():
 
 def main(argv=None):
     '''最外层引导：保留 import 失败兜底；CLI 编排在 OlivOS.bootCLIAPI。'''
-    argv = cli_argv(argv)
+    import multiprocessing
+    multiprocessing.freeze_support()
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    compiled = '__compiled__' in globals()
+    entry = None if compiled or getattr(sys, 'frozen', False) else (
+        [sys.executable] + subprocess._args_from_interpreter_flags() + [str(Path(__file__).resolve())])
+    result = olivos_booter.bootstrap(raw_argv, entry=entry, compiled=compiled)
+    if result is not None:
+        raise SystemExit(result)
+    argv = cli_argv(raw_argv)
     _preselect_language(argv)
     try:
         import OlivOS

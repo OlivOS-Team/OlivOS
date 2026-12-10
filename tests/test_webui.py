@@ -112,6 +112,7 @@ def test_auth_and_rate_limit(host):
         'version': OlivOS.infoAPI.OlivOS_Version_Short,
         'version_slogan': OlivOS.infoAPI.OlivOS_Version_Slogan,
         'language': 'zh-CN',
+        'instance_id': host.instance_id,
     }
     assert client.get('/').status_code == 200
     for _ in range(10):
@@ -1423,18 +1424,20 @@ def test_account_reads_are_quiet_and_still_detect_external_changes(client, host,
     ('Windows', OlivOS.infoAPI.OlivOS_SVN, 'latest'),
     ('Windows', None, 'error'),
     ('Windows', 'invalid', 'error'),
-    ('Linux', None, 'unsupported'),
-    ('Darwin', None, 'unsupported'),
+    ('Linux', None, 'error'),
+    ('Darwin', None, 'error'),
 ])
 def test_update_checks_report_the_actual_result(host, monkeypatch, system, version, expected):
     updater = OlivOS.updateAPI
-    monkeypatch.setattr(updater.platform, 'system', lambda: system)
-    monkeypatch.setattr(updater.platform, 'architecture', lambda: ('64bit', ''))
-    monkeypatch.setattr(updater.time, 'sleep', lambda seconds: None)
-    monkeypatch.setattr(updater, 'clear_bat', lambda: None)
-    monkeypatch.setattr(updater, 'releaseDir', lambda path: None)
+    build = dict(protocol=1, os=system, arch='x86_64', variant='gui', packager='pyinstaller',
+                 python_implementation='CPython', python_version='3.11', debug=False, layout='onefile')
+    monkeypatch.setattr(updater.olivos_booter, 'runtime_info', lambda: {'update_supported': True, 'build': build})
     monkeypatch.setattr(updater, 'GETHttpJson2Dict', lambda url: None if version is None else {
-        'version': {'OlivOS': {'64bit': {'svn': version, 'path': 'https://example.invalid/update.zip'}}},
+        'version': {'OlivOS': {'artifacts': [{
+            'build': dict(build, svn=version, version='fixture'),
+            'path': 'https://example.invalid/update.zip', 'sha256': 'a' * 64,
+            'executable': 'OlivOS.exe', 'executable_sha256': 'b' * 64,
+        }]}},
     })
     before = time.time()
     assert updater.OlivOSUpdateGet(host, flagChackOnly=True, control_queue=host.Proc_info.control_queue) is False

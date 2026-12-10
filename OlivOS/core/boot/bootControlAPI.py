@@ -39,6 +39,8 @@ def _boot():
 
 def handle_restart_do(ctx, packet):
     boot = _boot()
+    if boot.bootLifecycleAPI.complete(ctx, packet):
+        return ControlResult.HANDLED
     request = packet.key
     if isinstance(request, dict):
         operation = boot.complete_plugin_lifecycle(
@@ -72,6 +74,8 @@ def handle_restart_do(ctx, packet):
 def handle_plugin_lifecycle_rejected(ctx, packet):
     boot = _boot()
     request = packet.key
+    if boot.bootLifecycleAPI.reject(ctx, request):
+        return ControlResult.HANDLED
     proc_this = ctx.procs.get(request['name'])
     if request['generation'] == getattr(proc_this, 'schedule_generation', None):
         boot.logG(3, OlivOS.L10NAPI.t(
@@ -84,6 +88,8 @@ def handle_plugin_lifecycle_rejected(ctx, packet):
 
 def handle_restart_send(ctx, packet):
     boot = _boot()
+    if getattr(ctx, 'instance_lifecycle', None) is not None or getattr(ctx, 'update_preparing', False):
+        return ControlResult.SKIP
     request = packet.key
     proc_type = request.get('type') if isinstance(request, dict) else request
     started_at = request.get('started_at') if isinstance(request, dict) else None
@@ -284,7 +290,11 @@ def handle_stop(ctx, packet):
 
 
 def handle_exit_total(ctx, packet):
-    _boot().killMain()
+    boot = _boot()
+    if boot.bootLifecycleAPI.booter.runtime_info().get('managed'):
+        boot.bootLifecycleAPI.request(ctx, 'stop')
+    else:
+        boot.killMain()
     return ControlResult.HANDLED
 
 
@@ -292,8 +302,31 @@ def dispatch(ctx, packet):
     action = packet.action
     if action in ('restart_do', 'plugin_lifecycle_complete'):
         return handle_restart_do(ctx, packet)
+    if action == 'plugin_lifecycle_failed':
+        _boot().bootLifecycleAPI.failed(ctx, packet.key)
+        return ControlResult.HANDLED
     if action == 'plugin_lifecycle_rejected':
         return handle_plugin_lifecycle_rejected(ctx, packet)
+    if action == 'restart_total':
+        if not getattr(ctx, 'update_preparing', False):
+            started_at = packet.key.get('started_at') if isinstance(packet.key, dict) else None
+            _boot().bootLifecycleAPI.request(ctx, 'restart', started_at)
+        return ControlResult.HANDLED
+    if action == 'plugin_ready':
+        request = packet.key
+        proc = ctx.procs.get(request.get('name'))
+        if (getattr(proc, 'Proc_type', None) == 'plugin'
+                and proc.schedule_generation == request.get('generation')):
+            ctx.initial_plugins_ready[request['name']] = request['generation']
+        return ControlResult.HANDLED
+    if action == 'update_prepare_done':
+        ctx.update_preparing = False
+        if isinstance(packet.key, dict) and packet.key.get('prepared'):
+            if not _boot().bootLifecycleAPI.request(ctx, 'update'):
+                OlivOS.updateAPI.cancel_prepared_update()
+        elif ctx.instance_lifecycle is None:
+            _boot().bootLifecycleAPI.publish(ctx, 'update', 'cancelled', reason='update_not_prepared')
+        return ControlResult.HANDLED
     if action == 'restart_send':
         return handle_restart_send(ctx, packet)
     if action == 'send':

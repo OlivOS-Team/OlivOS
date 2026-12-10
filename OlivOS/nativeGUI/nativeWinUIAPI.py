@@ -23,6 +23,7 @@ import json
 import pystray
 import tkinter
 import tkinter.messagebox
+import olivos_booter
 import threading
 import re
 import datetime
@@ -71,6 +72,7 @@ MENU_LABELS = {
     '插件菜单': 'Plugin menu',
     '重载插件': 'Reload plugins',
     '社区论坛': 'Community forum',
+    '重启OlivOS': 'Restart OlivOS',
     '退出OlivOS': 'Exit OlivOS',
 }
 
@@ -282,6 +284,22 @@ class dock(OlivOS.API.Proc_templet):
                             tkinter.messagebox.showerror('WebUI', result['error'], parent=self.UIObject['main_tk'])
                         else:
                             tkinter.messagebox.showinfo('WebUI', result['message'], parent=self.UIObject['main_tk'])
+                    elif 'launcher_ready' == rx_packet_data.key['data']['action']:
+                        self.updateShallowMenuList()
+                        if self.UIObject['root_shallow'] is not None:
+                            self.updateShallow()
+                    elif 'restart_confirm' == rx_packet_data.key['data']['action']:
+                        self.confirmOlivOSRestart()
+                    elif 'instance_lifecycle' == rx_packet_data.key['data']['action']:
+                        lifecycle = rx_packet_data.key['data']['data']
+                        if self.UIObject['root_shallow'] is not None:
+                            if lifecycle['phase'] == 'cancelled':
+                                message = t('OlivOS operation cancelled; check the log for the reason')
+                            elif lifecycle['phase'] == 'preparing':
+                                message = t('Checking for updates…')
+                            else:
+                                message = t('Restarting…')
+                            self.UIObject['root_shallow'].UIObject['shallow_root'].notify(message)
                     elif 'update_data' == rx_packet_data.key['data']['action']:
                         self.UIData.update(rx_packet_data.key['data']['data'])
                         self.updateShallowMenuList()
@@ -848,6 +866,7 @@ class dock(OlivOS.API.Proc_templet):
         )
 
     def updateShallowMenuList(self):
+        launcher = olivos_booter.runtime_info()
         tmp_new = []
         account_items = []
         account_list = self.UIData['shallow_account_list']
@@ -891,7 +910,10 @@ class dock(OlivOS.API.Proc_templet):
             ['插件菜单', self.UIData['shallow_plugin_menu_list']],
             ['重载插件', self.sendPluginRestart],
             ['社区论坛', self.sendOpenForum],
-            ['更新OlivOS', self.sendOlivOSUpdateGet],
+            ['更新OlivOS',
+             self.sendOlivOSUpdateGet if launcher.get('update_supported') and launcher.get('ready') else None],
+            ['重启OlivOS',
+             self.sendOlivOSRestart if launcher.get('restart_supported') and launcher.get('ready') else None],
             ['退出OlivOS', self.setOlivOSExit]
         ])
 
@@ -1608,6 +1630,30 @@ class dock(OlivOS.API.Proc_templet):
                 OlivOS.API.Control.packet('restart_send', 'plugin'),
                 block=False
             )
+
+    def sendOlivOSRestart(self):
+        if self.Proc_info.rx_queue is not None:
+            self.Proc_info.rx_queue.put(OlivOS.API.Control.packet('send', {
+                'data': {'action': 'restart_confirm'},
+            }), block=False)
+
+    def confirmOlivOSRestart(self):
+        launcher = olivos_booter.runtime_info()
+        if not launcher.get('restart_supported'):
+            tkinter.messagebox.showerror(
+                t('Restart OlivOS'), t('Restart requires the OlivOS launcher'), parent=self.UIObject['main_tk'])
+            return
+        if not launcher.get('ready'):
+            tkinter.messagebox.showerror(
+                t('Restart OlivOS'), t('OlivOS is initializing; try again shortly'), parent=self.UIObject['main_tk'])
+            return
+        if tkinter.messagebox.askyesno(
+                t('Restart OlivOS'), t('Restart OlivOS? All accounts and plugins will briefly stop.'),
+                parent=self.UIObject['main_tk']):
+            if self.Proc_info.control_queue is not None:
+                self.Proc_info.control_queue.put(OlivOS.API.Control.packet('restart_total', {
+                    'started_at': time.time(),
+                }), block=False)
 
     def sendOlivOSUpdateGet(self):
         if self.UIObject['root_shallow'] is not None:

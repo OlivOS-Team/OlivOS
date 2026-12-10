@@ -116,6 +116,7 @@ class server(OlivOS.API.Proc_templet):
         self.account_path = self.root / account_path
         self.runtime = runtime if runtime is not None else {}
         self.started_at = time.monotonic()
+        self.instance_id = secrets.token_hex(16)
         self.lock = threading.RLock()
         self.plugin_fs_lock = threading.RLock()
         self.plugin_stage = pluginFileAPI.StageStore(self.root)
@@ -148,6 +149,7 @@ class server(OlivOS.API.Proc_templet):
         self.plugin_webui_paths = {}
         self.retired_plugin_roots = set()
         self.update_available = False
+        self.instance_operation = None
         self.pending = {}
         self.sessions = {}
         self.browser_tokens = OrderedDict()
@@ -590,6 +592,10 @@ class server(OlivOS.API.Proc_templet):
                 self.update_available = status == 'available'
             self.publish('events', {'type': 'update_check_result', 'status': status,
                                     'started_at': data.get('started_at', 0)})
+        elif action == 'instance_lifecycle':
+            with self.lock:
+                self.instance_operation = data.get('data')
+            self.publish('events', dict(data.get('data', {}), type='instance_lifecycle'))
         elif action == 'plugin_schedule_status':
             with self.lock:
                 self.plugin_schedule_status = data.get('data')

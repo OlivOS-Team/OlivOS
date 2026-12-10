@@ -218,7 +218,8 @@ const state = {
   sidebarOpen: false,
   pluginPagesOpen: false,
   connectionStatus: '',
-  actions: { reload: null, update: null },
+  actions: { reload: null, update: null, restart: null },
+  instance: null,
   pluginReload: null,
   pluginListGeneration: 0,
   pluginPageGeneration: 0,
@@ -3419,6 +3420,8 @@ async function refreshStatus() {
   const receivedAt = performance.now();
   // 请求可能重叠：先发的后到会覆盖更新的状态，晚到的旧响应直接丢弃。
   if (requestId !== statusRequestId) return;
+  state.instance = status.instance || null;
+  syncRestartButton();
   if (Number.isInteger(status.plugin_page_cache)) {
     state.frameCacheLimit = Math.max(1, status.plugin_page_cache);
     trimFrames();
@@ -8074,16 +8077,28 @@ window.addEventListener('message', async (ev) => {
 });
 // 同一个操作在插件页和仪表盘各有一个按钮，禁用状态必须同步。
 function actionButtons(kind) {
+  if (kind === 'restart') return ['dashboard-restart'];
   return kind === 'reload' ? ['reload-plugins', 'dashboard-reload-plugins', 'reload-plugin-files'] : ['check-update'];
 }
+function syncRestartButton() {
+  const button = $('dashboard-restart');
+  const phase = state.instance?.operation?.phase;
+  button.disabled = !state.instance?.restart_supported || !state.instance?.ready || !!state.actions.restart ||
+    ['pending', 'preparing', 'saving', 'stopping'].includes(phase);
+  button.title = !state.instance?.restart_supported ? t('请使用 --booter 启动源码实例后再重启。')
+    : !state.instance?.ready ? t('OlivOS 正在初始化，请稍后重试。') : '';
+}
 function clearAction(kind) {
+  if (kind === 'restart' && state.actions[kind]) state.actions[kind].cancelled = true;
   clearTimeout(state.actions[kind]?.timer);
   state.actions[kind] = null;
   for (const id of actionButtons(kind)) $(id).disabled = false;
+  if (kind === 'restart') syncRestartButton();
 }
 function showActionResult(kind, message, { page = state.page, rejected = false } = {}) {
   // 结果用非阻塞提示条呈现，避免重载这类高频操作反复弹出模态窗口。
-  notify(t('{0}：{1}', { 0: t(kind === 'reload' ? '重载插件' : '检查更新'), 1: message }), {
+  notify(t('{0}：{1}', { 0: t(kind === 'restart' ? '重启 OlivOS' : kind === 'reload' ? '重载插件' : '检查更新'),
+    1: message }), {
     kind: rejected ? 'error' : 'success',
     page,
   });
@@ -8094,17 +8109,20 @@ function finishAction(kind, result) {
   if (!pending.result || result.started_at >= pending.result.started_at) pending.result = result;
   if (pending.startedAt === null || pending.result.started_at < pending.startedAt) return;
   const { message, rejected } = pending.result;
+  if (kind === 'restart' && rejected) pending.cancelled = true;
   clearAction(kind);
   if (rejected && kind === 'reload' && state.pluginReload) restorePluginsAfterReload(false).catch(notifyError);
   showActionResult(kind, message, { page: pending.page, rejected });
 }
 async function runAction(kind, path, progress) {
   if (state.actions[kind]) return;
-  const pending = { startedAt: null, result: null, timer: null, page: state.page };
+  const pending = { startedAt: null, result: null, timer: null, page: state.page,
+    instanceId: state.instance?.instance_id, cancelled: false, authGeneration: state.authGeneration };
   state.actions[kind] = pending;
   for (const id of actionButtons(kind)) $(id).disabled = true;
   notify(progress);
   pending.timer = setTimeout(() => {
+    if (state.actions[kind] !== pending) return;
     clearAction(kind);
     showActionResult(kind, t('等待操作完成超时，请查看日志确认结果。'), {
       page: pending.page,
@@ -8116,11 +8134,33 @@ async function runAction(kind, path, progress) {
     if (state.actions[kind] !== pending) return;
     pending.startedAt = result.started_at;
     if (kind === 'reload') suspendPluginPages();
+    if (kind === 'restart') watchInstanceRestart(pending).catch(notifyError);
     if (pending.result) finishAction(kind, pending.result);
   } catch (error) {
     if (state.actions[kind] !== pending) return;
     clearAction(kind);
     if (state.token) showActionResult(kind, error.message || String(error));
+  }
+}
+async function watchInstanceRestart(pending) {
+  const deadline = performance.now() + 90000;
+  while (!pending.cancelled && state.actions.restart === pending &&
+         pending.authGeneration === state.authGeneration && performance.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    if (pending.cancelled || state.actions.restart !== pending || pending.authGeneration !== state.authGeneration) return;
+    try {
+      const response = await fetch('/api/health', { cache: 'no-store', signal: AbortSignal.timeout(3000) });
+      if (!response.ok) continue;
+      const health = await response.json();
+      if (pending.cancelled || state.actions.restart !== pending || pending.authGeneration !== state.authGeneration) return;
+      if (health.instance_id && pending.instanceId && health.instance_id !== pending.instanceId) {
+        clearAction('restart');
+        resetLogin(t('OlivOS 已恢复，请重新登录。'));
+        return;
+      }
+    } catch {
+      // The listener is temporarily unavailable while the old core is stopping.
+    }
   }
 }
 async function onPluginsEvent(item) {
@@ -8155,6 +8195,13 @@ async function handleEvent(item) {
     const run = () => onPluginsEvent(item);
     state.pluginEventChain = state.pluginEventChain.then(run, run);
     await state.pluginEventChain;
+  } else if (item.type === 'instance_lifecycle') {
+    if (state.instance) state.instance.operation = item;
+    syncRestartButton();
+    if (item.operation === 'restart' && item.phase === 'cancelled') {
+      finishAction('restart', { started_at: item.started_at,
+        message: t('重启已取消，请查看日志确认保存或停机失败原因。'), rejected: true });
+    }
   } else if (item.type === 'tk_bridge_status') {
     if (state.page === 'plugins') await loadTkBridgeSettings();
   } else if (item.type === 'plugin_schedule_status') {
@@ -8187,7 +8234,9 @@ async function handleEvent(item) {
       available: '检查完成，发现可用的 OlivOS 更新。',
       latest: '检查完成，当前已是最新版本。',
       error: '检查更新失败，请检查网络连接或稍后重试。',
-      unsupported: '当前平台暂不支持内置更新检查，请前往 GitHub 查看最新版本。',
+      unsupported: '当前运行方式不支持自更新，请按原部署方式升级。',
+      unavailable: '更新源尚未提供匹配构建或校验信息，请稍后重试。',
+      busy: 'OlivOS 正在执行更新，请稍后重试。',
     };
     finishAction('update', {
       started_at: item.started_at,
@@ -8797,6 +8846,11 @@ for (const id of ['reload-plugins', 'dashboard-reload-plugins']) {
 }
 bind('check-update', async () => {
   await runAction('update', '/api/update/check', t('正在检查更新…'));
+});
+bind('dashboard-restart', async () => {
+  if (confirm(t('确定重启 OlivOS？所有账号和插件将短暂停止。'))) {
+    await runAction('restart', '/api/restart', t('正在重启 OlivOS…'));
+  }
 });
 bind('exit', async () => {
   if (confirm(t('关闭 OlivOS 会停止所有账号和插件。确定关闭吗？'))) {

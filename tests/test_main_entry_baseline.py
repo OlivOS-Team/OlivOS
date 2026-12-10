@@ -9,6 +9,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+import olivos_booter
 
 
 MAIN_PATH = Path(__file__).resolve().parents[1] / 'main.py'
@@ -40,6 +41,7 @@ def test_main_delegates_argv_to_boot_cli(monkeypatch, tmp_path, extra_args):
 def test_main_keeps_outer_startup_error_handler(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     dialogs = []
+    monkeypatch.setattr(olivos_booter, 'bootstrap', lambda *args, **kwargs: None)
 
     def fail_run(run_argv=None):
         raise ValueError('fixture startup failure')

@@ -663,9 +663,9 @@ def test_successful_update_download_enters_boot_even_without_plugin_loader(monke
     update = Mock(return_value=True)
     monkeypatch.setattr(OlivOS.updateAPI, 'OlivOSUpdateGet', update)
     OlivOS.bootAPI.update_get_func({'logger': logger}, {'logger_proc': 'logger'}, control_queue)
-    update.assert_called_once_with(logger_proc=logger)
+    update.assert_called_once_with(logger_proc=logger, control_queue=control_queue)
     queued = control_queue.get_nowait()
-    assert (queued.action, queued.key) == ('init_type', 'update_replace')
+    assert (queued.action, queued.key) == ('update_prepare_done', {'prepared': True})
 
 
 def test_nuitka_bundles_dynamic_timezone_packages_and_propagates_failure(monkeypatch):

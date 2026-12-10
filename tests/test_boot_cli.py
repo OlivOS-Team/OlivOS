@@ -226,6 +226,7 @@ def test_cli_main_reports_failure_with_log_and_dialog(tmp_path, monkeypatch):
         raise ValueError('fixture failure')
 
     monkeypatch.setattr(bootCLIAPI, 'run', fail_run)
+    monkeypatch.setattr(main_module.olivos_booter, 'bootstrap', lambda *args, **kwargs: None)
     monkeypatch.setitem(sys.modules, 'ctypes', SimpleNamespace(windll=SimpleNamespace(
         user32=SimpleNamespace(MessageBoxW=lambda *args: dialogs.append(args)))))
     monkeypatch.setattr(sys, 'platform', 'win32')

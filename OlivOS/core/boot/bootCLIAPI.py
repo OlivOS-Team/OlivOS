@@ -125,6 +125,10 @@ def build_parser(version=None, language=None):
         help=message('Patch config path (default: {0})', DEFAULT_PATCH_CONF),
     )
     parser.add_argument(
+        '--booter', action='store_true',
+        help=message('Run under the restart launcher (default for executable builds)'),
+    )
+    parser.add_argument(
         '--noblock', action='store_true',
         help=message('Skip the multi-account login window'),
     )
@@ -256,7 +260,15 @@ def _should_report_startup_error(error, argv):
 
 def main(argv=None):
     '''pip 入口：run + 启动错误上报 + 退出码。'''
+    import multiprocessing
+    import subprocess
+    import olivos_booter
+    multiprocessing.freeze_support()
     argv = list(sys.argv[1:] if argv is None else argv)
+    entry = [sys.executable] + subprocess._args_from_interpreter_flags() + ['-m', 'OlivOS']
+    result = olivos_booter.bootstrap(argv, entry=entry)
+    if result is not None:
+        _cli_exit(result)
     try:
         run(argv)
     except SystemExit as error:

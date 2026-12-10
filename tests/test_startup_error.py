@@ -6,6 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+import olivos_booter
 
 
 @pytest.mark.parametrize('log_writable', [True, False])
@@ -16,6 +17,7 @@ import pytest
 def test_windowed_startup_failure_is_visible(tmp_path, monkeypatch, log_writable, error):
     entry = Path(__file__).resolve().parents[1] / 'main.py'
     dialogs = []
+    monkeypatch.setattr(olivos_booter, 'bootstrap', lambda *args, **kwargs: None)
 
     def fail_start(argv=None):
         raise error
@@ -51,6 +53,7 @@ def test_windowed_startup_failure_is_visible(tmp_path, monkeypatch, log_writable
 def test_windowed_import_failure_is_reported_without_olivos(tmp_path, monkeypatch):
     entry = Path(__file__).resolve().parents[1] / 'main.py'
     dialogs = []
+    monkeypatch.setattr(olivos_booter, 'bootstrap', lambda *args, **kwargs: None)
 
     monkeypatch.setitem(sys.modules, 'OlivOS', None)
     monkeypatch.setitem(sys.modules, 'ctypes', SimpleNamespace(windll=SimpleNamespace(
