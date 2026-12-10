@@ -53,7 +53,7 @@ def test_restart_uses_existing_plugin_stop_contract(monkeypatch):
 
 
 @pytest.mark.parametrize('operation', ['restart', 'update', 'stop'])
-@pytest.mark.parametrize('component_interval,budget', [(1, 120), (60, 120)])
+@pytest.mark.parametrize('component_interval,budget', [(1, 120), (60, 120), (300, 300)])
 def test_instance_save_budget_does_not_use_short_component_dead_interval(
     monkeypatch, operation, component_interval, budget
 ):

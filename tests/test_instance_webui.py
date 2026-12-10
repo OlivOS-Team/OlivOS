@@ -29,7 +29,9 @@ def test_restart_route_rejects_unmanaged_instance(host, monkeypatch):
 
 
 def test_restart_route_queues_once_and_rejects_duplicate(host, monkeypatch):
-    monkeypatch.setattr(pageAPI.olivos_booter, 'runtime_info', lambda: {'restart_supported': True, 'ready': True})
+    monkeypatch.setattr(pageAPI.olivos_booter, 'runtime_info', lambda: {
+        'restart_supported': True, 'ready': True, 'recovery_timeout': pageAPI.olivos_booter._READY_TIMEOUT,
+    })
     client = host.app.test_client()
     headers = {'X-Auth-Token': host.test_token}
     result = client.post('/api/restart', headers=headers)
@@ -39,6 +41,31 @@ def test_restart_route_queues_once_and_rejects_duplicate(host, monkeypatch):
     assert packet.key['started_at'] == result.json['started_at']
     assert client.post('/api/restart', headers=headers).json['code'] == 'instance_busy'
     assert host.Proc_info.control_queue.empty()
+
+
+@pytest.mark.parametrize('configured,interval,budget', [(300, 2, 300), (45, 180, 180), (0, 1, 120)])
+def test_status_and_restart_return_effective_backend_budgets(host, monkeypatch, configured, interval, budget):
+    from OlivOS.core.boot import bootLifecycleAPI
+
+    host.boot_config = {'system': {'save_timeout': configured}}
+    host.runtime['protocol'] = SimpleNamespace(account_activity=lambda: {})
+    host.runtime['plugin'] = SimpleNamespace(
+        Proc_type='plugin', Proc_info=SimpleNamespace(dead_interval=interval),
+    )
+    monkeypatch.setattr(pageAPI.olivos_booter, '_READY_TIMEOUT', 7.5)
+    monkeypatch.setattr(pageAPI.olivos_booter, '_core_context', lambda: {
+        'ready': True, 'manifest': {'update_supported': False, 'id': 'fixture'},
+    })
+    client = host.app.test_client()
+    headers = {'X-Auth-Token': host.test_token}
+    status = client.get('/api/status', headers=headers).json['instance']
+    result = client.post('/api/restart', headers=headers)
+
+    assert result.status_code == 202
+    assert status['save_timeout'] == result.json['save_timeout'] == budget
+    assert status['recovery_timeout'] == result.json['recovery_timeout'] == 7.5
+    assert status['save_timeout'] == bootLifecycleAPI.save_budget(host.boot_config, host.runtime.values())
+    assert host.Proc_info.control_queue.get_nowait().action == 'restart_total'
 
 
 def test_health_instance_id_changes_without_reusing_browser_credentials(host, tmp_path):

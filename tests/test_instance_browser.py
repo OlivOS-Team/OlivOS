@@ -28,6 +28,7 @@ def live_instance(tmp_path, request):
     config = copy.deepcopy(OlivOS.bootDataAPI.default_Conf)
     config['system'].update(init=['OlivOS_logger', 'OlivOS_account_config', 'OlivOS_plugin', 'OlivOS_webUI'],
                             proc_mode=request.param, event={}, type_event={}, interval=0.01)
+    config['system']['save_timeout'] = 300
     config['models']['OlivOS_plugin']['enable_auto_restart'] = False
     config['models']['OlivOS_logger']['mode'] = ['console']
     with socket.socket() as listener:
@@ -115,6 +116,9 @@ def test_restart_confirmation_cancel_and_actual_recovery(browser, live_instance)
 
     process, url, root = live_instance
     wait = WebDriverWait(browser, 30)
+    status = browser.execute_script('return state.instance')
+    assert status['save_timeout'] == 300
+    assert status['recovery_timeout'] == OlivOS.bootAPI.bootLifecycleAPI.booter._READY_TIMEOUT
     first = requests.get(url + '/api/health', timeout=3).json()['instance_id']
     button = wait.until(ec.element_to_be_clickable((By.ID, 'dashboard-restart')))
     button.click()
@@ -199,7 +203,7 @@ def test_restart_wait_survives_saves_longer_than_ninety_seconds(browser):
         const timers = [];
         let clock = 0, checks = 0;
         Object.defineProperty(performance, 'now', {configurable: true, value: () => clock});
-        api = async () => ({started_at: 123});
+        api = async () => ({started_at: 123, save_timeout: 300, recovery_timeout: 150});
         window.fetch = async () => ({ok: true, json: async () => ({instance_id: ++checks < 2 ? 'old' : 'new'})});
         window.setTimeout = (callback, delay, ...args) => {
           if (delay === 90000) {timers.push(callback); return null;}
@@ -227,9 +231,10 @@ def test_restart_wait_survives_saves_longer_than_ninety_seconds(browser):
     assert result == {'timers': 0, 'checks': 2, 'loginVisible': True, 'kind': 'success'}
 
 
-def test_restart_wait_times_out_after_instance_stays_unavailable(browser):
+@pytest.mark.parametrize('recovery_seconds', [2, 5])
+def test_restart_wait_times_out_after_instance_stays_unavailable(browser, recovery_seconds):
     result = browser.execute_async_script('''
-        const done = arguments[arguments.length - 1];
+        const recoverySeconds = arguments[0], done = arguments[arguments.length - 1];
         const realFetch = window.fetch, realTimer = window.setTimeout;
         const clockDescriptor = Object.getOwnPropertyDescriptor(performance, 'now');
         let clock = 0, checks = 0;
@@ -240,9 +245,9 @@ def test_restart_wait_times_out_after_instance_stays_unavailable(browser):
           return {ok: true, json: async () => ({instance_id: 'old'})};
         };
         window.setTimeout = (callback, delay, ...args) => delay === 1000
-          ? realTimer(() => {clock += 200000; callback();}, 0) : realTimer(callback, delay, ...args);
+          ? realTimer(() => {clock += 1000; callback();}, 0) : realTimer(callback, delay, ...args);
         const pending = {cancelled: false, instanceId: 'old', authGeneration: state.authGeneration,
-          timer: null, page: state.page};
+          timer: null, page: state.page, saveTimeout: 300000, recoveryTimeout: recoverySeconds * 1000};
         state.actions.restart = pending;
         (async () => {
           try {
@@ -257,14 +262,53 @@ def test_restart_wait_times_out_after_instance_stays_unavailable(browser):
             else delete performance.now;
           }
         })();
-    ''')
-    assert result == {'checks': 2, 'cleared': True, 'cancelled': True, 'loginVisible': False}
+    ''', recovery_seconds)
+    assert result == {'checks': recovery_seconds + 1, 'cleared': True, 'cancelled': True, 'loginVisible': False}
+
+
+@pytest.mark.parametrize('save_seconds,recovery_seconds', [(3, 2), (7, 3)])
+def test_restart_wait_uses_save_and_recovery_budgets_before_first_health_reply(
+    browser, save_seconds, recovery_seconds
+):
+    result = browser.execute_async_script('''
+        const saveSeconds = arguments[0], recoverySeconds = arguments[1], done = arguments[arguments.length - 1];
+        const realApi = api, realFetch = window.fetch, realTimer = window.setTimeout;
+        const clockDescriptor = Object.getOwnPropertyDescriptor(performance, 'now');
+        let clock = 0, checks = 0;
+        Object.defineProperty(performance, 'now', {configurable: true, value: () => clock});
+        api = async () => ({started_at: 123, save_timeout: saveSeconds, recovery_timeout: recoverySeconds});
+        window.fetch = async () => {checks++; throw new Error('fixture offline');};
+        window.setTimeout = (callback, delay, ...args) => delay === 1000
+          ? realTimer(() => {clock += 1000; callback();}, 0) : realTimer(callback, delay, ...args);
+        state.instance = {instance_id: 'old', restart_supported: true, ready: true};
+        (async () => {
+          try {
+            await runAction('restart', '/api/restart', 'restart fixture');
+            const pending = state.actions.restart;
+            for (let i = 0; i < 200 && state.actions.restart; i++) {
+              await new Promise(resolve => realTimer(resolve, 5));
+            }
+            done({checks, cancelled: pending.cancelled, cleared: state.actions.restart === null,
+              saveTimeout: pending.saveTimeout, recoveryTimeout: pending.recoveryTimeout});
+          } finally {
+            clearAction('restart');
+            api = realApi;
+            window.fetch = realFetch;
+            window.setTimeout = realTimer;
+            if (clockDescriptor) Object.defineProperty(performance, 'now', clockDescriptor);
+            else delete performance.now;
+          }
+        })();
+    ''', save_seconds, recovery_seconds)
+    assert result == {'checks': save_seconds + recovery_seconds, 'cancelled': True, 'cleared': True,
+                      'saveTimeout': save_seconds * 1000, 'recoveryTimeout': recovery_seconds * 1000}
 
 
 def test_old_restart_watch_cannot_log_out_a_new_login(browser):
     result = browser.execute_async_script('''
         const done = arguments[arguments.length - 1];
-        const old = {cancelled: false, instanceId: 'old', authGeneration: state.authGeneration, timer: null};
+        const old = {cancelled: false, instanceId: 'old', authGeneration: state.authGeneration, timer: null,
+          saveTimeout: 300000, recoveryTimeout: 7000};
         state.actions.restart = old;
         const realFetch = window.fetch;
         let answer;

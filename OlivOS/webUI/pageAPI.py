@@ -534,6 +534,13 @@ def _account_connection_state(host):
     return online, known
 
 
+def instance_status(host):
+    from OlivOS.core.boot import bootLifecycleAPI
+
+    return dict(olivos_booter.runtime_info(), operation=host.instance_operation, instance_id=host.instance_id,
+                save_timeout=bootLifecycleAPI.save_budget(host.boot_config, list(host.runtime.values())))
+
+
 def runtime_status(host, include_windows=False):
     online, known = _account_connection_state(host)
     accounts = host.accounts
@@ -558,8 +565,7 @@ def runtime_status(host, include_windows=False):
               'uptime': int(time.monotonic() - host.started_at), 'update_available': host.update_available,
               'plugin_page_cache': getattr(host, 'plugin_page_cache', 10)}
     status['statistics'] = statistics_snapshot(host, include_windows=include_windows)
-    status['instance'] = dict(olivos_booter.runtime_info(), operation=host.instance_operation,
-                              instance_id=host.instance_id)
+    status['instance'] = instance_status(host)
     return status
 
 
@@ -1217,7 +1223,7 @@ def register_routes(host):
     @app.post('/api/restart')
     def restart_total():
         with host.lock:
-            instance = olivos_booter.runtime_info()
+            instance = instance_status(host)
             if not instance.get('restart_supported'):
                 return jsonify(error=OlivOS.L10NAPI.t('Restart requires the OlivOS launcher'),
                                code='restart_unsupported'), 409
@@ -1230,7 +1236,8 @@ def register_routes(host):
             started_at = time.time()
             host.send_control('restart_total', {'started_at': started_at})
             host.instance_operation = {'operation': 'restart', 'phase': 'pending', 'started_at': started_at}
-        return jsonify(ok=True, started_at=started_at), 202
+        return jsonify(ok=True, started_at=started_at, save_timeout=instance['save_timeout'],
+                       recovery_timeout=instance['recovery_timeout']), 202
 
     @app.post('/api/exit')
     def exit_total():

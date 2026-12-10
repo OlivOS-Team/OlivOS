@@ -610,7 +610,8 @@ def runtime_info():
     return {'managed': bool(context), 'ready': bool(context and context.get('ready')),
             'restart_supported': bool(context),
             'update_supported': bool(context and context['manifest']['update_supported']),
-            'build': _build(), 'instance_id': context['manifest']['id'] if context else None}
+            'build': _build(), 'instance_id': context['manifest']['id'] if context else None,
+            'recovery_timeout': _READY_TIMEOUT}
 
 
 def mark_ready():

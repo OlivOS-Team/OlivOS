@@ -38,6 +38,12 @@ def save_timeout(config):
     return float(_DEFAULT_SAVE_TIMEOUT)
 
 
+def save_budget(config, procs):
+    interval = max((proc.Proc_info.dead_interval for proc in procs
+                    if getattr(proc, 'Proc_type', None) == 'plugin'), default=0)
+    return max(save_timeout(config), interval)
+
+
 def publish(ctx, operation, phase, started_at=None, reason=None):
     data = {'operation': operation, 'phase': phase, 'started_at': started_at, 'reason': reason}
     for proc in list(ctx.procs.values()):
@@ -81,10 +87,10 @@ def request(ctx, operation, started_at=None):
             OlivOS.bootAPI.logG(3, OlivOS.L10NAPI.t('Plugin loader is already stopped; save is unavailable: {0}', name))
         else:
             plugins[name] = proc.schedule_generation
-    interval = max((ctx.procs[name].Proc_info.dead_interval for name in plugins), default=0)
+    budget = save_budget(ctx.config, (ctx.procs[name] for name in plugins))
     pending = {'id': uuid.uuid4().hex, 'operation': operation, 'started_at': started_at,
                'waiting': plugins, 'stopped': set(),
-               'deadline': time.monotonic() + max(save_timeout(ctx.config), interval),
+               'deadline': time.monotonic() + budget,
                'helper_check_at': 0.0}
     ctx.instance_lifecycle = pending
     publish(ctx, operation, 'saving', started_at)

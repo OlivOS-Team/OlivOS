@@ -182,6 +182,27 @@ def test_no_gui_skips_windows_gui_handlers(monkeypatch):
     assert ctx.procs == {}
 
 
+def test_webui_handler_receives_merged_boot_configuration(monkeypatch):
+    ctx = _ctx()
+    ctx.config['system']['save_timeout'] = 300
+    ctx.models['OlivOS_account_config'] = {'data': {'path': './conf/account.json'}}
+    ctx.queues['web_rx'] = object()
+    ctx.procs['logger'] = object()
+    captured = {}
+
+    def server(**kwargs):
+        captured.update(kwargs)
+        return object()
+
+    monkeypatch.setattr(OlivOS.webUI.serverAPI, 'server', server)
+    monkeypatch.setattr(ctx, 'start_component', lambda *args, **kwargs: None)
+    assert bootModelAPI.handle_webUI(ctx, {
+        'name': 'web', 'interval': 0.02, 'dead_interval': 1, 'rx_queue': 'web_rx',
+        'logger_proc': 'logger', 'server': {},
+    }, 'threading') is bootModelAPI.ModelResult.HANDLED
+    assert captured['boot_config'] is ctx.config
+
+
 def test_plugin_handler_disables_gui_when_no_gui(monkeypatch):
     ctx = _ctx()
     ctx.flag_no_gui = True

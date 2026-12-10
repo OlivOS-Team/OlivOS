@@ -8156,7 +8156,11 @@ async function runAction(kind, path, progress) {
     if (state.actions[kind] !== pending) return;
     pending.startedAt = result.started_at;
     if (kind === 'reload') suspendPluginPages();
-    if (kind === 'restart') watchInstanceRestart(pending).catch(notifyError);
+    if (kind === 'restart') {
+      pending.saveTimeout = result.save_timeout * 1000;
+      pending.recoveryTimeout = result.recovery_timeout * 1000;
+      watchInstanceRestart(pending).catch(notifyError);
+    }
     if (pending.result) finishAction(kind, pending.result);
   } catch (error) {
     if (state.actions[kind] !== pending) return;
@@ -8165,7 +8169,7 @@ async function runAction(kind, path, progress) {
   }
 }
 async function watchInstanceRestart(pending) {
-  let deadline = performance.now() + 120000;
+  let deadline = performance.now() + pending.saveTimeout + pending.recoveryTimeout;
   while (!pending.cancelled && state.actions.restart === pending &&
          pending.authGeneration === state.authGeneration && performance.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, 1000));
@@ -8180,7 +8184,7 @@ async function watchInstanceRestart(pending) {
         resetLogin(t('OlivOS 已恢复，请重新登录。'), 'success');
         return;
       }
-      if (health.instance_id === pending.instanceId) deadline = performance.now() + 120000;
+      if (health.instance_id === pending.instanceId) deadline = performance.now() + pending.recoveryTimeout;
     } catch {
       // The listener is temporarily unavailable while the old core is stopping.
     }
