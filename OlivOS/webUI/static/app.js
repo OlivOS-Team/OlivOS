@@ -643,7 +643,22 @@ async function api(path, options = {}, discardObsolete = null) {
       if (authMessage !== undefined && authMessage !== null) {
         message = authMessage;
       }
-      resetLogin(message);
+      let recovered = false;
+      const restart = state.actions.restart;
+      if (path !== '/api/login' && restart?.instanceId && restart.authGeneration === generation) {
+        try {
+          const healthResponse = await fetch('/api/health', { cache: 'no-store', signal: AbortSignal.timeout(3000) });
+          const health = healthResponse.ok ? await healthResponse.json() : null;
+          recovered = state.actions.restart === restart && !restart.cancelled &&
+            !!health?.instance_id && health.instance_id !== restart.instanceId;
+        } catch {
+          // 断网或同一实例认证失效仍按普通登录错误处理。
+        }
+        if (generation !== state.authGeneration) {
+          throw Object.assign(new Error(t('登录状态已改变')), { authObsolete: true });
+        }
+      }
+      resetLogin(recovered ? t('OlivOS 已恢复，请重新登录。') : message, recovered ? 'success' : 'error');
     }
     const error = new Error(message);
     error.status = response.status;
@@ -8125,14 +8140,17 @@ async function runAction(kind, path, progress) {
   state.actions[kind] = pending;
   for (const id of actionButtons(kind)) $(id).disabled = true;
   notify(progress);
-  pending.timer = setTimeout(() => {
-    if (state.actions[kind] !== pending) return;
-    clearAction(kind);
-    showActionResult(kind, t('等待操作完成超时，请查看日志确认结果。'), {
-      page: pending.page,
-      rejected: true,
-    });
-  }, 90000);
+  // 重启保存预算由实例配置决定，不能被固定的前端超时截断。
+  if (kind !== 'restart') {
+    pending.timer = setTimeout(() => {
+      if (state.actions[kind] !== pending) return;
+      clearAction(kind);
+      showActionResult(kind, t('等待操作完成超时，请查看日志确认结果。'), {
+        page: pending.page,
+        rejected: true,
+      });
+    }, 90000);
+  }
   try {
     const result = await api(path, { method: 'POST' });
     if (state.actions[kind] !== pending) return;
@@ -8147,7 +8165,7 @@ async function runAction(kind, path, progress) {
   }
 }
 async function watchInstanceRestart(pending) {
-  const deadline = performance.now() + 90000;
+  let deadline = performance.now() + 120000;
   while (!pending.cancelled && state.actions.restart === pending &&
          pending.authGeneration === state.authGeneration && performance.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, 1000));
@@ -8162,9 +8180,14 @@ async function watchInstanceRestart(pending) {
         resetLogin(t('OlivOS 已恢复，请重新登录。'), 'success');
         return;
       }
+      if (health.instance_id === pending.instanceId) deadline = performance.now() + 120000;
     } catch {
       // The listener is temporarily unavailable while the old core is stopping.
     }
+  }
+  if (state.actions.restart === pending && pending.authGeneration === state.authGeneration && !pending.cancelled) {
+    clearAction('restart');
+    showActionResult('restart', t('等待操作完成超时，请查看日志确认结果。'), { page: pending.page, rejected: true });
   }
 }
 async function onPluginsEvent(item) {

@@ -855,6 +855,32 @@ def _report(root, nonce, message):
         pass
 
 
+def _cancel_preflight(root, nonce, pending):
+    _tx_write(root, nonce, pending['transaction_id'], 'command.json', {'decision': 'cancel'})
+    try:
+        pending['process'].wait(timeout=3)
+        return
+    except subprocess.TimeoutExpired:
+        pass
+    psutil = _psutil()
+    try:
+        parent = psutil.Process(pending['launcher']['pid'])
+        if not _same_identity(pending['launcher'], {'pid': parent.pid, 'create_time': parent.create_time()}):
+            raise BooterError('Candidate preflight launcher identity changed')
+        identities = [{'pid': child.pid, 'create_time': child.create_time()}
+                      for child in parent.children(recursive=True)] + [pending['launcher']]
+        for identity in identities:
+            _signal_verified(identity, signal.SIGTERM)
+    except psutil.NoSuchProcess:
+        pass
+    except psutil.AccessDenied:
+        raise BooterError('Cannot stop the verified candidate preflight') from None
+    try:
+        pending['process'].wait(timeout=3)
+    except subprocess.TimeoutExpired:
+        raise BooterError('Cancelled candidate preflight is still running') from None
+
+
 def _serve_request(root, nonce, manifest, generation, pending, env, stopping=False):
     request = _read(root, 'core-request.json', nonce, optional=True)
     if not request or request.get('generation') != generation:
@@ -865,11 +891,11 @@ def _serve_request(root, nonce, manifest, generation, pending, env, stopping=Fal
     transaction = request.get('transaction_id')
     _tx_name(transaction, 'host.json')
     if pending and _read(root, 'cancel-' + pending['transaction_id'] + '.json', nonce, optional=True):
-        _tx_write(root, nonce, pending['transaction_id'], 'command.json', {'decision': 'cancel'})
+        _cancel_preflight(root, nonce, pending)
         pending = None
     if request.get('action') == 'cancel' or _read(root, 'cancel-' + transaction + '.json', nonce, optional=True):
         if pending and pending['transaction_id'] == transaction:
-            _tx_write(root, nonce, transaction, 'command.json', {'decision': 'cancel'})
+            _cancel_preflight(root, nonce, pending)
             pending = None
         _write(root, 'core-response.json', nonce, {'transaction_id': transaction, 'state': 'cancelled'})
         return pending
@@ -928,7 +954,7 @@ def _poll_update(root, nonce, pending):
         error = 'Timed out waiting for candidate preflight'
     else:
         return pending
-    _tx_write(root, nonce, transaction, 'command.json', {'decision': 'cancel'})
+    _cancel_preflight(root, nonce, pending)
     _write(root, 'core-response.json', nonce, {'transaction_id': transaction, 'state': 'error', 'error': error})
     return None
 
@@ -1211,6 +1237,8 @@ def _supervise(entry, argv, compiled, instance_id=None, check_ready=False):
     handlers = {}
     pending = None
     handed_off = False
+    control_failed = False
+    process = None
 
     def on_signal(signum, frame):
         stopping[0] = signum
@@ -1242,7 +1270,8 @@ def _supervise(entry, argv, compiled, instance_id=None, check_ready=False):
                     if os.name != 'nt' and _alive(status['process']):
                         _signal_verified(status['process'], stopping[0])
                     if pending:
-                        _tx_write(root, nonce, pending['transaction_id'], 'command.json', {'decision': 'cancel'})
+                        _cancel_preflight(root, nonce, pending)
+                        pending = None
                     stop_sent = True
                     stop_deadline = time.monotonic() + _STOP_TIMEOUT
                 if stop_deadline and not stop_warned and time.monotonic() >= stop_deadline:
@@ -1279,18 +1308,24 @@ def _supervise(entry, argv, compiled, instance_id=None, check_ready=False):
                 _report(root, nonce, 'Core requested update without a ready transaction; no update was applied')
                 return UPDATE_EXIT
             if pending:
-                _tx_write(root, nonce, pending['transaction_id'], 'command.json', {'decision': 'cancel'})
+                _cancel_preflight(root, nonce, pending)
                 pending = None
             if code != RESTART_EXIT or not current or status.get('exit_reason') != RESTART_EXIT:
                 return code
             restart = True
+    except (BooterError, OSError):
+        control_failed = True
+        _report(root, nonce, 'Launcher control channel failed; waiting for the core without forced kill or restart')
+        if process is not None:
+            process.wait()
+        return 1
     finally:
         for signum, handler in handlers.items():
             signal.signal(signum, handler)
-        if not handed_off and pending:
-            _tx_write(root, nonce, pending['transaction_id'], 'command.json', {'decision': 'cancel'})
+        if not handed_off and not control_failed and pending:
+            _cancel_preflight(root, nonce, pending)
         # 会话是本宿主新建的私有目录。错误/仍活着的 updater 保留供诊断，绝不删共享解包目录。
-        if not handed_off and not os.path.exists(os.path.join(root, 'booter-error.json')):
+        if not handed_off and not control_failed and not os.path.exists(os.path.join(root, 'booter-error.json')):
             live_updater = False
             for name in os.listdir(root):
                 if name.startswith('txn-'):

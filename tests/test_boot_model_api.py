@@ -69,6 +69,23 @@ def test_dispatch_unknown_type_returns_unhandled():
         bootModelAPI.ModelResult.UNHANDLED
 
 
+def test_update_worker_start_failure_releases_preparation_state(monkeypatch):
+    from OlivOS.core.boot import bootLifecycleAPI
+
+    ctx = _ctx()
+    phases = []
+    monkeypatch.setattr(bootLifecycleAPI, 'publish', lambda ctx, operation, phase, **kwargs: phases.append(phase))
+
+    def fail_start(*args, **kwargs):
+        raise RuntimeError('fixture cannot start new thread')
+
+    monkeypatch.setattr(ctx, 'start_auxiliary_task', fail_start)
+    result = bootModelAPI.handle_update_get(ctx, {'name': 'update'}, 'threading')
+    assert result is bootModelAPI.ModelResult.SKIP
+    assert ctx.update_preparing is False
+    assert phases == ['preparing', 'cancelled']
+
+
 def test_plugin_handler_skips_when_already_present():
     ctx = _ctx()
     ctx.procs['plugin'] = object()

@@ -54,6 +54,21 @@ def test_windowed_startup_failure_is_visible(tmp_path, monkeypatch, log_writable
         assert '错误日志保存失败' in dialogs[0][1]
 
 
+def test_launcher_initialization_failure_uses_startup_error_reporting(tmp_path, monkeypatch):
+    entry = Path(__file__).resolve().parents[1] / 'main.py'
+
+    def fail_bootstrap(*args, **kwargs):
+        raise PermissionError('fixture launcher session creation denied')
+
+    monkeypatch.setattr(olivos_booter, 'bootstrap', fail_bootstrap)
+    with pytest.raises(SystemExit) as result:
+        runpy.run_path(str(entry), run_name='__main__')
+    assert result.value.code == 1
+    logs = list((tmp_path / 'logfile').glob('startup-error-*.log'))
+    assert len(logs) == 1
+    assert 'fixture launcher session creation denied' in logs[0].read_text(encoding='utf-8')
+
+
 def test_windowed_import_failure_is_reported_without_olivos(tmp_path, monkeypatch):
     entry = Path(__file__).resolve().parents[1] / 'main.py'
     executable = spawn.get_executable()

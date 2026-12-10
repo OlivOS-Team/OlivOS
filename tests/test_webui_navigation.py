@@ -8476,6 +8476,9 @@ def test_recovery_notice_and_login_errors_follow_all_theme_colors(browser):
 def test_restart_and_stop_are_adjacent_and_theme_colored(browser, width):
     driver = browser.driver
     set_viewport(browser, width, 844, mobile_device=width == 320)
+    driver.execute_script('''
+        for (const id of ['dashboard-restart', 'exit']) document.getElementById(id).style.transition = 'none';
+    ''')
     themes = driver.execute_script('return OlivOSThemes.list().map(theme => theme.id)')
     for theme in themes:
         for mode in ('light', 'dark'):
@@ -8512,7 +8515,10 @@ def test_restart_and_stop_are_adjacent_and_theme_colored(browser, width):
             assert colors['color'] == colors['expected'] != colors['stopColor'], (theme, mode, width, colors)
             assert colors['background'] != colors['stopBackground'], (theme, mode, width, colors)
             assert colors['disabled'] and float(colors['disabledOpacity']) < float(colors['enabledOpacity'])
-    driver.execute_script("OlivOSThemes.apply('classic'); OlivOSThemes.setMode('light')")
+    driver.execute_script('''
+        OlivOSThemes.apply('classic'); OlivOSThemes.setMode('light');
+        for (const id of ['dashboard-restart', 'exit']) document.getElementById(id).style.removeProperty('transition');
+    ''')
 
 
 @pytest.mark.browser

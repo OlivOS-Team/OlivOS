@@ -225,6 +225,9 @@ def get_patch_config(basic_conf, patch_conf):
     ]
     for i in list_patch:
         patch_config_by_path(basic_conf, patch_conf, i)
+    system_patch = patch_conf.get('system', {})
+    if isinstance(system_patch, dict) and 'save_timeout' in system_patch:
+        res['system']['save_timeout'] = system_patch['save_timeout']
     if 'models' in basic_conf:
         for i in basic_conf['models']:
             patch_config_by_path(basic_conf, patch_conf, ['models', i])

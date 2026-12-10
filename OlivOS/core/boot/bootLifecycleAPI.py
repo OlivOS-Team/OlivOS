@@ -13,7 +13,6 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 '''
 
 import atexit
-import math
 import multiprocessing.util
 import os
 import signal
@@ -31,10 +30,10 @@ _DEFAULT_SAVE_TIMEOUT = 120
 
 
 def save_timeout(config):
-    '''整实例保存预算（秒）；basic.json 的 system.save_timeout 可覆盖默认值。'''
+    '''整实例保存预算（秒），读取合并配置中的 system.save_timeout。'''
     system = config.get('system') if isinstance(config, dict) else None
     value = system.get('save_timeout') if isinstance(system, dict) else None
-    if type(value) in (int, float) and value > 0 and math.isfinite(value):
+    if type(value) in (int, float) and 0 < value <= sys.float_info.max:
         return float(value)
     return float(_DEFAULT_SAVE_TIMEOUT)
 

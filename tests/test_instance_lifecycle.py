@@ -83,6 +83,8 @@ def test_instance_save_budget_does_not_use_short_component_dead_interval(
     ({'system': {'save_timeout': True}}, 120),
     ({'system': {'save_timeout': '60'}}, 120),
     ({'system': {'save_timeout': float('inf')}}, 120),
+    ({'system': {'save_timeout': float('nan')}}, 120),
+    ({'system': {'save_timeout': 10 ** 400}}, 120),
     ({'system': {}}, 120),
     ({}, 120),
     (None, 120),
@@ -94,6 +96,38 @@ def test_save_budget_uses_configured_timeout_with_default_fallback(monkeypatch, 
     monkeypatch.setattr(lifecycle.time, 'monotonic', lambda: 100)
     assert lifecycle.request(ctx, 'restart')
     assert ctx.instance_lifecycle['deadline'] == 100 + max(budget, 2)
+
+
+def test_instance_save_can_finish_after_thirty_seconds_with_default_budget(monkeypatch):
+    ctx = context()
+    loader = OlivOS.pluginAPI.shallow(
+        Proc_name='plugin', enable_gui=False, rx_queue=queue.Queue(), control_queue=ctx.control.control_queue,
+    )
+    loader._schedule = Mock()
+    loader._schedule.drain_state.return_value = ([], [])
+    loader.database = Mock()
+    ctx.procs['plugin'] = loader
+    clock = [100]
+    monkeypatch.setattr(lifecycle.time, 'monotonic', lambda: clock[0])
+    monkeypatch.setattr(lifecycle.booter, 'runtime_info', lambda: {'restart_supported': True})
+
+    def save(*args, **kwargs):
+        clock[0] += 45
+        return []
+
+    loader.run_plugin_func = Mock(side_effect=save)
+    assert lifecycle.request(ctx, 'restart')
+    loader._request_schedule_lifecycle('stop', loader.Proc_info.rx_queue.get_nowait().key)
+    loader._advance_schedule_lifecycle()
+    completion = ctx.control.control_queue.get_nowait()
+    assert completion.action == 'plugin_lifecycle_complete'
+    assert lifecycle.complete(ctx, completion)
+    finish = Mock()
+    monkeypatch.setattr(lifecycle, 'finish', finish)
+    lifecycle.tick(ctx)
+    finish.assert_called_once_with(ctx, ctx.instance_lifecycle)
+    assert ctx.cancelled_instance_requests == {}
+    loader.database.stop.assert_called_once()
 
 
 def test_save_timeout_cancels_without_killing_waiting_plugin(monkeypatch):

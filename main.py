@@ -102,12 +102,15 @@ def main(argv=None):
     compiled = '__compiled__' in globals()
     entry = None if compiled or getattr(sys, 'frozen', False) else (
         [sys.executable] + subprocess._args_from_interpreter_flags() + [str(Path(__file__).resolve())])
-    result = olivos_booter.bootstrap(raw_argv, entry=entry, compiled=compiled)
-    if result is not None:
-        raise SystemExit(result)
     argv = cli_argv(raw_argv)
     _preselect_language(argv)
     try:
+        result = olivos_booter.bootstrap(raw_argv, entry=entry, compiled=compiled)
+        if result is not None:
+            error = SystemExit(result)
+            error.olivos_cli = True
+            raise error
+        argv = cli_argv(raw_argv)
         import OlivOS
 
         OlivOS.bootCLIAPI.run(argv)

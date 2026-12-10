@@ -140,6 +140,127 @@ def test_restart_confirmation_cancel_and_actual_recovery(browser, live_instance)
     browser.save_screenshot(str(root / 'restart-recovered.png'))
 
 
+@pytest.mark.parametrize('health_id,kind', [('new', 'success'), ('old', 'error')])
+def test_auth_expiry_distinguishes_restart_recovery_from_other_warnings(browser, health_id, kind):
+    result = browser.execute_async_script('''
+        const healthId = arguments[0], done = arguments[arguments.length - 1];
+        const realFetch = window.fetch;
+        state.actions.restart = {cancelled: false, instanceId: 'old', authGeneration: state.authGeneration,
+          timer: null, page: state.page};
+        window.fetch = async path => path === '/api/health'
+          ? {ok: true, json: async () => ({instance_id: healthId})}
+          : {ok: false, status: 401, json: async () => ({error: 'fixture expired'})};
+        (async () => {
+          try {
+            await api('/api/status');
+          } catch (error) {
+            done({handled: error.authHandled, kind: document.getElementById('login-error').dataset.kind,
+              text: document.getElementById('login-error').textContent,
+              loginVisible: !document.getElementById('login').hidden});
+          } finally {
+            window.fetch = realFetch;
+            clearAction('restart');
+          }
+        })();
+    ''', health_id)
+    assert result == {
+        'handled': True, 'kind': kind, 'text': 'OlivOS 已恢复，请重新登录。' if kind == 'success' else '',
+        'loginVisible': True,
+    }
+
+
+def test_old_auth_failure_health_check_cannot_reset_a_new_login(browser):
+    result = browser.execute_async_script('''
+        const done = arguments[arguments.length - 1], realFetch = window.fetch;
+        let answer;
+        state.actions.restart = {cancelled: false, instanceId: 'old', authGeneration: state.authGeneration,
+          timer: null, page: state.page};
+        window.fetch = path => path === '/api/health' ? new Promise(resolve => {answer = resolve;})
+          : Promise.resolve({ok: false, status: 401, json: async () => ({error: 'fixture expired'})});
+        const checking = api('/api/status').catch(error => error);
+        setTimeout(() => {
+          clearAction('restart');
+          state.authGeneration++;
+          answer({ok: true, json: async () => ({instance_id: 'new'})});
+          checking.then(error => {
+            window.fetch = realFetch;
+            done({obsolete: error.authObsolete, loginVisible: !document.getElementById('login').hidden});
+          });
+        }, 0);
+    ''')
+    assert result == {'obsolete': True, 'loginVisible': False}
+
+
+def test_restart_wait_survives_saves_longer_than_ninety_seconds(browser):
+    result = browser.execute_async_script('''
+        const done = arguments[arguments.length - 1];
+        const realApi = api, realFetch = window.fetch, realTimer = window.setTimeout;
+        const clockDescriptor = Object.getOwnPropertyDescriptor(performance, 'now');
+        const timers = [];
+        let clock = 0, checks = 0;
+        Object.defineProperty(performance, 'now', {configurable: true, value: () => clock});
+        api = async () => ({started_at: 123});
+        window.fetch = async () => ({ok: true, json: async () => ({instance_id: ++checks < 2 ? 'old' : 'new'})});
+        window.setTimeout = (callback, delay, ...args) => {
+          if (delay === 90000) {timers.push(callback); return null;}
+          if (delay === 1000) return realTimer(() => {clock += 100000; callback();}, 0);
+          return realTimer(callback, delay, ...args);
+        };
+        state.instance = {instance_id: 'old', restart_supported: true, ready: true};
+        (async () => {
+          try {
+            await runAction('restart', '/api/restart', 'restart fixture');
+            for (const callback of timers) callback();
+            await new Promise(resolve => realTimer(resolve, 100));
+            done({timers: timers.length, checks, loginVisible: !document.getElementById('login').hidden,
+              kind: document.getElementById('login-error').dataset.kind});
+          } finally {
+            clearAction('restart');
+            api = realApi;
+            window.fetch = realFetch;
+            window.setTimeout = realTimer;
+            if (clockDescriptor) Object.defineProperty(performance, 'now', clockDescriptor);
+            else delete performance.now;
+          }
+        })();
+    ''')
+    assert result == {'timers': 0, 'checks': 2, 'loginVisible': True, 'kind': 'success'}
+
+
+def test_restart_wait_times_out_after_instance_stays_unavailable(browser):
+    result = browser.execute_async_script('''
+        const done = arguments[arguments.length - 1];
+        const realFetch = window.fetch, realTimer = window.setTimeout;
+        const clockDescriptor = Object.getOwnPropertyDescriptor(performance, 'now');
+        let clock = 0, checks = 0;
+        Object.defineProperty(performance, 'now', {configurable: true, value: () => clock});
+        window.fetch = async () => {
+          checks++;
+          if (checks > 1) throw new Error('fixture offline');
+          return {ok: true, json: async () => ({instance_id: 'old'})};
+        };
+        window.setTimeout = (callback, delay, ...args) => delay === 1000
+          ? realTimer(() => {clock += 200000; callback();}, 0) : realTimer(callback, delay, ...args);
+        const pending = {cancelled: false, instanceId: 'old', authGeneration: state.authGeneration,
+          timer: null, page: state.page};
+        state.actions.restart = pending;
+        (async () => {
+          try {
+            await watchInstanceRestart(pending);
+            done({checks, cleared: state.actions.restart === null, cancelled: pending.cancelled,
+              loginVisible: !document.getElementById('login').hidden});
+          } finally {
+            clearAction('restart');
+            window.fetch = realFetch;
+            window.setTimeout = realTimer;
+            if (clockDescriptor) Object.defineProperty(performance, 'now', clockDescriptor);
+            else delete performance.now;
+          }
+        })();
+    ''')
+    assert result == {'checks': 2, 'cleared': True, 'cancelled': True, 'loginVisible': False}
+
+
 def test_old_restart_watch_cannot_log_out_a_new_login(browser):
     result = browser.execute_async_script('''
         const done = arguments[arguments.length - 1];

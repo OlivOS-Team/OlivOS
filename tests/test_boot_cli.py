@@ -45,6 +45,21 @@ def test_main_forwards_cli_default_to_boot_cli(monkeypatch):
     assert calls == [['--no-gui']]
 
 
+def test_pip_launcher_initialization_failure_uses_startup_error_reporting(tmp_path, monkeypatch):
+    import olivos_booter
+
+    def fail_bootstrap(*args, **kwargs):
+        raise PermissionError('fixture pip launcher session creation denied')
+
+    monkeypatch.setattr(olivos_booter, 'bootstrap', fail_bootstrap)
+    with pytest.raises(SystemExit) as result:
+        bootCLIAPI.main([])
+    assert result.value.code == 1
+    logs = list((tmp_path / 'logfile').glob('startup-error-*.log'))
+    assert len(logs) == 1
+    assert 'fixture pip launcher session creation denied' in logs[0].read_text(encoding='utf-8')
+
+
 def test_parse_startup_args_defaults():
     options = bootCLIAPI.parse_startup_args([])
     assert options.basic_conf == bootCLIAPI.DEFAULT_BASIC_CONF

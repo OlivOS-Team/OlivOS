@@ -266,10 +266,10 @@ def main(argv=None):
     multiprocessing.freeze_support()
     argv = list(sys.argv[1:] if argv is None else argv)
     entry = [sys.executable] + subprocess._args_from_interpreter_flags() + ['-m', 'OlivOS']
-    result = olivos_booter.bootstrap(argv, entry=entry)
-    if result is not None:
-        _cli_exit(result)
     try:
+        result = olivos_booter.bootstrap(argv, entry=entry)
+        if result is not None:
+            _cli_exit(result)
         run(argv)
     except SystemExit as error:
         if _should_report_startup_error(error, argv):

@@ -436,7 +436,8 @@ def test_immediate_prepare_after_cancel_keeps_supervisor_and_cancels_old_helper(
     booter._write(core.root, 'core-request.json', core.nonce, request)
     monkeypatch.setattr(booter, '_popen', lambda *args, **kwargs: SimpleNamespace(pid=os.getpid()))
     pending = booter._serve_request(core.root, core.nonce, core.manifest, core.generation,
-                                    {'transaction_id': old}, os.environ)
+                                    {'transaction_id': old, 'process': SimpleNamespace(wait=lambda **kwargs: 0)},
+                                    os.environ)
     assert pending['transaction_id'] == new
     assert booter._tx_read(core.root, core.nonce, old, 'command.json')['decision'] == 'cancel'
 
@@ -932,7 +933,8 @@ def test_final_update_handoff_honors_cancel_accepted_after_last_supervisor_poll(
     current = booter._identity()
     booter._tx_write(core.root, core.nonce, transaction, 'temp-status.json',
                      {'state': 'ready', 'process': current})
-    pending = {'transaction_id': transaction, 'ready': True, 'launcher': current}
+    pending = {'transaction_id': transaction, 'ready': True, 'launcher': current,
+               'process': SimpleNamespace(wait=lambda **kwargs: 0)}
     polls = []
     generation = []
 
@@ -972,7 +974,8 @@ def test_updater_ready_identity_must_belong_to_authorized_launcher(core, monkeyp
                      {'state': 'ready', 'process': booter._identity()})
     monkeypatch.setattr(booter, '_belongs_to_launch', lambda identity, launcher: False)
     pending = {'transaction_id': transaction, 'launcher': booter._identity(), 'ready': False,
-               'process': SimpleNamespace(poll=lambda: None), 'deadline': time.monotonic() + 5}
+               'process': SimpleNamespace(poll=lambda: None, wait=lambda **kwargs: 0),
+               'deadline': time.monotonic() + 5}
     assert booter._poll_update(core.root, core.nonce, pending) is None
     assert booter._read(core.root, 'core-response.json', core.nonce)['state'] == 'error'
     assert booter._tx_read(core.root, core.nonce, transaction, 'command.json')['decision'] == 'cancel'
@@ -1062,7 +1065,8 @@ def test_ready_candidate_is_revoked_after_process_disappears(core, monkeypatch):
     booter._tx_write(core.root, core.nonce, transaction, 'temp-status.json',
                      {'state': 'ready', 'process': current})
     pending = {'transaction_id': transaction, 'ready': True, 'launcher': current,
-               'process': SimpleNamespace(poll=lambda: 1), 'deadline': time.monotonic() + 100}
+               'process': SimpleNamespace(poll=lambda: 1, wait=lambda **kwargs: 1),
+               'deadline': time.monotonic() + 100}
     monkeypatch.setattr(booter, '_belongs_to_launch', lambda *args: False)
     assert booter._poll_update(core.root, core.nonce, pending) is None
     assert booter._read(core.root, 'core-response.json', core.nonce)['state'] == 'error'
@@ -1179,6 +1183,68 @@ def test_windows_atomic_record_reader_does_not_block_replacement(core):
     thread.join(5)
     assert not errors, '\n'.join(errors)
     assert booter._read(core.root, 'stress.json', core.nonce)['count'] == 39
+
+
+@pytest.mark.parametrize('action', ['timeout', 'cancel'])
+def test_cancelled_preflight_reaps_unresponsive_candidate_without_stopping_core(core, monkeypatch, action):
+    transaction = 'b' * 32
+    directory = Path(core.root) / ('txn-' + transaction)
+    directory.mkdir()
+    booter._private(str(directory))
+    core_identity = booter._identity()
+    launcher = {'pid': 12345, 'create_time': 1.0}
+    child = SimpleNamespace(pid=12346, create_time=lambda: 2.0)
+    parent = SimpleNamespace(pid=12345, create_time=lambda: 1.0, children=lambda recursive: [child])
+    waits, signals = [], []
+
+    def wait(timeout):
+        waits.append(timeout)
+        if len(waits) == 1:
+            raise subprocess.TimeoutExpired('fixture candidate', timeout)
+        return 0
+
+    pending = {'transaction_id': transaction, 'process': SimpleNamespace(poll=lambda: None, wait=wait),
+               'launcher': launcher, 'ready': False, 'deadline': 0}
+    monkeypatch.setattr(booter, '_psutil', lambda: SimpleNamespace(Process=lambda pid: parent))
+    monkeypatch.setattr(booter, '_signal_verified', lambda identity, signum: signals.append(identity) or True)
+    if action == 'timeout':
+        assert booter._poll_update(core.root, core.nonce, pending) is None
+    else:
+        booter._write(core.root, 'core-request.json', core.nonce, {
+            'action': 'cancel', 'transaction_id': transaction,
+            'generation': core.generation, 'core': core_identity,
+        })
+        assert booter._serve_request(core.root, core.nonce, core.manifest, core.generation, pending, os.environ) is None
+    assert len(waits) == 2
+    assert signals == [{'pid': 12346, 'create_time': 2.0}, launcher]
+    assert booter._tx_read(core.root, core.nonce, transaction, 'command.json')['decision'] == 'cancel'
+
+
+@pytest.mark.parametrize('failing_record', ['core-status.json', 'core-launch.json'])
+def test_control_channel_failure_waits_for_core_and_preserves_session(core, monkeypatch, failing_record):
+    original_read, original_write = booter._read, booter._write
+    waiting = []
+    process = SimpleNamespace(pid=os.getpid(), poll=lambda: None, wait=lambda: waiting.append(True) or 0)
+
+    def read(root, name, nonce, optional=False):
+        if name == failing_record:
+            raise PermissionError('fixture control channel denied')
+        return original_read(root, name, nonce, optional=optional)
+
+    def write(root, name, nonce, values):
+        if name == failing_record:
+            raise PermissionError('fixture control channel denied')
+        return original_write(root, name, nonce, values)
+
+    monkeypatch.setattr(booter, '_new_session', lambda *args: (core.root, core.nonce, core.manifest))
+    monkeypatch.setattr(booter, '_popen', lambda *args, **kwargs: process)
+    monkeypatch.setattr(booter, '_read', read)
+    monkeypatch.setattr(booter, '_write', write)
+    monkeypatch.setattr(booter.signal, 'signal', lambda *args: None)
+    assert booter._supervise([str(core.target)], [], True) == 1
+    assert waiting == [True]
+    assert Path(core.root).is_dir()
+    assert (Path(core.root) / 'booter-error.json').is_file()
 
 
 def test_python37_syntax_and_no_package_import():

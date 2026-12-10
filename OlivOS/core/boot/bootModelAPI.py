@@ -538,11 +538,16 @@ def handle_update_get(ctx, model_conf, mode):
         return ModelResult.SKIP
     ctx.update_preparing = True
     bootAPI.bootLifecycleAPI.publish(ctx, 'update', 'preparing')
-    ctx.start_auxiliary_task(
-        model_conf['name'],
-        bootAPI.update_get_func,
-        args=(ctx.procs, model_conf, ctx.control.control_queue),
-    )
+    try:
+        ctx.start_auxiliary_task(
+            model_conf['name'],
+            bootAPI.update_get_func,
+            args=(ctx.procs, model_conf, ctx.control.control_queue),
+        )
+    except RuntimeError:
+        ctx.update_preparing = False
+        bootAPI.bootLifecycleAPI.publish(ctx, 'update', 'cancelled', reason='update_worker_unavailable')
+        return ModelResult.SKIP
     return ModelResult.HANDLED
 
 
