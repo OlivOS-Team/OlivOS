@@ -3,9 +3,6 @@
 import sys
 import os
 
-sys.path.insert(0, SPECPATH)
-from tools.build.build_identity import prepare_build_info
-
 block_cipher = None
 
 is_windows = sys.platform.startswith('win')
@@ -13,7 +10,6 @@ is_linux = sys.platform.startswith('linux')
 is_mac = sys.platform.startswith('darwin')
 is_debug = os.getenv('OLIVOS_DEBUG') == '1'
 is_cli = os.getenv('OLIVOS_CLI') == '1'
-prepare_build_info('pyinstaller', cli=is_cli, debug=is_debug, root=SPECPATH)
 
 print(
     f"is_windows: {is_windows}\n"
@@ -30,7 +26,6 @@ a = Analysis(
     datas=[],
     hiddenimports=[
         'olivos_booter',
-        'olivos_build_info',
         'websockets.legacy.auth',
         'websockets.legacy.client',
         'websockets.legacy.server',

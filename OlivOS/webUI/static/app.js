@@ -8266,7 +8266,6 @@ async function handleEvent(item) {
       latest: '检查完成，当前已是最新版本。',
       error: '检查更新失败，请检查网络连接或稍后重试。',
       unsupported: '当前运行方式不支持自更新，请按原部署方式升级。',
-      unavailable: '更新源尚未提供匹配构建或校验信息，请稍后重试。',
       busy: 'OlivOS 正在执行更新，请稍后重试。',
     };
     finishAction('update', {

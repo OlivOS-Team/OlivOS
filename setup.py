@@ -59,7 +59,7 @@ setuptools.setup(
     ],
     license='AGPLv3 License',
     packages=setuptools.find_packages(),
-    py_modules=['olivos_booter', 'olivos_build_info'],
+    py_modules=['olivos_booter'],
     include_package_data=True,
     package_data={'OlivOS.webUI': ['static/*']},
     entry_points={

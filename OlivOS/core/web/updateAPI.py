@@ -17,7 +17,6 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 import os
 import sys
 import platform
-import re
 import stat
 import threading
 from pathlib import Path, PurePosixPath
@@ -39,33 +38,20 @@ modelName = 'updateAPI'
 
 update_bat_name = 'tmp.bat'
 UPDATE_URL = 'https://api.oliva.icu/olivosver/'
-BUILD_FIELDS = ('protocol', 'os', 'arch', 'variant', 'packager', 'python_implementation',
-                'python_version', 'debug', 'layout')
 MAX_UPDATE_SIZE = 512 * 1024 * 1024
 _update_lock = threading.Lock()
 _prepared_update = None
 
 
-def select_artifact(metadata, current):
+def select_artifact(metadata, architecture):
     try:
-        artifacts = metadata['version']['OlivOS'].get('artifacts', [])
-    except (KeyError, TypeError, AttributeError) as error:
+        artifact = metadata['version']['OlivOS'][architecture]
+    except (KeyError, TypeError) as error:
         raise ValueError('invalid update index') from error
-    if not isinstance(artifacts, list):
-        raise ValueError('invalid update artifact list')
-    if not current:
-        return None
-    matching = []
-    for artifact in artifacts:
-        if not isinstance(artifact, dict) or not isinstance(artifact.get('build'), dict):
-            continue
-        build = artifact['build']
-        if all(field in current and build.get(field) == current[field] for field in BUILD_FIELDS):
-            if type(build.get('svn')) is not int or not isinstance(build.get('version'), str):
-                raise ValueError('invalid update version')
-            validate_artifact(artifact)
-            matching.append(artifact)
-    return max(matching, key=lambda item: item['build']['svn']) if matching else None
+    if not isinstance(artifact, dict) or type(artifact.get('svn')) is not int:
+        raise ValueError('invalid update version')
+    validate_artifact(artifact)
+    return artifact
 
 
 def validate_artifact(artifact):
@@ -73,22 +59,14 @@ def validate_artifact(artifact):
     if not isinstance(path, str):
         raise ValueError('invalid update URL')
     url = urlsplit(path)
-    name = artifact.get('executable', '')
     if url.scheme != 'https' or not url.hostname or url.username or url.password:
         raise ValueError('invalid update URL')
-    if (not isinstance(name, str) or not name or name in ('.', '..')
-            or '/' in name or '\\' in name or ':' in name):
-        raise ValueError('invalid update executable')
-    for field in ('sha256', 'executable_sha256'):
-        if not isinstance(artifact.get(field), str) or not re.fullmatch(r'[0-9a-fA-F]{64}', artifact[field]):
-            raise ValueError('missing update integrity information')
 
 
 def download_artifact(artifact, directory):
     validate_artifact(artifact)
     directory = Path(directory)
     archive_path = directory / 'download.zip'
-    digest = hashlib.sha256()
     total = 0
     with req.get(artifact['path'], stream=True, timeout=30) as response:
         response.raise_for_status()
@@ -99,26 +77,17 @@ def download_artifact(artifact, directory):
                 total += len(chunk)
                 if total > MAX_UPDATE_SIZE:
                     raise ValueError('update archive is too large')
-                digest.update(chunk)
                 output.write(chunk)
-    if digest.hexdigest() != artifact['sha256'].lower():
-        raise ValueError('update archive integrity check failed')
-    candidate = directory / artifact['executable']
+    names = ('OlivOS.exe', 'OlivOS_debug.exe') if platform.system() == 'Windows' else ('OlivOS', 'OlivOS.bin')
     with zipfile.ZipFile(archive_path) as archive:
-        members = [item for item in archive.infolist()
-                   if str(PurePosixPath(item.filename)) == artifact['executable']]
+        members = [item for item in archive.infolist() if str(PurePosixPath(item.filename)) in names]
         if len(members) != 1 or members[0].is_dir() or members[0].file_size > MAX_UPDATE_SIZE:
             raise ValueError('update executable is missing or invalid')
         if stat.S_ISLNK(members[0].external_attr >> 16):
             raise ValueError('update executable is a symbolic link')
+        candidate = directory / PurePosixPath(members[0].filename).name
         with archive.open(members[0]) as source, candidate.open('wb') as output:
             shutil.copyfileobj(source, output)
-    with candidate.open('rb') as source:
-        digest = hashlib.sha256()
-        for chunk in iter(lambda: source.read(1024 * 1024), b''):
-            digest.update(chunk)
-    if digest.hexdigest() != artifact['executable_sha256'].lower():
-        raise ValueError('update executable integrity check failed')
     candidate.chmod(0o700)
     archive_path.unlink()
     return str(candidate)
@@ -148,15 +117,14 @@ def OlivOSUpdateGet(logger_proc, flagChackOnly=False, control_queue=None):
             metadata = GETHttpJson2Dict(UPDATE_URL)
             if metadata is None:
                 raise ValueError('update API is unavailable')
-            artifact = select_artifact(metadata, info['build'])
-            status = 'unavailable' if artifact is None else 'latest'
-            if artifact is not None and artifact['build']['svn'] > OlivOS.infoAPI.OlivOS_SVN:
+            artifact = select_artifact(metadata, platform.architecture()[0])
+            status = 'latest'
+            if artifact['svn'] > OlivOS.infoAPI.OlivOS_SVN:
                 status = 'available'
                 if not flagChackOnly:
                     directory = olivos_booter.new_update_directory()
                     candidate = download_artifact(artifact, directory)
-                    _prepared_update = olivos_booter.prepare_update(
-                        candidate, artifact['executable_sha256'].lower(), artifact['build'])
+                    _prepared_update = olivos_booter.prepare_update(candidate)
                     result = True
             logger_proc.log(2, L10NAPI.t('OlivOS update check result: {0}', status))
     except (OSError, ValueError, RuntimeError, req.RequestException, zipfile.BadZipFile) as error:

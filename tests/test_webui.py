@@ -1422,6 +1422,7 @@ def test_account_reads_are_quiet_and_still_detect_external_changes(client, host,
 @pytest.mark.parametrize('system, version, expected', [
     ('Windows', OlivOS.infoAPI.OlivOS_SVN + 1, 'available'),
     ('Windows', OlivOS.infoAPI.OlivOS_SVN, 'latest'),
+    ('Windows', 300, 'latest'),
     ('Windows', None, 'error'),
     ('Windows', 'invalid', 'error'),
     ('Linux', None, 'error'),
@@ -1429,15 +1430,11 @@ def test_account_reads_are_quiet_and_still_detect_external_changes(client, host,
 ])
 def test_update_checks_report_the_actual_result(host, monkeypatch, system, version, expected):
     updater = OlivOS.updateAPI
-    build = dict(protocol=1, os=system, arch='x86_64', variant='gui', packager='pyinstaller',
-                 python_implementation='CPython', python_version='3.11', debug=False, layout='onefile')
-    monkeypatch.setattr(updater.olivos_booter, 'runtime_info', lambda: {'update_supported': True, 'build': build})
+    monkeypatch.setattr(updater.platform, 'system', lambda: system)
+    monkeypatch.setattr(updater.platform, 'architecture', lambda: ('64bit', ''))
+    monkeypatch.setattr(updater.olivos_booter, 'runtime_info', lambda: {'update_supported': True})
     monkeypatch.setattr(updater, 'GETHttpJson2Dict', lambda url: None if version is None else {
-        'version': {'OlivOS': {'artifacts': [{
-            'build': dict(build, svn=version, version='fixture'),
-            'path': 'https://example.invalid/update.zip', 'sha256': 'a' * 64,
-            'executable': 'OlivOS.exe', 'executable_sha256': 'b' * 64,
-        }]}},
+        'version': {'OlivOS': {'64bit': {'svn': version, 'path': 'https://example.invalid/update.zip'}}},
     })
     before = time.time()
     assert updater.OlivOSUpdateGet(host, flagChackOnly=True, control_queue=host.Proc_info.control_queue) is False

@@ -152,7 +152,7 @@ Issues = "https://github.com/OlivOS-Team/OlivOS/issues"
 olivos = "OlivOS.core.boot.bootCLIAPI:main"
 
 [tool.setuptools]
-py-modules = ["olivos_booter", "olivos_build_info"]
+py-modules = ["olivos_booter"]
 
 [tool.black]
 line-length = 120

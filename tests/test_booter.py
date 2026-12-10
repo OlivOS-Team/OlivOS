@@ -2,7 +2,6 @@
 """只运行假核心/假发行物；不 import OlivOS，不访问真实 bot 安装。"""
 
 import ast
-import hashlib
 import json
 import os
 import shutil
@@ -19,11 +18,6 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 import olivos_booter as booter  # noqa: E402
 
-BUILD = {'protocol': 1, 'os': 'Windows', 'arch': 'x86_64', 'variant': 'gui', 'packager': 'pyinstaller',
-         'python_implementation': 'CPython', 'python_version': '3.11', 'debug': False,
-         'version': 'old', 'svn': 1, 'layout': 'onefile'}
-NEW_BUILD = dict(BUILD, version='new', svn=2)
-
 
 @pytest.fixture(autouse=True)
 def isolated_installation(tmp_path, monkeypatch):
@@ -38,7 +32,6 @@ def isolated_installation(tmp_path, monkeypatch):
 
 @pytest.fixture
 def core(tmp_path, monkeypatch):
-    monkeypatch.setattr(booter, '_build', lambda: dict(BUILD))
     monkeypatch.setattr(booter, '_container', lambda: False)
     target = tmp_path / 'installed.exe'
     target.write_bytes(b'old')
@@ -59,7 +52,7 @@ def candidate():
     directory = Path(booter.new_update_directory())
     path = directory / 'new.exe'
     path.write_bytes(b'new')
-    return path, hashlib.sha256(b'new').hexdigest()
+    return path
 
 
 @pytest.mark.parametrize('explicit,compiled,frozen,expected', [
@@ -279,47 +272,44 @@ def test_symlink_candidate_rejected(core, tmp_path):
         pytest.skip('Windows account cannot create symbolic links')
     booter.mark_ready()
     with pytest.raises(booter.BooterError, match='Links'):
-        booter.prepare_update(path, hashlib.sha256(b'new').hexdigest(), NEW_BUILD)
+        booter.prepare_update(path)
     assert booter._CONTEXT['pending'] is None
-
-
-def test_replaced_installed_file_cannot_become_the_ready_core_backup(core):
-    path, digest = candidate()
-    booter.mark_ready()
-    core.target.write_bytes(b'unstarted replacement')
-    with pytest.raises(booter.BooterError, match='changed since the core launch'):
-        booter.prepare_update(path, digest, NEW_BUILD)
-    assert booter._CONTEXT['pending'] is None
-    assert not Path(str(core.target) + '.bak').exists()
 
 
 def test_prepare_requires_ready_and_does_not_exit(core):
-    path, digest = candidate()
+    path = candidate()
     with pytest.raises(booter.BooterError, match='report ready'):
-        booter.prepare_update(path, digest, NEW_BUILD)
+        booter.prepare_update(path)
     assert booter._CONTEXT['pending'] is None
     assert core.target.read_bytes() == b'old'
 
 
-@pytest.mark.parametrize('mutation,expected', [
-    ({'sha256': '0' * 64}, 'SHA-256'), ({'sha256': 'BAD'}, 'SHA-256'),
-    ({'target_build': dict(NEW_BUILD, arch='arm64')}, 'incompatible'),
-    ({'target_build': BUILD}, 'newer'), ({'target_build': {}}, 'identity'),
+@pytest.mark.parametrize('invalid,exception,expected', [
+    ('missing', FileNotFoundError, r'new\.exe'),
+    ('directory', booter.BooterError, 'regular file'),
+    ('locked', booter.BooterError, 'update lock'),
 ])
-def test_prepare_precheck_failure_does_not_exit(core, mutation, expected):
-    path, digest = candidate()
+def test_candidate_file_and_lock_precheck_failure_keeps_core_alive(core, invalid, exception, expected):
+    path = candidate()
     booter.mark_ready()
-    values = dict(candidate=path, sha256=digest, target_build=NEW_BUILD)
-    values.update(mutation)
-    with pytest.raises(booter.BooterError, match=expected):
-        booter.prepare_update(**values)
+    if invalid in ('missing', 'directory'):
+        path.unlink()
+        if invalid == 'directory':
+            path.mkdir()
+    else:
+        Path(str(core.target) + '.olivos-update-lock').write_text('existing update')
+    with pytest.raises(exception, match=expected):
+        booter.prepare_update(path)
     assert booter._CONTEXT['pending'] is None
+    assert booter.runtime_info()['managed']
+    assert booter._read(core.root, 'core-request.json', core.nonce, optional=True) is None
     assert core.target.read_bytes() == b'old'
+    assert not Path(str(core.target) + '.bak').exists()
 
 
 @pytest.mark.parametrize('race', ['waiting', 'timeout'])
 def test_old_preparation_waiter_never_cancels_its_retry(core, monkeypatch, race):
-    path, digest = candidate()
+    path = candidate()
     booter.mark_ready()
     context = booter._CONTEXT
     retry = 'd' * 32
@@ -345,7 +335,7 @@ def test_old_preparation_waiter_never_cancels_its_retry(core, monkeypatch, race)
     monkeypatch.setattr(booter.time, 'monotonic', clock)
     monkeypatch.setattr(booter.time, 'sleep', lambda delay: None)
     with pytest.raises(booter.BooterError, match='cancelled' if race == 'waiting' else 'Timed out'):
-        booter.prepare_update(path, digest, NEW_BUILD)
+        booter.prepare_update(path)
     assert context['pending'] == retry
     assert booter._read(core.root, 'cancel-' + retry + '.json', core.nonce, optional=True) is None
 
@@ -355,37 +345,37 @@ def test_candidate_outside_known_stage_rejected(core, tmp_path):
     path.write_bytes(b'new')
     booter.mark_ready()
     with pytest.raises(booter.BooterError, match='outside'):
-        booter.prepare_update(path, hashlib.sha256(b'new').hexdigest(), NEW_BUILD)
+        booter.prepare_update(path)
     unregistered = Path(core.root) / 'stage-not-registered'
     unregistered.mkdir()
     booter._private(str(unregistered))
     path = unregistered / 'candidate.exe'
     path.write_bytes(b'new')
     with pytest.raises(booter.BooterError, match='missing'):
-        booter.prepare_update(path, hashlib.sha256(b'new').hexdigest(), NEW_BUILD)
+        booter.prepare_update(path)
 
 
 def test_stage_owner_and_write_permission_precheck(core, monkeypatch):
-    path, digest = candidate()
+    path = candidate()
     booter.mark_ready()
     stage_name = os.path.join(path.parent.name, 'stage.json')
     booter._write(core.root, stage_name, core.nonce, {'owner': dict(booter._identity(), create_time=1)})
     with pytest.raises(booter.BooterError, match='different core'):
-        booter.prepare_update(path, digest, NEW_BUILD)
+        booter.prepare_update(path)
     booter._write(core.root, stage_name, core.nonce, {'owner': booter._identity()})
     monkeypatch.setattr(os, 'access', lambda *args: False)
     with pytest.raises(booter.BooterError, match='writable'):
-        booter.prepare_update(path, digest, NEW_BUILD)
+        booter.prepare_update(path)
 
 
 def test_candidate_startup_precheck_error_keeps_core_alive(core, monkeypatch):
-    path, digest = candidate()
+    path = candidate()
     booter.mark_ready()
     errors = []
 
     def prepare():
         try:
-            booter.prepare_update(path, digest, NEW_BUILD)
+            booter.prepare_update(path)
         except booter.BooterError as error:
             errors.append(str(error))
 
@@ -430,9 +420,9 @@ def test_immediate_prepare_after_cancel_keeps_supervisor_and_cancels_old_helper(
     booter._private(str(directory))
     booter._CONTEXT['pending'] = old
     assert booter.cancel_update()
-    path, digest = candidate()
+    path = candidate()
     request = {'action': 'prepare', 'transaction_id': new, 'generation': core.generation,
-               'candidate': str(path), 'sha256': digest, 'target_build': NEW_BUILD, 'core': booter._identity()}
+               'candidate': str(path), 'core': booter._identity()}
     booter._write(core.root, 'core-request.json', core.nonce, request)
     monkeypatch.setattr(booter, '_popen', lambda *args, **kwargs: SimpleNamespace(pid=os.getpid()))
     pending = booter._serve_request(core.root, core.nonce, core.manifest, core.generation,
@@ -478,7 +468,7 @@ def test_source_and_docker_do_not_support_self_update(core, monkeypatch):
 def test_frozen_environment_uses_public_pyinstaller_flags_without_private_changes():
     env = {'_PYI_ARCHIVE_FILE': 'private', '_PYI_PARENT_PROCESS_LEVEL': '2', 'SECRET': 'not-logged',
            'LD_LIBRARY_PATH': 'unpacked', 'LD_LIBRARY_PATH_ORIG': 'original'}
-    result = booter._launch_env(env, temporary=True, independent=True, build=BUILD)
+    result = booter._launch_env(env, temporary=True, independent=True, packager='pyinstaller')
     assert result['PYINSTALLER_RESET_ENVIRONMENT'] == '1'
     assert result['PYINSTALLER_SUPPRESS_SPLASH_SCREEN'] == '1'
     assert result['_PYI_ARCHIVE_FILE'] == 'private' and result['_PYI_PARENT_PROCESS_LEVEL'] == '2'
@@ -489,9 +479,9 @@ def test_frozen_environment_uses_public_pyinstaller_flags_without_private_change
 @pytest.mark.parametrize('original', [None, '0', '1'])
 def test_formal_core_restores_splash_setting_after_temporary_launches(original):
     env = {} if original is None else {'PYINSTALLER_SUPPRESS_SPLASH_SCREEN': original}
-    temporary = booter._launch_env(env, temporary=True, independent=True, build=BUILD)
-    takeover = booter._launch_env(temporary, temporary=True, independent=True, build=BUILD)
-    core_env = booter._launch_env(takeover, independent=True, build=BUILD)
+    temporary = booter._launch_env(env, temporary=True, independent=True, packager='pyinstaller')
+    takeover = booter._launch_env(temporary, temporary=True, independent=True, packager='pyinstaller')
+    core_env = booter._launch_env(takeover, independent=True, packager='pyinstaller')
     assert core_env.get('PYINSTALLER_SUPPRESS_SPLASH_SCREEN') == original
     assert booter._SPLASH_ENV not in core_env
     assert env.get('PYINSTALLER_SUPPRESS_SPLASH_SCREEN') == original
@@ -500,18 +490,21 @@ def test_formal_core_restores_splash_setting_after_temporary_launches(original):
 def test_nuitka_independent_launch_removes_only_confirmed_parent_environment():
     env = {'NUITKA_ONEFILE_PARENT': '42', 'NUITKA_ONEFILE_START': 'time', 'NUITKA_ONEFILE_DIRECTORY': 'old',
            'NUITKA_ORIGINAL_ARGV0': 'old.exe', 'KEEP': 'yes'}
-    result = booter._launch_env(env, independent=True, build=dict(BUILD, packager='nuitka'))
-    assert result == {'KEEP': 'yes'}
+    result = booter._launch_env(env, independent=True, packager='nuitka')
+    assert result == {'KEEP': 'yes', 'PYINSTALLER_RESET_ENVIRONMENT': '1'}
 
 
-def test_windows_temporary_gui_has_no_extra_console(monkeypatch):
+@pytest.mark.parametrize('temporary,gui', [(True, False), (False, True), (False, False)])
+def test_windows_temporary_or_gui_launch_has_no_extra_console(monkeypatch, temporary, gui):
     calls = []
+    if gui:
+        monkeypatch.setattr(sys, 'stdout', None)
     monkeypatch.setattr(subprocess, 'Popen', lambda command, **kwargs: calls.append((command, kwargs)))
-    booter._popen([sys.executable], os.getcwd(), {}, temporary=True, build=BUILD)
+    booter._popen([sys.executable], os.getcwd(), {}, temporary=temporary)
     options = calls[0][1]
     assert options['shell'] is False
     if os.name == 'nt':
-        assert options['creationflags'] & subprocess.CREATE_NO_WINDOW
+        assert bool(options['creationflags'] & subprocess.CREATE_NO_WINDOW) == (temporary or gui)
         assert options['creationflags'] & subprocess.CREATE_NEW_PROCESS_GROUP
     else:
         assert options['start_new_session'] is True
@@ -522,8 +515,7 @@ def install_host(tmp_path, old=b'old', new=b'new'):
     target.write_bytes(old)
     staged = tmp_path / 'candidate.exe'
     staged.write_bytes(new)
-    return {'target': str(target), 'candidate': str(staged), 'sha256': hashlib.sha256(new).hexdigest(),
-            'old_hash': hashlib.sha256(old).hexdigest(), 'transaction_id': 'c' * 32}
+    return {'target': str(target), 'candidate': str(staged), 'transaction_id': 'c' * 32}
 
 
 def test_single_backup_is_preserved_across_updates_without_rollback(tmp_path):
@@ -532,9 +524,7 @@ def test_single_backup_is_preserved_across_updates_without_rollback(tmp_path):
     assert Path(host['target']).read_bytes() == b'new'
     backup = Path(host['target'] + '.bak')
     assert backup.read_bytes() == b'old'
-    host['old_hash'] = hashlib.sha256(b'new').hexdigest()
     Path(host['candidate']).write_bytes(b'next')
-    host['sha256'] = hashlib.sha256(b'next').hexdigest()
     booter._install(host)
     assert backup.read_bytes() == b'new'
     assert Path(host['target']).read_bytes() == b'next'
@@ -579,18 +569,9 @@ def test_failed_replacement_does_not_restore_or_retry(tmp_path, monkeypatch):
     assert not list(tmp_path.glob('.olivos-candidate-*'))
 
 
-def test_changed_candidate_and_target_are_not_replaced(tmp_path):
-    host = install_host(tmp_path)
-    Path(host['candidate']).write_bytes(b'changed')
-    with pytest.raises(booter.BooterError, match='changed'):
-        booter._install(host)
-    assert Path(host['target']).read_bytes() == b'old'
-    assert not Path(host['target'] + '.bak').exists()
-
-
 def test_transaction_cleanup_never_deletes_other_stages_or_shared_resources(core, tmp_path, monkeypatch):
-    path, digest = candidate()
-    untouched, unused = candidate()
+    path = candidate()
+    untouched = candidate()
     shared = tmp_path / 'resource'
     shared.mkdir()
     (shared / 'keep').write_text('keep')
@@ -648,7 +629,6 @@ def test_unknown_target_occupant_blocks_replacement(monkeypatch):
 
 
 HELPER = r'''
-import hashlib
 import json
 import os
 import sys
@@ -668,7 +648,6 @@ if argv[:1] == ['--dist']:
 original_popen = b._popen
 if dist:
     b._container = lambda: False
-    b._build = lambda: dict(NEW_BUILD if Path(dist).read_bytes() == b'new' else BUILD)
     def fake_distribution(command, cwd, env, **kwargs):
         assert command[0] != sys.executable
         return original_popen([sys.executable, __file__, '--dist', command[0]] + command[1:], cwd, env, **kwargs)
@@ -715,13 +694,13 @@ if code is not None:
 assert b.runtime_info()['managed']
 assert 'OlivOS' not in sys.modules
 if dist:
-    if b._build()['svn'] == 1:
+    if Path(dist).read_bytes() == b'old':
         b.mark_ready()
         directory = Path(b.new_update_directory())
         staged = directory / 'candidate.exe'
         staged.write_bytes(b'new')
         event('old_ready', stage=str(directory))
-        result = b.prepare_update(staged, hashlib.sha256(b'new').hexdigest(), NEW_BUILD)
+        result = b.prepare_update(staged)
         event('prepared', transaction=result['transaction_id'])
         if os.environ.get('TEST_CANCEL'):
             assert b.cancel_update()
@@ -759,8 +738,7 @@ else:
 
 def helper_program(tmp_path):
     path = tmp_path / 'fake_core.py'
-    path.write_text('REPO = %r\nBUILD = %r\nNEW_BUILD = %r\n' % (str(REPO), BUILD, NEW_BUILD) + HELPER,
-                    encoding='utf-8')
+    path.write_text('REPO = %r\n' % str(REPO) + HELPER, encoding='utf-8')
     return path
 
 
@@ -982,7 +960,7 @@ def test_updater_ready_identity_must_belong_to_authorized_launcher(core, monkeyp
 
 
 def test_transaction_cannot_redirect_installed_target(core, tmp_path):
-    path, digest = candidate()
+    path = candidate()
     transaction = 'f' * 32
     directory = Path(core.root) / ('txn-' + transaction)
     directory.mkdir()
@@ -990,7 +968,7 @@ def test_transaction_cannot_redirect_installed_target(core, tmp_path):
     host = {'target': str(tmp_path / 'unrelated.exe'), 'entry': core.manifest['entry'],
             'cwd': core.manifest['cwd'], 'old_outer': [], 'generation': core.generation,
             'core_launcher': booter._identity(), 'core': booter._identity(),
-            'old_parent': core.manifest['parent'], 'candidate': str(path), 'target_build': NEW_BUILD}
+            'old_parent': core.manifest['parent'], 'candidate': str(path)}
     booter._tx_write(core.root, core.nonce, transaction, 'host.json', host)
     with pytest.raises(booter.BooterError, match='paths or process identities'):
         booter._authenticate_transaction(transaction, 'temp-launch.json', str(path))
@@ -999,13 +977,13 @@ def test_transaction_cannot_redirect_installed_target(core, tmp_path):
 
 @pytest.mark.parametrize('cleanup_error', [False, True])
 def test_takeover_ack_precedes_temporary_bootloader_wait_and_cleanup(core, monkeypatch, cleanup_error):
-    path, digest = candidate()
+    path = candidate()
     transaction = 'e' * 32
     directory = Path(core.root) / ('txn-' + transaction)
     directory.mkdir()
     booter._private(str(directory))
     current = booter._identity()
-    host = {'transaction_id': transaction, 'argv': ['--noblock'], 'sha256': digest}
+    host = {'transaction_id': transaction, 'argv': ['--noblock']}
     temporary = dict(current, pid=current['pid'] + 1)
     outer = dict(current, pid=current['pid'] + 2)
     booter._tx_write(core.root, core.nonce, transaction, 'temp-status.json',
@@ -1096,6 +1074,7 @@ def test_permission_preservation_failure_is_reported_before_old_core_stops(core,
     ('commit', 0, False), ('commit', 0, True), (None, 1, False),
 ])
 def test_commit_written_before_host_exit_is_read_again(core, monkeypatch, decision, expected, cleanup_warning):
+    monkeypatch.setattr(sys, 'frozen', True, raising=False)
     transaction = 'c' * 32
     directory = Path(core.root) / ('txn-' + transaction)
     directory.mkdir()
@@ -1103,7 +1082,7 @@ def test_commit_written_before_host_exit_is_read_again(core, monkeypatch, decisi
     current = booter._identity()
     host = {'old_parent': current, 'core': dict(current, pid=current['pid'] + 1),
             'core_launcher': current, 'old_outer': [], 'target': str(core.target),
-            'target_build': NEW_BUILD, 'entry': [str(core.target)], 'argv': ['--noblock'],
+            'entry': [str(core.target)], 'argv': ['--noblock'],
             'cwd': str(core.target.parent)}
     monkeypatch.setattr(booter, '_authenticate_transaction', lambda *args: (core.root, core.nonce, host, {}))
     monkeypatch.setattr(booter, '_check_candidate', lambda *args: None)
@@ -1149,19 +1128,6 @@ def test_commit_written_before_host_exit_is_read_again(core, monkeypatch, decisi
         assert launches[0]['PYINSTALLER_SUPPRESS_SPLASH_SCREEN'] == '1'
         if cleanup_warning:
             assert reports == ['fixture lock cleanup warning']
-
-
-@pytest.mark.parametrize('packager', ['pyinstaller', 'nuitka'])
-@pytest.mark.parametrize('variant', ['gui', 'cli', 'console'])
-@pytest.mark.parametrize('debug', [False, True])
-@pytest.mark.parametrize('python_version', ['3.7', '3.11'])
-def test_build_matrix_preflight_includes_cli_gui_debug_and_old_python(core, packager, variant, debug, python_version):
-    path, digest = candidate()
-    build = dict(BUILD, packager=packager, variant=variant, debug=debug, python_version=python_version)
-    manifest = dict(core.manifest, build=build)
-    request = {'candidate': str(path), 'sha256': digest, 'core': booter._identity(),
-               'target_build': dict(build, svn=2, version='new')}
-    assert booter._check_candidate(core.root, core.nonce, manifest, request) == booter._path(path.parent)
 
 
 def test_windows_atomic_record_reader_does_not_block_replacement(core):

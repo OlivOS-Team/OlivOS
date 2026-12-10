@@ -12,7 +12,6 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 @Desc      :   独立于 OlivOS 包的启动、主动重启及单文件更新事务
 '''
 
-import hashlib
 import hmac
 import json
 import math
@@ -43,34 +42,16 @@ _READY_TIMEOUT = 120.0
 _STOP_TIMEOUT = 30.0
 _CONTEXT = None
 _API_LOCK = threading.RLock()
-_BUILD_KEYS = ('protocol', 'os', 'arch', 'variant', 'packager', 'python_implementation',
-               'python_version', 'debug', 'version', 'svn', 'layout')
-_COMPAT_KEYS = tuple(key for key in _BUILD_KEYS if key not in ('version', 'svn'))
 
 
 class BooterError(RuntimeError):
     """可向用户显示的事务错误；不包含环境、凭据或完整启动命令。"""
 
 
-def _build():
-    try:
-        from olivos_build_info import BUILD_INFO
-        return dict(BUILD_INFO)
-    except (ImportError, TypeError, ValueError):
-        return {}
-
-
-def _valid_build(build):
-    return (isinstance(build, dict) and all(key in build for key in _BUILD_KEYS)
-            and type(build['protocol']) is int and build['protocol'] == 1
-            and build['os'] in ('Windows', 'Linux', 'Darwin')
-            and build['arch'] in ('x86_64', 'arm64', 'x86')
-            and build['variant'] in ('gui', 'cli', 'console')
-            and build['packager'] in ('pyinstaller', 'nuitka')
-            and isinstance(build['python_implementation'], str) and bool(build['python_implementation'])
-            and isinstance(build['python_version'], str) and bool(build['python_version'])
-            and type(build['debug']) is bool and isinstance(build['version'], str)
-            and type(build['svn']) is int and build['layout'] == 'onefile')
+def _packager(compiled=False):
+    if compiled or '__compiled__' in globals():
+        return 'nuitka'
+    return 'pyinstaller' if getattr(sys, 'frozen', False) else None
 
 
 def _psutil():
@@ -479,7 +460,7 @@ def _entry(entry, compiled):
         return command
     if compiled or getattr(sys, 'frozen', False):
         # Nuitka onefile 的 sys.argv[0] 是发行物；sys.executable 可能指向解包内部程序。
-        executable = sys.argv[0] if compiled or _build().get('packager') == 'nuitka' else sys.executable
+        executable = sys.argv[0] if compiled else sys.executable
         executable = os.path.abspath(executable)
         if not os.path.isfile(executable):
             raise BooterError('Cannot locate the original distribution executable; supply entry explicitly')
@@ -505,10 +486,10 @@ def _entry(entry, compiled):
     return [sys.executable] + subprocess._args_from_interpreter_flags() + [os.path.abspath(sys.argv[0])]
 
 
-def _launch_env(env, temporary=False, independent=False, build=None):
+def _launch_env(env, temporary=False, independent=False, packager=None):
     result = dict(env)
-    build = _build() if build is None else build
-    if build.get('packager') == 'pyinstaller':
+    packager = _packager() if packager is None else packager
+    if packager in ('pyinstaller', 'nuitka'):
         # 公共 PyInstaller 6 开关；5.x bootloader 在运行 Python 前已自行清除 _MEIPASS2。
         # 不读写任何私有 _PYI_*：pyinstaller.org/en/stable/advanced-topics.html
         if independent:
@@ -522,13 +503,13 @@ def _launch_env(env, temporary=False, independent=False, build=None):
                 result.pop('PYINSTALLER_SUPPRESS_SPLASH_SCREEN', None)
             else:
                 result['PYINSTALLER_SUPPRESS_SPLASH_SCREEN'] = original
-        if independent and os.name != 'nt':
+        if packager == 'pyinstaller' and independent and os.name != 'nt':
             for name in ('LD_LIBRARY_PATH', 'LIBPATH'):
                 if name + '_ORIG' in result:
                     result[name] = result[name + '_ORIG']
                 else:
                     result.pop(name, None)
-    elif build.get('packager') == 'nuitka':
+    if packager == 'nuitka' or independent:
         # 2.8.10 OnefileBootstrap.c 的 DLL mode 按此值识别复用旧 parent；独立实例必须清除。
         for name in ('NUITKA_ONEFILE_PARENT', 'NUITKA_ONEFILE_START', 'NUITKA_ONEFILE_DIRECTORY',
                      'NUITKA_ORIGINAL_ARGV0'):
@@ -536,11 +517,11 @@ def _launch_env(env, temporary=False, independent=False, build=None):
     return result
 
 
-def _popen(command, cwd, env, temporary=False, build=None):
+def _popen(command, cwd, env, temporary=False):
     options = {'cwd': cwd, 'env': env, 'shell': False}
     if os.name == 'nt':
         options['creationflags'] = subprocess.CREATE_NEW_PROCESS_GROUP
-        if temporary or (build or {}).get('variant') == 'gui':
+        if temporary or sys.stdout is None:
             options['creationflags'] |= subprocess.CREATE_NO_WINDOW
     else:
         options['start_new_session'] = True
@@ -610,7 +591,7 @@ def runtime_info():
     return {'managed': bool(context), 'ready': bool(context and context.get('ready')),
             'restart_supported': bool(context),
             'update_supported': bool(context and context['manifest']['update_supported']),
-            'build': _build(), 'instance_id': context['manifest']['id'] if context else None,
+            'instance_id': context['manifest']['id'] if context else None,
             'recovery_timeout': _READY_TIMEOUT}
 
 
@@ -647,17 +628,6 @@ def new_update_directory():
     return directory
 
 
-def _hash(path):
-    info = _no_links(path)
-    if not stat.S_ISREG(info.st_mode):
-        raise BooterError('The candidate must be a regular file')
-    digest = hashlib.sha256()
-    with open(path, 'rb') as stream:
-        for block in iter(lambda: stream.read(1024 * 1024), b''):
-            digest.update(block)
-    return digest.hexdigest()
-
-
 def _stage(root, candidate, nonce, owner):
     candidate = _inside(root, candidate)
     relative = os.path.relpath(candidate, root)
@@ -675,25 +645,13 @@ def _stage(root, candidate, nonce, owner):
 def _check_candidate(root, nonce, manifest, request):
     if not manifest['update_supported']:
         raise BooterError('Self-update is not supported by this distribution or container')
-    target_build = request.get('target_build')
-    if not _valid_build(target_build) or not _valid_build(manifest['build']):
-        raise BooterError('The candidate has no supported build identity')
-    if any(target_build[key] != manifest['build'][key] for key in _COMPAT_KEYS):
-        raise BooterError('Candidate build is incompatible with this distribution')
-    if target_build['svn'] <= manifest['build']['svn']:
-        raise BooterError('Candidate is not a newer build')
-    digest = request.get('sha256')
-    if not isinstance(digest, str) or len(digest) != 64 or any(char not in '0123456789abcdef' for char in digest):
-        raise BooterError('A lowercase SHA-256 digest is required')
     candidate = _inside(root, request['candidate'])
     directory = _stage(root, candidate, nonce, request['core'])
-    if _path(candidate) == _path(manifest['target']) or _hash(candidate) != digest:
-        raise BooterError('Candidate SHA-256 verification failed')
+    if _path(candidate) == _path(manifest['target']) or not stat.S_ISREG(_no_links(candidate).st_mode):
+        raise BooterError('The candidate must be a separate regular file')
     target = manifest['target']
     _no_links(target)
     _no_links(os.path.dirname(target))
-    if _hash(target) != manifest['target_hash']:
-        raise BooterError('Installed executable changed since the core launch')
     if os.path.lexists(target + '.olivos-update-lock'):
         raise BooterError('An update lock already exists; check the previous update before retrying')
     if not os.access(target, os.W_OK) or not os.access(os.path.dirname(target), os.W_OK):
@@ -701,12 +659,10 @@ def _check_candidate(root, nonce, manifest, request):
     return directory
 
 
-def prepare_update(candidate, sha256, target_build):
+def prepare_update(candidate):
     """预检及临时 updater 就绪后返回 {'transaction_id': str, 'ready': True}；失败不退出核心。"""
     context = _core_context(required=True)
     root, nonce = context['root'], context['nonce']
-    if not isinstance(target_build, dict):
-        raise BooterError('The candidate has no supported build identity')
     with _API_LOCK:
         if context['pending']:
             raise BooterError('An update transaction is already pending')
@@ -715,8 +671,7 @@ def prepare_update(candidate, sha256, target_build):
             raise BooterError('The core must report ready before preparing an update')
         transaction = secrets.token_hex(16)
         request = {'action': 'prepare', 'transaction_id': transaction, 'generation': context['generation'],
-                   'candidate': os.path.abspath(os.fspath(candidate)), 'sha256': sha256,
-                   'target_build': dict(target_build), 'core': context['process']}
+                   'candidate': os.path.abspath(os.fspath(candidate)), 'core': context['process']}
         _check_candidate(root, nonce, context['manifest'], request)
         context['pending'] = transaction
         _write(root, 'core-request.json', nonce, request)
@@ -802,13 +757,11 @@ def _new_session(entry, argv, compiled, instance_id=None):
     root = os.path.realpath(tempfile.mkdtemp(prefix='olivos-booter-'))
     _private(root)
     nonce = secrets.token_hex(32)
-    build = _build()
     frozen = compiled or getattr(sys, 'frozen', False)
     manifest = {'id': instance_id or secrets.token_hex(16), 'parent': _identity(), 'entry': entry,
-                'argv': _args(argv), 'cwd': os.getcwd(), 'target': entry[0], 'build': build,
+                'argv': _args(argv), 'cwd': os.getcwd(), 'target': entry[0], 'packager': _packager(compiled),
                 'outer': _outer_processes(entry[0]) if frozen else [],
-                'update_supported': bool(frozen and len(entry) == 1 and _valid_build(build) and not _container())}
-    manifest['target_hash'] = _hash(entry[0]) if manifest['update_supported'] else None
+                'update_supported': bool(frozen and len(entry) == 1 and not _container())}
     _write(root, 'session.json', nonce, manifest)
     return root, nonce, manifest
 
@@ -918,14 +871,13 @@ def _serve_request(root, nonce, manifest, generation, pending, env, stopping=Fal
         tx_dir = os.path.join(root, 'txn-' + transaction)
         os.mkdir(tx_dir, 0o700)
         _private(tx_dir)
-        host = dict(request, stage=directory, target=manifest['target'], old_hash=manifest['target_hash'],
+        host = dict(request, stage=directory, target=manifest['target'],
                     old_parent=manifest['parent'], old_outer=manifest['outer'],
                     core_launcher=_read(root, 'core-launch.json', nonce)['launcher'],
                     entry=manifest['entry'], argv=_args(manifest['argv'], restart=True), cwd=manifest['cwd'])
         _tx_write(root, nonce, transaction, 'host.json', host)
-        updater_env = _launch_env(env, temporary=True, independent=True, build=request['target_build'])
-        process = _popen([request['candidate'], _TEMP + transaction], manifest['cwd'], updater_env,
-                         temporary=True, build=request['target_build'])
+        updater_env = _launch_env(env, temporary=True, independent=True, packager=manifest['packager'])
+        process = _popen([request['candidate'], _TEMP + transaction], manifest['cwd'], updater_env, temporary=True)
         launcher = _identity(process.pid)
         _tx_write(root, nonce, transaction, 'temp-launch.json', {'launcher': launcher})
         return {'transaction_id': transaction, 'process': process, 'launcher': launcher, 'ready': False,
@@ -1029,8 +981,8 @@ def _install(host):
     """只保留一份就绪旧版本的 .bak，替换失败不回退或重试。"""
     target, candidate = host['target'], host['candidate']
     _no_links(target)
-    if _hash(target) != host['old_hash'] or _hash(candidate) != host['sha256']:
-        raise BooterError('Installed file or candidate changed after preflight')
+    if not stat.S_ISREG(_no_links(candidate).st_mode):
+        raise BooterError('The candidate must be a regular file')
     temporary = os.path.join(os.path.dirname(target), '.olivos-candidate-' + host['transaction_id'])
     lock = target + '.olivos-update-lock'
     lock_value = secrets.token_hex(32)
@@ -1041,21 +993,15 @@ def _install(host):
         stream.write(lock_value)
     try:
         _private(lock)
-        if _hash(target) != host['old_hash']:
-            raise BooterError('Installed executable changed during handoff')
         _copy_exclusive(candidate, temporary)
         created_candidate = True
         _copy_permissions(target, temporary)
-        if _hash(temporary) != host['sha256']:
-            raise BooterError('Installed candidate copy failed SHA-256 verification')
         backup = target + '.bak'
         if os.path.lexists(backup) and not stat.S_ISREG(_no_links(backup).st_mode):
             raise BooterError('The sole backup is not a regular file')
         backup_candidate = target + '.bak-' + host['transaction_id']
         _copy_exclusive(target, backup_candidate)
         try:
-            if _hash(backup_candidate) != host['old_hash']:
-                raise BooterError('The backup changed while being copied')
             os.replace(backup_candidate, backup)
         finally:
             if os.path.exists(backup_candidate):
@@ -1090,8 +1036,7 @@ def _authenticate_transaction(transaction, launch_name, executable):
         raise BooterError('Transaction was not created by this session host')
     core_launch = _read(root, 'core-launch.json', nonce)
     core_status = _read(root, 'core-status.json', nonce)
-    if (host.get('target') != manifest.get('target') or host.get('old_hash') != manifest.get('target_hash')
-            or host.get('entry') != manifest.get('entry')
+    if (host.get('target') != manifest.get('target') or host.get('entry') != manifest.get('entry')
             or host.get('cwd') != manifest.get('cwd') or host.get('old_outer') != manifest.get('outer')
             or host.get('generation') != core_launch.get('generation')
             or not _same_identity(host.get('core_launcher'), core_launch.get('launcher'))
@@ -1113,8 +1058,6 @@ def _authenticate_transaction(transaction, launch_name, executable):
         time.sleep(_POLL)
     if not _ancestor_of_current(launch.get('launcher')):
         raise BooterError('Transaction process is not the authorized launch')
-    if _build() != host['target_build']:
-        raise BooterError('Candidate runtime build identity does not match its advertised build')
     return root, nonce, host, launch
 
 
@@ -1163,9 +1106,8 @@ def _temporary_update(transaction, executable):
             _report(root, nonce, cleanup_error)
         _tx_write(root, nonce, transaction, 'temp-status.json',
                   {'state': 'installed', 'process': _identity(), 'outer': _outer_processes(executable)})
-        env = _launch_env(os.environ, temporary=True, independent=True, build=host['target_build'])
-        process = _popen(host['entry'] + host['argv'] + [_TAKEOVER + transaction], host['cwd'], env,
-                         build=host['target_build'])
+        env = _launch_env(os.environ, temporary=True, independent=True)
+        process = _popen(host['entry'] + host['argv'] + [_TAKEOVER + transaction], host['cwd'], env)
         new_launcher = _identity(process.pid)
         _tx_write(root, nonce, transaction, 'takeover-launch.json', {'launcher': new_launcher})
         deadline = time.monotonic() + _READY_TIMEOUT
@@ -1218,7 +1160,7 @@ def _cleanup_transaction(root, nonce, host):
 def _takeover(transaction, executable, entry, compiled):
     root, nonce, host, launch = _authenticate_transaction(transaction, 'takeover-launch.json', executable)
     status = _tx_read(root, nonce, transaction, 'temp-status.json')
-    if status.get('state') != 'installed' or _hash(executable) != host['sha256']:
+    if status.get('state') != 'installed':
         raise BooterError('The new executable has not been installed by this transaction')
     temporary_launch = _tx_read(root, nonce, transaction, 'temp-launch.json')
     _tx_write(root, nonce, transaction, 'takeover-status.json', {'state': 'accepted', 'process': _identity()})
@@ -1254,8 +1196,8 @@ def _supervise(entry, argv, compiled, instance_id=None, check_ready=False):
         while True:
             generation = secrets.token_hex(16)
             command = entry + _args(argv, restart=restart) + [_CORE + generation]
-            process = _popen(command, manifest['cwd'], _launch_env(env, independent=True, build=manifest['build']),
-                             build=manifest['build'])
+            process = _popen(command, manifest['cwd'],
+                             _launch_env(env, independent=True, packager=manifest['packager']))
             _write(root, 'core-launch.json', nonce, {'generation': generation, 'launcher': _identity(process.pid)})
             stop_sent = False
             stop_deadline = None

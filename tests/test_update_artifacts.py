@@ -1,5 +1,5 @@
-import hashlib
 import io
+import stat
 import zipfile
 from pathlib import Path
 from unittest.mock import Mock
@@ -9,75 +9,80 @@ import pytest
 from OlivOS.core.web import updateAPI
 
 
-def build(**extra):
-    return dict(protocol=1, os='Windows', arch='x86_64', variant='cli', packager='pyinstaller',
-                python_implementation='CPython', python_version='3.11', debug=False,
-                layout='onefile', version='1.0.8', svn=308, **extra)
-
-
 def artifact():
-    return {'build': build(), 'path': 'https://example.test/OlivOS.zip', 'sha256': 'a' * 64,
-            'executable': 'OlivOS.exe', 'executable_sha256': 'b' * 64}
+    return {'svn': 308, 'version': '1.0.8', 'path': 'https://example.test/OlivOS.zip'}
 
 
-def test_artifact_selection_requires_full_build_identity():
+def test_legacy_update_index_is_used_without_extra_metadata():
     candidate = artifact()
-    source = {'version': {'OlivOS': {'artifacts': [candidate]}}}
-    assert updateAPI.select_artifact(source, build()) is candidate
-    other = build()
-    other['arch'] = 'arm64'
-    assert updateAPI.select_artifact(source, other) is None
-    other = build()
-    other['variant'] = 'gui'
-    assert updateAPI.select_artifact(source, other) is None
-    candidate['build']['svn'] = 306
-    assert updateAPI.select_artifact(source, build()) is candidate
+    source = {'version': {'OlivOS': {'64bit': candidate}}}
+    assert updateAPI.select_artifact(source, '64bit') is candidate
 
 
-def test_legacy_bit_only_index_is_not_used_for_cli_or_arm():
-    source = {'version': {'OlivOS': {'64bit': {'svn': 999, 'path': 'https://example.test/gui.zip'}}}}
-    assert updateAPI.select_artifact(source, build()) is None
+@pytest.mark.parametrize('source', [None, {}, {'version': {'OlivOS': {}}}])
+def test_invalid_update_index_is_reported(source):
+    with pytest.raises(ValueError, match='update index'):
+        updateAPI.select_artifact(source, '64bit')
 
 
-@pytest.mark.parametrize('field,value', [
-    ('sha256', ''), ('path', 'http://example.test/app.zip'),
-    ('executable', '../OlivOS.exe'), ('executable_sha256', 'not-a-hash'),
+@pytest.mark.parametrize('value', [None, True, '308'])
+def test_update_version_must_be_integer(value):
+    candidate = dict(artifact(), svn=value)
+    with pytest.raises(ValueError, match='update version'):
+        updateAPI.select_artifact({'version': {'OlivOS': {'64bit': candidate}}}, '64bit')
+
+
+@pytest.mark.parametrize('path', ['', 'http://example.test/app.zip', 'https://user:password@example.test/app.zip'])
+def test_update_transport_rejects_invalid_url(path):
+    with pytest.raises(ValueError, match='update URL'):
+        updateAPI.validate_artifact(dict(artifact(), path=path))
+
+
+@pytest.mark.parametrize('system,executable', [
+    ('Windows', 'OlivOS.exe'), ('Windows', './OlivOS.exe'), ('Windows', 'OlivOS_debug.exe'),
+    ('Linux', 'OlivOS'), ('Darwin', './OlivOS.bin'),
 ])
-def test_executable_metadata_requires_trusted_integrity(field, value):
-    candidate = artifact()
-    candidate[field] = value
-    with pytest.raises(ValueError):
-        updateAPI.validate_artifact(candidate)
-
-
-@pytest.mark.parametrize('executable', ['OlivOS.exe', './OlivOS.exe'])
-def test_download_extracts_only_selected_executable_and_checks_hash(tmp_path, monkeypatch, executable):
-    data = b'validated executable'
+def test_download_extracts_only_executable_without_extra_metadata(tmp_path, monkeypatch, system, executable):
+    data = b'fixture executable'
     stream = io.BytesIO()
     with zipfile.ZipFile(stream, 'w') as archive:
         archive.writestr(executable, data)
         archive.writestr('../do-not-write', b'foreign data')
-    body = stream.getvalue()
     response = Mock()
     response.url = 'https://example.test/app.zip'
     response.__enter__ = Mock(return_value=response)
     response.__exit__ = Mock(return_value=False)
-    response.iter_content.return_value = [body]
+    response.iter_content.return_value = [stream.getvalue()]
     monkeypatch.setattr(updateAPI.req, 'get', lambda *args, **kwargs: response)
-    candidate = artifact()
-    candidate['sha256'] = hashlib.sha256(body).hexdigest()
-    candidate['executable_sha256'] = hashlib.sha256(data).hexdigest()
-    path = updateAPI.download_artifact(candidate, tmp_path)
+    monkeypatch.setattr(updateAPI.platform, 'system', lambda: system)
+    path = updateAPI.download_artifact(artifact(), tmp_path)
     assert Path(path).read_bytes() == data
     assert not (tmp_path.parent / 'do-not-write').exists()
 
 
-def test_failed_download_does_not_start_update_booter(tmp_path, monkeypatch):
+def test_download_rejects_executable_symlink(tmp_path, monkeypatch):
+    stream = io.BytesIO()
+    with zipfile.ZipFile(stream, 'w') as archive:
+        entry = zipfile.ZipInfo('OlivOS.exe')
+        entry.external_attr = (stat.S_IFLNK | 0o777) << 16
+        archive.writestr(entry, 'foreign')
     response = Mock()
     response.url = 'https://example.test/app.zip'
     response.__enter__ = Mock(return_value=response)
     response.__exit__ = Mock(return_value=False)
-    response.iter_content.return_value = [b'damaged']
+    response.iter_content.return_value = [stream.getvalue()]
     monkeypatch.setattr(updateAPI.req, 'get', lambda *args, **kwargs: response)
-    with pytest.raises(ValueError):
+    monkeypatch.setattr(updateAPI.platform, 'system', lambda: 'Windows')
+    with pytest.raises(ValueError, match='symbolic link'):
+        updateAPI.download_artifact(artifact(), tmp_path)
+
+
+def test_invalid_download_does_not_start_update_booter(tmp_path, monkeypatch):
+    response = Mock()
+    response.url = 'https://example.test/app.zip'
+    response.__enter__ = Mock(return_value=response)
+    response.__exit__ = Mock(return_value=False)
+    response.iter_content.return_value = [b'not a zip archive']
+    monkeypatch.setattr(updateAPI.req, 'get', lambda *args, **kwargs: response)
+    with pytest.raises(zipfile.BadZipFile):
         updateAPI.download_artifact(artifact(), tmp_path)

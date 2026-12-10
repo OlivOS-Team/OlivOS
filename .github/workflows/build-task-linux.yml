@@ -50,7 +50,6 @@ jobs:
     env:
       NUITKA_CACHE_DIR: ${{ github.workspace }}/.nuitka-cache
       OLIVOS_BUILD_TYPE: ${{ inputs.build-type }}
-      OLIVOS_DEBUG: ${{ inputs.debug && '1' || '0' }}
     steps:
     - uses: actions/checkout@v5
     
@@ -124,14 +123,10 @@ jobs:
         if [[ ${{ inputs.build-type == 'pack' && '1' || '0' }} -eq 1 ]]; then
           cp -r ./OlivOS ./OlivOS-PKG/
           cp -r ./python ./OlivOS-PKG/
-          "${PYTHON}" ./tools/build/build_identity.py generate --packager pack
-          cp ./main.py ./olivos_booter.py ./olivos_build_info.py ./OlivOS-PKG/
+          cp ./main.py ./olivos_booter.py ./OlivOS-PKG/
           cp ./script/run.sh ./OlivOS-PKG/
         else
           cp ./dist/OlivOS* ./OlivOS-PKG/
-        fi
-        if [[ "$OLIVOS_BUILD_TYPE" != 'pack' ]]; then
-          "${PYTHON}" ./tools/build/build_identity.py manifest
         fi
         "${PYTHON}" ./tests/test_release_ca.py "$OLIVOS_BUILD_TYPE"
 
@@ -149,16 +144,6 @@ jobs:
         name: nuitka-report-${{ inputs.name }}
         path: ./nuitka-report.xml
         if-no-files-found: warn
-
-    - name: Upload Build Metadata
-      if: inputs.build-type != 'pack'
-      uses: actions/upload-artifact@v6
-      with:
-        name: build-metadata-${{ inputs.name }}
-        path: |
-          ./OlivOS-PKG/build-metadata.json
-          ./OlivOS-PKG/SHA256SUMS
-        if-no-files-found: error
 
     - name: Upload Artifact
       uses: actions/upload-artifact@v6

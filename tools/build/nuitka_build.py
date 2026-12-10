@@ -8,11 +8,6 @@ import time
 from collections import namedtuple
 from pathlib import Path
 
-if __package__:
-    from .build_identity import prepare_build_info
-else:
-    from build_identity import prepare_build_info
-
 cli_mode = '--cli' in sys.argv[1:]
 
 GIB = 1024 ** 3
@@ -362,7 +357,6 @@ def build_command(plan, packages):
         "--follow-imports",
         "--follow-stdlib",
         "--include-module=olivos_booter",
-        "--include-module=olivos_build_info",
         "--enable-plugin=tk-inter",
         "--enable-plugin=pywebview",
         "--include-package-data=pytz",
@@ -404,7 +398,6 @@ def build_with_site_packages():
     packages.extend(includeList)
     plan = resolve_build_plan()
     log_build_plan(plan)
-    prepare_build_info('nuitka', cli=cli_mode, debug=os.environ.get('OLIVOS_DEBUG') == '1')
     cmd = build_command(plan, packages)
     env, ccache = ccache_environment()
     print("\nbuild...", flush=True)

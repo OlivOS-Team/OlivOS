@@ -77,7 +77,6 @@
       '请使用 --booter 启动源码实例后再重启。': 'Start the source instance with --booter to enable restart.',
       '重启已取消，请查看日志确认保存或停机失败原因。': 'Restart cancelled. Check the log for save or shutdown failures.',
       '当前运行方式不支持自更新，请按原部署方式升级。': 'Self-update is unavailable in this mode. Use the original deployment method.',
-      '更新源尚未提供匹配构建或校验信息，请稍后重试。': 'The update source has no matching build or integrity metadata. Try again later.',
       'OlivOS 正在执行更新，请稍后重试。': 'OlivOS is updating. Try again later.',
       '重载插件': 'Reload plugins',
       '社区论坛': 'Community forum',
