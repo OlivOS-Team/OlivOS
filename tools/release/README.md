@@ -1,0 +1,152 @@
+# 更新源发布工具
+
+`tools/release/sync_update_source.py` 负责在 GitHub Release 发布后：
+
+1. 读取仓库根目录的 `latest.json` / `beta.json`；
+2. 校验 manifest 与同一 tag 的 `OlivOS/core/info/infoAPI.py`；
+3. 从该 tag 的 GitHub Release 下载八个构建产物；
+4. 校验 zip 内容；
+5. 上传到 COS 的 `latest/` 或 `beta/` 前缀；
+6. 输出 manifest 与结果，供开发者手动上传到远端更新源。
+
+本工具不修改 OlivOS 的更新检查逻辑，也不负责把 JSON 部署到远端服务器。
+
+## Manifest
+
+仓库根目录：
+
+- `latest.json`：正式渠道；
+- `beta.json`：预发布渠道。
+
+顶层字段：
+
+| 字段 | 说明 |
+| --- | --- |
+| `schema` | 固定为 `2` |
+| `channel` | `latest` 或 `beta` |
+| `tag` | 必须严格等于 GitHub Release 的 tag |
+| `version` | 必须等于 `OlivOS/core/info/infoAPI.py` 的 `OlivOS_Version`，不带 `-beta.1` 后缀 |
+| `svn` | 必须等于同一文件的 `OlivOS_SVN` |
+| `platforms` | 八个平台/变体条目 |
+
+规则：
+
+- `tag` 必须等于 `release.tag_name`；
+- `tag` 必须以 `version` 开头；
+- `latest` 只能用于非 prerelease release；
+- `beta` 只能用于 prerelease release；
+- 任一版本/SVN/tag/渠道不一致时，脚本跳过上传，不写 COS。
+
+每个平台条目：
+
+```json
+"windows-x64-gui": {
+    "asset": "OlivOS-Win.zip",
+    "url": "https://olivos-update-1253866028.cos.ap-shanghai.myqcloud.com/latest/OlivOS-Win.zip",
+    "mirrors": [
+        "https://github.com/OlivOS-Team/OlivOS/releases/download/1.0.8/OlivOS-Win.zip"
+    ]
+}
+```
+
+- `asset`：GitHub Release 中的构建产物文件名；
+- `url`：COS 主下载地址；
+- `mirrors`：该平台自己的绝对备用地址数组，顺序即回退顺序；
+- 每个 `mirrors` 元素必须是绝对 https URL，basename 等于 `asset`；
+- 版本更新时同时更新 `mirrors` 里的版本号，不使用全局模板或 base。
+
+平台/变体键：
+
+| 键 | 资产 |
+| --- | --- |
+| `windows-x64-gui` | `OlivOS-Win.zip` |
+| `windows-x64-cli` | `OlivOS-Win-CLI.zip` |
+| `windows-arm64-gui` | `OlivOS-Win-arm64.zip` |
+| `windows-arm64-cli` | `OlivOS-Win-CLI-arm64.zip` |
+| `linux-x64-cli` | `OlivOS-Linux.zip` |
+| `linux-arm64-cli` | `OlivOS-Linux-arm64.zip` |
+| `macos-x64-cli` | `OlivOS-MacOS.zip` |
+| `macos-arm64-cli` | `OlivOS-MacOS-arm64.zip` |
+
+Linux/macOS 只有 `-cli` 变体；32 位 Windows 暂不纳入。
+
+## CI
+
+`.github/workflows/sync-update-source.yml`：
+
+- `release: published` 触发，按 `release.prerelease` 自动选择 `beta` 或 `latest`；
+- `workflow_dispatch` 可手动指定 tag/channel，`dry_run` 默认 `true`；
+- checkout release tag，安装 `requests` 和 `cos-python-sdk-v5`；
+- 调用：
+
+```bash
+python tools/release/sync_update_source.py \
+  --channel latest \
+  --tag 1.0.8
+```
+
+- `--dry-run` 只下载和校验，不写 COS；
+- 版本/渠道不匹配：输出 `result=skipped`，CI 成功，写 Step Summary；
+- manifest 结构错误、资产缺失、zip 非法、上传失败：CI 失败；
+- 上传后的 manifest 作为 `update-manifest-<tag>` artifact 保留。
+
+CI 不部署远端 JSON，需要开发者手动上传。
+
+## COS
+
+- Bucket：`olivos-update-1253866028`
+- Region：`ap-shanghai`
+- 正式前缀：`latest/`
+- 预发布前缀：`beta/`
+- GitHub Actions secrets：`COS_SECRET_ID`、`COS_SECRET_KEY`
+- 如果 COS 前面有自定义 CDN，设置 `OLIVOS_PUBLISH_PUBLIC_BASE`；脚本会校验 manifest `url`
+  等于该基地址 + `/<channel>/<asset>`；
+- 建议最小权限子账号只允许 `latest/`、`beta/` 写入；
+- 上传对象设置 `Content-Type: application/zip` 和 `Cache-Control: no-cache`；
+- 如果 CDN 有独立缓存，上传后刷新对应前缀。
+
+旧同步脚本中的 COS 密钥如果曾经泄露，必须先轮换再配置 GitHub secrets。
+
+## 发布流程
+
+### 正式版本
+
+1. 更新 `latest.json`：`tag`、`version`、`svn`、八个平台的 `mirrors`；
+2. 确认八个 `asset`/`url`/`mirrors`；
+3. 提交并合并；
+4. 打正式 tag（非 prerelease）；
+5. publish draft release；
+6. `Sync Update Source` 自动运行；
+7. 确认 `result=success`，COS `latest/` 八个对象更新；
+8. 上传 `latest.json` 到 `https://api.olivos.run/olivosversion/latest/` 的目录 index（无 `.json` 后缀）；
+9. 检查远端 URL 返回 JSON，`channel`/`tag`/`version`/`svn` 正确。
+
+### 预发布版本
+
+1. 更新 `beta.json`：`version` 为基础版本，`tag` 为完整预发布 tag，`svn` 与仓库一致，`mirrors` 同步更新；
+2. 确认 `tag.startswith(version)`；
+3. 打 prerelease tag 并 publish；
+4. CI 只写 COS `beta/`；
+5. 上传 `beta.json` 到 `https://api.olivos.run/olivosversion/beta/` 的目录 index；
+6. 确认 `latest/` 未被修改。
+
+### 版本号未改
+
+没有 pre-tag CI 门禁。发布前必须人工核对：
+
+- `version == infoAPI.OlivOS_Version`
+- `svn == infoAPI.OlivOS_SVN`
+- `tag.startswith(version)`
+- `channel` 与 release 的 prerelease 状态一致
+
+如果 tag 已发布才发现不一致，CI 会跳过上传；tag 内的 manifest 不能修改，需要新的 patch tag。
+
+## 本地验证
+
+```bash
+python -m pytest tests/test_update_source_manifest.py
+python tools/lint/flake8_check.py
+python tools/release/sync_update_source.py --channel latest --tag 1.0.8 --dry-run
+```
+
+`--dry-run` 需要能访问 GitHub API 和 Release 资产；不会写 COS。
