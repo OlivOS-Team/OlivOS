@@ -183,6 +183,62 @@ def test_private_session_and_atomic_records(core):
         booter._read(core.root, 'independent.json', 'bad')
 
 
+@pytest.mark.skipif(os.name != 'nt', reason='Windows file ownership')
+@pytest.mark.parametrize('target', ['directory', 'new_lock', 'existing_lock'])
+def test_administrators_owned_private_paths_are_secured_only_when_created(tmp_path, monkeypatch, target):
+    import builtins
+    import ctypes
+    from ctypes import wintypes
+
+    root = tmp_path / 'session'
+    root.mkdir()
+    booter._private(str(root))
+    advapi = ctypes.WinDLL('advapi32', use_last_error=True)
+    kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+    pointer = ctypes.c_void_p
+    advapi.ConvertStringSecurityDescriptorToSecurityDescriptorW.argtypes = [
+        wintypes.LPCWSTR, wintypes.DWORD, ctypes.POINTER(pointer), pointer,
+    ]
+    advapi.SetFileSecurityW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, pointer]
+    kernel.LocalFree.argtypes = [pointer]
+
+    def administrators_owner(path):
+        descriptor = pointer()
+        assert advapi.ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            'O:BA', 1, ctypes.byref(descriptor), None)
+        try:
+            if not advapi.SetFileSecurityW(str(path), 1, descriptor):
+                pytest.skip('The test token cannot assign Administrators ownership')
+        finally:
+            kernel.LocalFree(descriptor)
+
+    lock = root / 'io.lock'
+    if target == 'directory':
+        administrators_owner(root)
+        booter._private(str(root))
+        booter._check_private(str(root))
+    elif target == 'existing_lock':
+        lock.write_bytes(b'')
+        administrators_owner(lock)
+        with pytest.raises(booter.BooterError):
+            with booter._record_lock(str(root)):
+                pytest.fail('An existing foreign-owned lock was accepted')
+    else:
+        original_open = builtins.open
+
+        def elevated_creation(path, mode='r', *args, **kwargs):
+            created = Path(path) == lock and not lock.exists()
+            stream = original_open(path, mode, *args, **kwargs)
+            if created:
+                administrators_owner(lock)
+            return stream
+
+        monkeypatch.setattr(builtins, 'open', elevated_creation)
+        with booter._record_lock(str(root)):
+            pass
+        booter._check_private(str(lock))
+
+
 def test_process_reuse_and_malformed_identity_rejected(core):
     identity = booter._identity()
     assert booter._alive(identity)

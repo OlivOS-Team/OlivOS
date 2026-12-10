@@ -229,11 +229,12 @@ def _windows_security(path, tighten=False):
         if tighten:
             if not advapi.ConvertSidToStringSidW(sid, ctypes.byref(sid_text)):
                 raise OSError()
-            sddl = 'D:P(A;OICI;FA;;;%s)' % sid_text.value
+            # 提权 token 的默认所有者可能是 Administrators，收紧 DACL 不会改变所有者。
+            sddl = 'O:%sD:P(A;OICI;FA;;;%s)' % (sid_text.value, sid_text.value)
             if not advapi.ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl, 1,
                                                                                ctypes.byref(descriptor), None):
                 raise OSError()
-            if not advapi.SetFileSecurityW(path, 4 | 0x80000000, descriptor):
+            if not advapi.SetFileSecurityW(path, 1 | 4 | 0x80000000, descriptor):
                 raise OSError()
         # GetFileSecurityW 自行打开的句柄不允许 delete；以 share-delete 句柄查 ACL，避免阻塞 JSON replace。
         file_handle = kernel.CreateFileW(path, 0x00020000, 7, None, 3, 0x02200000, None)
@@ -322,8 +323,16 @@ def _record_lock(root):
     import msvcrt
     _check_private(root)
     path = _inside(root, os.path.join(root, 'io.lock'))
-    with open(path, 'a+b') as stream:
-        _check_private(path)  # 新文件从私有 session 继承 DACL；不对公共文件加锁。
+    try:
+        stream = open(path, 'x+b')
+        created = True
+    except FileExistsError:
+        stream = open(path, 'a+b')
+        created = False
+    with stream:
+        if created:
+            _private(path)
+        _check_private(path)
         stream.seek(0)
         try:
             msvcrt.locking(stream.fileno(), msvcrt.LK_LOCK, 1)
