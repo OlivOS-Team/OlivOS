@@ -28,7 +28,7 @@ def live_instance(tmp_path, request):
     config = copy.deepcopy(OlivOS.bootDataAPI.default_Conf)
     config['system'].update(init=['OlivOS_logger', 'OlivOS_account_config', 'OlivOS_plugin', 'OlivOS_webUI'],
                             proc_mode=request.param, event={}, type_event={}, interval=0.01)
-    config['models']['OlivOS_plugin'].update(enable_auto_restart=False, dead_interval=5)
+    config['models']['OlivOS_plugin']['enable_auto_restart'] = False
     config['models']['OlivOS_logger']['mode'] = ['console']
     with socket.socket() as listener:
         listener.bind(('127.0.0.1', 0))
@@ -39,6 +39,21 @@ def live_instance(tmp_path, request):
     (conf / 'basic.json').write_text(json.dumps(config), encoding='utf-8')
     (conf / 'account.json').write_text('{"account": []}', encoding='utf-8')
     authAPI.write_record(conf / 'webui_auth.json', authAPI.password_record(FIXTURE_PASSWORD))
+    plugin = tmp_path / 'plugin' / 'app' / 'save_probe'
+    plugin.mkdir(parents=True)
+    (plugin / 'app.json').write_text(json.dumps({
+        'name': 'save_probe', 'namespace': 'save_probe', 'priority': 30000,
+        'support': [{'sdk': 'all', 'platform': 'all', 'model': 'all'}],
+    }), encoding='utf-8')
+    (plugin / '__init__.py').write_text('from . import main\n', encoding='utf-8')
+    (plugin / 'main.py').write_text(
+        'import time\nfrom pathlib import Path\n'
+        'class Event:\n'
+        '    @staticmethod\n'
+        '    def save(plugin_event, Proc):\n'
+        '        time.sleep(2)\n'
+        '        Path("save-complete").write_text("saved", encoding="utf-8")\n', encoding='utf-8',
+    )
     log = (tmp_path / 'instance.log').open('wb')
     process = subprocess.Popen(
         [sys.executable, str(ROOT / 'main.py'), '--booter', '--no-gui'], cwd=tmp_path,
@@ -107,11 +122,13 @@ def test_restart_confirmation_cancel_and_actual_recovery(browser, live_instance)
     assert '所有账号和插件将短暂停止' in prompt.text
     prompt.dismiss()
     assert requests.get(url + '/api/health', timeout=3).json()['instance_id'] == first
+    assert not (root / 'save-complete').exists()
     browser.find_element(By.ID, 'dashboard-restart').click()
     wait.until(ec.alert_is_present()).accept()
     wait.until(lambda driver: driver.execute_script('return !document.getElementById("login").hidden'))
     wait.until(lambda _: requests.get(url + '/api/health', timeout=3).json()['instance_id'] != first)
     assert process.poll() is None
+    assert (root / 'save-complete').read_text(encoding='utf-8') == 'saved'
     login_ui(browser, FIXTURE_PASSWORD)
     wait.until(ec.element_to_be_clickable((By.ID, 'dashboard-restart')))
     cores = [child for child in psutil.Process(process.pid).children()

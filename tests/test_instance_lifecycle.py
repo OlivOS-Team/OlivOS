@@ -52,6 +52,29 @@ def test_restart_uses_existing_plugin_stop_contract(monkeypatch):
     assert lifecycle.request(ctx, 'restart') is False
 
 
+@pytest.mark.parametrize('operation', ['restart', 'update', 'stop'])
+@pytest.mark.parametrize('component_interval,save_timeout', [(1, 30), (60, 60)])
+def test_instance_save_budget_does_not_use_short_component_dead_interval(
+    monkeypatch, operation, component_interval, save_timeout
+):
+    ctx = context()
+    ctx.procs['plugin'].Proc_info.dead_interval = component_interval
+    monkeypatch.setattr(lifecycle.booter, 'runtime_info', lambda: {
+        'restart_supported': True, 'update_supported': True,
+    })
+    monkeypatch.setattr(lifecycle.booter, 'update_ready', lambda: True)
+    monkeypatch.setattr(lifecycle.time, 'monotonic', lambda: 100)
+    assert lifecycle.request(ctx, operation)
+    pending = ctx.instance_lifecycle
+    packet = ctx.procs['plugin'].Proc_info.rx_queue.get_nowait()
+    assert pending['deadline'] == packet.key['instance_deadline'] == 100 + save_timeout
+    monkeypatch.setattr(lifecycle.time, 'monotonic', lambda: 102)
+    lifecycle.tick(ctx)
+    assert ctx.instance_lifecycle is pending
+    assert ctx.cancelled_instance_requests == {}
+    ctx.stop_component.assert_not_called()
+
+
 def test_save_timeout_cancels_without_killing_waiting_plugin(monkeypatch):
     ctx = context()
     monkeypatch.setattr(lifecycle.booter, 'runtime_info', lambda: {'restart_supported': True})
@@ -59,7 +82,8 @@ def test_save_timeout_cancels_without_killing_waiting_plugin(monkeypatch):
     cancel = Mock()
     monkeypatch.setattr(lifecycle.booter, 'cancel_update', cancel)
     assert lifecycle.request(ctx, 'restart')
-    monkeypatch.setattr(lifecycle.time, 'monotonic', lambda: 10)
+    deadline = ctx.instance_lifecycle['deadline']
+    monkeypatch.setattr(lifecycle.time, 'monotonic', lambda: deadline + 1)
     lifecycle.tick(ctx)
     assert ctx.instance_lifecycle is None
     ctx.stop_component.assert_not_called()

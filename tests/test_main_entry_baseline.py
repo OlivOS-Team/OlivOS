@@ -5,6 +5,8 @@
 
 import runpy
 import sys
+# 模拟 sys.platform 前初始化 spawn，避免缓存错误类型的解释器路径。
+from multiprocessing import spawn
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -39,6 +41,7 @@ def test_main_delegates_argv_to_boot_cli(monkeypatch, tmp_path, extra_args):
 
 
 def test_main_keeps_outer_startup_error_handler(monkeypatch, tmp_path):
+    executable = spawn.get_executable()
     monkeypatch.chdir(tmp_path)
     dialogs = []
     monkeypatch.setattr(olivos_booter, 'bootstrap', lambda *args, **kwargs: None)
@@ -61,3 +64,4 @@ def test_main_keeps_outer_startup_error_handler(monkeypatch, tmp_path):
     assert result.value.code == 1
     assert len(dialogs) == 1
     assert len(list((tmp_path / 'logfile').glob('startup-error-*.log'))) == 1
+    assert spawn.get_executable() == executable

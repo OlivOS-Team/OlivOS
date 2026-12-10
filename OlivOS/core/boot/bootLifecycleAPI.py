@@ -26,6 +26,9 @@ import olivos_booter as booter
 import OlivOS
 
 
+_SAVE_TIMEOUT = 30
+
+
 def publish(ctx, operation, phase, started_at=None, reason=None):
     data = {'operation': operation, 'phase': phase, 'started_at': started_at, 'reason': reason}
     for proc in list(ctx.procs.values()):
@@ -69,9 +72,9 @@ def request(ctx, operation, started_at=None):
             OlivOS.bootAPI.logG(3, OlivOS.L10NAPI.t('Plugin loader is already stopped; save is unavailable: {0}', name))
         else:
             plugins[name] = proc.schedule_generation
-    interval = max((ctx.procs[name].Proc_info.dead_interval for name in plugins), default=10)
+    interval = max((ctx.procs[name].Proc_info.dead_interval for name in plugins), default=0)
     pending = {'id': uuid.uuid4().hex, 'operation': operation, 'started_at': started_at,
-               'waiting': plugins, 'stopped': set(), 'deadline': time.monotonic() + max(1, interval),
+               'waiting': plugins, 'stopped': set(), 'deadline': time.monotonic() + max(_SAVE_TIMEOUT, interval),
                'helper_check_at': 0.0}
     ctx.instance_lifecycle = pending
     publish(ctx, operation, 'saving', started_at)

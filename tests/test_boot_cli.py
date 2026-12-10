@@ -4,6 +4,8 @@ import io
 import os
 import subprocess
 import sys
+# 模拟 sys.platform 前初始化 spawn，避免缓存错误类型的解释器路径。
+from multiprocessing import spawn
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -219,6 +221,8 @@ def test_cli_main_skips_report_for_marked_cli_exit(monkeypatch):
 
 
 def test_cli_main_reports_failure_with_log_and_dialog(tmp_path, monkeypatch):
+    executable = spawn.get_executable()
+    assert isinstance(executable, str if sys.platform == 'win32' else bytes)
     monkeypatch.chdir(tmp_path)
     dialogs = []
 
@@ -242,6 +246,7 @@ def test_cli_main_reports_failure_with_log_and_dialog(tmp_path, monkeypatch):
     assert 'Traceback' in logs[0].read_text(encoding='utf-8')
     assert len(dialogs) == 1
     assert 'ValueError: fixture failure' in dialogs[0][1]
+    assert spawn.get_executable() == executable
 
 
 def _subprocess_env():
