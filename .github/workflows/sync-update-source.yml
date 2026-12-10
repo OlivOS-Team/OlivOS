@@ -1,0 +1,93 @@
+name: Sync Update Source
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        required: true
+        type: string
+        description: Release tag
+      channel:
+        required: true
+        type: choice
+        options: [latest, beta]
+      dry_run:
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-update-source-${{ github.event.release.tag_name || github.event.inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Resolve release
+        id: meta
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_PRERELEASE: ${{ github.event.release.prerelease }}
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_CHANNEL: ${{ inputs.channel }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [ -n "$RELEASE_TAG" ]; then
+            tag="$RELEASE_TAG"
+            if [ "$RELEASE_PRERELEASE" = "true" ]; then
+              channel=beta
+            else
+              channel=latest
+            fi
+            dry_run=false
+          else
+            tag="$INPUT_TAG"
+            channel="$INPUT_CHANNEL"
+            dry_run="$INPUT_DRY_RUN"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+          echo "dry_run=$dry_run" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout release tag
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ steps.meta.outputs.tag }}
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: python -m pip install requests cos-python-sdk-v5
+
+      - name: Sync update source
+        env:
+          COS_SECRET_ID: ${{ secrets.COS_SECRET_ID }}
+          COS_SECRET_KEY: ${{ secrets.COS_SECRET_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+          SYNC_CHANNEL: ${{ steps.meta.outputs.channel }}
+          SYNC_TAG: ${{ steps.meta.outputs.tag }}
+          SYNC_DRY_RUN: ${{ steps.meta.outputs.dry_run }}
+        run: |
+          args=(--channel "$SYNC_CHANNEL" --tag "$SYNC_TAG")
+          if [ "$SYNC_DRY_RUN" = "true" ]; then
+            args+=(--dry-run)
+          fi
+          python tools/release/sync_update_source.py "${args[@]}"
+
+      - name: Upload manifest
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: update-manifest-${{ steps.meta.outputs.tag }}
+          path: ${{ steps.meta.outputs.channel }}.json
+          if-no-files-found: warn
