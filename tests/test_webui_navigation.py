@@ -596,6 +596,11 @@ def test_schedule_timezone_browser_keeps_saved_and_active_separate(browser, phon
     assert not browser.find('#plugin-options-popover').is_displayed()
     browser.click('#plugin-options-toggle')
     browser.wait.until(lambda _: '当前生效：上海（Asia/Shanghai）' in browser.find('#plugin-schedule-status').text)
+    # 入场动效会缩放控件，触控尺寸应在动效结束后量测。
+    browser.wait.until(lambda _: browser.driver.execute_script('''
+        return document.getElementById('plugin-options-popover').getAnimations()
+          .every(animation => animation.playState === 'finished');
+    '''))
     dropdown = '#plugin-schedule-timezone'
     assert browser.find(dropdown).get_attribute('value') == 'system'
     if phone_width:
