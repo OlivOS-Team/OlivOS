@@ -13,7 +13,7 @@ import requests
 
 import OlivOS
 from OlivOS.webUI import authAPI
-from webui_test_support import ChromeSession, FIXTURE_PASSWORD, login_ui
+from webui_test_support import FIXTURE_PASSWORD, login_ui
 
 
 pytestmark = [
@@ -100,13 +100,11 @@ def live_instance(tmp_path, request):
 
 
 @pytest.fixture
-def browser(tmp_path, live_instance):
-    session = ChromeSession(tmp_path / 'chrome')
-    driver = session.open()
+def browser(live_instance, chrome_session):
+    driver = chrome_session.prepare(live_instance[1])
     driver.get(live_instance[1])
     login_ui(driver, FIXTURE_PASSWORD)
     yield driver
-    session.close()
 
 
 def test_restart_confirmation_cancel_and_actual_recovery(browser, live_instance):

@@ -16,6 +16,9 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 
 import gzip
 import json
+from types import SimpleNamespace
+
+import pytest
 
 from frontend_coverage_support import (
     filter_coverage_scripts,
@@ -23,7 +26,7 @@ from frontend_coverage_support import (
     reset_raw_coverage,
     write_coverage_payload,
 )
-from webui_test_support import ChromeSession
+from webui_test_support import ChromeSession, login_ui
 
 
 class FakeSwitchTo:
@@ -59,6 +62,46 @@ class FailingDriver(FakeDriver):
         if command == 'Profiler.enable':
             raise RuntimeError('profiler unavailable')
         return super().execute_cdp_cmd(command, params)
+
+
+@pytest.mark.parametrize('recovers', [True, False])
+def test_login_ui_retries_input_readiness_and_reports_final_page_state(monkeypatch, recovers):
+    from selenium.common.exceptions import TimeoutException
+    from selenium.webdriver.support import ui
+
+    refreshes, submissions, observations = [], [], []
+    field = SimpleNamespace(clear=lambda: None, send_keys=lambda value: None)
+    submit = SimpleNamespace(click=lambda: submissions.append(True))
+    driver = SimpleNamespace(
+        refresh=lambda: refreshes.append(True),
+        find_element=lambda by, selector: field if selector == 'token' else submit,
+        execute_script=lambda script: observations.append(True) or {
+            'href': 'http://fixture.invalid/', 'readyState': 'complete', 'loggedIn': bool(submissions),
+            'loginVisible': not submissions, 'error': '', 'submitDisabled': False,
+        },
+    )
+
+    class Wait:
+        def __init__(self, driver, timeout):
+            pass
+
+        def until(self, condition, message):
+            if message == '登录页输入框未出现':
+                if not refreshes or not recovers:
+                    raise TimeoutException(message)
+                return field
+            return condition(driver)
+
+    monkeypatch.setattr(ui, 'WebDriverWait', Wait)
+    if recovers:
+        login_ui(driver, 'fixture-password')
+        assert submissions == [True]
+    else:
+        with pytest.raises(AssertionError, match='fixture.invalid.*登录页输入框未出现'):
+            login_ui(driver, 'fixture-password')
+        assert submissions == []
+    assert refreshes == [True]
+    assert observations
 
 
 def test_filter_coverage_scripts_keeps_only_webui_scripts():
