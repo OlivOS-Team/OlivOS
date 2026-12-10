@@ -13,6 +13,7 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 '''
 
 import atexit
+import math
 import multiprocessing.util
 import os
 import signal
@@ -26,7 +27,16 @@ import olivos_booter as booter
 import OlivOS
 
 
-_SAVE_TIMEOUT = 30
+_DEFAULT_SAVE_TIMEOUT = 120
+
+
+def save_timeout(config):
+    '''整实例保存预算（秒）；basic.json 的 system.save_timeout 可覆盖默认值。'''
+    system = config.get('system') if isinstance(config, dict) else None
+    value = system.get('save_timeout') if isinstance(system, dict) else None
+    if type(value) in (int, float) and value > 0 and math.isfinite(value):
+        return float(value)
+    return float(_DEFAULT_SAVE_TIMEOUT)
 
 
 def publish(ctx, operation, phase, started_at=None, reason=None):
@@ -74,7 +84,8 @@ def request(ctx, operation, started_at=None):
             plugins[name] = proc.schedule_generation
     interval = max((ctx.procs[name].Proc_info.dead_interval for name in plugins), default=0)
     pending = {'id': uuid.uuid4().hex, 'operation': operation, 'started_at': started_at,
-               'waiting': plugins, 'stopped': set(), 'deadline': time.monotonic() + max(_SAVE_TIMEOUT, interval),
+               'waiting': plugins, 'stopped': set(),
+               'deadline': time.monotonic() + max(save_timeout(ctx.config), interval),
                'helper_check_at': 0.0}
     ctx.instance_lifecycle = pending
     publish(ctx, operation, 'saving', started_at)

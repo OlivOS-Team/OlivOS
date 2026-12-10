@@ -15,7 +15,7 @@ def context():
         Proc_info=SimpleNamespace(rx_queue=queue.Queue(), dead_interval=2),
     )
     return SimpleNamespace(
-        procs={'plugin': proc}, proc_handles={'plugin': Mock()}, control=control,
+        config={}, procs={'plugin': proc}, proc_handles={'plugin': Mock()}, control=control,
         instance_lifecycle=None, cancelled_instance_requests={}, retiring_plugins={}, instance_ready=False,
         initial_pending=set(), initial_plugins_ready={}, startup_failed=False,
         stop_component=Mock(),
@@ -53,9 +53,9 @@ def test_restart_uses_existing_plugin_stop_contract(monkeypatch):
 
 
 @pytest.mark.parametrize('operation', ['restart', 'update', 'stop'])
-@pytest.mark.parametrize('component_interval,save_timeout', [(1, 30), (60, 60)])
+@pytest.mark.parametrize('component_interval,budget', [(1, 120), (60, 120)])
 def test_instance_save_budget_does_not_use_short_component_dead_interval(
-    monkeypatch, operation, component_interval, save_timeout
+    monkeypatch, operation, component_interval, budget
 ):
     ctx = context()
     ctx.procs['plugin'].Proc_info.dead_interval = component_interval
@@ -67,12 +67,33 @@ def test_instance_save_budget_does_not_use_short_component_dead_interval(
     assert lifecycle.request(ctx, operation)
     pending = ctx.instance_lifecycle
     packet = ctx.procs['plugin'].Proc_info.rx_queue.get_nowait()
-    assert pending['deadline'] == packet.key['instance_deadline'] == 100 + save_timeout
+    assert pending['deadline'] == packet.key['instance_deadline'] == 100 + budget
     monkeypatch.setattr(lifecycle.time, 'monotonic', lambda: 102)
     lifecycle.tick(ctx)
     assert ctx.instance_lifecycle is pending
     assert ctx.cancelled_instance_requests == {}
     ctx.stop_component.assert_not_called()
+
+
+@pytest.mark.parametrize('configured,budget', [
+    ({'system': {'save_timeout': 45}}, 45),
+    ({'system': {'save_timeout': 300}}, 300),
+    ({'system': {'save_timeout': 0}}, 120),
+    ({'system': {'save_timeout': -5}}, 120),
+    ({'system': {'save_timeout': True}}, 120),
+    ({'system': {'save_timeout': '60'}}, 120),
+    ({'system': {'save_timeout': float('inf')}}, 120),
+    ({'system': {}}, 120),
+    ({}, 120),
+    (None, 120),
+])
+def test_save_budget_uses_configured_timeout_with_default_fallback(monkeypatch, configured, budget):
+    ctx = context()
+    ctx.config = configured
+    monkeypatch.setattr(lifecycle.booter, 'runtime_info', lambda: {'restart_supported': True})
+    monkeypatch.setattr(lifecycle.time, 'monotonic', lambda: 100)
+    assert lifecycle.request(ctx, 'restart')
+    assert ctx.instance_lifecycle['deadline'] == 100 + max(budget, 2)
 
 
 def test_save_timeout_cancels_without_killing_waiting_plugin(monkeypatch):
