@@ -304,22 +304,30 @@ def test_restart_wait_uses_save_and_recovery_budgets_before_first_health_reply(
 
 def test_old_restart_watch_cannot_log_out_a_new_login(browser):
     result = browser.execute_async_script('''
-        const done = arguments[arguments.length - 1];
+        const done = arguments[arguments.length - 1], realFetch = window.fetch;
         const old = {cancelled: false, instanceId: 'old', authGeneration: state.authGeneration, timer: null,
           saveTimeout: 300000, recoveryTimeout: 7000};
         state.actions.restart = old;
-        const realFetch = window.fetch;
-        let answer;
-        window.fetch = () => new Promise(resolve => { answer = resolve; });
-        const watching = watchInstanceRestart(old);
-        setTimeout(() => {
-          clearAction('restart');
-          state.authGeneration += 1;
-          if (answer) answer({ok: true, json: async () => ({instance_id: 'new'})});
-          watching.then(() => {
+        let onHealthRequest;
+        const healthRequest = new Promise(resolve => { onHealthRequest = resolve; });
+        window.fetch = (path, options) => path === '/api/health'
+          ? new Promise(resolve => onHealthRequest(resolve))
+          : realFetch(path, options);
+        (async () => {
+          try {
+            const watching = watchInstanceRestart(old);
+            // 等旧监视请求真正发出，再切换会话并返回迟到的响应。
+            const answer = await Promise.race([healthRequest, watching.then(() => {
+              throw new Error('Restart watcher ended before sending its health request');
+            })]);
+            clearAction('restart');
+            state.authGeneration += 1;
+            answer({ok: true, json: async () => ({instance_id: 'new'})});
+            await watching;
+            return {cancelled: old.cancelled, loginVisible: !document.getElementById('login').hidden};
+          } finally {
             window.fetch = realFetch;
-            done({cancelled: old.cancelled, loginVisible: !document.getElementById('login').hidden});
-          });
-        }, 1300);
+          }
+        })().then(done, error => done({error: String(error)}));
     ''')
     assert result == {'cancelled': True, 'loginVisible': False}
