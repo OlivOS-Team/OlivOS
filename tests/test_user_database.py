@@ -1,6 +1,7 @@
 """Real temporary SQLite databases, including persistence beyond the memory cache."""
 
 from concurrent.futures import ThreadPoolExecutor
+import time
 from unittest.mock import Mock
 
 import pytest
@@ -73,3 +74,36 @@ def test_database_concurrent_writes_do_not_lose_independent_keys(database):
         list(pool.map(lambda i: database.set_basic_config('one', str(i), i), range(20)))
     database.clean_cache()
     assert [database.get_basic_config('one', str(i)) for i in range(20)] == list(range(20))
+
+
+def test_database_initialization_waits_beyond_operation_timeout(tmp_path, monkeypatch):
+    monkeypatch.setattr(UserConfDB, 'DATABASE_PATH', str(tmp_path / 'config.db'))
+    real_run = UserConfDB.DataBaseAPI._DataBaseAPI__run_sql_thread
+
+    def slow_run(self, script_list):
+        time.sleep(0.2)
+        return real_run(self, script_list)
+
+    monkeypatch.setattr(UserConfDB.DataBaseAPI, '_DataBaseAPI__run_sql_thread', slow_run)
+    db = UserConfDB.DataBaseAPI(Mock(), max_thread=1, timeout=0.01, init_timeout=30)
+    try:
+        assert 'unity' in db.namespace_list
+    finally:
+        db.stop()
+
+
+def test_database_operation_still_times_out_on_slow_query(tmp_path, monkeypatch):
+    monkeypatch.setattr(UserConfDB, 'DATABASE_PATH', str(tmp_path / 'config.db'))
+    db = UserConfDB.DataBaseAPI(Mock(), max_thread=1, timeout=0.01, init_timeout=30)
+    real_run = UserConfDB.DataBaseAPI._DataBaseAPI__run_sql_thread
+
+    def slow_run(self, script_list):
+        time.sleep(0.2)
+        return real_run(self, script_list)
+
+    monkeypatch.setattr(UserConfDB.DataBaseAPI, '_DataBaseAPI__run_sql_thread', slow_run)
+    try:
+        with pytest.raises(TimeoutError):
+            db._execmany([UserConfDB.DATABASE_SQL['pragma.get.version']])
+    finally:
+        db.stop()
