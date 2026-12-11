@@ -169,3 +169,42 @@ def test_cos_publisher_public_url(monkeypatch):
     assert publisher.public_url('OlivOS-Win.zip') == (
         sync_update_source.DEFAULT_PUBLIC_BASE + '/latest/OlivOS-Win.zip'
     )
+
+
+def test_cos_publisher_uses_multipart_upload(monkeypatch, tmp_path):
+    calls = []
+    configs = []
+
+    class Client(object):
+        def upload_file(self, **kwargs):
+            calls.append(kwargs)
+            return {'ETag': 'fixture-etag'}
+
+    def config(**kwargs):
+        configs.append(kwargs)
+        return kwargs
+
+    monkeypatch.setenv('COS_SECRET_ID', 'fixture-id')
+    monkeypatch.setenv('COS_SECRET_KEY', 'fixture-key')
+    monkeypatch.setenv('OLIVOS_COS_DOMAIN', 'cos.example.test')
+    monkeypatch.setitem(sys.modules, 'qcloud_cos', SimpleNamespace(
+        CosConfig=config,
+        CosS3Client=lambda config: Client(),
+    ))
+    path = tmp_path / 'OlivOS-Win.zip'
+    path.write_bytes(b'fixture')
+    publisher = sync_update_source.CosPublisher('beta')
+    publisher.put('OlivOS-Win.zip', path)
+
+    call = calls[0]
+    assert call['Bucket'] == sync_update_source.COS_BUCKET
+    assert call['Key'] == 'beta/OlivOS-Win.zip'
+    assert call['LocalFilePath'] == str(path)
+    assert call['PartSize'] == sync_update_source.UPLOAD_PART_SIZE
+    assert call['MAXThread'] == sync_update_source.UPLOAD_THREADS
+    assert call['EnableMD5'] is True
+    assert call['ContentType'] == 'application/zip'
+    assert call['CacheControl'] == 'no-cache'
+    assert callable(call['progress_callback'])
+    assert configs[0]['Timeout'] == sync_update_source.COS_TIMEOUT
+    assert configs[0]['Domain'] == 'cos.example.test'
