@@ -525,13 +525,11 @@
   background: #141516;
 }
 
-:root[data-theme-id='prts'] .theme-preview {
+/* 预览缩略图只装饰 PRTS 自己的预览，不能跟随当前主题重绘其它主题的预览。 */
+[data-theme-preview='prts'] {
   background-color: #0b0c0d;
   background-image: radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px);
   background-size: 7px 7px;
-}
-
-[data-theme-preview='prts'] .theme-preview {
   box-shadow: inset 0 0 0 1px rgba(24, 209, 255, 0.22);
 }
 

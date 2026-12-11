@@ -178,7 +178,3 @@
   border-color: var(--accent);
   box-shadow: inset 0 0 0 2px var(--accent);
 }
-
-:root[data-theme-id='metro'] .theme-preview {
-  border-color: var(--line);
-}
