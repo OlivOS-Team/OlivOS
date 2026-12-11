@@ -23,6 +23,33 @@ pytestmark = [
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def _wait_instance_ready(url, log_path, timeout=None):
+    '''health 只代表 HTTP 服务可用；等 core 完成初始化，避免浏览器先于实例就绪操作。'''
+    if timeout is None:
+        timeout = OlivOS.bootAPI.bootLifecycleAPI.booter._READY_TIMEOUT
+    try:
+        session = requests.post(url + '/api/login', json={'password': FIXTURE_PASSWORD}, timeout=3).json()
+    except (requests.RequestException, ValueError) as error:
+        pytest.fail('实例登录失败：%r' % (error,))
+    token = session.get('browser_token') if isinstance(session, dict) else None
+    if not token:
+        pytest.fail('实例登录响应缺少 browser_token：%r' % (session,))
+    deadline = time.monotonic() + timeout
+    status = None
+    while True:
+        try:
+            status = requests.get(url + '/api/status', headers={'X-Auth-Token': token}, timeout=3).json()
+            if (status.get('instance') or {}).get('ready'):
+                return
+        except (requests.RequestException, ValueError):
+            pass
+        if time.monotonic() >= deadline:
+            detail = json.dumps(status, ensure_ascii=False) if status else '<无状态响应>'
+            tail = log_path.read_text(encoding='utf-8', errors='replace')[-2000:] if log_path.exists() else ''
+            pytest.fail('实例未在 %.0f 秒内就绪：%s\n--- instance.log ---\n%s' % (timeout, detail, tail))
+        time.sleep(0.1)
+
+
 @pytest.fixture(params=['threading', 'processing'])
 def live_instance(tmp_path, request):
     config = copy.deepcopy(OlivOS.bootDataAPI.default_Conf)
@@ -78,6 +105,7 @@ def live_instance(tmp_path, request):
             pytest.fail('Isolated WebUI did not start')
         time.sleep(0.1)
     try:
+        _wait_instance_ready(url, tmp_path / 'instance.log')
         yield process, url, tmp_path
     finally:
         try:
