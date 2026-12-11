@@ -21,6 +21,7 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import subprocess
 import sys
 import tempfile
@@ -886,9 +887,13 @@ def register_routes(host):
 
     @app.get('/api/health')
     def health():
+        identity = OlivOS.updateAPI.update_identity()
         return jsonify(status='OK', version=OlivOS.infoAPI.OlivOS_Version_Short,
                        version_slogan=OlivOS.infoAPI.OlivOS_Version_Slogan,
-                       language=OlivOS.L10NDataAPI.flagL10NSelection, instance_id=host.instance_id)
+                       language=OlivOS.L10NDataAPI.flagL10NSelection, instance_id=host.instance_id,
+                       release_tag=identity['tag'] if identity else None,
+                       update_request_id=OlivOS.updateAPI.update_receipt(),
+                       ready=olivos_booter.runtime_info()['ready'])
 
     @app.post('/api/login')
     def login():
@@ -1214,11 +1219,35 @@ def register_routes(host):
             except (OSError, ValueError, RuntimeError):
                 abort(404)
 
+    def queue_update(action, **fields):
+        request_id = secrets.token_hex(16)
+        started_at = time.time()
+        host.send_control(action, dict(fields, request_id=request_id, started_at=started_at))
+        return jsonify(ok=True, request_id=request_id, started_at=started_at), 202
+
+    @app.get('/api/update/settings')
+    def update_settings():
+        return jsonify(OlivOS.updateAPI.update_settings(host.root))
+
+    @app.put('/api/update/settings')
+    def set_update_channel():
+        body = request.get_json(silent=True)
+        channel = body.get('channel') if isinstance(body, dict) else None
+        if channel not in ('latest', 'beta'):
+            raise ValueError(OlivOS.L10NAPI.t('Invalid update channel'))
+        return queue_update('update_channel', channel=channel)
+
     @app.post('/api/update/check')
     def update_check():
-        started_at = time.time()
-        host.send_control('init_type', 'update_check')
-        return jsonify(ok=True, started_at=started_at), 202
+        return queue_update('update_check')
+
+    @app.post('/api/update/install')
+    def update_install():
+        body = request.get_json(silent=True)
+        candidate_id = body.get('candidate_id') if isinstance(body, dict) else None
+        if not isinstance(candidate_id, str) or not candidate_id.strip():
+            raise ValueError(OlivOS.L10NAPI.t('Invalid update candidate'))
+        return queue_update('update_install', candidate_id=candidate_id)
 
     @app.post('/api/restart')
     def restart_total():

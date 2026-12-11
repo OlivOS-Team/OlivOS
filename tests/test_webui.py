@@ -107,13 +107,12 @@ def test_api_errors_follow_request_language(host):
 
 def test_auth_and_rate_limit(host):
     client = host.app.test_client()
-    assert client.get('/api/health').json == {
-        'status': 'OK',
-        'version': OlivOS.infoAPI.OlivOS_Version_Short,
-        'version_slogan': OlivOS.infoAPI.OlivOS_Version_Slogan,
-        'language': 'zh-CN',
-        'instance_id': host.instance_id,
-    }
+    health = client.get('/api/health')
+    assert health.status_code == 200
+    assert health.json['instance_id'] == host.instance_id
+    assert health.json['version'] == OlivOS.infoAPI.OlivOS_Version_Short
+    assert health.json['version_slogan'] == OlivOS.infoAPI.OlivOS_Version_Slogan
+    assert health.json['language'] == 'zh-CN'
     assert client.get('/').status_code == 200
     for _ in range(10):
         assert client.get('/api/status').status_code == 401
@@ -536,10 +535,36 @@ def test_all_rest_routes(client, host):
     status = client.get('/api/status').json
     assert status['accounts'] == 1
     assert status['online'] == 0  # 启用不能冒充在线。
-    for endpoint, action in [('/api/plugins/reload', 'restart_send'), ('/api/update/check', 'init_type'),
-                             ('/api/exit', 'exit_total')]:
+    for endpoint, action in [('/api/plugins/reload', 'restart_send'), ('/api/exit', 'exit_total')]:
         assert client.post(endpoint).status_code == 202
         assert host.Proc_info.control_queue.get_nowait().action == action
+
+
+def test_update_routes_accept_only_backend_correlated_requests(client, host, monkeypatch):
+    settings = {'channel': 'beta', 'supported': True, 'current_tag': '1.0.8-beta.1', 'error': None}
+    monkeypatch.setattr(OlivOS.updateAPI, 'update_settings', lambda root: settings if root == host.root else None)
+    assert client.get('/api/update/settings').json == settings
+    for method, endpoint, fields, action in [
+        ('POST', '/api/update/check', {}, 'update_check'),
+        ('PUT', '/api/update/settings', {'channel': 'latest'}, 'update_channel'),
+        ('POST', '/api/update/install', {'candidate_id': 'opaque'}, 'update_install'),
+    ]:
+        unauthenticated = host.app.test_client()
+        assert unauthenticated.open(endpoint, method=method, json=fields).status_code == 401
+        reply = client.open(endpoint, method=method, json={
+            **fields, 'request_id': 'client', 'started_at': 0, 'url': 'https://example.invalid/untrusted.zip',
+        })
+        assert reply.status_code == 202
+        assert reply.json['request_id'] != 'client' and reply.json['started_at'] > 0
+        packet = host.Proc_info.control_queue.get_nowait()
+        assert packet.action == action
+        assert packet.key == dict(fields, request_id=reply.json['request_id'], started_at=reply.json['started_at'])
+    assert host.app.test_client().get('/api/update/settings').status_code == 401
+    for channel in (None, [], 'nightly'):
+        assert client.put('/api/update/settings', json={'channel': channel}).status_code == 400
+    for candidate in (None, [], '', '   '):
+        assert client.post('/api/update/install', json={'candidate_id': candidate}).status_code == 400
+    assert host.Proc_info.control_queue.empty()
 
 
 def test_status_returns_statistics_snapshot_and_degrades_without_monitor(client, host):
@@ -1419,29 +1444,26 @@ def test_account_reads_are_quiet_and_still_detect_external_changes(client, host,
     host.account_path.write_bytes(before)
 
 
-@pytest.mark.parametrize('system, version, expected', [
-    ('Windows', OlivOS.infoAPI.OlivOS_SVN + 1, 'available'),
-    ('Windows', OlivOS.infoAPI.OlivOS_SVN, 'latest'),
-    ('Windows', 300, 'latest'),
-    ('Windows', None, 'error'),
-    ('Windows', 'invalid', 'error'),
-    ('Linux', None, 'error'),
-    ('Darwin', None, 'error'),
+@pytest.mark.parametrize('tag, expected', [
+    ('1.0.9', 'available'), ('1.0.8', 'latest'), ('1.0.7', 'ahead'), (None, 'error'),
 ])
-def test_update_checks_report_the_actual_result(host, monkeypatch, system, version, expected):
+def test_update_checks_report_the_actual_result(host, monkeypatch, tag, expected):
     updater = OlivOS.updateAPI
-    monkeypatch.setattr(updater.platform, 'system', lambda: system)
-    monkeypatch.setattr(updater.platform, 'architecture', lambda: ('64bit', ''))
+    monkeypatch.setattr(updater, '_offer', None)
+    identity = {'tag': '1.0.8', 'svn': 308, 'platform': 'linux-x64-cli'}
+    monkeypatch.setattr(updater.olivos_booter, 'release_identity', lambda: identity)
     monkeypatch.setattr(updater.olivos_booter, 'runtime_info', lambda: {'update_supported': True})
-    monkeypatch.setattr(updater, 'GETHttpJson2Dict', lambda url: None if version is None else {
-        'version': {'OlivOS': {'64bit': {'svn': version, 'path': 'https://example.invalid/update.zip'}}},
-    })
+
+    def fetch(channel, platform):
+        if tag is None:
+            raise ValueError('fixture unavailable')
+        assert (channel, platform) == ('latest', 'linux-x64-cli')
+        return dict(identity, tag=tag)
+
+    monkeypatch.setattr(updater, 'fetch_artifact', fetch)
     before = time.time()
-    assert updater.OlivOSUpdateGet(host, flagChackOnly=True, control_queue=host.Proc_info.control_queue) is False
-    packets = []
-    while not host.Proc_info.control_queue.empty():
-        packets.append(host.Proc_info.control_queue.get_nowait())
-    result = packets[-1]
+    updater.check_update({'request_id': 'check', 'started_at': before}, host.Proc_info.control_queue)
+    result = host.Proc_info.control_queue.get_nowait()
     assert result.key['target']['type'] == 'webUI'
     assert result.key['data']['action'] == 'update_check_result'
     assert result.key['data']['status'] == expected

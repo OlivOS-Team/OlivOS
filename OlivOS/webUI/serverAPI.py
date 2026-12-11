@@ -584,15 +584,20 @@ class server(OlivOS.API.Proc_templet):
             elif event in ('qrcode', 'qrcode_url', 'init'):
                 self.publish('events', {'type': event, 'model': action, 'hash': bot_hash,
                                         'url': terminal.get('qrcode_url')})
-        elif action == 'show_update':
-            self.update_available = True
-            self.publish('events', {'type': 'update'})
         elif action == 'update_check_result':
             status = data.get('status')
-            if status in ('available', 'latest'):
-                self.update_available = status == 'available'
-            self.publish('events', {'type': 'update_check_result', 'status': status,
-                                    'started_at': data.get('started_at', 0)})
+            with self.lock:
+                if status in ('available', 'latest', 'ahead', 'error', 'unsupported'):
+                    self.update_available = status == 'available'
+            fields = ('request_id', 'started_at', 'status', 'channel', 'current_tag',
+                      'candidate_id', 'tag', 'install_tag', 'beta_reinstall', 'error')
+            self.publish('events', {**{key: data[key] for key in fields
+                                       if key in data and (key != 'request_id' or data[key] is not None)},
+                                    'type': action})
+        elif action == 'update_install_result':
+            fields = ('request_id', 'started_at', 'status', 'install_tag', 'save_timeout', 'recovery_timeout')
+            self.publish('events', {**{key: data[key] for key in fields if key in data},
+                                    'type': action, 'instance_id': self.instance_id})
         elif action == 'instance_lifecycle':
             with self.lock:
                 self.instance_operation = data.get('data')

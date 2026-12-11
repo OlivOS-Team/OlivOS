@@ -40,6 +40,7 @@ _PREPARE_TIMEOUT = 120.0
 _RELEASE_TIMEOUT = 120.0
 _READY_TIMEOUT = 120.0
 _STOP_TIMEOUT = 30.0
+_RELEASE_MISMATCH = 'Candidate release identity does not match the selected update'
 _CONTEXT = None
 _API_LOCK = threading.RLock()
 
@@ -52,6 +53,21 @@ def _packager(compiled=False):
     if compiled or '__compiled__' in globals():
         return 'nuitka'
     return 'pyinstaller' if getattr(sys, 'frozen', False) else None
+
+
+def release_identity():
+    """返回正式发行物内嵌的 tag、SVN 和目标键；未标记构建返回 None。"""
+    if _packager() != 'pyinstaller':
+        return None
+    try:
+        from _olivos_release_identity import IDENTITY
+    except ModuleNotFoundError:
+        return None
+    return IDENTITY.copy() if IDENTITY is not None else None
+
+
+def _matches_release_identity(expected, actual):
+    return expected is None or (isinstance(actual, dict) and type(actual.get('svn')) is int and actual == expected)
 
 
 def _psutil():
@@ -588,11 +604,14 @@ def _core_context(required=False):
 def runtime_info():
     """公开能力；仅当前 core 的已验证 session 可获得管理能力，不返回 nonce/控制路径。"""
     context = _core_context()
-    return {'managed': bool(context), 'ready': bool(context and context.get('ready')),
+    info = {'managed': bool(context), 'ready': bool(context and context.get('ready')),
             'restart_supported': bool(context),
             'update_supported': bool(context and context['manifest']['update_supported']),
             'instance_id': context['manifest']['id'] if context else None,
             'recovery_timeout': _READY_TIMEOUT}
+    if context and 'update_request_id' in context['manifest']:
+        info['update_request_id'] = context['manifest']['update_request_id']
+    return info
 
 
 def mark_ready():
@@ -659,8 +678,14 @@ def _check_candidate(root, nonce, manifest, request):
     return directory
 
 
-def prepare_update(candidate):
-    """预检及临时 updater 就绪后返回 {'transaction_id': str, 'ready': True}；失败不退出核心。"""
+def prepare_update(candidate, expected_identity=None, request_id=None):
+    """预检及临时 updater 就绪后返回事务；身份不匹配时旧核心继续运行。"""
+    if expected_identity is not None and not (
+        isinstance(expected_identity, dict) and len(expected_identity) == 3
+        and isinstance(expected_identity.get('tag'), str) and type(expected_identity.get('svn')) is int
+        and isinstance(expected_identity.get('platform'), str)
+    ):
+        raise BooterError('Invalid expected release identity')
     context = _core_context(required=True)
     root, nonce = context['root'], context['nonce']
     with _API_LOCK:
@@ -671,7 +696,8 @@ def prepare_update(candidate):
             raise BooterError('The core must report ready before preparing an update')
         transaction = secrets.token_hex(16)
         request = {'action': 'prepare', 'transaction_id': transaction, 'generation': context['generation'],
-                   'candidate': os.path.abspath(os.fspath(candidate)), 'core': context['process']}
+                   'candidate': os.path.abspath(os.fspath(candidate)), 'core': context['process'],
+                   'expected_identity': expected_identity, 'request_id': request_id}
         _check_candidate(root, nonce, context['manifest'], request)
         context['pending'] = transaction
         _write(root, 'core-request.json', nonce, request)
@@ -753,7 +779,7 @@ def exit_reason(reason):
     raise error
 
 
-def _new_session(entry, argv, compiled, instance_id=None):
+def _new_session(entry, argv, compiled, instance_id=None, update_request_id=None):
     root = os.path.realpath(tempfile.mkdtemp(prefix='olivos-booter-'))
     _private(root)
     nonce = secrets.token_hex(32)
@@ -762,6 +788,8 @@ def _new_session(entry, argv, compiled, instance_id=None):
                 'argv': _args(argv), 'cwd': os.getcwd(), 'target': entry[0], 'packager': _packager(compiled),
                 'outer': _outer_processes(entry[0]) if frozen else [],
                 'update_supported': bool(frozen and len(entry) == 1 and not _container())}
+    if update_request_id is not None:
+        manifest['update_request_id'] = update_request_id
     _write(root, 'session.json', nonce, manifest)
     return root, nonce, manifest
 
@@ -881,6 +909,7 @@ def _serve_request(root, nonce, manifest, generation, pending, env, stopping=Fal
         launcher = _identity(process.pid)
         _tx_write(root, nonce, transaction, 'temp-launch.json', {'launcher': launcher})
         return {'transaction_id': transaction, 'process': process, 'launcher': launcher, 'ready': False,
+                'stage': directory, 'expected_identity': request.get('expected_identity'),
                 'deadline': time.monotonic() + _PREPARE_TIMEOUT}
     except (BooterError, OSError):
         _write(root, 'core-response.json', nonce,
@@ -892,22 +921,35 @@ def _poll_update(root, nonce, pending):
     if not pending:
         return pending
     transaction = pending['transaction_id']
+    # 先查询是否已退出，再读取状态，避免漏掉刚写入的预检失败原因。
+    exited = pending['process'].poll() is not None
     status = _tx_read(root, nonce, transaction, 'temp-status.json', optional=True)
+    identity_mismatch = status and status.get('state') == 'identity_mismatch'
     if status and status.get('state') == 'ready':
         if not _belongs_to_launch(status.get('process'), pending['launcher']):
             status = {'state': 'error', 'error': 'Candidate preflight process exited'}
+        elif not _matches_release_identity(pending.get('expected_identity'), status.get('release_identity')):
+            identity_mismatch = True
         else:
             if not pending['ready']:
                 _write(root, 'core-response.json', nonce, {'transaction_id': transaction, 'state': 'ready'})
             pending['ready'] = True
             return pending
-    if (status and status.get('state') == 'error') or pending['process'].poll() is not None:
+    if identity_mismatch:
+        error = _RELEASE_MISMATCH
+    elif (status and status.get('state') == 'error') or exited:
         error = status.get('error', 'Candidate preflight process exited') if status else 'Candidate preflight exited'
     elif time.monotonic() >= pending['deadline']:
         error = 'Timed out waiting for candidate preflight'
     else:
         return pending
     _cancel_preflight(root, nonce, pending)
+    if identity_mismatch:
+        try:
+            _safe_remove_tree(root, pending['stage'])
+            _safe_remove_tree(root, os.path.join(root, 'txn-' + transaction))
+        except (BooterError, OSError):
+            _report(root, nonce, 'Rejected candidate could not be removed from private staging')
     _write(root, 'core-response.json', nonce, {'transaction_id': transaction, 'state': 'error', 'error': error})
     return None
 
@@ -1068,6 +1110,11 @@ def _temporary_update(transaction, executable):
         if not _alive(host['old_parent']) or not _alive(host['core']):
             raise BooterError('Old core exited before candidate preflight')
         _check_candidate(root, nonce, manifest, host)
+        expected = host.get('expected_identity')
+        actual = release_identity() if expected is not None else None
+        if not _matches_release_identity(expected, actual):
+            _tx_write(root, nonce, transaction, 'temp-status.json', {'state': 'identity_mismatch'})
+            return 1
         # 真正尝试同目录创建，不能只依赖 os.access 的提示。
         fd, probe = tempfile.mkstemp(prefix='.olivos-write-probe-', dir=os.path.dirname(host['target']))
         os.close(fd)
@@ -1076,7 +1123,8 @@ def _temporary_update(transaction, executable):
         finally:
             os.unlink(probe)
         _tx_write(root, nonce, transaction, 'temp-status.json',
-                  {'state': 'ready', 'process': _identity(), 'outer': _outer_processes(executable)})
+                  {'state': 'ready', 'process': _identity(), 'outer': _outer_processes(executable),
+                   'release_identity': actual})
         while True:
             command = _tx_read(root, nonce, transaction, 'command.json', optional=True)
             if command and command.get('decision') == 'cancel':
@@ -1170,11 +1218,11 @@ def _takeover(transaction, executable, entry, compiled):
     except (BooterError, OSError):
         _report(root, nonce, 'Temporary cleanup is incomplete; starting the installed core without rollback')
     return _supervise(entry, host['argv'], compiled, instance_id=_read(root, 'session.json', nonce)['id'],
-                      check_ready=True)
+                      check_ready=True, update_request_id=host.get('request_id'))
 
 
-def _supervise(entry, argv, compiled, instance_id=None, check_ready=False):
-    root, nonce, manifest = _new_session(entry, argv, compiled, instance_id)
+def _supervise(entry, argv, compiled, instance_id=None, check_ready=False, update_request_id=None):
+    root, nonce, manifest = _new_session(entry, argv, compiled, instance_id, update_request_id)
     env = dict(os.environ, **{_SESSION_ENV: root, _NONCE_ENV: nonce})
     stopping = [None]
     handlers = {}
@@ -1244,7 +1292,9 @@ def _supervise(entry, argv, compiled, instance_id=None, check_ready=False):
                         and not _read(root, 'cancel-' + pending['transaction_id'] + '.json', nonce, optional=True)
                         and _alive(pending['launcher'])):
                     temporary = _tx_read(root, nonce, pending['transaction_id'], 'temp-status.json')
-                    if temporary.get('state') == 'ready' and _alive(temporary.get('process')):
+                    if (temporary.get('state') == 'ready' and _alive(temporary.get('process'))
+                            and _matches_release_identity(pending.get('expected_identity'),
+                                                          temporary.get('release_identity'))):
                         _tx_write(root, nonce, pending['transaction_id'], 'command.json', {'decision': 'commit'})
                         handed_off = True
                         return 0

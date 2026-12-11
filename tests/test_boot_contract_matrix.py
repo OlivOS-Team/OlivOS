@@ -88,8 +88,6 @@ MODEL_CONTRACT_CASES = {
     'opqbot_lib_exe_model': ModelContract('auxiliary', 'threading', False, 'windows', '外部程序线程'),
     'napcat_lib_exe_model': ModelContract('auxiliary', 'threading', False, 'windows', '外部程序线程'),
     'astralqsign_lib_exe_model': ModelContract('auxiliary', 'threading', True, 'windows', '需启用账号'),
-    'update_get': ModelContract('auxiliary', 'threading', False, None, '更新检查线程'),
-    'update_replace': ModelContract('control', None, False, None, '已准备更新的整实例停机交接'),
 }
 
 # 默认配置里存在、但不走 init 分支的模型 type。属于现状契约，必须显式记录。
@@ -117,6 +115,9 @@ CONTROL_ACTION_CASES = {
     'plugin_lifecycle_failed': '插件不可逆关闭失败后取消并重建',
     'plugin_ready': '当前代次插件就绪',
     'restart_total': '发起整实例重启',
+    'update_check': '启动一次只检查更新的任务',
+    'update_channel': '保存实例通道并重新检查',
+    'update_install': '用户确认候选后启动安装准备',
     'update_prepare_done': '更新准备结果原子推进停机或取消',
     'stop_type': '按 type 停止',
     'stop': '按名称停止',

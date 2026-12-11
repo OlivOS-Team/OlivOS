@@ -50,8 +50,6 @@ def test_registry_contains_all_c1_handlers():
         'dodobot_ea',
         'dodobot_ea_tx',
         'update_check',
-        'update_get',
-        'update_replace',
         'multiLoginUI',
         'multiLoginUI_asayc',
         'nativeWinUI',
@@ -70,18 +68,17 @@ def test_dispatch_unknown_type_returns_unhandled():
 
 
 def test_update_worker_start_failure_releases_preparation_state(monkeypatch):
-    from OlivOS.core.boot import bootLifecycleAPI
+    from OlivOS.core.boot import bootControlAPI, bootLifecycleAPI
 
     ctx = _ctx()
     phases = []
-    monkeypatch.setattr(bootLifecycleAPI, 'publish', lambda ctx, operation, phase, **kwargs: phases.append(phase))
+    monkeypatch.setattr(bootLifecycleAPI, 'publish', lambda ctx, operation, phase, *args: phases.append(phase))
 
     def fail_start(*args, **kwargs):
         raise RuntimeError('fixture cannot start new thread')
 
     monkeypatch.setattr(ctx, 'start_auxiliary_task', fail_start)
-    result = bootModelAPI.handle_update_get(ctx, {'name': 'update'}, 'threading')
-    assert result is bootModelAPI.ModelResult.SKIP
+    bootControlAPI.start_update_install(ctx, {'request_id': 'install', 'started_at': 123})
     assert ctx.update_preparing is False
     assert phases == ['preparing', 'cancelled']
 

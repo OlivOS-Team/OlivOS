@@ -48,9 +48,6 @@ def handle_restart_do(ctx, packet):
         if operation == 'restart':
             ctx.control.control_queue.put(
                 ctx.control.packet('init', request['name']), block=False)
-        elif operation == 'update':
-            ctx.control.control_queue.put(
-                ctx.control.packet('init_type', 'update_replace'), block=False)
         if (operation is not None and ctx.schedule_status_packet is not None
                 and ctx.schedule_status_packet.key['schedule_source']['name'] == request['name']):
             ctx.schedule_status_packet = None
@@ -298,6 +295,58 @@ def handle_exit_total(ctx, packet):
     return ControlResult.HANDLED
 
 
+def start_update_check(ctx, request):
+    queue = ctx.control.control_queue
+    if (ctx.update_preparing or ctx.instance_lifecycle is not None
+            or ctx.component_state('OlivOS_update_check') == 'running'):
+        OlivOS.updateAPI.publish_result(queue, 'update_check_result', request, 'busy')
+        return False
+    try:
+        ctx.start_auxiliary_task('OlivOS_update_check', OlivOS.updateAPI.check_update, args=(request, queue))
+    except RuntimeError:
+        OlivOS.updateAPI.publish_result(queue, 'update_check_result', request, 'error')
+        return False
+    return True
+
+
+def start_update_install(ctx, request):
+    queue = ctx.control.control_queue
+    if (ctx.update_preparing or ctx.instance_lifecycle is not None
+            or ctx.component_state('OlivOS_update_check') == 'running'):
+        OlivOS.updateAPI.publish_result(queue, 'update_install_result', request, 'busy')
+        return
+    lifecycle = _boot().bootLifecycleAPI
+    started_at = request.get('started_at')
+    ctx.update_preparing = True
+    lifecycle.publish(ctx, 'update', 'preparing', started_at)
+    try:
+        ctx.start_auxiliary_task('OlivOS_update_install', OlivOS.updateAPI.prepare_install, args=(request, queue))
+    except RuntimeError:
+        ctx.update_preparing = False
+        lifecycle.publish(ctx, 'update', 'cancelled', started_at, 'update_worker_unavailable')
+        OlivOS.updateAPI.publish_result(queue, 'update_install_result', request, 'error')
+
+
+def finish_update_preparation(ctx, result):
+    ctx.update_preparing = False
+    lifecycle = _boot().bootLifecycleAPI
+    request, status = result['request'], result['status']
+    started_at = request.get('started_at')
+    details = {}
+    if status == 'prepared':
+        if lifecycle.request(ctx, 'update', started_at):
+            status = 'installing'
+            details = {'install_tag': result['install_tag'],
+                       'save_timeout': lifecycle.save_budget(ctx.config, ctx.procs.values()),
+                       'recovery_timeout': lifecycle.booter.runtime_info()['recovery_timeout']}
+        else:
+            OlivOS.updateAPI.cancel_prepared_update()
+            status = 'busy'
+    elif ctx.instance_lifecycle is None:
+        lifecycle.publish(ctx, 'update', 'cancelled', started_at, 'update_not_prepared')
+    OlivOS.updateAPI.publish_result(ctx.control.control_queue, 'update_install_result', request, status, **details)
+
+
 def dispatch(ctx, packet):
     action = packet.action
     if action in ('restart_do', 'plugin_lifecycle_complete'):
@@ -319,13 +368,13 @@ def dispatch(ctx, packet):
                 and proc.schedule_generation == request.get('generation')):
             ctx.initial_plugins_ready[request['name']] = request['generation']
         return ControlResult.HANDLED
-    if action == 'update_prepare_done':
-        ctx.update_preparing = False
-        if isinstance(packet.key, dict) and packet.key.get('prepared'):
-            if not _boot().bootLifecycleAPI.request(ctx, 'update'):
-                OlivOS.updateAPI.cancel_prepared_update()
-        elif ctx.instance_lifecycle is None:
-            _boot().bootLifecycleAPI.publish(ctx, 'update', 'cancelled', reason='update_not_prepared')
+    if action in ('update_check', 'update_channel', 'update_install', 'update_prepare_done'):
+        if action == 'update_prepare_done':
+            finish_update_preparation(ctx, packet.key)
+        elif action == 'update_install':
+            start_update_install(ctx, packet.key)
+        else:
+            start_update_check(ctx, packet.key)
         return ControlResult.HANDLED
     if action == 'restart_send':
         return handle_restart_send(ctx, packet)

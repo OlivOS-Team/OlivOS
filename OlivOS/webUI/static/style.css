@@ -1907,6 +1907,39 @@ header h1 {
 .runtime-summary #update-status {
   margin: 0 0 16px;
 }
+#update-channel-current {
+  font-weight: 600;
+}
+#update-channel-menu button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.update-channel-check {
+  visibility: hidden;
+  color: var(--brand);
+}
+#update-channel-menu [aria-checked='true'] .update-channel-check {
+  visibility: visible;
+}
+#update-dialog {
+  width: min(460px, calc(100vw - 30px));
+}
+#update-versions {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  column-gap: 16px;
+  row-gap: 6px;
+}
+#update-versions dt {
+  color: var(--muted);
+}
+#update-versions dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
 .runtime-details {
   border-top: 1px var(--border-style) var(--line);
   padding-top: 20px;
@@ -5228,6 +5261,11 @@ dialog a.button-link:focus-visible {
   border-color: color-mix(in srgb, var(--success) 45%, var(--line));
   background: color-mix(in srgb, var(--success) 10%, var(--panel));
 }
+#login-error[data-kind='info']:not(:empty) {
+  color: var(--control-text);
+  border-color: var(--line);
+  background: var(--panel);
+}
 .qsign-row {
   display: grid;
   grid-template-columns: 1fr 1fr auto;
@@ -5553,6 +5591,12 @@ dialog a.button-link:focus-visible {
     padding-inline: 8px;
     overflow-wrap: anywhere;
     text-align: center;
+  }
+  #update-split > .account-split-primary {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding-inline: 8px;
+    overflow-wrap: anywhere;
   }
   .account-split-toggle {
     min-width: 44px;

@@ -88,7 +88,7 @@ AUX_TARGETS = (
     ('libOPQBotEXEModelAPI', 'startOPQBotLibExeModel'),
     ('libNapCatEXEModelAPI', 'startNapCatLibExeModel'),
     ('libAstralQsignEXEModelAPI', 'startAstralQsignLibExeModel'),
-    ('updateAPI', 'OlivOSUpdateGet'),
+    ('updateAPI', 'check_update'),
 )
 
 
@@ -244,7 +244,6 @@ def _install_harness(monkeypatch, records, accounts, model_type):
 
     for module_name, func_name in AUX_TARGETS:
         _patch_module_attr(monkeypatch, module_name, func_name, aux_target)
-    monkeypatch.setattr(boot, 'update_get_func', aux_target)
 
     class FakeHostUI:
         def __init__(self, *args, **kwargs):
@@ -255,7 +254,6 @@ def _install_harness(monkeypatch, records, accounts, model_type):
             return True
 
     _patch_module_attr(monkeypatch, 'multiLoginUIAPI', 'HostUI', FakeHostUI)
-    monkeypatch.setattr(OlivOS.updateAPI, 'get_exe_name', lambda: None)
     monkeypatch.setattr(boot.time, 'sleep', lambda seconds: records['sleeps'].append(seconds))
     return control_queue
 

@@ -266,7 +266,22 @@
           <div id="status-cards" class="cards"></div>
           <section class="runtime-summary" aria-labelledby="runtime-title">
             <div class="toolbar">
-              <button id="check-update" data-i18n="检查更新">检查更新</button>
+              <div id="update-split" class="account-split">
+                <button id="check-update" class="account-split-primary" type="button" data-i18n="检查更新">检查更新</button>
+                <button id="update-channel-toggle" class="account-split-toggle" type="button" disabled
+                        aria-label="更新渠道" data-i18n-aria-label="更新渠道" title="更新渠道" data-i18n-title="更新渠道"
+                        aria-haspopup="menu" aria-controls="update-channel-menu" aria-expanded="false">
+                  <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"></path></svg>
+                </button>
+                <div id="update-channel-menu" class="account-split-menu" role="menu" aria-labelledby="update-channel-toggle" hidden>
+                  <button type="button" role="menuitemradio" aria-checked="false" tabindex="-1" data-update-channel="latest">
+                    <span data-i18n="稳定版">稳定版</span><span class="update-channel-check" aria-hidden="true">✓</span>
+                  </button>
+                  <button type="button" role="menuitemradio" aria-checked="false" tabindex="-1" data-update-channel="beta">
+                    <span data-i18n="测试版">测试版</span><span class="update-channel-check" aria-hidden="true">✓</span>
+                  </button>
+                </div>
+              </div>
               <button id="dashboard-reload-plugins" data-i18n="重载插件">重载插件</button>
               <a
                 id="community-forum"
@@ -280,7 +295,7 @@
               <button id="dashboard-restart" data-i18n="重启 OlivOS" disabled>重启 OlivOS</button>
               <button id="exit" class="danger" data-i18n="停止 OlivOS">停止 OlivOS</button>
             </div>
-            <p id="update-status"></p>
+            <p id="update-status"><span id="update-channel-current"></span><span id="update-message" role="status"></span></p>
             <div id="runtime-details" class="runtime-details">
               <div class="section-heading">
                 <h2 id="runtime-title" data-i18n="运行状态">运行状态</h2>
@@ -1104,6 +1119,22 @@
       </main>
     </div>
     <div id="toast-stack" aria-live="polite" aria-atomic="false"></div>
+    <dialog id="update-dialog" aria-labelledby="update-title" aria-describedby="update-versions update-relabel update-restart-note">
+      <div class="dialog-title">
+        <h2 id="update-title" data-i18n="安装 OlivOS 更新">安装 OlivOS 更新</h2>
+      </div>
+      <dl id="update-versions">
+        <dt data-i18n="当前版本">当前版本</dt><dd id="update-from"></dd>
+        <dt data-i18n="安装版本">安装版本</dt><dd id="update-to"></dd>
+        <dt data-i18n="更新渠道">更新渠道</dt><dd id="update-dialog-channel"></dd>
+      </dl>
+      <p id="update-relabel" class="hint" hidden></p>
+      <p id="update-restart-note" data-i18n="安装时所有账号和插件将短暂停止，完成后需要重新登录。">安装时所有账号和插件将短暂停止，完成后需要重新登录。</p>
+      <div class="dialog-actions">
+        <button id="update-cancel" type="button" data-close="update-dialog" autofocus data-i18n="取消">取消</button>
+        <button id="update-install" type="button" class="primary" data-i18n="安装并重启">安装并重启</button>
+      </div>
+    </dialog>
     <dialog id="tk-bridge-dialog" aria-labelledby="tk-bridge-title" aria-describedby="tk-bridge-status">
       <div class="dialog-title">
         <h2 id="tk-bridge-title" data-i18n="可转换为 WebUI 的 GUI 面板">可转换为 WebUI 的 GUI 面板</h2>

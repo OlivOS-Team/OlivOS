@@ -306,3 +306,32 @@ def test_tray_open_forum_skips_webui_sandbox_forwarding(monkeypatch):
     dock.sendOpenForum()
     assert errors == [('webbrowser.Error', 'https://forum.olivos.run/')]
     assert control_queue.empty()
+
+
+@pytest.mark.parametrize('accept,language,channel_label', [(False, 'en-US', 'Beta channel'), (True, 'zh-CN', '测试版')])
+def test_tray_update_needs_confirmation_on_selected_channel(monkeypatch, accept, language, channel_label):
+    control = queue.Queue()
+    dock = nativeWinUIAPI.dock(control_queue=control)
+    dock.UIObject['main_tk'] = None
+    monkeypatch.setattr(dock, 'updateShallowMenuList', lambda: None)
+    prompts = []
+    monkeypatch.setattr(nativeWinUIAPI.tkinter.messagebox, 'askyesno',
+                        lambda title, message, **kwargs: prompts.append(message) or accept)
+    dock.sendOlivOSUpdateGet()
+    start = control.get_nowait()
+    assert start.action == 'update_check'
+    assert 'channel' not in start.key  # uses the instance's saved channel
+    offer = {'status': 'available', 'channel': 'beta', 'current_tag': '1.0.8-beta.1',
+             'install_tag': '1.0.8-beta.2', 'candidate_id': 'offer'}
+    dock.handleUpdateCheckResult(dict(offer, interactive_tray=False))
+    assert dock.UIObject['flag_have_update'] and not prompts and control.empty()
+    language_token = OlivOS.L10NAPI.use_request_language(language)
+    try:
+        dock.handleUpdateCheckResult(dict(offer, interactive_tray=True))
+    finally:
+        OlivOS.L10NAPI.reset_request_language(language_token)
+    assert channel_label in prompts[0] and '1.0.8-beta.2' in prompts[0]
+    if accept:
+        install = control.get_nowait()
+        assert install.action == 'update_install' and install.key['candidate_id'] == 'offer'
+    assert control.empty()

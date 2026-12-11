@@ -32,6 +32,9 @@ on:
         required: false
         type: boolean
         default: false
+      release-platform:
+        type: string
+        default: ''
 
 jobs:
   build:
@@ -45,6 +48,7 @@ jobs:
     env:
       NUITKA_CACHE_DIR: ${{ github.workspace }}/.nuitka-cache
       OLIVOS_BUILD_TYPE: ${{ inputs.build-type }}
+      OLIVOS_RELEASE_PLATFORM: ${{ inputs.release-platform }}
     steps:
     - uses: actions/checkout@v5
 

@@ -15,12 +15,14 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 '''
 
 import os
-import sys
 import platform
+import re
+import secrets
 import stat
-import threading
+import tempfile
+from contextlib import contextmanager, suppress
 from pathlib import Path, PurePosixPath
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 
 import olivos_booter
 import time
@@ -36,116 +38,282 @@ from OlivOS.core.L10N import L10NAPI
 
 modelName = 'updateAPI'
 
-update_bat_name = 'tmp.bat'
 UPDATE_URL = 'https://api.oliva.icu/olivosver/'
+CHANNELS = ('latest', 'beta')
 MAX_UPDATE_SIZE = 512 * 1024 * 1024
-_update_lock = threading.Lock()
-_prepared_update = None
+CHECK_TIMEOUT = 20
+DOWNLOAD_TIMEOUT = 120
+OFFER_LIFETIME = 300
+UPDATE_ASSETS = {
+    'windows-x64-gui': 'OlivOS-Win.zip',
+    'windows-x64-cli': 'OlivOS-Win-CLI.zip',
+    'windows-arm64-gui': 'OlivOS-Win-arm64.zip',
+    'windows-arm64-cli': 'OlivOS-Win-CLI-arm64.zip',
+    'linux-x64-cli': 'OlivOS-Linux.zip',
+    'linux-arm64-cli': 'OlivOS-Linux-arm64.zip',
+    'macos-x64-cli': 'OlivOS-MacOS.zip',
+    'macos-arm64-cli': 'OlivOS-MacOS-arm64.zip',
+}
+_TAG = re.compile(r'(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-beta\.([1-9][0-9]*))?')
+# The core serializes checks, channel changes and install preparation.
+_offer = None
 
 
-def select_artifact(metadata, architecture):
+def tag_order(tag):
+    match = _TAG.fullmatch(tag) if isinstance(tag, str) and len(tag) <= 64 else None
+    if not match:
+        raise ValueError('invalid release tag')
+    major, minor, patch, beta = match.groups()
+    return int(major), int(minor), int(patch), beta is None, int(beta or 0)
+
+
+def update_identity():
+    return olivos_booter.release_identity()
+
+
+def update_receipt():
+    return olivos_booter.runtime_info().get('update_request_id')
+
+
+def update_settings(root='.'):
+    identity = update_identity()
+    default = 'beta' if identity and not tag_order(identity['tag'])[3] else 'latest'
+    status = {'channel': default, 'current_tag': identity['tag'] if identity else OlivOS.infoAPI.OlivOS_Version,
+              'supported': bool(identity and olivos_booter.runtime_info().get('update_supported')),
+              'error': None}
     try:
-        artifact = metadata['version']['OlivOS'][architecture]
-    except (KeyError, TypeError) as error:
-        raise ValueError('invalid update index') from error
-    if not isinstance(artifact, dict) or type(artifact.get('svn')) is not int:
+        value = json.loads((Path(root) / 'conf' / 'update.json').read_text(encoding='utf-8'))
+        if not isinstance(value, dict) or value.get('channel') not in CHANNELS:
+            raise ValueError('invalid update settings')
+        status['channel'] = value['channel']
+    except FileNotFoundError:
+        pass
+    except (OSError, ValueError, RecursionError):
+        status['error'] = L10NAPI.t('Unable to read update settings; check conf/update.json')
+    return status
+
+
+def save_channel(channel, root='.'):
+    if channel not in CHANNELS:
+        raise ValueError('invalid update channel')
+    directory = Path(root) / 'conf'
+    directory.mkdir(parents=True, exist_ok=True)
+    fd, temp = tempfile.mkstemp(dir=directory, prefix='.update-')
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as stream:
+            stream.write(json.dumps({'channel': channel}) + '\n')
+        os.replace(temp, directory / 'update.json')
+    finally:
+        with suppress(FileNotFoundError):
+            os.unlink(temp)
+
+
+def validate_url(url, asset=None):
+    parts = urlsplit(url) if isinstance(url, str) and len(url) <= 4096 else None
+    if (not parts or parts.scheme != 'https' or not parts.hostname or parts.username is not None
+            or parts.password is not None or (asset is not None and PurePosixPath(parts.path).name != asset)):
+        raise ValueError('invalid update URL')
+
+
+def select_artifact(metadata, channel, platform_key):
+    if (not isinstance(metadata, dict) or type(metadata.get('schema')) is not int or metadata['schema'] != 2
+            or channel not in CHANNELS or metadata.get('channel') != channel):
+        raise ValueError('invalid update source or channel')
+    tag, svn = metadata.get('tag'), metadata.get('svn')
+    order = tag_order(tag)
+    if (order[3] != (channel == 'latest') or metadata.get('version') != '.'.join(map(str, order[:3]))
+            or type(svn) is not int or svn < 0):
         raise ValueError('invalid update version')
-    validate_artifact(artifact)
-    return artifact
+    platforms = metadata.get('platforms')
+    artifact = platforms.get(platform_key) if isinstance(platforms, dict) else None
+    asset = UPDATE_ASSETS.get(platform_key)
+    if asset is None or not isinstance(artifact, dict) or artifact.get('asset') != asset:
+        raise ValueError('no update artifact for this platform')
+    mirrors = artifact.get('mirrors')
+    if not isinstance(mirrors, list) or len(mirrors) > 8:
+        raise ValueError('invalid update mirrors')
+    urls = (artifact.get('url'), *mirrors)
+    for url in urls:
+        validate_url(url, asset)
+    return {'tag': tag, 'svn': svn, 'platform': platform_key, 'urls': urls}
 
 
-def validate_artifact(artifact):
-    path = artifact.get('path')
-    if not isinstance(path, str):
-        raise ValueError('invalid update URL')
-    url = urlsplit(path)
-    if url.scheme != 'https' or not url.hostname or url.username or url.password:
-        raise ValueError('invalid update URL')
+@contextmanager
+def update_response(url, deadline):
+    # Validate every redirect before sending a request; requests' default auto-follow is too late.
+    for _ in range(5):
+        validate_url(url)
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError('update download timed out')
+        timeout = (min(5, remaining), min(10, remaining))
+        with req.get(url, stream=True, allow_redirects=False, timeout=timeout) as response:
+            if response.is_redirect:
+                url = urljoin(url, response.headers['Location'])
+                continue
+            response.raise_for_status()
+            yield response
+            return
+    raise ValueError('too many update redirects')
+
+
+def read_update(response, deadline, limit, write):
+    total = 0
+    for chunk in response.iter_content(min(limit, 1024 * 1024)):
+        total += len(chunk)
+        if total > limit:
+            raise ValueError('update response is too large')
+        if time.monotonic() > deadline:
+            raise TimeoutError('update download timed out')
+        write(chunk)
+
+
+def fetch_artifact(channel, platform_key):
+    deadline = time.monotonic() + CHECK_TIMEOUT
+    data = bytearray()
+    with update_response(UPDATE_URL + channel + '/', deadline) as response:
+        read_update(response, deadline, 128 * 1024, data.extend)
+    return select_artifact(json.loads(data), channel, platform_key)
 
 
 def download_artifact(artifact, directory):
-    validate_artifact(artifact)
     directory = Path(directory)
     archive_path = directory / 'download.zip'
-    total = 0
-    with req.get(artifact['path'], stream=True, timeout=30) as response:
-        response.raise_for_status()
-        if urlsplit(response.url).scheme != 'https':
-            raise ValueError('insecure update redirect')
-        with archive_path.open('wb') as output:
-            for chunk in response.iter_content(1024 * 1024):
-                total += len(chunk)
-                if total > MAX_UPDATE_SIZE:
-                    raise ValueError('update archive is too large')
-                output.write(chunk)
-    names = ('OlivOS.exe', 'OlivOS_debug.exe') if platform.system() == 'Windows' else ('OlivOS', 'OlivOS.bin')
-    with zipfile.ZipFile(archive_path) as archive:
-        members = [item for item in archive.infolist() if str(PurePosixPath(item.filename)) in names]
-        if len(members) != 1 or members[0].is_dir() or members[0].file_size > MAX_UPDATE_SIZE:
-            raise ValueError('update executable is missing or invalid')
-        if stat.S_ISLNK(members[0].external_attr >> 16):
-            raise ValueError('update executable is a symbolic link')
-        candidate = directory / PurePosixPath(members[0].filename).name
-        with archive.open(members[0]) as source, candidate.open('wb') as output:
-            shutil.copyfileobj(source, output)
-    candidate.chmod(0o700)
-    archive_path.unlink()
-    return str(candidate)
+    windows = artifact['platform'].startswith('windows-')
+    names = ('OlivOS.exe', 'OlivOS_debug.exe') if windows else ('OlivOS', 'OlivOS.bin')
+    deadline = time.monotonic() + DOWNLOAD_TIMEOUT
+    for url in artifact['urls']:
+        candidate = None
+        try:
+            with update_response(url, deadline) as response, archive_path.open('wb') as output:
+                read_update(response, deadline, MAX_UPDATE_SIZE, output.write)
+            with zipfile.ZipFile(archive_path) as archive:
+                members = []
+                for item in archive.infolist():
+                    path = PurePosixPath(item.filename)
+                    if path.is_absolute() or '..' in path.parts or '\\' in item.filename or ':' in item.filename:
+                        raise ValueError('unsafe path in update ZIP')
+                    if stat.S_ISLNK(item.external_attr >> 16):
+                        raise ValueError('symbolic link in update ZIP')
+                    if str(path) in names:
+                        members.append(item)
+                if len(members) != 1 or members[0].is_dir() or not 0 < members[0].file_size <= MAX_UPDATE_SIZE:
+                    raise ValueError('update executable is missing or invalid')
+                member = members[0]
+                if stat.S_IFMT(member.external_attr >> 16) not in (0, stat.S_IFREG):
+                    raise ValueError('update executable is not a regular file')
+                candidate = directory / PurePosixPath(member.filename).name
+                with archive.open(member) as source, candidate.open('xb') as output:
+                    shutil.copyfileobj(source, output)
+            candidate.chmod(0o700)
+            return str(candidate)
+        except (OSError, ValueError, RuntimeError, req.RequestException, zipfile.BadZipFile, NotImplementedError):
+            if candidate is not None:
+                with suppress(FileNotFoundError):
+                    candidate.unlink()
+            if time.monotonic() >= deadline:
+                break
+        finally:
+            with suppress(FileNotFoundError):
+                archive_path.unlink()
+    raise ValueError('all update download locations failed')
 
 
-def OlivOSUpdateReplace(logger_proc):
-    return _prepared_update is not None
+def expected_identity(current, channel, artifact):
+    expected = {key: artifact[key] for key in ('tag', 'svn', 'platform')}
+    if (channel == 'beta' and os.getenv('OLIVOS_BETA_UPDATE_REHEARSAL') == '1'
+            and (current['tag'], current['svn'], artifact['tag'], artifact['svn'])
+            == ('1.0.8-beta.1', 308, '1.0.9-beta.1', 308)):
+        expected['tag'] = current['tag']
+    return expected
+
+
+def check_update(request, control_queue):
+    global _offer
+    _offer = None
+    channel = request.get('channel')
+    if channel is not None:
+        try:
+            save_channel(channel)
+        except (OSError, ValueError):
+            publish_result(control_queue, 'update_check_result', request, 'settings_error',
+                           error=L10NAPI.t('Unable to save the update channel; check permissions on conf/update.json'))
+            return
+    settings = update_settings()
+    info = {'channel': settings['channel'], 'current_tag': settings['current_tag']}
+    if settings['error']:
+        info['error'] = settings['error']
+    status = 'settings_error' if settings['error'] else 'unsupported'
+    if settings['supported'] and not settings['error']:
+        current = update_identity()
+        channel = settings['channel']
+        try:
+            artifact = fetch_artifact(channel, current['platform'])
+            latest, installed = tag_order(artifact['tag']), tag_order(current['tag'])
+            status = 'ahead' if latest < installed or artifact['svn'] < current['svn'] else 'latest'
+            if latest > installed and artifact['svn'] >= current['svn']:
+                expected = expected_identity(current, channel, artifact)
+                candidate_id = secrets.token_urlsafe(24)
+                _offer = (candidate_id, time.monotonic() + OFFER_LIFETIME, channel, current, artifact, expected)
+                info.update(candidate_id=candidate_id, tag=artifact['tag'], install_tag=expected['tag'],
+                            beta_reinstall=expected['tag'] != artifact['tag'])
+                status = 'available'
+        except (OSError, ValueError, RecursionError, req.RequestException):
+            status = 'error'
+    OlivOS.bootAPI.logG(2, L10NAPI.t('OlivOS update check result: {0}', status))
+    publish_result(control_queue, 'update_check_result', request, status, **info)
+
+
+def prepare_install(request, control_queue):
+    global _offer
+    status = 'stale'
+    info = {}
+    try:
+        settings = update_settings()
+        if not settings['supported'] or not olivos_booter.runtime_info().get('ready'):
+            status = 'unsupported'
+            return
+        if settings['error'] or _offer is None:
+            return
+        candidate_id, expires, channel, current, artifact, expected = _offer
+        if (request.get('candidate_id') != candidate_id or time.monotonic() >= expires
+                or settings['channel'] != channel or update_identity() != current):
+            return
+        _offer = None
+        if fetch_artifact(channel, current['platform']) != artifact:
+            return
+        directory = olivos_booter.new_update_directory()
+        try:
+            candidate = download_artifact(artifact, directory)
+        except (OSError, ValueError):
+            shutil.rmtree(directory)
+            raise
+        olivos_booter.prepare_update(candidate, expected_identity=expected, request_id=request.get('request_id'))
+        info['install_tag'] = expected['tag']
+        status = 'prepared'
+    except (OSError, ValueError, RuntimeError, RecursionError, req.RequestException) as error:
+        detail = str(error) if isinstance(error, olivos_booter.BooterError) else type(error).__name__
+        OlivOS.bootAPI.logG(4, L10NAPI.t('OlivOS update cancelled: {0}', detail))
+        status = 'error'
+    finally:
+        control_queue.put(OlivOS.API.Control.packet('update_prepare_done', {
+            'request': request, 'status': status, **info,
+        }), block=False)
+
+
+def publish_result(control_queue, action, request, status, **fields):
+    data = {'action': action, 'status': status, 'request_id': request.get('request_id'),
+            'started_at': request.get('started_at'), **fields}
+    for target in ('webUI', 'nativeWinUI'):
+        # The tray sees availability from all checks; only its own request may pop up a native dialog.
+        tray = target == 'nativeWinUI' and request.get('source') == 'tray'
+        control_queue.put(OlivOS.API.Control.packet('send', {
+            'target': {'type': target}, 'data': dict(data, interactive_tray=tray),
+        }), block=False)
 
 
 def cancel_prepared_update():
-    global _prepared_update
-    _prepared_update = None
     olivos_booter.cancel_update()
-
-
-def OlivOSUpdateGet(logger_proc, flagChackOnly=False, control_queue=None):
-    global _prepared_update
-    started = time.time()
-    status = 'unsupported'
-    result = False
-    info = olivos_booter.runtime_info()
-    acquired = flagChackOnly or _update_lock.acquire(blocking=False)
-    try:
-        if not acquired:
-            status = 'busy'
-        elif info.get('update_supported'):
-            metadata = GETHttpJson2Dict(UPDATE_URL)
-            if metadata is None:
-                raise ValueError('update API is unavailable')
-            artifact = select_artifact(metadata, platform.architecture()[0])
-            status = 'latest'
-            if artifact['svn'] > OlivOS.infoAPI.OlivOS_SVN:
-                status = 'available'
-                if not flagChackOnly:
-                    directory = olivos_booter.new_update_directory()
-                    candidate = download_artifact(artifact, directory)
-                    _prepared_update = olivos_booter.prepare_update(candidate)
-                    result = True
-            logger_proc.log(2, L10NAPI.t('OlivOS update check result: {0}', status))
-    except (OSError, ValueError, RuntimeError, req.RequestException, zipfile.BadZipFile) as error:
-        status = 'error'
-        detail = type(error).__name__ if isinstance(error, req.RequestException) else str(error)
-        logger_proc.log(4, L10NAPI.t('OlivOS update cancelled: {0}', detail))
-        if not flagChackOnly:
-            cancel_prepared_update()
-    finally:
-        if acquired and not flagChackOnly:
-            _update_lock.release()
-        if control_queue is not None:
-            if status == 'available':
-                control_queue.put(OlivOS.API.Control.packet('send', {
-                    'target': {'type': 'nativeWinUI'}, 'data': {'action': 'show_update'},
-                }), block=False)
-            control_queue.put(OlivOS.API.Control.packet('send', {
-                'target': {'type': 'webUI'},
-                'data': {'action': 'update_check_result', 'status': status, 'started_at': started},
-            }), block=False)
-    return result
 
 
 def checkResouceFile(
@@ -303,29 +471,12 @@ def GETHttpFile(url, path):
     return res
 
 
-def clear_bat():
-    try:
-        if os.path.isfile(update_bat_name):
-            os.remove(update_bat_name)
-    except Exception:
-        pass
-
-
 def clearFile(path):
     try:
         if os.path.isfile(path):
             os.remove(path)
     except Exception:
         pass
-
-
-def get_exe_name():
-    res = None
-    for exe_this in ['OlivOS.exe', 'OlivOS_debug.exe']:
-        if sys.executable.endswith(exe_this):
-            res = exe_this
-            break
-    return res
 
 
 def releaseDir(dir_path):

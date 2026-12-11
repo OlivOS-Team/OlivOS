@@ -1,4 +1,6 @@
 import io
+import json
+import queue
 import stat
 import zipfile
 from pathlib import Path
@@ -8,81 +10,211 @@ import pytest
 
 from OlivOS.core.web import updateAPI
 
-
-def artifact():
-    return {'svn': 308, 'version': '1.0.8', 'path': 'https://example.test/OlivOS.zip'}
-
-
-def test_legacy_update_index_is_used_without_extra_metadata():
-    candidate = artifact()
-    source = {'version': {'OlivOS': {'64bit': candidate}}}
-    assert updateAPI.select_artifact(source, '64bit') is candidate
-
-
-@pytest.mark.parametrize('source', [None, {}, {'version': {'OlivOS': {}}}])
-def test_invalid_update_index_is_reported(source):
-    with pytest.raises(ValueError, match='update index'):
-        updateAPI.select_artifact(source, '64bit')
+ROOT = Path(__file__).resolve().parents[1]
+PLATFORMS = {
+    'windows-x64-gui': 'OlivOS-Win.zip',
+    'windows-x64-cli': 'OlivOS-Win-CLI.zip',
+    'windows-arm64-gui': 'OlivOS-Win-arm64.zip',
+    'windows-arm64-cli': 'OlivOS-Win-CLI-arm64.zip',
+    'linux-x64-cli': 'OlivOS-Linux.zip',
+    'linux-arm64-cli': 'OlivOS-Linux-arm64.zip',
+    'macos-x64-cli': 'OlivOS-MacOS.zip',
+    'macos-arm64-cli': 'OlivOS-MacOS-arm64.zip',
+}
 
 
-@pytest.mark.parametrize('value', [None, True, '308'])
-def test_update_version_must_be_integer(value):
-    candidate = dict(artifact(), svn=value)
-    with pytest.raises(ValueError, match='update version'):
-        updateAPI.select_artifact({'version': {'OlivOS': {'64bit': candidate}}}, '64bit')
+@pytest.mark.parametrize('channel', ['latest', 'beta'])
+@pytest.mark.parametrize('platform_key, asset', PLATFORMS.items())
+def test_selects_exact_release_asset_for_installed_variant(channel, platform_key, asset):
+    manifest = json.loads((ROOT / (channel + '.json')).read_text(encoding='utf-8'))
+    artifact = updateAPI.select_artifact(manifest, channel, platform_key)
+    assert artifact['platform'] == platform_key
+    assert len(artifact['urls']) == 2
+    assert all(url.endswith('/' + asset) for url in artifact['urls'])
 
 
-@pytest.mark.parametrize('path', ['', 'http://example.test/app.zip', 'https://user:password@example.test/app.zip'])
-def test_update_transport_rejects_invalid_url(path):
-    with pytest.raises(ValueError, match='update URL'):
-        updateAPI.validate_artifact(dict(artifact(), path=path))
-
-
-@pytest.mark.parametrize('system,executable', [
-    ('Windows', 'OlivOS.exe'), ('Windows', './OlivOS.exe'), ('Windows', 'OlivOS_debug.exe'),
-    ('Linux', 'OlivOS'), ('Darwin', './OlivOS.bin'),
+@pytest.mark.parametrize('field,value', [
+    ('schema', True), ('schema', 1), ('channel', 'beta'), ('svn', True),
+    ('version', '1.0'), ('tag', '1.0.8-beta.1'), ('tag', '1.0.8garbage'), ('platforms', {}),
 ])
-def test_download_extracts_only_executable_without_extra_metadata(tmp_path, monkeypatch, system, executable):
-    data = b'fixture executable'
-    stream = io.BytesIO()
-    with zipfile.ZipFile(stream, 'w') as archive:
-        archive.writestr(executable, data)
-        archive.writestr('../do-not-write', b'foreign data')
-    response = Mock()
-    response.url = 'https://example.test/app.zip'
-    response.__enter__ = Mock(return_value=response)
-    response.__exit__ = Mock(return_value=False)
-    response.iter_content.return_value = [stream.getvalue()]
-    monkeypatch.setattr(updateAPI.req, 'get', lambda *args, **kwargs: response)
-    monkeypatch.setattr(updateAPI.platform, 'system', lambda: system)
-    path = updateAPI.download_artifact(artifact(), tmp_path)
-    assert Path(path).read_bytes() == data
-    assert not (tmp_path.parent / 'do-not-write').exists()
+def test_invalid_source_cannot_offer_an_update(field, value):
+    manifest = json.loads((ROOT / 'latest.json').read_text(encoding='utf-8'))
+    with pytest.raises(ValueError):
+        updateAPI.select_artifact(dict(manifest, **{field: value}), 'latest', 'linux-x64-cli')
 
 
-def test_download_rejects_executable_symlink(tmp_path, monkeypatch):
-    stream = io.BytesIO()
-    with zipfile.ZipFile(stream, 'w') as archive:
-        entry = zipfile.ZipInfo('OlivOS.exe')
-        entry.external_attr = (stat.S_IFLNK | 0o777) << 16
-        archive.writestr(entry, 'foreign')
-    response = Mock()
-    response.url = 'https://example.test/app.zip'
-    response.__enter__ = Mock(return_value=response)
-    response.__exit__ = Mock(return_value=False)
-    response.iter_content.return_value = [stream.getvalue()]
-    monkeypatch.setattr(updateAPI.req, 'get', lambda *args, **kwargs: response)
-    monkeypatch.setattr(updateAPI.platform, 'system', lambda: 'Windows')
-    with pytest.raises(ValueError, match='symbolic link'):
-        updateAPI.download_artifact(artifact(), tmp_path)
+@pytest.mark.parametrize('path', ['http://example.invalid/a.zip', 'https://example.invalid/other.zip',
+                                  'https://user:pass@example.invalid/OlivOS-Linux.zip'])
+def test_source_rejects_bad_mirror_before_downloading(path):
+    manifest = json.loads((ROOT / 'latest.json').read_text(encoding='utf-8'))
+    manifest['platforms']['linux-x64-cli']['mirrors'] = [path]
+    with pytest.raises(ValueError, match='update URL'):
+        updateAPI.select_artifact(manifest, 'latest', 'linux-x64-cli')
 
 
-def test_invalid_download_does_not_start_update_booter(tmp_path, monkeypatch):
-    response = Mock()
-    response.url = 'https://example.test/app.zip'
-    response.__enter__ = Mock(return_value=response)
-    response.__exit__ = Mock(return_value=False)
-    response.iter_content.return_value = [b'not a zip archive']
-    monkeypatch.setattr(updateAPI.req, 'get', lambda *args, **kwargs: response)
-    with pytest.raises(zipfile.BadZipFile):
-        updateAPI.download_artifact(artifact(), tmp_path)
+def zip_bytes(*members):
+    with io.BytesIO() as stream:
+        with zipfile.ZipFile(stream, 'w') as archive:
+            for member in members:
+                archive.writestr(member, b'executable')
+        return stream.getvalue()
+
+
+def response(body=b'', *, redirect=None):
+    result = Mock()
+    result.is_redirect = redirect is not None
+    result.headers = {'Location': redirect}
+    result.__enter__ = Mock(return_value=result)
+    result.__exit__ = Mock(return_value=False)
+    result.iter_content.return_value = [body]
+    return result
+
+
+@pytest.mark.parametrize('platform_key, filename', [
+    ('windows-x64-gui', 'OlivOS.exe'), ('windows-arm64-cli', './OlivOS.exe'),
+    ('linux-x64-cli', 'OlivOS'), ('macos-arm64-cli', './OlivOS.bin'),
+])
+def test_wrong_or_unreachable_primary_falls_back_to_the_platform_mirror(tmp_path, monkeypatch, platform_key, filename):
+    primary = 'https://primary.invalid/package.zip'
+    mirror = 'https://mirror.invalid/package.zip'
+    fetch = Mock(side_effect=[response(b'not a zip'), response(zip_bytes(filename))])
+    monkeypatch.setattr(updateAPI.req, 'get', fetch)
+    target = Path(updateAPI.download_artifact({'platform': platform_key, 'urls': (primary, mirror)}, tmp_path))
+    assert target.name == Path(filename).name and target.read_bytes() == b'executable'
+    assert [call.args[0] for call in fetch.call_args_list] == [primary, mirror]
+    assert list(tmp_path.iterdir()) == [target]
+
+
+def test_http_redirect_is_never_requested_and_falls_back(monkeypatch, tmp_path):
+    fetch = Mock(side_effect=[response(redirect='http://insecure.invalid/OlivOS-Linux.zip'),
+                              response(zip_bytes('OlivOS'))])
+    monkeypatch.setattr(updateAPI.req, 'get', fetch)
+    urls = ('https://primary.invalid/OlivOS-Linux.zip', 'https://mirror.invalid/OlivOS-Linux.zip')
+    updateAPI.download_artifact({'platform': 'linux-x64-cli', 'urls': urls}, tmp_path)
+    assert [call.args[0] for call in fetch.call_args_list] == list(urls)
+    assert all(call.kwargs['allow_redirects'] is False for call in fetch.call_args_list)
+
+
+@pytest.mark.parametrize('filename', ['../outside', '/absolute', 'OlivOS.bin', 'symlink'])
+def test_invalid_archive_does_not_leave_an_executable(tmp_path, monkeypatch, filename):
+    if filename == 'symlink':
+        link = zipfile.ZipInfo('OlivOS')
+        link.external_attr = (stat.S_IFLNK | 0o777) << 16
+        body = zip_bytes(link)
+    else:
+        body = zip_bytes('OlivOS', filename)
+    monkeypatch.setattr(updateAPI.req, 'get', Mock(return_value=response(body)))
+    with pytest.raises(ValueError, match='download locations failed'):
+        updateAPI.download_artifact({'platform': 'linux-x64-cli', 'urls': ('https://example.invalid/c.zip',)}, tmp_path)
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.fixture
+def updater(monkeypatch):
+    current = {'tag': '1.0.8-beta.1', 'svn': 308, 'platform': 'linux-x64-cli'}
+    control = queue.Queue()
+    monkeypatch.delenv('OLIVOS_BETA_UPDATE_REHEARSAL', raising=False)
+    monkeypatch.setattr(updateAPI, '_offer', None)
+    monkeypatch.setattr(updateAPI.olivos_booter, 'release_identity', lambda: current)
+    monkeypatch.setattr(updateAPI.olivos_booter, 'runtime_info', lambda: {'update_supported': True, 'ready': True})
+    return current, control
+
+
+def check(control, **request):
+    updateAPI.check_update(request, control)
+    message = control.get_nowait().key['data']
+    control.get_nowait()  # same result addressed to the tray
+    return message
+
+
+def prepare(control, candidate):
+    updateAPI.prepare_install({'candidate_id': candidate, 'request_id': 'fixture'}, control)
+    return control.get_nowait().key
+
+
+@pytest.mark.parametrize('tag, svn, status', [
+    ('1.0.8-beta.2', 308, 'available'), ('1.0.8-beta.1', 308, 'latest'),
+    ('1.0.9-beta.1', 307, 'ahead'), ('1.0.8-beta.10', 308, 'available'),
+])
+def test_check_uses_release_tag_without_installing(monkeypatch, updater, tag, svn, status):
+    current, control = updater
+    monkeypatch.setattr(updateAPI, 'fetch_artifact', lambda channel, platform: dict(current, tag=tag, svn=svn))
+    monkeypatch.setattr(updateAPI.olivos_booter, 'new_update_directory', lambda: pytest.fail('download before consent'))
+    assert check(control)['status'] == status
+
+
+def test_channel_is_saved_and_stable_does_not_downgrade(monkeypatch, updater):
+    current, control = updater
+    current['tag'] = '1.0.9-beta.1'
+    fetch = Mock(return_value=dict(current, tag='1.0.8'))
+    monkeypatch.setattr(updateAPI, 'fetch_artifact', fetch)
+    assert updateAPI.update_settings()['channel'] == 'beta'
+    report = check(control, channel='latest')
+    assert report['status'] == 'ahead' and 'candidate_id' not in report
+    assert updateAPI.update_settings()['channel'] == 'latest'
+    fetch.assert_called_once_with('latest', 'linux-x64-cli')
+
+
+def test_unwritable_settings_keep_previous_channel(monkeypatch, updater):
+    _, control = updater
+    updateAPI.save_channel('beta')
+
+    def denied(*args):
+        raise PermissionError('fixture')
+
+    monkeypatch.setattr(updateAPI.os, 'replace', denied)
+    monkeypatch.setattr(updateAPI, 'fetch_artifact', lambda *args: pytest.fail('checked an unsaved channel'))
+    report = check(control, channel='latest')
+    assert report['status'] == 'settings_error' and report['error']
+    assert updateAPI.update_settings()['channel'] == 'beta'
+
+
+def test_broken_channel_config_does_not_fall_through_to_default_source(monkeypatch, updater):
+    _, control = updater
+    updateAPI.save_channel('beta')
+    path = Path('conf/update.json')
+    path.write_text('{"channel": []}', encoding='utf-8')
+    monkeypatch.setattr(updateAPI, 'fetch_artifact', lambda *args: pytest.fail('used fallback source'))
+    assert check(control)['status'] == 'settings_error'
+    assert json.loads(path.read_text(encoding='utf-8')) == {'channel': []}
+
+
+@pytest.mark.parametrize('change', ['channel', 'artifact', 'expired'])
+def test_confirmation_rejects_a_stale_offer(change, monkeypatch, updater):
+    current, control = updater
+    artifact = dict(current, tag='1.0.9-beta.1')
+    monkeypatch.setattr(updateAPI, 'fetch_artifact', lambda *args: artifact)
+    offer = check(control)
+    if change == 'channel':
+        updateAPI.save_channel('latest')
+    elif change == 'artifact':
+        artifact = dict(artifact, tag='1.0.10-beta.1')
+    else:
+        monkeypatch.setattr(updateAPI.time, 'monotonic', lambda: float('inf'))
+    monkeypatch.setattr(updateAPI.olivos_booter, 'new_update_directory', lambda: pytest.fail('accepted stale offer'))
+    assert prepare(control, offer['candidate_id'])['status'] == 'stale'
+
+
+@pytest.mark.parametrize('rehearsal', [False, True])
+def test_beta_rehearsal_only_allows_actual_build_when_explicit(monkeypatch, updater, tmp_path, rehearsal):
+    current, control = updater
+    source = dict(current, tag='1.0.9-beta.1')
+    monkeypatch.setattr(updateAPI, 'fetch_artifact', lambda *args: source)
+    if rehearsal:
+        monkeypatch.setenv('OLIVOS_BETA_UPDATE_REHEARSAL', '1')
+    monkeypatch.setattr(updateAPI.olivos_booter, 'new_update_directory', lambda: str(tmp_path))
+    monkeypatch.setattr(updateAPI, 'download_artifact', lambda artifact, directory: 'candidate')
+
+    def preflight(candidate, *, expected_identity, request_id):
+        assert request_id == 'fixture'
+        if expected_identity != current:
+            raise updateAPI.olivos_booter.BooterError('artifact identity mismatch')
+
+    monkeypatch.setattr(updateAPI.olivos_booter, 'prepare_update', preflight)
+    offer = check(control)
+    assert offer['tag'] == '1.0.9-beta.1' and offer['beta_reinstall'] == rehearsal
+    result = prepare(control, offer['candidate_id'])
+    assert result['status'] == ('prepared' if rehearsal else 'error')
+    if rehearsal:
+        assert result['install_tag'] == '1.0.8-beta.1'
+        assert check(control)['candidate_id'] != offer['candidate_id']  # same installed build after takeover

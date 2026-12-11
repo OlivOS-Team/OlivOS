@@ -9,6 +9,7 @@ import time
 from types import SimpleNamespace
 from urllib.parse import unquote
 
+import olivos_booter
 import pytest
 
 import OlivOS
@@ -67,6 +68,7 @@ def navigation_host(tmp_path):
         host.plugin_pages.extend(dict(page, namespace=namespace) for page in pages)
         host.plugins[namespace] = [name, '1.0', 'OlivOS', [], '分组导航测试', '', 1]
     stopped = threading.Event()
+    host.test_update_requests = queue.Queue()
 
     def bus():
         while not stopped.is_set():
@@ -74,6 +76,8 @@ def navigation_host(tmp_path):
                 packet = host.Proc_info.control_queue.get(timeout=0.1)
             except queue.Empty:
                 continue
+            if packet.action in ('update_check', 'update_channel', 'update_install'):
+                host.test_update_requests.put(packet)
             if packet.action == 'webui_accounts':
                 host.commit_accounts(packet.key['request_id'], {})
             if packet.action != 'send':
@@ -8494,7 +8498,7 @@ def test_restart_and_stop_are_adjacent_and_theme_colored(browser, width):
                 syncRestartButton();
                 const restart = document.getElementById('dashboard-restart');
                 const stop = document.getElementById('exit');
-                const controls = [...restart.parentElement.children].map(node => node.id);
+                const adjacent = restart.nextElementSibling === stop;
                 const first = restart.getBoundingClientRect(), second = stop.getBoundingClientRect();
                 const styles = getComputedStyle(restart), stopStyles = getComputedStyle(stop);
                 const probe = document.createElement('span');
@@ -8506,17 +8510,15 @@ def test_restart_and_stop_are_adjacent_and_theme_colored(browser, width):
                 const enabled = {color: styles.color, background: styles.backgroundColor, opacity: styles.opacity};
                 state.instance.ready = false;
                 syncRestartButton();
-                return {controls, sameRow: Math.abs(first.top - second.top) < 1, next: first.right <= second.left,
+                return {adjacent, sameRow: Math.abs(first.top - second.top) < 1, next: first.right <= second.left,
                   color: enabled.color, expected, background: enabled.background,
                   stopColor: stopStyles.color, stopBackground: stopStyles.backgroundColor,
                   enabledOpacity: enabled.opacity, disabled: restart.disabled,
                   disabledOpacity: getComputedStyle(restart).opacity,
                   overflow: document.documentElement.scrollWidth > innerWidth};
             ''', theme, mode)
-            assert colors['controls'] == [
-                'check-update', 'dashboard-reload-plugins', 'community-forum', 'dashboard-restart', 'exit',
-            ], (theme, mode, width, colors)
-            assert colors['sameRow'] and colors['next'] and not colors['overflow'], (theme, mode, width, colors)
+            assert colors['adjacent'] and colors['sameRow'] and colors['next'] and not colors['overflow'], (
+                theme, mode, width, colors)
             assert colors['color'] == colors['expected'] != colors['stopColor'], (theme, mode, width, colors)
             assert colors['background'] != colors['stopBackground'], (theme, mode, width, colors)
             assert colors['disabled'] and float(colors['disabledOpacity']) < float(colors['enabledOpacity'])
@@ -8524,6 +8526,166 @@ def test_restart_and_stop_are_adjacent_and_theme_colored(browser, width):
         OlivOSThemes.apply('classic'); OlivOSThemes.setMode('light');
         for (const id of ['dashboard-restart', 'exit']) document.getElementById(id).style.removeProperty('transition');
     ''')
+
+
+@pytest.fixture
+def update_release(navigation_host, monkeypatch):
+    release = SimpleNamespace(channel='latest', tag='1.0.8-beta.1', ready=True, receipt=None, recovery_timeout=120)
+    monkeypatch.setattr(OlivOS.updateAPI, 'update_settings', lambda root: {
+        'channel': release.channel, 'supported': True, 'current_tag': release.tag, 'error': None})
+    monkeypatch.setattr(OlivOS.updateAPI, 'update_identity', lambda: {'tag': release.tag})
+    monkeypatch.setattr(OlivOS.updateAPI, 'update_receipt', lambda: release.receipt)
+    monkeypatch.setattr(olivos_booter, 'runtime_info', lambda: {
+        'ready': release.ready, 'restart_supported': True, 'recovery_timeout': release.recovery_timeout})
+    return release
+
+
+def update_request(browser, action):
+    packet = browser.host.test_update_requests.get(timeout=5)
+    assert packet.action == action
+    return packet.key
+
+
+def update_event(browser, action, **fields):
+    browser.host.consume(OlivOS.API.Control.packet('send', {'data': dict(fields, action=action)}))
+
+
+def offer_beta_reinstall(browser, **request):
+    update_event(browser, 'update_check_result', **request, status='available', channel='beta',
+                 current_tag='1.0.8-beta.1', candidate_id='beta-offer', tag='1.0.9-beta.1',
+                 install_tag='1.0.8-beta.1', beta_reinstall=True)
+
+
+@pytest.mark.browser
+def test_dashboard_update_channel_requires_install_confirmation(update_release, browser):
+    from selenium.webdriver.common.keys import Keys
+
+    set_viewport(browser, 320, 844, mobile_device=True)
+    browser.driver.execute_script("OlivOSI18N.setLanguage('en-US')")
+    browser.wait.until(lambda _: browser.text('#connection') == 'Connected')
+    browser.wait.until(lambda _: 'Channel: Stable' in browser.text('#update-status'))
+    update_event(browser, 'update_check_result', status='available', channel='latest')
+    browser.wait.until(lambda _: browser.text('#update-message') == 'An update is available.')
+    assert not browser.find('#update-dialog').is_displayed()
+    assert browser.host.test_update_requests.empty()
+
+    browser.click('#update-channel-toggle')
+    stable = browser.find('[data-update-channel=latest]')
+    beta = browser.find('[data-update-channel=beta]')
+    assert stable.get_attribute('aria-checked') == 'true'
+    assert beta.get_attribute('aria-checked') == 'false'
+    assert browser.driver.execute_script('''
+        const menu = document.querySelector('#update-channel-menu').getBoundingClientRect();
+        return menu.left >= 0 && menu.right <= innerWidth;
+    ''')
+    stable.send_keys(Keys.ARROW_DOWN)
+    assert browser.driver.switch_to.active_element == beta.raw()
+    beta.send_keys(Keys.ENTER)
+    change = update_request(browser, 'update_channel')
+    assert change.pop('channel') == 'beta'
+    assert 'Channel: Stable' in browser.text('#update-status')
+    update_release.channel = 'beta'
+    offer_beta_reinstall(browser, **change)
+    browser.wait.until(lambda _: browser.find('#update-dialog').is_displayed())
+    assert 'Channel: Beta' in browser.text('#update-status')
+    assert browser.text('#update-from') == browser.text('#update-to') == '1.0.8-beta.1'
+    assert browser.text('#update-dialog-channel') == 'Beta'
+    assert browser.text('#update-relabel') == 'The beta listing shows 1.0.9-beta.1; the package installs 1.0.8-beta.1.'
+    assert browser.text('#update-install') == 'Install and restart'
+    assert browser.host.test_update_requests.empty()
+    browser.click('#update-cancel')
+    assert not browser.find('#update-dialog').is_displayed()
+    assert browser.host.test_update_requests.empty()
+
+    browser.click('#check-update')
+    check = update_request(browser, 'update_check')
+    assert browser.text('#update-message') == 'Checking for updates…'
+    offer_beta_reinstall(browser, request_id='another-tab', started_at=check['started_at'])
+    browser.wait.until(lambda driver: driver.execute_script(
+        'return state.seenEvents.has(arguments[0])', browser.host.sequence))
+    assert browser.text('#update-message') == 'Checking for updates…'
+    assert not browser.find('#update-dialog').is_displayed()
+    offer_beta_reinstall(browser, **check)
+    browser.click('#update-install')
+    install = update_request(browser, 'update_install')
+    assert install.pop('candidate_id') == 'beta-offer'
+    assert browser.text('#update-message') == 'Downloading and verifying the update…'
+    update_event(browser, 'instance_lifecycle', data={
+        'operation': 'update', 'phase': 'cancelled', 'reason': 'update_not_prepared',
+        'started_at': install['started_at'],
+    })
+    update_event(browser, 'update_install_result', **install, status='stale')
+    browser.wait.until(lambda _: browser.text('#update-message') ==
+                       'This update is no longer available to install. Check for updates again.')
+    assert not browser.find('#update-dialog').is_displayed()
+    assert browser.find('#check-update').is_enabled()
+
+
+def confirm_beta_reinstall(browser):
+    browser.click('#check-update')
+    offer_beta_reinstall(browser, **update_request(browser, 'update_check'))
+    browser.click('#update-install')
+    install = update_request(browser, 'update_install')
+    assert install.pop('candidate_id') == 'beta-offer'
+    return install
+
+
+@pytest.mark.browser
+def test_dashboard_update_recovery_checks_receipt_ready_instance_and_actual_tag(update_release, browser):
+    driver = browser.driver
+    install = confirm_beta_reinstall(browser)
+
+    def assert_unchanged_after_health_probe(notice):
+        since = driver.execute_script('return performance.now()')
+        browser.wait.until(lambda driver: driver.execute_script('''
+            return performance.getEntriesByType('resource').some(entry =>
+                new URL(entry.name).pathname === '/api/health' && entry.startTime > arguments[0]);
+        ''', since))
+        assert browser.text('#login-error') == notice
+
+    # Reinstalling the same actual tag still requires a fresh instance. No installing event is delivered.
+    update_release.receipt = install['request_id']
+    assert_unchanged_after_health_probe('')
+    assert browser.find('#shell').is_displayed()
+    update_release.ready = False
+    browser.host.instance_id = 'replacement-instance'
+    with browser.host.lock:
+        browser.host.browser_tokens.clear()
+    awaiting_ready = '正在确认更新后的 OlivOS 是否就绪…'
+    browser.wait.until(lambda _: browser.text('#login-error') == awaiting_ready)
+    assert_unchanged_after_health_probe(awaiting_ready)
+
+    # The manifest listing isn't the running version, and a matching tag isn't a transaction receipt.
+    update_release.tag = '1.0.9-beta.1'
+    update_release.ready = True
+    assert_unchanged_after_health_probe(awaiting_ready)
+    update_release.receipt = 'another-update'
+    update_release.tag = '1.0.8-beta.1'
+    assert_unchanged_after_health_probe(awaiting_ready)
+
+    update_release.receipt = install['request_id']
+    browser.wait.until(lambda _: browser.text('#login-error') == '已更新至 1.0.8-beta.1，请重新登录。')
+    assert browser.attribute('#login-error', 'role') == 'status'
+
+
+@pytest.mark.browser
+def test_dashboard_update_reports_lifecycle_cancellation_and_recovery_timeout(update_release, browser):
+    install = confirm_beta_reinstall(browser)
+    update_event(browser, 'update_install_result', **install, status='installing', install_tag=update_release.tag,
+                 save_timeout=2, recovery_timeout=2)
+    browser.wait.until(lambda _: browser.text('#update-message') == '正在保存并重启 OlivOS…')
+    assert not browser.find('#dashboard-restart').is_enabled()
+    update_event(browser, 'instance_lifecycle', data={
+        'operation': 'update', 'phase': 'cancelled', 'reason': 'timeout', 'started_at': install['started_at']})
+    browser.wait.until(lambda _: browser.text('#update-message') == '更新已取消，请查看日志了解原因。')
+    assert browser.find('#dashboard-restart').is_enabled()
+
+    install = confirm_beta_reinstall(browser)
+    update_event(browser, 'update_install_result', **install, status='installing', install_tag=update_release.tag,
+                 save_timeout=0.05, recovery_timeout=0.05)
+    browser.wait.until(lambda _: '.bak' in browser.text('#update-message'))
+    assert browser.find('#shell').is_displayed()
+    assert browser.find('#check-update').is_enabled()
 
 
 @pytest.mark.browser

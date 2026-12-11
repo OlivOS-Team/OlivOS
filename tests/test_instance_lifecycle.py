@@ -250,12 +250,15 @@ def test_prepared_update_atomically_enters_saving_without_cancel_event(monkeypat
 
     ctx = context()
     ctx.update_preparing = True
-    monkeypatch.setattr(lifecycle.booter, 'runtime_info', lambda: {'update_supported': True})
-    bootControlAPI.dispatch(ctx, ctx.control.packet('update_prepare_done', {'prepared': True}))
+    monkeypatch.setattr(lifecycle.booter, 'runtime_info', lambda: {'update_supported': True, 'recovery_timeout': 150})
+    result = {'request': {'request_id': 'install', 'started_at': 123}, 'status': 'prepared', 'install_tag': '1.0.8'}
+    bootControlAPI.dispatch(ctx, ctx.control.packet('update_prepare_done', result))
     assert ctx.instance_lifecycle['operation'] == 'update'
     assert ctx.update_preparing is False
     assert ctx.procs['plugin'].Proc_info.rx_queue.get_nowait().action == 'plugin_stop'
-    assert ctx.control.control_queue.empty()
+    event = ctx.control.control_queue.get_nowait().key['data']
+    assert event['status'] == 'installing' and event['request_id'] == 'install'
+    assert event['install_tag'] == '1.0.8' and event['recovery_timeout'] == 150
 
 
 def test_fork_children_restore_original_signal_handlers(monkeypatch):

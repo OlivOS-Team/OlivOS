@@ -38,7 +38,7 @@ from OlivOS.core.core import API, accountAPI, opkAPI, tkBridgeAPI
 from OlivOS.core.core.pluginSchedule import PluginSchedule
 
 modelName = 'pluginAPI'
-_SCHEDULE_OPERATIONS = {'restart_do': 'restart', 'update_hit': 'update', 'plugin_stop': 'stop'}
+_SCHEDULE_OPERATIONS = {'restart_do': 'restart', 'plugin_stop': 'stop'}
 _MESSAGE_THREADS_LOCK = threading.Lock()
 
 gProc = None
@@ -679,7 +679,7 @@ class shallow(API.Proc_templet):
 
     def set_check_update(self):
         self.log(2, OlivOS.L10NAPI.t('OlivOS plugin shallow [{0}] call check update', self.Proc_name, prefix=modelName))
-        self.Proc_info.control_queue.put(API.Control.packet('init_type', 'update_get'), block=False)
+        self.Proc_info.control_queue.put(API.Control.packet('update_check', {}), block=False)
 
     def get_plugin_list(self):
         """获取插件列表

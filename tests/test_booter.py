@@ -18,6 +18,9 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 import olivos_booter as booter  # noqa: E402
 
+NEW_IDENTITY = {'tag': '1.0.9-beta.10', 'svn': 308, 'platform': 'windows-x64-gui'}
+UPDATE_REQUEST_ID = '9' * 32
+
 
 @pytest.fixture(autouse=True)
 def isolated_installation(tmp_path, monkeypatch):
@@ -634,6 +637,7 @@ import os
 import sys
 import time
 from pathlib import Path
+from types import SimpleNamespace
 sys.path.insert(0, REPO)
 import olivos_booter as b
 b._PREPARE_TIMEOUT = 5
@@ -647,6 +651,15 @@ if argv[:1] == ['--dist']:
     argv = argv[2:]
 original_popen = b._popen
 if dist:
+    sys.frozen = True
+    artifact = Path(dist).read_bytes()
+    if artifact == b'old':
+        identity = dict(NEW_IDENTITY, tag='1.0.9-beta.9')
+    elif artifact == b'new':
+        identity = NEW_IDENTITY
+    else:
+        identity = json.loads(artifact)
+    sys.modules['_olivos_release_identity'] = SimpleNamespace(IDENTITY=identity)
     b._container = lambda: False
     def fake_distribution(command, cwd, env, **kwargs):
         assert command[0] != sys.executable
@@ -687,21 +700,30 @@ if '--booter' in argv:
                     return
                 time.sleep(.01)
         threading.Thread(target=stop_host, daemon=True).start()
-code = b.bootstrap(argv, entry=entry, compiled=bool(dist))
+code = b.bootstrap(argv, entry=entry)
 if code is not None:
     event('updater_exit' if any(item.startswith(b._TEMP) for item in argv) else 'host_exit', code=code)
     raise SystemExit(code)
 assert b.runtime_info()['managed']
 assert 'OlivOS' not in sys.modules
 if dist:
-    if Path(dist).read_bytes() == b'old':
+    if artifact == b'old':
         b.mark_ready()
         directory = Path(b.new_update_directory())
         staged = directory / 'candidate.exe'
-        staged.write_bytes(b'new')
+        staged.write_bytes(os.environ['TEST_CANDIDATE_IDENTITY'].encode('utf-8')
+                           if 'TEST_CANDIDATE_IDENTITY' in os.environ else b'new')
         event('old_ready', stage=str(directory))
-        result = b.prepare_update(staged)
-        event('prepared', transaction=result['transaction_id'])
+        try:
+            result = b.prepare_update(staged, expected_identity=NEW_IDENTITY, request_id=UPDATE_REQUEST_ID)
+        except b.BooterError as error:
+            if 'TEST_CANDIDATE_IDENTITY' not in os.environ:
+                raise
+            info = b.runtime_info()
+            event('rejected', error=str(error), old_ready=info['ready'], receipt=info.get('update_request_id'),
+                  staged_removed=not directory.exists())
+            raise SystemExit(0)
+        event('prepared', transaction=result['transaction_id'], receipt=b.runtime_info().get('update_request_id'))
         if os.environ.get('TEST_CANCEL'):
             assert b.cancel_update()
             event('cancelled')
@@ -715,7 +737,7 @@ if dist:
         if os.environ.get('TEST_NEW_FAIL'):
             raise SystemExit(1)
         b.mark_ready()
-        event('new_ready')
+        event('new_ready', identity=b.release_identity(), receipt=b.runtime_info().get('update_request_id'))
         raise SystemExit(0)
 else:
     b.mark_ready()
@@ -738,7 +760,8 @@ else:
 
 def helper_program(tmp_path):
     path = tmp_path / 'fake_core.py'
-    path.write_text('REPO = %r\n' % str(REPO) + HELPER, encoding='utf-8')
+    path.write_text('REPO = %r\nNEW_IDENTITY = %r\nUPDATE_REQUEST_ID = %r\n' %
+                    (str(REPO), NEW_IDENTITY, UPDATE_REQUEST_ID) + HELPER, encoding='utf-8')
     return path
 
 
@@ -751,12 +774,13 @@ def run_helper(tmp_path, env=None, frozen=False, argv=None):
         command += ['--dist', str(target)]
     command += ['--booter'] + (argv or [])
     environment = dict(os.environ, TEST_BASE=str(tmp_path), TEST_SECRET='sentinel-not-for-logging')
-    environment.update(env or {})
+    env = env or {}
+    environment.update(env)
     result = subprocess.run(command, cwd=str(tmp_path), env=environment, capture_output=True, text=True, timeout=20)
     events_path = tmp_path / 'events.jsonl'
     events = [json.loads(line) for line in events_path.read_text().splitlines()] if events_path.exists() else []
     # updater/新宿主是独立进程，旧宿主退出后仅等待测试的完成事件；不启动真实发行物。
-    if frozen and not env.get('TEST_CANCEL') and not env.get('TEST_RAW_UPDATE'):
+    if frozen and not any(key in env for key in ('TEST_CANCEL', 'TEST_RAW_UPDATE', 'TEST_CANDIDATE_IDENTITY')):
         deadline = time.monotonic() + 15
         while not any(event['event'] == 'new_ready' or event['event'] == 'new_core'
                       and env.get('TEST_NEW_FAIL') for event in events):
@@ -800,8 +824,30 @@ def test_subprocess_update_handshake_no_mutual_wait_and_transaction_cleanup(tmp_
     assert Path(str(target) + '.bak').read_bytes() == b'old'
     names = [event['event'] for event in events]
     assert names.index('prepared') < names.index('new_core') < names.index('new_ready')
+    assert next(event for event in events if event['event'] == 'prepared')['receipt'] is None
+    ready = next(event for event in events if event['event'] == 'new_ready')
+    assert ready['identity'] == NEW_IDENTITY
+    assert ready['receipt'] == UPDATE_REQUEST_ID
     assert not Path(next(event['stage'] for event in events if event['event'] == 'old_ready')).exists()
     assert len(list(tmp_path.glob('*.bak'))) == 1
+
+
+@pytest.mark.parametrize('actual', [
+    pytest.param(dict(NEW_IDENTITY, tag='1.0.9-beta.9'), id='tag'),
+    pytest.param(dict(NEW_IDENTITY, svn=307), id='svn'),
+    pytest.param(dict(NEW_IDENTITY, platform='windows-x64-cli'), id='platform'),
+    pytest.param(None, id='unmarked'),
+])
+def test_subprocess_update_identity_mismatch_keeps_ready_old_core(tmp_path, actual):
+    result, events, target = run_helper(tmp_path, env={'TEST_CANDIDATE_IDENTITY': json.dumps(actual)}, frozen=True)
+    assert result.returncode == 0, result.stderr
+    assert target.read_bytes() == b'old'
+    assert not Path(str(target) + '.bak').exists()
+    rejected = next(event for event in events if event['event'] == 'rejected')
+    assert rejected['error'] == 'Candidate release identity does not match the selected update'
+    assert rejected['old_ready'] and rejected['staged_removed']
+    assert rejected['receipt'] is None
+    assert not any(event['event'] in ('prepared', 'new_core') for event in events)
 
 
 def test_subprocess_update_cancel_keeps_old_core_and_executable(tmp_path):
@@ -957,6 +1003,33 @@ def test_updater_ready_identity_must_belong_to_authorized_launcher(core, monkeyp
     assert booter._poll_update(core.root, core.nonce, pending) is None
     assert booter._read(core.root, 'core-response.json', core.nonce)['state'] == 'error'
     assert booter._tx_read(core.root, core.nonce, transaction, 'command.json')['decision'] == 'cancel'
+
+
+def test_legacy_updater_ready_without_release_identity_is_rejected(core, monkeypatch):
+    path = candidate()
+    transaction = 'e' * 32
+    directory = Path(core.root) / ('txn-' + transaction)
+    directory.mkdir()
+    booter._private(str(directory))
+    process = booter._identity()
+    booter._tx_write(core.root, core.nonce, transaction, 'temp-status.json',
+                     {'state': 'ready', 'process': process})
+    monkeypatch.setattr(booter, '_belongs_to_launch', lambda identity, launcher: identity == launcher)
+
+    def wait(timeout):
+        assert booter._tx_read(core.root, core.nonce, transaction, 'command.json')['decision'] == 'cancel'
+        assert path.exists()
+        return 0
+
+    pending = {'transaction_id': transaction, 'launcher': process, 'ready': False,
+               'process': SimpleNamespace(poll=lambda: None, wait=wait), 'deadline': time.monotonic() + 5,
+               'stage': str(path.parent), 'expected_identity': NEW_IDENTITY}
+    assert booter._poll_update(core.root, core.nonce, pending) is None
+    response = booter._read(core.root, 'core-response.json', core.nonce)
+    assert response['state'] == 'error'
+    assert response['error'] == 'Candidate release identity does not match the selected update'
+    assert not path.parent.exists()
+    assert core.target.read_bytes() == b'old'
 
 
 def test_transaction_cannot_redirect_installed_target(core, tmp_path):

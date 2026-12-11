@@ -25,6 +25,7 @@ import tkinter
 import tkinter.messagebox
 import olivos_booter
 import threading
+import uuid
 import re
 import datetime
 import webbrowser
@@ -314,11 +315,12 @@ class dock(OlivOS.API.Proc_templet):
                         else:
                             self.updateShallow()
                             self.updatePluginEdit()
-                    elif 'show_update' == rx_packet_data.key['data']['action']:
-                        self.UIObject['flag_have_update'] = True
-                        self.updateShallowMenuList()
-                        if self.UIObject['root_shallow'] is not None:
-                            self.updateShallow()
+                    elif 'update_check_result' == rx_packet_data.key['data']['action']:
+                        self.handleUpdateCheckResult(rx_packet_data.key['data'])
+                    elif 'update_install_result' == rx_packet_data.key['data']['action']:
+                        result = rx_packet_data.key['data']
+                        if result.get('interactive_tray') and result['status'] != 'installing':
+                            self.notifyUpdate(t('Unable to prepare the update. Check for updates again.'))
                     elif 'account_edit' == rx_packet_data.key['data']['action']:
                         if (
                             'event' in rx_packet_data.key['data']
@@ -911,7 +913,8 @@ class dock(OlivOS.API.Proc_templet):
             ['重载插件', self.sendPluginRestart],
             ['社区论坛', self.sendOpenForum],
             ['更新OlivOS',
-             self.sendOlivOSUpdateGet if launcher.get('update_supported') and launcher.get('ready') else None],
+             self.sendOlivOSUpdateGet if (launcher.get('update_supported') and launcher.get('ready')
+                                          and OlivOS.updateAPI.update_identity()) else None],
             ['重启OlivOS',
              self.sendOlivOSRestart if launcher.get('restart_supported') and launcher.get('ready') else None],
             ['退出OlivOS', self.setOlivOSExit]
@@ -1655,16 +1658,45 @@ class dock(OlivOS.API.Proc_templet):
                     'started_at': time.time(),
                 }), block=False)
 
-    def sendOlivOSUpdateGet(self):
+    def notifyUpdate(self, message):
         if self.UIObject['root_shallow'] is not None:
-            self.UIObject['root_shallow'].UIObject['shallow_root'].notify(
-                t('Checking for updates…')
-            )
+            self.UIObject['root_shallow'].UIObject['shallow_root'].notify(message)
+
+    def sendOlivOSUpdateGet(self):
         if self.Proc_info.control_queue is not None:
-            self.Proc_info.control_queue.put(
-                OlivOS.API.Control.packet('init_type', 'update_get'),
-                block=False
-            )
+            self.notifyUpdate(t('Checking for updates…'))
+            self.Proc_info.control_queue.put(OlivOS.API.Control.packet('update_check', {
+                'source': 'tray', 'started_at': time.time(),
+            }), block=False)
+
+    def handleUpdateCheckResult(self, result):
+        status = result['status']
+        if status != 'busy':
+            self.UIObject['flag_have_update'] = status == 'available'
+            self.updateShallowMenuList()
+            if self.UIObject['root_shallow'] is not None:
+                self.updateShallow()
+        if not result.get('interactive_tray'):
+            return
+        if status == 'available':
+            channel = t('Beta channel') if result['channel'] == 'beta' else t('Stable channel')
+            message = t('Install OlivOS {0} ({1})? The running version is {2}. OlivOS will restart.',
+                        result['install_tag'], channel, result['current_tag'])
+            if result.get('beta_reinstall'):
+                message += '\n' + t('Beta rehearsal: installing the same build again.')
+            if tkinter.messagebox.askyesno(t('Install OlivOS update'), message, parent=self.UIObject['main_tk']):
+                self.Proc_info.control_queue.put(OlivOS.API.Control.packet('update_install', {
+                    'source': 'tray', 'started_at': time.time(), 'request_id': uuid.uuid4().hex,
+                    'candidate_id': result['candidate_id'],
+                }), block=False)
+        elif status == 'latest':
+            self.notifyUpdate(t('OlivOS is up to date'))
+        elif status == 'ahead':
+            self.notifyUpdate(t('The running version is newer than this channel'))
+        elif status == 'busy':
+            self.notifyUpdate(t('OlivOS is already restarting or updating'))
+        else:
+            self.notifyUpdate(result.get('error') or t('Unable to check for OlivOS updates'))
 
     def sendOpenForum(self):
         if self.UIObject['root_shallow'] is not None:

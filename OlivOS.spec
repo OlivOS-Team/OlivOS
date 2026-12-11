@@ -2,6 +2,8 @@
 
 import sys
 import os
+import re
+from pathlib import Path
 
 block_cipher = None
 
@@ -19,13 +21,34 @@ print(
     f"is_cli: {is_cli}\n"
 )
 
+# 发行身份写进 PYZ，不依赖运行环境、文件名或宿主机架构。
+release_platform = os.getenv('OLIVOS_RELEASE_PLATFORM', '')
+release_tag = os.getenv('GITHUB_REF_NAME', '') if os.getenv('GITHUB_REF_TYPE') == 'tag' else ''
+release_identity = None
+if release_platform in {
+    'windows-x64-gui', 'windows-arm64-gui', 'windows-x64-cli', 'windows-arm64-cli',
+    'linux-x64-cli', 'linux-arm64-cli', 'macos-x64-cli', 'macos-arm64-cli',
+} and len(release_tag) <= 64 and re.fullmatch(r'(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}(?:-beta\.[1-9][0-9]*)?',
+                                             release_tag):
+    code = (Path(SPECPATH) / 'OlivOS/core/info/infoAPI.py').read_text(encoding='utf-8')
+    svn = re.search(r'^OlivOS_SVN[ \t]*=[ \t]*([0-9]+)[ \t]*(?:#.*)?$', code, re.MULTILINE)
+    if svn is None:
+        raise ValueError('Cannot read the release SVN from infoAPI.py')
+    release_identity = {'tag': release_tag, 'svn': int(svn[1]), 'platform': release_platform}
+
+identity_module = Path(workpath) / '_olivos_release_identity.py'
+identity_source = 'IDENTITY = %r\n' % release_identity
+if not identity_module.exists() or identity_module.read_text(encoding='utf-8') != identity_source:
+    identity_module.write_text(identity_source, encoding='utf-8')
+
 a = Analysis(
     ['main.py'],
-    pathex=['./'],
+    pathex=['./', str(identity_module.parent)],
     binaries=[],
     datas=[],
     hiddenimports=[
         'olivos_booter',
+        '_olivos_release_identity',
         'websockets.legacy.auth',
         'websockets.legacy.client',
         'websockets.legacy.server',
