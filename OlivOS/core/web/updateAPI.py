@@ -56,19 +56,40 @@ UPDATE_ASSETS = {
     'macos-x64-cli': 'OlivOS-MacOS.zip',
     'macos-arm64-cli': 'OlivOS-MacOS-arm64.zip',
 }
-_TAG = re.compile(r'(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-beta\.([1-9][0-9]*)|(-ci))?')
+_VERSION = re.compile(r'(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)')
+_STAGE = {'ci': 0, 'beta': 1, 'latest': 2}
 _Offer = namedtuple('_Offer', 'id expires channel current artifact expected')
 # The core serializes checks, channel changes and install preparation.
 _offer = None
 
 
-def tag_order(tag, *, allow_ci=False):
-    match = _TAG.fullmatch(tag) if isinstance(tag, str) and len(tag) <= 64 else None
-    if not match or (match[5] and not allow_ci):
-        raise ValueError('invalid release tag')
-    major, minor, patch, beta, ci = match.groups()
-    # CI 构建低于同基础版本的任何 beta 或正式版，不能作为更新源候选。
-    return int(major), int(minor), int(patch), beta is None and not ci, int(beta or 0)
+def version_order(version):
+    match = _VERSION.fullmatch(version) if isinstance(version, str) and len(version) <= 61 else None
+    if not match:
+        raise ValueError('invalid update version')
+    return tuple(map(int, match.groups()))
+
+
+def beta_number(tag, version):
+    match = re.fullmatch(r'v?' + re.escape(version) + r'-beta\.([1-9][0-9]*)', tag)
+    return int(match[1]) if match else None
+
+
+def compare_update(current, version, channel, artifact, target_channel):
+    if artifact['svn'] < current['svn']:
+        return -1
+    if artifact['tag'] == current['tag']:
+        return 0
+    installed = version_order(version), _STAGE[channel]
+    target = version_order(artifact['version']), _STAGE[target_channel]
+    if installed != target:
+        return 1 if target > installed else -1
+    if channel == 'beta':
+        old = beta_number(current['tag'], version)
+        new = beta_number(artifact['tag'], artifact['version'])
+        if old is not None and new is not None and old != new:
+            return 1 if new > old else -1
+    return int(artifact['svn'] > current['svn'])
 
 
 def update_identity():
@@ -81,7 +102,7 @@ def update_receipt():
 
 def update_settings(root='.'):
     identity = update_identity()
-    default = 'beta' if identity and '-beta.' in identity['tag'] else 'latest'
+    default = 'beta' if identity and olivos_booter.release_channel() == 'beta' else 'latest'
     status = {'channel': default, 'current_tag': identity['tag'] if identity else OlivOS.infoAPI.OlivOS_Version,
               'supported': bool(identity and olivos_booter.runtime_info().get('update_supported')),
               'error': None}
@@ -123,10 +144,12 @@ def select_artifact(metadata, channel, platform_key):
     if (not isinstance(metadata, dict) or type(metadata.get('schema')) is not int or metadata['schema'] != 2
             or channel not in CHANNELS or metadata.get('channel') != channel):
         raise ValueError('invalid update source or channel')
-    tag, svn = metadata.get('tag'), metadata.get('svn')
-    order = tag_order(tag)
-    if (order[3] != (channel == 'latest') or metadata.get('version') != '.'.join(map(str, order[:3]))
-            or type(svn) is not int or svn < 0):
+    tag, version, svn = metadata.get('tag'), metadata.get('version'), metadata.get('svn')
+    if (not isinstance(tag, str) or not tag or len(tag) > 255 or any(c.isspace() or not c.isprintable() for c in tag)
+            or re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+-ci', tag)):
+        raise ValueError('invalid release tag')
+    version_order(version)
+    if type(svn) is not int or svn <= 0:
         raise ValueError('invalid update version')
     platforms = metadata.get('platforms')
     artifact = platforms.get(platform_key) if isinstance(platforms, dict) else None
@@ -139,7 +162,7 @@ def select_artifact(metadata, channel, platform_key):
     urls = (artifact.get('url'), *mirrors)
     for url in urls:
         validate_url(url, asset)
-    return {'tag': tag, 'svn': svn, 'platform': platform_key, 'urls': urls}
+    return {'tag': tag, 'version': version, 'svn': svn, 'platform': platform_key, 'urls': urls}
 
 
 @contextmanager
@@ -254,9 +277,10 @@ def check_update(request, control_queue):
         channel = settings['channel']
         try:
             artifact = fetch_artifact(channel, current['platform'])
-            latest, installed = tag_order(artifact['tag']), tag_order(current['tag'], allow_ci=True)
-            status = 'ahead' if latest < installed or artifact['svn'] < current['svn'] else 'latest'
-            if latest > installed and artifact['svn'] >= current['svn']:
+            order = compare_update(current, OlivOS.infoAPI.OlivOS_Version,
+                                   olivos_booter.release_channel() or 'latest', artifact, channel)
+            status = 'ahead' if order < 0 else 'latest'
+            if order > 0:
                 expected = expected_identity(current, channel, artifact)
                 now = time.monotonic()
                 if (_offer is not None and now < _offer.expires

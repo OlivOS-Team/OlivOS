@@ -1463,12 +1463,13 @@ def test_update_checks_report_the_actual_result(host, monkeypatch, tag, expected
     identity = {'tag': '1.0.8', 'svn': 308, 'platform': 'linux-x64-cli'}
     monkeypatch.setattr(updater.olivos_booter, 'release_identity', lambda: identity)
     monkeypatch.setattr(updater.olivos_booter, 'runtime_info', lambda: {'update_supported': True})
+    monkeypatch.setattr(OlivOS.infoAPI, 'OlivOS_Version', '1.0.8')
 
     def fetch(channel, platform):
         if tag is None:
             raise ValueError('fixture unavailable')
         assert (channel, platform) == ('latest', 'linux-x64-cli')
-        return dict(identity, tag=tag)
+        return dict(identity, tag=tag, version=tag)
 
     monkeypatch.setattr(updater, 'fetch_artifact', fetch)
     before = time.time()

@@ -15,7 +15,7 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 '''
 
 import os
-import re
+import runpy
 import ssl
 import sys
 import sysconfig
@@ -27,7 +27,6 @@ import requests
 
 
 def test_host_dependency_rejects_stale_certifi(monkeypatch):
-    import runpy
     from unittest.mock import patch
 
     from packaging.requirements import Requirement
@@ -84,28 +83,12 @@ def verify_release_identity(build_type):
     if build_type not in ('pyinstaller', 'pyinstaller-cli'):
         raise ValueError('Release identity requires a PyInstaller release artifact')
 
-    expected = None
-    tag = os.environ.get('GITHUB_REF_NAME', '')
-    ref_type = os.environ.get('GITHUB_REF_TYPE')
-    ci_build = ref_type == 'branch' and os.environ.get('GITHUB_ACTIONS') == 'true'
-    version_pattern = r'(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}'
-    supported_tag = ref_type == 'tag' and len(tag) <= 64 and re.fullmatch(
-        version_pattern + r'(?:-beta\.[1-9][0-9]*)?', tag)
-    if platform in ('windows-x64-gui', 'windows-arm64-gui', 'windows-x64-cli', 'windows-arm64-cli',
-                    'linux-x64-cli', 'linux-arm64-cli', 'macos-x64-cli', 'macos-arm64-cli'):
-        if supported_tag or ci_build:
-            source = Path('OlivOS/core/info/infoAPI.py').read_text(encoding='utf-8')
-            svn, = re.findall(r'^OlivOS_SVN[ \t]*=[ \t]*([0-9]+)[ \t]*(?:#.*)?$', source, flags=re.MULTILINE)
-            if ci_build:
-                version, = re.findall(r'''^OlivOS_Version[ \t]*=[ \t]*['"]([^'"]+)['"]''', source, flags=re.MULTILINE)
-                if len(version) > 61 or not re.fullmatch(version_pattern, version):
-                    raise ValueError('Invalid CI build version in infoAPI.py')
-                tag = version + '-ci'
-            expected = {'tag': tag, 'svn': int(svn), 'platform': platform}
-            expected_build_type = 'pyinstaller-cli' if platform.startswith('windows-') and platform.endswith('-cli') \
-                else 'pyinstaller'
-            if build_type != expected_build_type:
-                raise ValueError('Release platform variant does not match the build type')
+    windows_cli = platform.startswith('windows-') and platform.endswith('-cli')
+    expected_type = 'pyinstaller-cli' if windows_cli else 'pyinstaller'
+    if build_type != expected_type:
+        raise ValueError('Release platform variant does not match the build type')
+    generator = Path(__file__).resolve().parents[1] / 'tools/build/release_identity.py'
+    expected = runpy.run_path(str(generator))['identity_source'](Path.cwd(), os.environ)
 
     archive = packaged_pyinstaller_archive()
     pyz_name, = (name for name, entry in archive.toc.items() if entry[-1] == 'z')
@@ -114,22 +97,24 @@ def verify_release_identity(build_type):
     if '_olivos_release_identity' not in pyz.toc:
         raise ValueError('Packaged release identity module is missing')
     code = pyz.extract('_olivos_release_identity')
-    if (not isinstance(code, CodeType) or code != compile('IDENTITY = %r\n' % expected, code.co_filename,
-                                                          'exec', dont_inherit=True)):
-        raise ValueError(f'Packaged release identity does not match build identity: {expected!r}')
-    print(f'Embedded release identity: {expected!r}: OK')
+    if not isinstance(code, CodeType) or code != compile(expected, code.co_filename, 'exec', dont_inherit=True):
+        raise ValueError('Packaged release identity does not match build identity')
+    print('Embedded release identity: OK')
 
 
 def release_verification_inputs(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv('OLIVOS_RELEASE_PLATFORM', 'windows-arm64-cli')
     monkeypatch.setenv('GITHUB_REF_TYPE', 'tag')
-    monkeypatch.setenv('GITHUB_REF_NAME', '1.0.8-beta.10')
+    monkeypatch.setenv('GITHUB_REF_NAME', 'preview-2026.12')
     monkeypatch.delenv('GITHUB_ACTIONS', raising=False)
     version = tmp_path / 'OlivOS/core/info/infoAPI.py'
     version.parent.mkdir(parents=True)
     version.write_text("OlivOS_Version = '1.0.8'\nOlivOS_SVN = 308\n", encoding='utf-8')
-    return {'tag': '1.0.8-beta.10', 'svn': 308, 'platform': 'windows-arm64-cli'}
+    (tmp_path / 'beta.json').write_text(
+        '{"tag":"preview-2026.12","channel":"beta","version":"1.0.8","svn":308}', encoding='utf-8')
+    (tmp_path / 'latest.json').write_text('{"tag":"v1.0.8"}', encoding='utf-8')
+    return {'tag': 'preview-2026.12', 'svn': 308, 'platform': 'windows-arm64-cli'}
 
 
 def test_packaged_release_metadata_rejects_wrong_identity_and_does_not_execute_code(tmp_path, monkeypatch):
@@ -145,8 +130,9 @@ def test_packaged_release_metadata_rejects_wrong_identity_and_does_not_execute_c
                               open_embedded_archive=lambda name: embedded)
     monkeypatch.setattr(sys.modules[__name__], 'packaged_pyinstaller_archive', lambda: archive)
 
-    def compile_identity(identity):
-        data[module] = compile('IDENTITY = %r\n' % identity, module + '.py', 'exec', dont_inherit=True)
+    def compile_identity(identity, channel='beta'):
+        source = 'IDENTITY = %r\nCHANNEL = %r\n' % (identity, channel)
+        data[module] = compile(source, module + '.py', 'exec', dont_inherit=True)
 
     with pytest.raises(ValueError, match='module is missing'):
         verify_release_identity('pyinstaller-cli')
@@ -172,7 +158,7 @@ def test_packaged_release_metadata_rejects_wrong_identity_and_does_not_execute_c
         compile_identity(expected)
         with pytest.raises(ValueError, match='does not match'):
             verify_release_identity('pyinstaller-cli')
-        compile_identity(None)
+        compile_identity(None, None)
         verify_release_identity('pyinstaller-cli')
 
     monkeypatch.setenv('GITHUB_ACTIONS', 'true')
@@ -180,7 +166,7 @@ def test_packaged_release_metadata_rejects_wrong_identity_and_does_not_execute_c
     monkeypatch.setenv('GITHUB_REF_NAME', '292/merge')
     with pytest.raises(ValueError, match='does not match'):
         verify_release_identity('pyinstaller-cli')
-    compile_identity(dict(expected, tag='1.0.8-ci'))
+    compile_identity(dict(expected, tag='1.0.8-ci'), 'ci')
     verify_release_identity('pyinstaller-cli')
 
 
@@ -200,7 +186,7 @@ def test_packaged_release_metadata_reads_real_pyz_archive_without_bootloader(tmp
     pyz = tmp_path / 'PYZ.pyz'
 
     def write_archive(identity):
-        bytecode = compile('IDENTITY = %r\n' % identity, filename, 'exec', dont_inherit=True)
+        bytecode = compile('IDENTITY = %r\nCHANNEL = "beta"\n' % identity, filename, 'exec', dont_inherit=True)
         writers.ZlibArchiveWriter(str(pyz), [(module, filename, 'PYMODULE')], {module: bytecode})
         writers.CArchiveWriter(str(package / 'OlivOS.exe'), [('PYZ.pyz', str(pyz), False, 'z')], 'python311.dll')
 

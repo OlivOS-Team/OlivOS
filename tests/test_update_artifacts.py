@@ -36,7 +36,7 @@ def test_selects_exact_release_asset_for_installed_variant(channel, platform_key
 
 @pytest.mark.parametrize('field,value', [
     ('schema', True), ('schema', 1), ('channel', 'beta'), ('svn', True),
-    ('version', '1.0'), ('tag', '1.0.8-beta.1'), ('tag', '1.0.8garbage'), ('platforms', {}),
+    ('version', '1.0'), ('version', '1.0.08'), ('tag', 'invalid tag'), ('tag', ''), ('platforms', {}),
 ])
 def test_invalid_source_cannot_offer_an_update(field, value):
     manifest = json.loads((ROOT / 'latest.json').read_text(encoding='utf-8'))
@@ -132,7 +132,9 @@ def updater(monkeypatch):
     monkeypatch.delenv('OLIVOS_BETA_UPDATE_REHEARSAL', raising=False)
     monkeypatch.setattr(updateAPI, '_offer', None)
     monkeypatch.setattr(updateAPI.olivos_booter, 'release_identity', lambda: current)
+    monkeypatch.setattr(updateAPI.olivos_booter, 'release_channel', lambda: 'beta')
     monkeypatch.setattr(updateAPI.olivos_booter, 'runtime_info', lambda: {'update_supported': True, 'ready': True})
+    monkeypatch.setattr(updateAPI.OlivOS.infoAPI, 'OlivOS_Version', '1.0.8')
     return current, control
 
 
@@ -148,13 +150,21 @@ def prepare(control, candidate, cancelled=None):
     return control.get_nowait().key
 
 
-@pytest.mark.parametrize('tag, svn, status', [
-    ('1.0.8-beta.2', 308, 'available'), ('1.0.8-beta.1', 308, 'latest'),
-    ('1.0.9-beta.1', 307, 'ahead'), ('1.0.8-beta.10', 308, 'available'),
+@pytest.mark.parametrize('tag, version, svn, status', [
+    ('v1.0.8-beta.10', '1.0.8', 308, 'available'),
+    ('1.0.8-beta.1', '1.0.8', 308, 'latest'),
+    ('1.0.8-beta.1', '1.0.8', 309, 'latest'),
+    ('1.0.9-beta.1', '1.0.9', 307, 'ahead'),
+    ('preview-december', '1.0.9', 308, 'available'),
+    ('preview-december', '1.0.8', 308, 'latest'),
+    ('preview-december', '1.0.8', 309, 'available'),
+    ('v99.0.0-beta.10', '1.0.7', 309, 'ahead'),
 ])
-def test_check_uses_release_tag_without_installing(monkeypatch, updater, tag, svn, status):
+def test_check_orders_by_version_without_installing(monkeypatch, updater, tag, version, svn, status):
     current, control = updater
-    monkeypatch.setattr(updateAPI, 'fetch_artifact', lambda channel, platform: dict(current, tag=tag, svn=svn))
+    manifest = json.loads((ROOT / 'beta.json').read_text(encoding='utf-8'))
+    artifact = updateAPI.select_artifact(dict(manifest, tag=tag, version=version, svn=svn), 'beta', current['platform'])
+    monkeypatch.setattr(updateAPI, 'fetch_artifact', lambda *args: artifact)
     monkeypatch.setattr(updateAPI.olivos_booter, 'new_update_directory', lambda: pytest.fail('download before consent'))
     assert check(control)['status'] == status
 
@@ -162,7 +172,8 @@ def test_check_uses_release_tag_without_installing(monkeypatch, updater, tag, sv
 def test_channel_is_saved_and_stable_does_not_downgrade(monkeypatch, updater):
     current, control = updater
     current['tag'] = '1.0.9-beta.1'
-    fetch = Mock(return_value=dict(current, tag='1.0.8'))
+    monkeypatch.setattr(updateAPI.OlivOS.infoAPI, 'OlivOS_Version', '1.0.9')
+    fetch = Mock(return_value=dict(current, tag='v1.0.8', version='1.0.8'))
     monkeypatch.setattr(updateAPI, 'fetch_artifact', fetch)
     assert updateAPI.update_settings()['channel'] == 'beta'
     report = check(control, channel='latest')
@@ -198,7 +209,7 @@ def test_broken_channel_config_does_not_fall_through_to_default_source(monkeypat
 @pytest.mark.parametrize('transient_error', [False, True])
 def test_later_check_does_not_invalidate_an_unchanged_confirmation(tmp_path, transient_error, monkeypatch, updater):
     current, control = updater
-    artifact = dict(current, tag='1.0.8-beta.2')
+    artifact = dict(current, tag='1.0.8-beta.2', version='1.0.8')
     recheck = ValueError('fixture unavailable') if transient_error else artifact
     monkeypatch.setattr(updateAPI, 'fetch_artifact', Mock(side_effect=[artifact, recheck, artifact]))
     monkeypatch.setattr(updateAPI.olivos_booter, 'new_update_directory', lambda: str(tmp_path))
@@ -210,32 +221,35 @@ def test_later_check_does_not_invalidate_an_unchanged_confirmation(tmp_path, tra
     assert (result['status'], result['install_tag']) == ('prepared', '1.0.8-beta.2')
 
 
-@pytest.mark.parametrize('change', ['channel', 'artifact', 'expired'])
+@pytest.mark.parametrize('change', ['channel', 'artifact', 'version', 'expired'])
 def test_confirmation_rejects_a_stale_offer(change, monkeypatch, updater):
     current, control = updater
-    artifact = dict(current, tag='1.0.9-beta.1')
+    artifact = dict(current, tag='1.0.9-beta.1', version='1.0.9')
     monkeypatch.setattr(updateAPI, 'fetch_artifact', lambda *args: artifact)
     offer = check(control)
     if change == 'channel':
         updateAPI.save_channel('latest')
     elif change == 'artifact':
         artifact = dict(artifact, tag='1.0.10-beta.1')
+    elif change == 'version':
+        artifact = dict(artifact, version='1.0.10')
     else:
         monkeypatch.setattr(updateAPI.time, 'monotonic', lambda: float('inf'))
     monkeypatch.setattr(updateAPI.olivos_booter, 'new_update_directory', lambda: pytest.fail('accepted stale offer'))
     assert prepare(control, offer['candidate_id'])['status'] == 'stale'
 
 
-@pytest.mark.parametrize('channel, tag, svn, status', [
-    ('latest', '1.0.8', 308, 'available'),
-    ('beta', '1.0.8-beta.1', 308, 'available'),
-    ('latest', '1.0.7', 308, 'ahead'),
-    ('latest', '1.0.9', 307, 'ahead'),
+@pytest.mark.parametrize('channel, tag, version, svn, status', [
+    ('latest', 'v1.0.8', '1.0.8', 308, 'available'),
+    ('beta', 'preview-1', '1.0.8', 308, 'available'),
+    ('latest', 'release-7', '1.0.7', 308, 'ahead'),
+    ('latest', '1.0.9', '1.0.9', 307, 'ahead'),
 ])
-def test_ci_binary_can_upgrade_without_allowing_downgrades(monkeypatch, updater, channel, tag, svn, status):
+def test_ci_binary_can_upgrade_without_allowing_downgrades(monkeypatch, updater, channel, tag, version, svn, status):
     current, control = updater
     current['tag'] = '1.0.8-ci'
-    fetch = Mock(return_value=dict(current, tag=tag, svn=svn))
+    monkeypatch.setattr(updateAPI.olivos_booter, 'release_channel', lambda: 'ci')
+    fetch = Mock(return_value=dict(current, tag=tag, version=version, svn=svn))
     monkeypatch.setattr(updateAPI, 'fetch_artifact', fetch)
     assert updateAPI.update_settings()['channel'] == 'latest'
     result = check(control, channel=channel)
@@ -253,7 +267,7 @@ def test_update_source_cannot_offer_ci_artifact():
 
 def test_managed_install_while_core_initializes_does_not_consume_offer(monkeypatch, updater):
     current, control = updater
-    monkeypatch.setattr(updateAPI, 'fetch_artifact', lambda *args: dict(current, tag='1.0.8-beta.2'))
+    monkeypatch.setattr(updateAPI, 'fetch_artifact', lambda *args: dict(current, tag='1.0.8-beta.2', version='1.0.8'))
     offer = check(control)['candidate_id']
     runtime = {'update_supported': True, 'ready': False}
     monkeypatch.setattr(updateAPI.olivos_booter, 'runtime_info', lambda: runtime)
@@ -267,7 +281,7 @@ def test_managed_install_while_core_initializes_does_not_consume_offer(monkeypat
 
 def test_stop_after_download_discards_stage_without_executing_candidate(tmp_path, monkeypatch, updater):
     current, control = updater
-    monkeypatch.setattr(updateAPI, 'fetch_artifact', lambda *args: dict(current, tag='1.0.8-beta.2'))
+    monkeypatch.setattr(updateAPI, 'fetch_artifact', lambda *args: dict(current, tag='1.0.8-beta.2', version='1.0.8'))
     offer = check(control)['candidate_id']
     cancelled = threading.Event()
     stage = tmp_path / 'stage'
@@ -291,7 +305,7 @@ def test_stop_after_download_discards_stage_without_executing_candidate(tmp_path
 @pytest.mark.parametrize('rehearsal', [False, True])
 def test_beta_rehearsal_only_allows_actual_build_when_explicit(monkeypatch, updater, tmp_path, rehearsal):
     current, control = updater
-    source = dict(current, tag='1.0.9-beta.1')
+    source = dict(current, tag='1.0.9-beta.1', version='1.0.9')
     monkeypatch.setattr(updateAPI, 'fetch_artifact', lambda *args: source)
     if rehearsal:
         monkeypatch.setenv('OLIVOS_BETA_UPDATE_REHEARSAL', '1')

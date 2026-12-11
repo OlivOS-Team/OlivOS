@@ -66,6 +66,17 @@ def release_identity():
     return IDENTITY.copy() if IDENTITY is not None else None
 
 
+def release_channel():
+    """返回打包时确定的 latest、beta 或 ci。"""
+    if _packager() != 'pyinstaller':
+        return None
+    try:
+        from _olivos_release_identity import CHANNEL
+    except ImportError:
+        return None
+    return CHANNEL
+
+
 def _matches_release_identity(expected, actual):
     return expected is None or (isinstance(actual, dict) and type(actual.get('svn')) is int and actual == expected)
 

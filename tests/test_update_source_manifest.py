@@ -93,6 +93,12 @@ def test_latest_and_beta_gates_pass_for_matching_release():
     sync_update_source.check_release(beta, '1.0.8-beta.1', True, beta_assets, '1.0.8', 308)
 
 
+@pytest.mark.parametrize('name,tag,prerelease', [('latest.json', 'v1.0.8', False), ('beta.json', 'preview-2', True)])
+def test_release_gate_matches_exact_tag_and_independent_code_version(name, tag, prerelease):
+    manifest = sync_update_source.parse_manifest(dict(manifest_data(name), tag=tag))
+    sync_update_source.check_release(manifest, tag, prerelease, release_assets(manifest), '1.0.8', 308)
+
+
 @pytest.mark.parametrize('name,release_tag,prerelease,code_version,code_svn,reason', [
     ('latest.json', '1.0.7', False, '1.0.8', 308, 'release tag'),
     ('latest.json', '1.0.8', True, '1.0.8', 308, 'latest manifest'),

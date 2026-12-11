@@ -150,10 +150,12 @@ def parse_manifest(data):
     tag = data.get('tag')
     version = data.get('version')
     svn = data.get('svn')
-    if not isinstance(tag, str) or not tag:
-        raise SyncError('manifest tag 必须是非空字符串')
-    if not isinstance(version, str) or not version:
-        raise SyncError('manifest version 必须是非空字符串')
+    if (not isinstance(tag, str) or not tag or len(tag) > 255 or any(c.isspace() or not c.isprintable() for c in tag)
+            or re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+-ci', tag)):
+        raise SyncError('manifest tag 无效或为 CI 保留标识')
+    if (not isinstance(version, str) or len(version) > 61
+            or not re.fullmatch(r'(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}', version)):
+        raise SyncError('manifest version 必须为数值形式的主.次.补丁版本')
     if type(svn) is not int or svn <= 0:
         raise SyncError('manifest svn 必须是正整数')
     platforms = data.get('platforms')
@@ -200,8 +202,6 @@ def check_release(manifest, release_tag, prerelease, release_assets, code_versio
     svn = manifest['svn']
     if tag != release_tag:
         raise SkipSync('manifest tag %s 与 release tag %s 不一致' % (tag, release_tag))
-    if not tag.startswith(version):
-        raise SkipSync('manifest tag 必须以 version %s 开头' % version)
     if version != code_version:
         raise SkipSync('manifest version %s 与代码 %s 不一致' % (version, code_version))
     if svn != code_svn:

@@ -1,4 +1,6 @@
+import json
 import runpy
+import shutil
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -49,6 +51,13 @@ def simulated_pyinstaller(monkeypatch, tmp_path):
     version = project / 'OlivOS/core/info/infoAPI.py'
     version.parent.mkdir(parents=True)
     version.write_text("OlivOS_Version = '9.9.9'\nOlivOS_SVN = 701\n", encoding='utf-8')
+    generator = project / 'tools/build/release_identity.py'
+    generator.parent.mkdir(parents=True)
+    shutil.copyfile(ROOT / 'tools/build/release_identity.py', generator)
+    for channel, tag in [('latest', 'v1.0.8'), ('beta', 'preview/candidate')]:
+        (project / (channel + '.json')).write_text(json.dumps({
+            'channel': channel, 'tag': tag, 'version': '9.9.9', 'svn': 701,
+        }), encoding='utf-8')
     output = tmp_path / 'build'
     output.mkdir()
 
@@ -66,16 +75,17 @@ def simulated_pyinstaller(monkeypatch, tmp_path):
     return build
 
 
-@pytest.mark.parametrize('actions,ref_type,name,version', [
-    (True, 'tag', '1.0.8-beta.10', '1.0.8-beta.10'),
-    (True, 'branch', '292/merge', '9.9.9-ci'),
+@pytest.mark.parametrize('actions,ref_type,name,version,channel', [
+    (True, 'tag', 'v1.0.8', 'v1.0.8', 'latest'),
+    (True, 'tag', 'preview/candidate', 'preview/candidate', 'beta'),
+    (True, 'branch', '292/merge', '9.9.9-ci', 'ci'),
 ])
 @pytest.mark.parametrize('target', [
     'windows-x64-gui', 'windows-x64-cli', 'windows-arm64-gui', 'windows-arm64-cli',
     'linux-x64-cli', 'linux-arm64-cli', 'macos-x64-cli', 'macos-arm64-cli',
 ])
 def test_pyinstaller_bakes_release_tag_code_svn_and_matrix_target(
-        monkeypatch, simulated_pyinstaller, target, actions, ref_type, name, version):
+        monkeypatch, simulated_pyinstaller, target, actions, ref_type, name, version, channel):
     simulated_pyinstaller(ref_type, name, target, actions=actions)
     monkeypatch.setenv('GITHUB_REF_NAME', '2.0.0')
     monkeypatch.setenv('OLIVOS_RELEASE_PLATFORM', 'windows-x86-gui')
@@ -85,6 +95,7 @@ def test_pyinstaller_bakes_release_tag_code_svn_and_matrix_target(
     expected = {'tag': version, 'svn': 701, 'platform': target}
     observed = olivos_booter.release_identity()
     assert observed == expected
+    assert olivos_booter.release_channel() == channel
     observed['tag'] = '2.0.0'
     assert olivos_booter.release_identity() == expected
 
@@ -100,11 +111,11 @@ def test_pyinstaller_bakes_release_tag_code_svn_and_matrix_target(
 def test_pyinstaller_development_build_does_not_reuse_release_identity(
     monkeypatch, simulated_pyinstaller, ref_type, tag, target, actions,
 ):
-    simulated_pyinstaller('tag', '1.0.8', 'windows-x64-gui')
+    simulated_pyinstaller('tag', 'v1.0.8', 'windows-x64-gui')
     monkeypatch.setattr(sys, 'frozen', False, raising=False)
     assert olivos_booter.release_identity() is None
     monkeypatch.setattr(sys, 'frozen', True)
-    assert olivos_booter.release_identity() == {'tag': '1.0.8', 'svn': 701, 'platform': 'windows-x64-gui'}
+    assert olivos_booter.release_identity() == {'tag': 'v1.0.8', 'svn': 701, 'platform': 'windows-x64-gui'}
     simulated_pyinstaller(ref_type, tag, target, actions=actions)
     assert olivos_booter.release_identity() is None
 
