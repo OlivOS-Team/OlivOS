@@ -112,6 +112,7 @@ def test_auth_and_rate_limit(host):
         'version': OlivOS.infoAPI.OlivOS_Version_Short,
         'version_slogan': OlivOS.infoAPI.OlivOS_Version_Slogan,
         'language': 'zh-CN',
+        'instance_id': host.instance_id,
     }
     assert client.get('/').status_code == 200
     for _ in range(10):
@@ -1421,18 +1422,17 @@ def test_account_reads_are_quiet_and_still_detect_external_changes(client, host,
 @pytest.mark.parametrize('system, version, expected', [
     ('Windows', OlivOS.infoAPI.OlivOS_SVN + 1, 'available'),
     ('Windows', OlivOS.infoAPI.OlivOS_SVN, 'latest'),
+    ('Windows', 300, 'latest'),
     ('Windows', None, 'error'),
     ('Windows', 'invalid', 'error'),
-    ('Linux', None, 'unsupported'),
-    ('Darwin', None, 'unsupported'),
+    ('Linux', None, 'error'),
+    ('Darwin', None, 'error'),
 ])
 def test_update_checks_report_the_actual_result(host, monkeypatch, system, version, expected):
     updater = OlivOS.updateAPI
     monkeypatch.setattr(updater.platform, 'system', lambda: system)
     monkeypatch.setattr(updater.platform, 'architecture', lambda: ('64bit', ''))
-    monkeypatch.setattr(updater.time, 'sleep', lambda seconds: None)
-    monkeypatch.setattr(updater, 'clear_bat', lambda: None)
-    monkeypatch.setattr(updater, 'releaseDir', lambda path: None)
+    monkeypatch.setattr(updater.olivos_booter, 'runtime_info', lambda: {'update_supported': True})
     monkeypatch.setattr(updater, 'GETHttpJson2Dict', lambda url: None if version is None else {
         'version': {'OlivOS': {'64bit': {'svn': version, 'path': 'https://example.invalid/update.zip'}}},
     })

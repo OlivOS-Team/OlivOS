@@ -2,6 +2,7 @@
 
 import queue
 from collections import deque
+from threading import Event
 from types import SimpleNamespace
 
 import OlivOS
@@ -90,6 +91,10 @@ class FakeProc:
             dead_interval=kwargs.get('dead_interval', 0),
         )
         self.schedule_generation = 'generation-1'
+        if self.Proc_type == 'webUI':
+            self.ready = Event()
+            self.ready.set()
+            self.error = None
         self.debug_logger = None
         self.commit_calls = []
         self.consume_calls = []

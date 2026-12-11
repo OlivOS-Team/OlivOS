@@ -102,18 +102,19 @@ pip install .
 pip install .[py37]
 ```
 + 启动环境
+```bash
+python main.py --booter
 ```
-python main.py
-```
+请在实例根目录启动，确保继续使用该目录的账号、配置与插件数据。`--booter` 不是源码运行的必选参数；不加仍能正常运行，但仪表盘和托盘的整实例重启功能不可用。
 + 启动参数
 ```bash
 python main.py --help
 python main.py --version
-python main.py --basic-conf ./conf/basic.json --patch-conf ./conf/config.json
-python main.py --noblock
-python main.py --lang en-US
+python main.py --booter --basic-conf ./conf/basic.json --patch-conf ./conf/config.json
+python main.py --booter --noblock
+python main.py --booter --lang en-US
 ```
-`--noblock` 跳过启动时的多账号登录界面；`--reset-webui-password` 用于在本机交互式终端重置 WebUI 密码；`--lang` 选择界面语言（`zh-CN` / `en-US`，也可用 `OLIVOS_LANGUAGE` 或配置 `system.language`）。未知参数会保持忽略，兼容既有包装脚本。
+`--booter` 启用常驻启动器；`--noblock` 跳过启动时的多账号登录界面；`--reset-webui-password` 用于在本机交互式终端重置 WebUI 密码；`--lang` 选择界面语言（`zh-CN` / `en-US`，也可用 `OLIVOS_LANGUAGE` 或配置 `system.language`）。未知参数会保持忽略，兼容既有包装脚本。
 + 调试 WebUI 前端  
 免构建前端资源位于 `OlivOS/webUI/static`，源码运行与 pip 安装均直接服务该目录，改前端刷新即生效，无需任何生成步骤（`OLIVOS_WEBUI_STATIC` 可用于指向其他前端目录）。  
 `OlivOS/webUI/staticData.py` 是把这些资源 base64 内嵌的产物，仅供 PyInstaller 打包（盘上无 `static` 目录）时回退使用；它不入 Git 跟踪，由 `tools/build/embed_webui.py` 在打包流程中按需生成，本地开发无需关心。
@@ -138,8 +139,10 @@ pip 安装后也可以直接使用统一命令行入口
 ```bash
 python -m OlivOS --help
 olivos --help
+python -m OlivOS --booter
+olivos --booter
 ```
-这两个入口与仓库根目录的 `main.py` 共享同一套参数。嵌入到自己的程序时，继续使用上面的 `Entity().start()` 即可。
+这两个入口与仓库根目录的 `main.py` 共享同一套参数。嵌入到自己的程序时，继续使用上面的 `Entity().start()` 即可，但直接调用 `Entity().start()` 不会自动接入 booter。
 
 ## 插件
 请参考插件默认模板[OlivOSPluginTemplate](https://github.com/OlivOS-Team/OlivOSPluginTemplate)和[官方文档](https://doc.olivos.wiki)进行插件开发。

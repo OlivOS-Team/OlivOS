@@ -141,7 +141,8 @@ default_Conf = {
         },
         "control_queue": "OlivOS_control_queue",
         "interval": 0.2,
-        "proc_mode": "auto"
+        "proc_mode": "auto",
+        "save_timeout": 120
     },
     "queue": [
         "OlivOS_control_queue",

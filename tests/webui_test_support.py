@@ -310,14 +310,14 @@ def login_ui(driver, password, timeout=30, attempts=2):
         if attempt:
             # 请求未返回时登录按钮会持续禁用，只有刷新页面才能重新发起。
             driver.refresh()
-        token = wait.until(ready, '登录页输入框未出现')
-        token.clear()
-        token.send_keys(password)
-        driver.find_element(By.CSS_SELECTOR, '#login-form button[type=submit]').click()
         try:
+            token = wait.until(ready, '登录页输入框未出现')
+            token.clear()
+            token.send_keys(password)
+            driver.find_element(By.CSS_SELECTOR, '#login-form button[type=submit]').click()
             last = wait.until(settled, '登录后主界面未出现')
-        except TimeoutException:
-            last = snapshot()
+        except TimeoutException as error:
+            last = dict(snapshot(), wait_error=error.msg)
             continue
         if last['loggedIn']:
             return

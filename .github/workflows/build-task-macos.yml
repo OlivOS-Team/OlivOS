@@ -113,7 +113,7 @@ jobs:
         if [[ ${{ inputs.build-type == 'pack' && '1' || '0' }} -eq 1 ]]; then
           cp -r ./OlivOS ./OlivOS-PKG/
           cp -r ./python ./OlivOS-PKG/
-          cp ./main.py ./OlivOS-PKG/
+          cp ./main.py ./olivos_booter.py ./OlivOS-PKG/
           cp ./script/run.sh ./OlivOS-PKG/
         else
           cp ./dist/OlivOS* ./OlivOS-PKG/

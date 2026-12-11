@@ -108,14 +108,16 @@ class server(OlivOS.API.Proc_templet):
     def __init__(self, Proc_name='OlivOS_webUI', scan_interval=0.02, dead_interval=1,
                  rx_queue=None, tx_queue=None, control_queue=None, logger_proc=None,
                  bot_info_dict=None, server_conf=None, account_path='./conf/account.json',
-                 runtime=None, root_path=None):
+                 runtime=None, root_path=None, boot_config=None):
         super().__init__(Proc_name, 'webUI', scan_interval, dead_interval, rx_queue, tx_queue,
                          control_queue, logger_proc)
         self.root = Path(root_path or os.getcwd()).resolve()
         self.config = apply_environment_config(dict(DEFAULT_SERVER, **(server_conf or {})))
         self.account_path = self.root / account_path
         self.runtime = runtime if runtime is not None else {}
+        self.boot_config = boot_config if boot_config is not None else {}
         self.started_at = time.monotonic()
+        self.instance_id = secrets.token_hex(16)
         self.lock = threading.RLock()
         self.plugin_fs_lock = threading.RLock()
         self.plugin_stage = pluginFileAPI.StageStore(self.root)
@@ -148,6 +150,7 @@ class server(OlivOS.API.Proc_templet):
         self.plugin_webui_paths = {}
         self.retired_plugin_roots = set()
         self.update_available = False
+        self.instance_operation = None
         self.pending = {}
         self.sessions = {}
         self.browser_tokens = OrderedDict()
@@ -590,6 +593,10 @@ class server(OlivOS.API.Proc_templet):
                 self.update_available = status == 'available'
             self.publish('events', {'type': 'update_check_result', 'status': status,
                                     'started_at': data.get('started_at', 0)})
+        elif action == 'instance_lifecycle':
+            with self.lock:
+                self.instance_operation = data.get('data')
+            self.publish('events', dict(data.get('data', {}), type='instance_lifecycle'))
         elif action == 'plugin_schedule_status':
             with self.lock:
                 self.plugin_schedule_status = data.get('data')

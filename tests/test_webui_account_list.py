@@ -253,8 +253,8 @@ def test_mobile_account_dock_keeps_last_card_reachable_and_can_discard(open_acco
         return deleteButton.contains(target);
     ''')
     browser.click('#back-to-top')
-    browser.wait.until(lambda _: account_scroll(browser)['top'] == 0)
-    assert not browser.find('#back-to-top').is_displayed()
+    browser.wait.until(lambda _: account_scroll(browser)['top'] == 0
+                       and not browser.find('#back-to-top').is_displayed())
     browser.click('#accounts-discard')
     browser.wait.until(lambda _: not browser.find('#accounts-dirty-bar').is_displayed())
     assert browser.attribute(first_switch, 'checked') == 'true'

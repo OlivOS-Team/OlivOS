@@ -60,7 +60,9 @@ def packaged_ca(build_type):
 
     from PyInstaller.archive.readers import CArchiveReader
 
-    executable, = package.iterdir()
+    executable, = (path for path in package.iterdir() if path.is_file() and path.name in (
+        'OlivOS', 'OlivOS.exe', 'OlivOS_debug.exe',
+    ))
     archive = CArchiveReader(str(executable))
     # Python 3.7 构建使用 PyInstaller 5，归档名列表和提取结果与 6 不同。
     names = archive.contents() if hasattr(archive, 'contents') else archive.toc

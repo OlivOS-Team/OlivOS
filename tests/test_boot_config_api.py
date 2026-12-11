@@ -65,6 +65,26 @@ def test_patch_merges_in_place_and_keeps_unrelated_model_fields(tmp_path, monkey
     assert config['models']['m']['value'] == 1
 
 
+@pytest.mark.parametrize('initial', [{}, {'save_timeout': 45}])
+@pytest.mark.parametrize('value,budget', [
+    (300, 300), (0.5, 0.5), (0, 120), (-1, 120), (True, 120), ('300', 120), (None, 120),
+])
+def test_patch_overrides_instance_save_timeout_even_when_basic_key_is_missing(
+    tmp_path, initial, value, budget
+):
+    from OlivOS.core.boot import bootLifecycleAPI
+
+    basic = copy.deepcopy(OlivOS.bootDataAPI.default_Conf)
+    basic['system'].pop('save_timeout', None)
+    basic['system'].update(initial)
+    _write(tmp_path / 'basic.json', basic)
+    _write(tmp_path / 'config.json', {'system': {'save_timeout': value}})
+    config = bootConfigAPI.load_boot_config(str(tmp_path / 'basic.json'), str(tmp_path / 'config.json'))
+
+    assert config['system']['save_timeout'] == value
+    assert bootLifecycleAPI.save_timeout(config) == budget
+
+
 def test_patch_parent_directory_is_created_for_nested_path(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     nested = tmp_path / 'conf' / 'nested' / 'patch.json'

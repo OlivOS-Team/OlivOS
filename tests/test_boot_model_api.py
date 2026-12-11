@@ -69,6 +69,23 @@ def test_dispatch_unknown_type_returns_unhandled():
         bootModelAPI.ModelResult.UNHANDLED
 
 
+def test_update_worker_start_failure_releases_preparation_state(monkeypatch):
+    from OlivOS.core.boot import bootLifecycleAPI
+
+    ctx = _ctx()
+    phases = []
+    monkeypatch.setattr(bootLifecycleAPI, 'publish', lambda ctx, operation, phase, **kwargs: phases.append(phase))
+
+    def fail_start(*args, **kwargs):
+        raise RuntimeError('fixture cannot start new thread')
+
+    monkeypatch.setattr(ctx, 'start_auxiliary_task', fail_start)
+    result = bootModelAPI.handle_update_get(ctx, {'name': 'update'}, 'threading')
+    assert result is bootModelAPI.ModelResult.SKIP
+    assert ctx.update_preparing is False
+    assert phases == ['preparing', 'cancelled']
+
+
 def test_plugin_handler_skips_when_already_present():
     ctx = _ctx()
     ctx.procs['plugin'] = object()
@@ -163,6 +180,27 @@ def test_no_gui_skips_windows_gui_handlers(monkeypatch):
             ctx, {'name': model_type, 'type': model_type}, 'threading'
         ) is bootModelAPI.ModelResult.HANDLED
     assert ctx.procs == {}
+
+
+def test_webui_handler_receives_merged_boot_configuration(monkeypatch):
+    ctx = _ctx()
+    ctx.config['system']['save_timeout'] = 300
+    ctx.models['OlivOS_account_config'] = {'data': {'path': './conf/account.json'}}
+    ctx.queues['web_rx'] = object()
+    ctx.procs['logger'] = object()
+    captured = {}
+
+    def server(**kwargs):
+        captured.update(kwargs)
+        return object()
+
+    monkeypatch.setattr(OlivOS.webUI.serverAPI, 'server', server)
+    monkeypatch.setattr(ctx, 'start_component', lambda *args, **kwargs: None)
+    assert bootModelAPI.handle_webUI(ctx, {
+        'name': 'web', 'interval': 0.02, 'dead_interval': 1, 'rx_queue': 'web_rx',
+        'logger_proc': 'logger', 'server': {},
+    }, 'threading') is bootModelAPI.ModelResult.HANDLED
+    assert captured['boot_config'] is ctx.config
 
 
 def test_plugin_handler_disables_gui_when_no_gui(monkeypatch):

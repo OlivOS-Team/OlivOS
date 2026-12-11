@@ -39,6 +39,7 @@ from OlivOS.core.core.pluginSchedule import PluginSchedule
 
 modelName = 'pluginAPI'
 _SCHEDULE_OPERATIONS = {'restart_do': 'restart', 'update_hit': 'update', 'plugin_stop': 'stop'}
+_MESSAGE_THREADS_LOCK = threading.Lock()
 
 gProc = None
 
@@ -252,6 +253,7 @@ class shallow(API.Proc_templet):
         self.schedule_generation = uuid4().hex
         self._schedule = None
         self._schedule_lifecycle = None
+        self._message_threads = set()
         self._account_nickname_running = False
 
     class rx_packet(object):
@@ -369,6 +371,7 @@ class shallow(API.Proc_templet):
         self.log(2, OlivOS.L10NAPI.t('OlivOS plugin shallow [{0}] is running', self.Proc_name, prefix=modelName))
         self.Proc_data['tk_bridge_plugins_ready'] = True
         self.sendPluginList(ready=True)
+        self.sendControlEvent('plugin_ready', {'name': self.Proc_name, 'generation': self.schedule_generation})
         self.Proc_data['restart_interval_base'] = time.monotonic()
         self.Proc_data['restart_at_last'] = time.strftime('%Y-%m-%d %H:%M')
         rx_count = 0
@@ -376,7 +379,9 @@ class shallow(API.Proc_templet):
         qq_passive_cleanup_at = time.monotonic() + OlivOS.qqGuildv2Policy.qqPassivePoolCleanupInterval
         while True:
             rx_packet_data = None
-            if not self.Proc_config['ready_for_restart']:
+            instance_stopping = (self._schedule_lifecycle is not None and self._schedule_lifecycle[0] is not None
+                                 and self._schedule_lifecycle[0].get('instance_request'))
+            if not self.Proc_config['ready_for_restart'] and not instance_stopping:
                 try:
                     rx_packet_data = self.Proc_info.rx_queue.get_nowait()
                 except Empty:
@@ -423,13 +428,28 @@ class shallow(API.Proc_templet):
             elif self.Proc_config['treading_mode'] == 'none':
                 self.run_plugin(rx_packet_data.sdk_event)
             elif self.Proc_config['treading_mode'] == 'full':
-                threading.Thread(target=self.run_plugin, args=(rx_packet_data.sdk_event,)).start()
+                thread = threading.Thread(target=self._run_message_callback, args=(rx_packet_data.sdk_event,))
+                with _MESSAGE_THREADS_LOCK:
+                    self._message_threads.add(thread)
+                thread.start()
             if self.Proc_config['enable_auto_restart'] and self._schedule_lifecycle is None:
                 rx_count += 1
                 if rx_count == self.Proc_config['step_to_restart']:
                     self.set_restart()
                 elif self.Proc_config['restart_at'] or self.Proc_config['restart_interval'] > 0:
                     self._check_restart_schedule()
+
+    def _run_message_callback(self, event):
+        try:
+            self.run_plugin(event)
+        finally:
+            with _MESSAGE_THREADS_LOCK:
+                self._message_threads.discard(threading.current_thread())
+
+    def _messages_running(self):
+        with _MESSAGE_THREADS_LOCK:
+            self._message_threads = {thread for thread in self._message_threads if thread.is_alive()}
+            return bool(self._message_threads)
 
     def _send_tk_bridge(self, data):
         self.sendControlEvent('send', {'target': {'type': 'webUI'}, 'data': data})
@@ -444,13 +464,22 @@ class shallow(API.Proc_templet):
         request = key if isinstance(key, dict) else {}
         if request.get('generation', self.schedule_generation) != self.schedule_generation:
             return
+        instance_request = request.get('instance_request')
+        instance_deadline = request.get('instance_deadline')
         request = {'name': self.Proc_name, 'generation': self.schedule_generation,
                    'operation': operation, 'started_at': request.get('started_at')}
+        if instance_request is not None:
+            request['instance_request'] = instance_request
+            if instance_deadline is not None and time.monotonic() >= instance_deadline:
+                self._reject_schedule_lifecycle(request, 'timeout', self._schedule.running_tasks())
+                return
         if self._schedule_lifecycle is not None:
             self._reject_schedule_lifecycle(request, 'busy', self._schedule.running_tasks())
             return
         self._schedule.close_gate()
-        self._schedule_lifecycle = request, time.monotonic() + self.Proc_info.dead_interval
+        deadline = instance_deadline if instance_request and instance_deadline is not None else (
+            time.monotonic() + self.Proc_info.dead_interval)
+        self._schedule_lifecycle = request, deadline
 
     def _reject_schedule_lifecycle(self, request, reason, running):
         tasks = [{'namespace': namespace, 'task_id': task_id} for namespace, task_id in running]
@@ -472,23 +501,44 @@ class shallow(API.Proc_templet):
             return
         now = time.monotonic()
         running, finished_late = self._schedule.drain_state(deadline)
-        if finished_late or (running and now >= deadline):
+        messages_running = bool(request.get('instance_request') and self._messages_running())
+        if finished_late or ((running or messages_running) and now >= deadline):
             self._schedule_lifecycle = None, None
             self._reject_schedule_lifecycle(request, 'timeout', sorted(set(running) | set(finished_late)))
             return 'timeout'
-        if running:
+        if running or messages_running:
             return
-        self._schedule.shutdown()
-        self.Proc_config['ready_for_restart'] = True
-        self._schedule_lifecycle = None
-        bridge = getattr(self, '_tk_bridge', None)
-        if bridge is not None:
-            bridge.stop()
-            self._send_tk_bridge({'action': 'tk_bridge_status', 'data': bridge.metadata()})
-            if not bridge.cleaned.wait(self.Proc_info.dead_interval):
-                self.log(3, OlivOS.L10NAPI.t('Tk bridge cleanup is not confirmed yet; closing the plugin loader'))
-        self.run_plugin_func(None, 'save')
-        self.database.stop()
+        if request.get('instance_request'):
+            if now >= deadline:
+                self._schedule_lifecycle = None, None
+                self._reject_schedule_lifecycle(request, 'timeout', [])
+                return 'timeout'
+            errors = self.run_plugin_func(None, 'save', return_errors=True)
+            if errors or time.monotonic() >= deadline:
+                self._schedule_lifecycle = None, None
+                self._reject_schedule_lifecycle(request, 'save_failed' if errors else 'timeout', [])
+                return 'timeout'
+        try:
+            self._schedule.shutdown()
+            self.Proc_config['ready_for_restart'] = True
+            self._schedule_lifecycle = None
+            bridge = getattr(self, '_tk_bridge', None)
+            if bridge is not None:
+                bridge.stop()
+                self._send_tk_bridge({'action': 'tk_bridge_status', 'data': bridge.metadata()})
+                if not bridge.cleaned.wait(self.Proc_info.dead_interval):
+                    self.log(3, OlivOS.L10NAPI.t('Tk bridge cleanup is not confirmed yet; closing the plugin loader'))
+            if not request.get('instance_request'):
+                self.run_plugin_func(None, 'save')
+            self.database.stop()
+        except Exception:
+            if not request.get('instance_request'):
+                raise
+            self.Proc_config['ready_for_restart'] = True
+            self._schedule_lifecycle = None
+            self.log(4, traceback.format_exc())
+            self.sendControlEvent('plugin_lifecycle_failed', dict(request, reason='close_failed'))
+            return
         action = 'restart_do' if request['operation'] == 'restart' else 'plugin_lifecycle_complete'
         self.sendControlEvent(action, request)
         self.log(2, f'Plugin loader [{self.Proc_name}] ready for {request["operation"]}')
@@ -885,7 +935,8 @@ class shallow(API.Proc_templet):
                             'release_data',
                             prefix=modelName))
 
-    def run_plugin_func(self, plugin_event, func_name):
+    def run_plugin_func(self, plugin_event, func_name, *, return_errors=False):
+        errors = []
         for plugin_models_index_this in self.plugin_models_call_list:
             if plugin_models_index_this in self.plugin_models_dict:
                 try:
@@ -898,6 +949,7 @@ class shallow(API.Proc_templet):
                                         func_name,
                                         prefix=modelName))
                 except Exception as e:
+                    errors.append(plugin_models_index_this)
                     if func_name == 'init_after':
                         self.plugin_models_dict[plugin_models_index_this]['schedule_init_failed'] = True
                     # traceback.print_exc()
@@ -915,7 +967,8 @@ class shallow(API.Proc_templet):
                                 self.Proc_name,
                                 'namespace failed',
                                 prefix=modelName))
-        return
+                errors.append(plugin_models_index_this)
+        return errors if return_errors else None
 
     def sendPluginList(self, ready=False, priority_only=False):
         tmp_plugin_list_send = []

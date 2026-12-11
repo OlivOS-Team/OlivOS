@@ -33,6 +33,7 @@ from . import bootConfigAPI
 from . import bootControlAPI
 from . import bootModelAPI
 from . import bootRuntimeAPI
+from . import bootLifecycleAPI
 
 modelName = 'bootAPI'
 
@@ -176,7 +177,18 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
             webui_only=webui_only,
         )
 
+        ctx.initial_pending.update(main_control.init_list)
+        if bootLifecycleAPI.booter.runtime_info().get('managed'):
+            bootLifecycleAPI.install_signals(ctx)
         while True:
+            now = time.monotonic()
+            if ctx.external_stop or (not ctx.external_stop_handled and now >= ctx.external_stop_check_at):
+                ctx.external_stop_check_at = now + 0.25
+                if ctx.external_stop or bootLifecycleAPI.booter.stop_requested():
+                    ctx.external_stop = False
+                    ctx.external_stop_handled = True
+                    bootLifecycleAPI.request(ctx, 'stop')
+            bootLifecycleAPI.tick(ctx)
             if main_control.control_queue.empty():
                 time.sleep(main_control.scan_interval)
                 continue
@@ -208,6 +220,9 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
                         continue
                 ctx.monitor()
             except Exception:
+                if (rx_packet_data.action == 'init' and rx_packet_data.key in ctx.initial_pending
+                        and basic_conf_models.get(rx_packet_data.key, {}).get('type') in ('logger', 'plugin', 'webUI')):
+                    ctx.startup_failed = True
                 # 单个异常包不能终结主控制循环：记录一次后继续处理后续包，
                 # 否则之后所有重载、优先级更新、插件事件都会投进没人消费的死队列。
                 logG(4, OlivOS.L10NAPI.t(
@@ -215,6 +230,9 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
                             getattr(rx_packet_data, 'action', 'N/A'),
                             traceback.format_exc(),
                             prefix=modelName))
+            finally:
+                if rx_packet_data.action == 'init':
+                    ctx.initial_pending.discard(rx_packet_data.key)
 
 
 def get_patch_config(basic_conf: dict, patch_conf: dict):
@@ -226,11 +244,12 @@ def patch_config_by_path(basic_conf: dict, patch_conf: dict, path: list):
 
 
 def update_get_func(Proc_dict, basic_conf_models_this, control_queue):
-    tmp_model_this_res = OlivOS.updateAPI.OlivOSUpdateGet(
-        logger_proc=Proc_dict[basic_conf_models_this['logger_proc']]
-    )
-    if tmp_model_this_res:
-        control_queue.put(OlivOS.API.Control.packet('init_type', 'update_replace'), block=False)
+    prepared = False
+    try:
+        prepared = OlivOS.updateAPI.OlivOSUpdateGet(
+            logger_proc=Proc_dict[basic_conf_models_this['logger_proc']], control_queue=control_queue)
+    finally:
+        control_queue.put(OlivOS.API.Control.packet('update_prepare_done', {'prepared': prepared}), block=False)
 
 
 # 进程监控
@@ -348,11 +367,13 @@ def _send_schedule_status(proc_dict, packet=None):
             proc.Proc_info.rx_queue.put(packet, block=False)
 
 
-def request_plugin_lifecycle(proc, action, started_at=None):
+def request_plugin_lifecycle(proc, action, started_at=None, *, instance_request=None, instance_deadline=None):
     if proc.Proc_info.rx_queue is not None:
-        proc.Proc_info.rx_queue.put(OlivOS.API.Control.packet(action, {
-            'generation': proc.schedule_generation, 'started_at': started_at,
-        }), block=False)
+        key = {'generation': proc.schedule_generation, 'started_at': started_at}
+        if instance_request is not None:
+            key['instance_request'] = instance_request
+            key['instance_deadline'] = instance_deadline
+        proc.Proc_info.rx_queue.put(OlivOS.API.Control.packet(action, key), block=False)
 
 
 def complete_plugin_lifecycle(packet, proc_dict, process_dict, ctx=None):
@@ -371,14 +392,24 @@ def complete_plugin_lifecycle(packet, proc_dict, process_dict, ctx=None):
     return operation
 
 
-def stop_component(name, proc_dict, process_dict):
+def stop_component(name, proc_dict, process_dict, timeout=None):
     proc = proc_dict.get(name)
     process = process_dict.get(name)
     if proc is not None:
         detach_proc_registration(proc)
     if process is not None:
-        process.terminate()
-        process.join()
+        if timeout is None:
+            process.terminate()
+            process.join()
+        else:
+            if process.is_alive():
+                process.terminate()
+            if isinstance(process, threading.Thread):
+                threading.Thread.join(process, timeout=timeout)
+            else:
+                process.join(timeout=timeout)
+            if process.is_alive():
+                raise TimeoutError('Component did not stop: ' + name)
     proc_dict.pop(name, None)
     process_dict.pop(name, None)
 

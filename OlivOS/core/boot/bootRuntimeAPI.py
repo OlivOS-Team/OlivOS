@@ -57,6 +57,17 @@ class BootContext(object):
         self.flag_noblock = flag_noblock
         self.flag_no_gui = flag_no_gui
         self.webui_only = webui_only
+        self.instance_lifecycle = None
+        self.cancelled_instance_requests = {}
+        self.retiring_plugins = {}
+        self.instance_ready = False
+        self.initial_pending = set()
+        self.initial_plugins_ready = {}
+        self.startup_failed = False
+        self.external_stop = False
+        self.external_stop_handled = False
+        self.external_stop_check_at = 0.0
+        self.update_preparing = False
 
     def model(self, name):
         return self.models[name]
@@ -156,13 +167,16 @@ class BootContext(object):
         }
         return thread
 
-    def stop_component(self, name):
+    def stop_component(self, name, timeout=None):
         record = self.components.get(name)
         if record is not None and record.get('proc') is None:
             self.components.pop(name, None)
             return False
         from . import bootAPI
-        bootAPI.stop_component(name, self.procs, self.proc_handles)
+        if timeout is None:
+            bootAPI.stop_component(name, self.procs, self.proc_handles)
+        else:
+            bootAPI.stop_component(name, self.procs, self.proc_handles, timeout=timeout)
         self.components.pop(name, None)
         return True
 

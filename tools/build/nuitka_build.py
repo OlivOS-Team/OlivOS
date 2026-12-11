@@ -356,6 +356,7 @@ def build_command(plan, packages):
         "--assume-yes-for-downloads",
         "--follow-imports",
         "--follow-stdlib",
+        "--include-module=olivos_booter",
         "--enable-plugin=tk-inter",
         "--enable-plugin=pywebview",
         "--include-package-data=pytz",

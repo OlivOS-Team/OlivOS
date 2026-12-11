@@ -89,7 +89,7 @@ MODEL_CONTRACT_CASES = {
     'napcat_lib_exe_model': ModelContract('auxiliary', 'threading', False, 'windows', '外部程序线程'),
     'astralqsign_lib_exe_model': ModelContract('auxiliary', 'threading', True, 'windows', '需启用账号'),
     'update_get': ModelContract('auxiliary', 'threading', False, None, '更新检查线程'),
-    'update_replace': ModelContract('control', None, False, 'windows', '更新替换/退出'),
+    'update_replace': ModelContract('control', None, False, None, '已准备更新的整实例停机交接'),
 }
 
 # 默认配置里存在、但不走 init 分支的模型 type。属于现状契约，必须显式记录。
@@ -114,6 +114,10 @@ CONTROL_ACTION_CASES = {
     'call_account_update': '替换账号并广播 account_update',
     'webui_accounts': 'WebUI 账号快照请求',
     'plugin_lifecycle_rejected': '插件生命周期被拒绝',
+    'plugin_lifecycle_failed': '插件不可逆关闭失败后取消并重建',
+    'plugin_ready': '当前代次插件就绪',
+    'restart_total': '发起整实例重启',
+    'update_prepare_done': '更新准备结果原子推进停机或取消',
     'stop_type': '按 type 停止',
     'stop': '按名称停止',
     'stop_type_force': '按 type 强制停止',
@@ -252,11 +256,13 @@ def test_entry_contract_cases_are_anchored_in_current_entrypoints():
     main_source = MAIN_PATH.read_text(encoding='utf-8')
     boot_source = BOOT_API_PATH.read_text(encoding='utf-8')
     update_source = (ROOT / 'OlivOS/core/web/updateAPI.py').read_text(encoding='utf-8')
+    booter_source = (ROOT / 'olivos_booter.py').read_text(encoding='utf-8')
     readme_source = README_PATH.read_text(encoding='utf-8')
 
     assert '--reset-webui-password' in main_source
     assert 'report_startup_error' in main_source
     assert '--noblock' in boot_source
-    assert '--noblock' in update_source
+    assert 'prepare_update' in update_source
+    assert '--noblock' in booter_source
     assert 'OlivOS.bootAPI.Entity()' in readme_source
     assert ENTRY_CONTRACT_CASES['frozen_import_failure']

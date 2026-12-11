@@ -122,6 +122,7 @@ jobs:
           cp -r ./OlivOS ./OlivOS-PKG/
           cp -r ./python ./OlivOS-PKG/
           cp ./main.py ./OlivOS-PKG/
+          cp ./olivos_booter.py ./OlivOS-PKG/
           cp ./script/run.bat ./OlivOS-PKG/
         } else {
           if (${{ inputs.debug && '1' || '0' }}) {
@@ -131,6 +132,7 @@ jobs:
           }
         }
         & $PYTHON ./tests/test_release_ca.py "$env:OLIVOS_BUILD_TYPE"
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
     - name: Save Nuitka build cache
       if: (inputs.build-type == 'nuitka' || inputs.build-type == 'nuitka-cli') && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))

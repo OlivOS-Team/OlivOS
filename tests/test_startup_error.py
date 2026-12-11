@@ -2,10 +2,13 @@
 
 import runpy
 import sys
+# 模拟 sys.platform 前初始化 spawn，避免缓存错误类型的解释器路径。
+from multiprocessing import spawn
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+import olivos_booter
 
 
 @pytest.mark.parametrize('log_writable', [True, False])
@@ -15,7 +18,9 @@ import pytest
 ])
 def test_windowed_startup_failure_is_visible(tmp_path, monkeypatch, log_writable, error):
     entry = Path(__file__).resolve().parents[1] / 'main.py'
+    executable = spawn.get_executable()
     dialogs = []
+    monkeypatch.setattr(olivos_booter, 'bootstrap', lambda *args, **kwargs: None)
 
     def fail_start(argv=None):
         raise error
@@ -32,6 +37,7 @@ def test_windowed_startup_failure_is_visible(tmp_path, monkeypatch, log_writable
     expected = KeyboardInterrupt if isinstance(error, KeyboardInterrupt) else SystemExit
     with pytest.raises(expected) as result:
         runpy.run_path(str(entry), run_name='__main__')
+    assert spawn.get_executable() == executable
     if isinstance(error, KeyboardInterrupt) or isinstance(error, SystemExit) and error.code in (None, 0):
         assert not dialogs
         assert not list((tmp_path / 'logfile').glob('startup-error-*.log'))
@@ -48,9 +54,26 @@ def test_windowed_startup_failure_is_visible(tmp_path, monkeypatch, log_writable
         assert '错误日志保存失败' in dialogs[0][1]
 
 
+def test_launcher_initialization_failure_uses_startup_error_reporting(tmp_path, monkeypatch):
+    entry = Path(__file__).resolve().parents[1] / 'main.py'
+
+    def fail_bootstrap(*args, **kwargs):
+        raise PermissionError('fixture launcher session creation denied')
+
+    monkeypatch.setattr(olivos_booter, 'bootstrap', fail_bootstrap)
+    with pytest.raises(SystemExit) as result:
+        runpy.run_path(str(entry), run_name='__main__')
+    assert result.value.code == 1
+    logs = list((tmp_path / 'logfile').glob('startup-error-*.log'))
+    assert len(logs) == 1
+    assert 'fixture launcher session creation denied' in logs[0].read_text(encoding='utf-8')
+
+
 def test_windowed_import_failure_is_reported_without_olivos(tmp_path, monkeypatch):
     entry = Path(__file__).resolve().parents[1] / 'main.py'
+    executable = spawn.get_executable()
     dialogs = []
+    monkeypatch.setattr(olivos_booter, 'bootstrap', lambda *args, **kwargs: None)
 
     monkeypatch.setitem(sys.modules, 'OlivOS', None)
     monkeypatch.setitem(sys.modules, 'ctypes', SimpleNamespace(windll=SimpleNamespace(
@@ -68,3 +91,4 @@ def test_windowed_import_failure_is_reported_without_olivos(tmp_path, monkeypatc
     logs = list((tmp_path / 'logfile').glob('startup-error-*.log'))
     assert len(logs) == 1
     assert 'Traceback' in logs[0].read_text(encoding='utf-8')
+    assert spawn.get_executable() == executable

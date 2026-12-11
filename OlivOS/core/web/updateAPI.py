@@ -17,7 +17,12 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 import os
 import sys
 import platform
-import subprocess
+import stat
+import threading
+from pathlib import Path, PurePosixPath
+from urllib.parse import urlsplit
+
+import olivos_booter
 import time
 import requests as req
 import json
@@ -32,125 +37,115 @@ from OlivOS.core.L10N import L10NAPI
 modelName = 'updateAPI'
 
 update_bat_name = 'tmp.bat'
+UPDATE_URL = 'https://api.oliva.icu/olivosver/'
+MAX_UPDATE_SIZE = 512 * 1024 * 1024
+_update_lock = threading.Lock()
+_prepared_update = None
+
+
+def select_artifact(metadata, architecture):
+    try:
+        artifact = metadata['version']['OlivOS'][architecture]
+    except (KeyError, TypeError) as error:
+        raise ValueError('invalid update index') from error
+    if not isinstance(artifact, dict) or type(artifact.get('svn')) is not int:
+        raise ValueError('invalid update version')
+    validate_artifact(artifact)
+    return artifact
+
+
+def validate_artifact(artifact):
+    path = artifact.get('path')
+    if not isinstance(path, str):
+        raise ValueError('invalid update URL')
+    url = urlsplit(path)
+    if url.scheme != 'https' or not url.hostname or url.username or url.password:
+        raise ValueError('invalid update URL')
+
+
+def download_artifact(artifact, directory):
+    validate_artifact(artifact)
+    directory = Path(directory)
+    archive_path = directory / 'download.zip'
+    total = 0
+    with req.get(artifact['path'], stream=True, timeout=30) as response:
+        response.raise_for_status()
+        if urlsplit(response.url).scheme != 'https':
+            raise ValueError('insecure update redirect')
+        with archive_path.open('wb') as output:
+            for chunk in response.iter_content(1024 * 1024):
+                total += len(chunk)
+                if total > MAX_UPDATE_SIZE:
+                    raise ValueError('update archive is too large')
+                output.write(chunk)
+    names = ('OlivOS.exe', 'OlivOS_debug.exe') if platform.system() == 'Windows' else ('OlivOS', 'OlivOS.bin')
+    with zipfile.ZipFile(archive_path) as archive:
+        members = [item for item in archive.infolist() if str(PurePosixPath(item.filename)) in names]
+        if len(members) != 1 or members[0].is_dir() or members[0].file_size > MAX_UPDATE_SIZE:
+            raise ValueError('update executable is missing or invalid')
+        if stat.S_ISLNK(members[0].external_attr >> 16):
+            raise ValueError('update executable is a symbolic link')
+        candidate = directory / PurePosixPath(members[0].filename).name
+        with archive.open(members[0]) as source, candidate.open('wb') as output:
+            shutil.copyfileobj(source, output)
+    candidate.chmod(0o700)
+    archive_path.unlink()
+    return str(candidate)
 
 
 def OlivOSUpdateReplace(logger_proc):
-    if platform.system() == 'Windows':
-        clear_bat()
-        exe_name = get_exe_name()
-        exe_root_path = os.path.realpath(sys.argv[0])
-        if exe_name is None:
-            return
-        with open(update_bat_name, 'w') as b:
-            TempList = ""
-            TempList += '@echo off\n'
-            TempList += 'choice /t 2 /d y /n >nul\n'
-            TempList += 'del ' + exe_root_path + '\n'
-            TempList += 'move /y .\\resource\\' + exe_name + ' ' + exe_root_path + '\n'
-            TempList += 'start ' + exe_name + ' --noblock\n'
-            TempList += 'exit'
-            b.write(TempList)
-        subprocess.call(
-            'start cmd /b /K ".\\' + update_bat_name + '"',
-            shell=True,
-            cwd='.\\'
-        )
-        OlivOS.bootAPI.killMain()
+    return _prepared_update is not None
 
 
-def OlivOSUpdateGet(
-    logger_proc,
-    flagChackOnly=False,
-    control_queue=None
-):
-    res = False
-    check_started = time.time()
-    check_status = 'unsupported'
-    architecture_num = platform.architecture()[0]
-    if platform.system() == 'Windows':
-        check_status = 'error'
-        clear_bat()
-        exe_name = 'OlivOS.exe'
-        if flagChackOnly:
-            time.sleep(10)
-        else:
-            exe_name = get_exe_name()
-        if exe_name is not None:
-            releaseDir('./tmp')
-            down_file_name = './tmp/tmp.zip'
-            down_dir_name = './tmp/tmp/'
-            down_name = down_dir_name + exe_name
-            target_name = './resource/' + exe_name
-            logger_proc.log(2, L10NAPI.t('check OlivOS update ......', prefix=modelName))
-            down_url_obj = GETHttpJson2Dict('https://api.oliva.icu/olivosver/')
-            down_url = None
-            if down_url_obj is not None:
-                try:
-                    latest_svn = down_url_obj['version']['OlivOS'][architecture_num]['svn']
-                    if type(latest_svn) is not int:
-                        raise ValueError('invalid update version')
-                    if latest_svn > OlivOS.infoAPI.OlivOS_SVN:
-                        down_url = down_url_obj['version']['OlivOS'][architecture_num]['path']
-                        check_status = 'available'
-                        if flagChackOnly:
-                            logger_proc.log(
-                                3, L10NAPI.t('OlivOS update found, please try update.', prefix=modelName)
-                            )
-                            if control_queue is not None:
-                                control_queue.put(
-                                    OlivOS.API.Control.packet(
-                                        'send', {
-                                            'target': {
-                                                'type': 'nativeWinUI'
-                                            },
-                                            'data': {
-                                                'action': 'show_update'
-                                            }
-                                        }
-                                    ),
-                                    block=False
-                                )
-                        else:
-                            logger_proc.log(3, L10NAPI.t('OlivOS update found.', prefix=modelName))
-                    else:
-                        check_status = 'latest'
-                        down_url_obj = None
-                        logger_proc.log(2, L10NAPI.t('OlivOS already latest.', prefix=modelName))
-                except Exception:
-                    check_status = 'error'
-                    down_url = None
-                    logger_proc.log(
-                        3, L10NAPI.t('check OlivOS update api error, skip update replace.', prefix=modelName)
-                    )
-            # flagChackOnly True时仅做检查，不进入后续流程
-            if not flagChackOnly and down_url is not None:
-                if GETHttpFile(
-                        down_url,
-                        down_file_name
-                ):
-                    unZipFile(down_file_name, down_dir_name)
-                    shutil.move(down_name, target_name)
-                    if os.path.isfile(target_name):
-                        res = True
-                        logger_proc.log(
-                            2, L10NAPI.t('check OlivOS update file hit, will run update replace.', prefix=modelName)
-                        )
-                    else:
-                        logger_proc.log(
-                            3, L10NAPI.t('check OlivOS update file not hit, skip update replace.', prefix=modelName)
-                        )
-                clearFile(down_file_name)
-                removeDir(down_dir_name)
-        else:
-            logger_proc.log(
-                3, L10NAPI.t('OlivOS running in src mode, skip update replace.', prefix=modelName)
-            )
-    if flagChackOnly and control_queue is not None:
-        control_queue.put(OlivOS.API.Control.packet('send', {
-            'target': {'type': 'webUI'},
-            'data': {'action': 'update_check_result', 'status': check_status, 'started_at': check_started},
-        }), block=False)
-    return res
+def cancel_prepared_update():
+    global _prepared_update
+    _prepared_update = None
+    olivos_booter.cancel_update()
+
+
+def OlivOSUpdateGet(logger_proc, flagChackOnly=False, control_queue=None):
+    global _prepared_update
+    started = time.time()
+    status = 'unsupported'
+    result = False
+    info = olivos_booter.runtime_info()
+    acquired = flagChackOnly or _update_lock.acquire(blocking=False)
+    try:
+        if not acquired:
+            status = 'busy'
+        elif info.get('update_supported'):
+            metadata = GETHttpJson2Dict(UPDATE_URL)
+            if metadata is None:
+                raise ValueError('update API is unavailable')
+            artifact = select_artifact(metadata, platform.architecture()[0])
+            status = 'latest'
+            if artifact['svn'] > OlivOS.infoAPI.OlivOS_SVN:
+                status = 'available'
+                if not flagChackOnly:
+                    directory = olivos_booter.new_update_directory()
+                    candidate = download_artifact(artifact, directory)
+                    _prepared_update = olivos_booter.prepare_update(candidate)
+                    result = True
+            logger_proc.log(2, L10NAPI.t('OlivOS update check result: {0}', status))
+    except (OSError, ValueError, RuntimeError, req.RequestException, zipfile.BadZipFile) as error:
+        status = 'error'
+        detail = type(error).__name__ if isinstance(error, req.RequestException) else str(error)
+        logger_proc.log(4, L10NAPI.t('OlivOS update cancelled: {0}', detail))
+        if not flagChackOnly:
+            cancel_prepared_update()
+    finally:
+        if acquired and not flagChackOnly:
+            _update_lock.release()
+        if control_queue is not None:
+            if status == 'available':
+                control_queue.put(OlivOS.API.Control.packet('send', {
+                    'target': {'type': 'nativeWinUI'}, 'data': {'action': 'show_update'},
+                }), block=False)
+            control_queue.put(OlivOS.API.Control.packet('send', {
+                'target': {'type': 'webUI'},
+                'data': {'action': 'update_check_result', 'status': status, 'started_at': started},
+            }), block=False)
+    return result
 
 
 def checkResouceFile(

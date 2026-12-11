@@ -25,6 +25,7 @@ a = Analysis(
     binaries=[],
     datas=[],
     hiddenimports=[
+        'olivos_booter',
         'websockets.legacy.auth',
         'websockets.legacy.client',
         'websockets.legacy.server',
