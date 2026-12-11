@@ -40,7 +40,7 @@ jobs:
   build:
     if: inputs.enable && startsWith(inputs.runs-on, 'macos-')
     runs-on: ${{ inputs.runs-on }}
-    # Nuitka 需要编译全部 site-packages，设置充足上限避免编译超时。
+    # Nuitka 会编译大量 site-packages，设置充足上限避免编译超时。
     timeout-minutes: 180
     defaults:
       run:
@@ -105,7 +105,15 @@ jobs:
         echo "PYTHON=${PYTHON}" >> $GITHUB_OUTPUT
         "${PYTHON}" -m pip install --upgrade pip
         "${PYTHON}" ./tools/build/embed_webui.py
-        "${PYTHON}" -m pip install .[extend,${{ inputs.build-type }}${{ inputs.python-version == 'pypy3.11' && ',pypy' || '' }}]
+        pip_install_options=()
+        if [[ $actual == x86_64 ]]; then
+          # 避免打包链接到构建机 Homebrew OpenSSL 的缓存 wheel。
+          pip_install_options+=(--no-cache-dir --only-binary=cryptography)
+        fi
+        "${PYTHON}" -m pip install "${pip_install_options[@]}" ".[extend,${{ inputs.build-type }}${{ inputs.python-version == 'pypy3.11' && ',pypy' || '' }}]"
+        if [[ $actual == x86_64 ]]; then
+          "${PYTHON}" -c 'from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey'
+        fi
         cp ./OlivOS/hook.py ./OlivOS/hook_bak.py
         cp ./OlivOS/hook_pack_cli.py ./OlivOS/hook.py
         if [[ ${{ inputs.build-type == 'pyinstaller' && '1' || '0' }} -eq 1 ]]; then
@@ -119,6 +127,8 @@ jobs:
           cp -r ./python ./OlivOS-PKG/
           cp ./main.py ./olivos_booter.py ./OlivOS-PKG/
           cp ./script/run.sh ./OlivOS-PKG/
+        elif [[ ${{ inputs.build-type == 'nuitka' && '1' || '0' }} -eq 1 ]]; then
+          cp ./dist/OlivOS ./OlivOS-PKG/
         else
           cp ./dist/OlivOS* ./OlivOS-PKG/
         fi
