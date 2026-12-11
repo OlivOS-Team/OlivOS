@@ -1,6 +1,7 @@
 """主题源目录、生成 bundle 与宿主隔离的静态检查。"""
 
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -88,6 +89,18 @@ def test_theme_css_is_scoped_to_its_theme():
             assert (f"data-theme-id='{theme_id}'" in selector or
                     f'data-theme-preview="{theme_id}"' in selector or
                     f"data-theme-preview='{theme_id}'" in selector), (theme_id, selector)
+
+
+def test_theme_css_does_not_paint_other_theme_previews():
+    """预览缩略图只能由各主题自己的 data-theme-preview 装饰。"""
+    preview_class = re.compile(r'(?<![\w-])\.theme-preview(?:[\w-]*)')
+    for theme_id in EXPECTED_IDS:
+        text = (THEMES / theme_id / 'theme.css').read_text(encoding='utf-8')
+        text = re.sub(r'/\*.*?\*/', '', text, flags=re.S)
+        for selector in _selectors(text):
+            if not preview_class.search(selector):
+                continue
+            assert 'data-theme-id=' not in selector, (theme_id, selector)
 
 
 def test_split_output_keeps_theme_markers(tmp_path):

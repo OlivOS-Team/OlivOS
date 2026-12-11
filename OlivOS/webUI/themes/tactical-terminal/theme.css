@@ -336,7 +336,8 @@
   border-color: #ffffff33;
 }
 
-[data-theme-preview='tactical-terminal'] .theme-preview {
+/* 预览缩略图只装饰战术终端自己的预览，不能跟随当前主题重绘其它主题的预览。 */
+[data-theme-preview='tactical-terminal'] {
   box-shadow: 3px 3px 0 #ff6a00;
 }
 
@@ -713,7 +714,7 @@
   font-family: var(--font-mono-cn);
 }
 
-:root[data-theme-id='tactical-terminal'] .theme-preview {
+[data-theme-preview='tactical-terminal'] {
   background-color: #070a14;
   background-image: radial-gradient(#ffffff12 1px, transparent 1px);
   background-size: 7px 7px;
