@@ -52,7 +52,8 @@ def simulated_pyinstaller(monkeypatch, tmp_path):
     output = tmp_path / 'build'
     output.mkdir()
 
-    def build(ref_type, tag, target):
+    def build(ref_type, tag, target, *, actions=False):
+        monkeypatch.setenv('GITHUB_ACTIONS', 'true' if actions else 'false')
         monkeypatch.setenv('GITHUB_REF_TYPE', ref_type)
         monkeypatch.setenv('GITHUB_REF_NAME', tag)
         monkeypatch.setenv('OLIVOS_RELEASE_PLATFORM', target)
@@ -65,40 +66,46 @@ def simulated_pyinstaller(monkeypatch, tmp_path):
     return build
 
 
+@pytest.mark.parametrize('actions,ref_type,name,version', [
+    (True, 'tag', '1.0.8-beta.10', '1.0.8-beta.10'),
+    (True, 'branch', '292/merge', '9.9.9-ci'),
+])
 @pytest.mark.parametrize('target', [
     'windows-x64-gui', 'windows-x64-cli', 'windows-arm64-gui', 'windows-arm64-cli',
     'linux-x64-cli', 'linux-arm64-cli', 'macos-x64-cli', 'macos-arm64-cli',
 ])
-def test_pyinstaller_bakes_release_tag_code_svn_and_matrix_target(monkeypatch, simulated_pyinstaller, target):
-    tag = '1.0.8-beta.10'
-    simulated_pyinstaller('tag', tag, target)
+def test_pyinstaller_bakes_release_tag_code_svn_and_matrix_target(
+        monkeypatch, simulated_pyinstaller, target, actions, ref_type, name, version):
+    simulated_pyinstaller(ref_type, name, target, actions=actions)
     monkeypatch.setenv('GITHUB_REF_NAME', '2.0.0')
     monkeypatch.setenv('OLIVOS_RELEASE_PLATFORM', 'windows-x86-gui')
     monkeypatch.setattr(sys, 'platform', 'linux' if target.startswith('windows') else 'win32')
     monkeypatch.setattr(sys, 'argv', ['renamed.exe', '--no-gui'])
     monkeypatch.setattr(sys, 'frozen', True, raising=False)
-    expected = {'tag': tag, 'svn': 701, 'platform': target}
+    expected = {'tag': version, 'svn': 701, 'platform': target}
     observed = olivos_booter.release_identity()
     assert observed == expected
     observed['tag'] = '2.0.0'
     assert olivos_booter.release_identity() == expected
 
 
-@pytest.mark.parametrize('ref_type,tag,target', [
-    ('branch', '1.0.8', 'windows-x64-gui'),
-    ('tag', '1.0.8', ''),
-    ('tag', '1.0.8', 'windows-x86-gui'),
-    ('tag', '1.0.8-rc.1', 'windows-x64-gui'),
+@pytest.mark.parametrize('ref_type,tag,target,actions', [
+    ('branch', '1.0.8', 'windows-x64-gui', False),
+    ('branch', '292/merge', '', True),
+    ('branch', 'main', 'windows-x86-gui', True),
+    ('tag', '1.0.8', '', True),
+    ('tag', '1.0.8', 'windows-x86-gui', True),
+    ('tag', '1.0.8-rc.1', 'windows-x64-gui', True),
 ])
 def test_pyinstaller_development_build_does_not_reuse_release_identity(
-    monkeypatch, simulated_pyinstaller, ref_type, tag, target,
+    monkeypatch, simulated_pyinstaller, ref_type, tag, target, actions,
 ):
     simulated_pyinstaller('tag', '1.0.8', 'windows-x64-gui')
     monkeypatch.setattr(sys, 'frozen', False, raising=False)
     assert olivos_booter.release_identity() is None
     monkeypatch.setattr(sys, 'frozen', True)
     assert olivos_booter.release_identity() == {'tag': '1.0.8', 'svn': 701, 'platform': 'windows-x64-gui'}
-    simulated_pyinstaller(ref_type, tag, target)
+    simulated_pyinstaller(ref_type, tag, target, actions=actions)
     assert olivos_booter.release_identity() is None
 
 

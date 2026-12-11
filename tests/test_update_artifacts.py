@@ -226,6 +226,31 @@ def test_confirmation_rejects_a_stale_offer(change, monkeypatch, updater):
     assert prepare(control, offer['candidate_id'])['status'] == 'stale'
 
 
+@pytest.mark.parametrize('channel, tag, svn, status', [
+    ('latest', '1.0.8', 308, 'available'),
+    ('beta', '1.0.8-beta.1', 308, 'available'),
+    ('latest', '1.0.7', 308, 'ahead'),
+    ('latest', '1.0.9', 307, 'ahead'),
+])
+def test_ci_binary_can_upgrade_without_allowing_downgrades(monkeypatch, updater, channel, tag, svn, status):
+    current, control = updater
+    current['tag'] = '1.0.8-ci'
+    fetch = Mock(return_value=dict(current, tag=tag, svn=svn))
+    monkeypatch.setattr(updateAPI, 'fetch_artifact', fetch)
+    assert updateAPI.update_settings()['channel'] == 'latest'
+    result = check(control, channel=channel)
+    assert result['status'] == status and result['current_tag'] == '1.0.8-ci'
+    assert result.get('install_tag') == (tag if status == 'available' else None)
+    fetch.assert_called_once_with(channel, current['platform'])
+
+
+def test_update_source_cannot_offer_ci_artifact():
+    manifest = json.loads((ROOT / 'latest.json').read_text(encoding='utf-8'))
+    manifest['tag'] = manifest['version'] + '-ci'
+    with pytest.raises(ValueError, match='invalid release tag'):
+        updateAPI.select_artifact(manifest, 'latest', 'windows-x64-gui')
+
+
 def test_managed_install_while_core_initializes_does_not_consume_offer(monkeypatch, updater):
     current, control = updater
     monkeypatch.setattr(updateAPI, 'fetch_artifact', lambda *args: dict(current, tag='1.0.8-beta.2'))

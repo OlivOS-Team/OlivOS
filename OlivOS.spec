@@ -21,19 +21,26 @@ print(
     f"is_cli: {is_cli}\n"
 )
 
-# 发行身份写进 PYZ，不依赖运行环境、文件名或宿主机架构。
+# 发行矩阵的身份写进 PYZ，不依赖运行环境、文件名或宿主机架构。
 release_platform = os.getenv('OLIVOS_RELEASE_PLATFORM', '')
-release_tag = os.getenv('GITHUB_REF_NAME', '') if os.getenv('GITHUB_REF_TYPE') == 'tag' else ''
+ref_type = os.getenv('GITHUB_REF_TYPE')
+release_tag = os.getenv('GITHUB_REF_NAME', '') if ref_type == 'tag' else ''
+ci_build = ref_type == 'branch' and os.getenv('GITHUB_ACTIONS') == 'true'
+version_pattern = r'(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}'
 release_identity = None
 if release_platform in {
     'windows-x64-gui', 'windows-arm64-gui', 'windows-x64-cli', 'windows-arm64-cli',
     'linux-x64-cli', 'linux-arm64-cli', 'macos-x64-cli', 'macos-arm64-cli',
-} and len(release_tag) <= 64 and re.fullmatch(r'(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}(?:-beta\.[1-9][0-9]*)?',
-                                             release_tag):
+} and (ci_build or (len(release_tag) <= 64 and re.fullmatch(version_pattern + r'(?:-beta\.[1-9][0-9]*)?', release_tag))):
     code = (Path(SPECPATH) / 'OlivOS/core/info/infoAPI.py').read_text(encoding='utf-8')
     svn = re.search(r'^OlivOS_SVN[ \t]*=[ \t]*([0-9]+)[ \t]*(?:#.*)?$', code, re.MULTILINE)
     if svn is None:
         raise ValueError('Cannot read the release SVN from infoAPI.py')
+    if ci_build:
+        version = re.search(r'''^OlivOS_Version[ \t]*=[ \t]*['"]([^'"]+)['"]''', code, re.MULTILINE)
+        if version is None or len(version[1]) > 61 or not re.fullmatch(version_pattern, version[1]):
+            raise ValueError('Cannot read the CI build version from infoAPI.py')
+        release_tag = version[1] + '-ci'
     release_identity = {'tag': release_tag, 'svn': int(svn[1]), 'platform': release_platform}
 elif release_platform and os.getenv('GITHUB_REF_TYPE') == 'tag':
     print(f'Self-update identity not supported for tag {release_tag!r}, target {release_platform!r}')

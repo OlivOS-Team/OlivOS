@@ -56,18 +56,19 @@ UPDATE_ASSETS = {
     'macos-x64-cli': 'OlivOS-MacOS.zip',
     'macos-arm64-cli': 'OlivOS-MacOS-arm64.zip',
 }
-_TAG = re.compile(r'(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-beta\.([1-9][0-9]*))?')
+_TAG = re.compile(r'(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-beta\.([1-9][0-9]*)|(-ci))?')
 _Offer = namedtuple('_Offer', 'id expires channel current artifact expected')
 # The core serializes checks, channel changes and install preparation.
 _offer = None
 
 
-def tag_order(tag):
+def tag_order(tag, *, allow_ci=False):
     match = _TAG.fullmatch(tag) if isinstance(tag, str) and len(tag) <= 64 else None
-    if not match:
+    if not match or (match[5] and not allow_ci):
         raise ValueError('invalid release tag')
-    major, minor, patch, beta = match.groups()
-    return int(major), int(minor), int(patch), beta is None, int(beta or 0)
+    major, minor, patch, beta, ci = match.groups()
+    # CI 构建低于同基础版本的任何 beta 或正式版，不能作为更新源候选。
+    return int(major), int(minor), int(patch), beta is None and not ci, int(beta or 0)
 
 
 def update_identity():
@@ -80,7 +81,7 @@ def update_receipt():
 
 def update_settings(root='.'):
     identity = update_identity()
-    default = 'beta' if identity and not tag_order(identity['tag'])[3] else 'latest'
+    default = 'beta' if identity and '-beta.' in identity['tag'] else 'latest'
     status = {'channel': default, 'current_tag': identity['tag'] if identity else OlivOS.infoAPI.OlivOS_Version,
               'supported': bool(identity and olivos_booter.runtime_info().get('update_supported')),
               'error': None}
@@ -253,7 +254,7 @@ def check_update(request, control_queue):
         channel = settings['channel']
         try:
             artifact = fetch_artifact(channel, current['platform'])
-            latest, installed = tag_order(artifact['tag']), tag_order(current['tag'])
+            latest, installed = tag_order(artifact['tag']), tag_order(current['tag'], allow_ci=True)
             status = 'ahead' if latest < installed or artifact['svn'] < current['svn'] else 'latest'
             if latest > installed and artifact['svn'] >= current['svn']:
                 expected = expected_identity(current, channel, artifact)

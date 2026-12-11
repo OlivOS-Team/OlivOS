@@ -3565,6 +3565,8 @@ def show_password_dialog(master, password, migrated=False, on_ready=None):
     window = None
     try:
         window = tkinter.Toplevel(master)
+        # 密码只展示一次，不能被先打开的 WebUI 浏览器盖住。
+        window.attributes('-topmost', True)
         window.title(t('WebUI password (shown only once)'))
         window.resizable(False, False)
         window.configure(bg=palette['bg'])
@@ -3642,6 +3644,7 @@ def show_password_dialog(master, password, migrated=False, on_ready=None):
         window.bind('<Escape>', lambda event: window.destroy())
         window.protocol('WM_DELETE_WINDOW', window.destroy)
         window.update_idletasks()
+        window.lift()
         gPasswordDialogWindows.append(window)
         if on_ready:
             on_ready()

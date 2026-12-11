@@ -86,17 +86,26 @@ def verify_release_identity(build_type):
 
     expected = None
     tag = os.environ.get('GITHUB_REF_NAME', '')
-    if (os.environ.get('GITHUB_REF_TYPE') == 'tag' and len(tag) <= 64
-            and re.fullmatch(r'(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-beta\.([1-9][0-9]*))?', tag)
-            and platform in ('windows-x64-gui', 'windows-arm64-gui', 'windows-x64-cli', 'windows-arm64-cli',
-                             'linux-x64-cli', 'linux-arm64-cli', 'macos-x64-cli', 'macos-arm64-cli')):
-        source = Path('OlivOS/core/info/infoAPI.py').read_text(encoding='utf-8')
-        svn, = re.findall(r'^OlivOS_SVN[ \t]*=[ \t]*([0-9]+)[ \t]*(?:#.*)?$', source, flags=re.MULTILINE)
-        expected = {'tag': tag, 'svn': int(svn), 'platform': platform}
-        expected_build_type = 'pyinstaller-cli' if platform.startswith('windows-') and platform.endswith('-cli') \
-            else 'pyinstaller'
-        if build_type != expected_build_type:
-            raise ValueError('Release platform variant does not match the build type')
+    ref_type = os.environ.get('GITHUB_REF_TYPE')
+    ci_build = ref_type == 'branch' and os.environ.get('GITHUB_ACTIONS') == 'true'
+    version_pattern = r'(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}'
+    supported_tag = ref_type == 'tag' and len(tag) <= 64 and re.fullmatch(
+        version_pattern + r'(?:-beta\.[1-9][0-9]*)?', tag)
+    if platform in ('windows-x64-gui', 'windows-arm64-gui', 'windows-x64-cli', 'windows-arm64-cli',
+                    'linux-x64-cli', 'linux-arm64-cli', 'macos-x64-cli', 'macos-arm64-cli'):
+        if supported_tag or ci_build:
+            source = Path('OlivOS/core/info/infoAPI.py').read_text(encoding='utf-8')
+            svn, = re.findall(r'^OlivOS_SVN[ \t]*=[ \t]*([0-9]+)[ \t]*(?:#.*)?$', source, flags=re.MULTILINE)
+            if ci_build:
+                version, = re.findall(r'''^OlivOS_Version[ \t]*=[ \t]*['"]([^'"]+)['"]''', source, flags=re.MULTILINE)
+                if len(version) > 61 or not re.fullmatch(version_pattern, version):
+                    raise ValueError('Invalid CI build version in infoAPI.py')
+                tag = version + '-ci'
+            expected = {'tag': tag, 'svn': int(svn), 'platform': platform}
+            expected_build_type = 'pyinstaller-cli' if platform.startswith('windows-') and platform.endswith('-cli') \
+                else 'pyinstaller'
+            if build_type != expected_build_type:
+                raise ValueError('Release platform variant does not match the build type')
 
     archive = packaged_pyinstaller_archive()
     pyz_name, = (name for name, entry in archive.toc.items() if entry[-1] == 'z')
@@ -116,6 +125,7 @@ def release_verification_inputs(tmp_path, monkeypatch):
     monkeypatch.setenv('OLIVOS_RELEASE_PLATFORM', 'windows-arm64-cli')
     monkeypatch.setenv('GITHUB_REF_TYPE', 'tag')
     monkeypatch.setenv('GITHUB_REF_NAME', '1.0.8-beta.10')
+    monkeypatch.delenv('GITHUB_ACTIONS', raising=False)
     version = tmp_path / 'OlivOS/core/info/infoAPI.py'
     version.parent.mkdir(parents=True)
     version.write_text("OlivOS_Version = '1.0.8'\nOlivOS_SVN = 308\n", encoding='utf-8')
@@ -164,6 +174,14 @@ def test_packaged_release_metadata_rejects_wrong_identity_and_does_not_execute_c
             verify_release_identity('pyinstaller-cli')
         compile_identity(None)
         verify_release_identity('pyinstaller-cli')
+
+    monkeypatch.setenv('GITHUB_ACTIONS', 'true')
+    monkeypatch.setenv('GITHUB_REF_TYPE', 'branch')
+    monkeypatch.setenv('GITHUB_REF_NAME', '292/merge')
+    with pytest.raises(ValueError, match='does not match'):
+        verify_release_identity('pyinstaller-cli')
+    compile_identity(dict(expected, tag='1.0.8-ci'))
+    verify_release_identity('pyinstaller-cli')
 
 
 def test_packaged_release_metadata_reads_real_pyz_archive_without_bootloader(tmp_path, monkeypatch):
