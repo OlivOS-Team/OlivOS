@@ -302,6 +302,38 @@ def test_stop_after_download_discards_stage_without_executing_candidate(tmp_path
     assert not stage.exists()
 
 
+def test_unpublished_update_reports_both_http_failures_and_keeps_old_core(tmp_path, monkeypatch, updater):
+    current, control = updater
+    urls = ('https://primary.invalid/OlivOS-Linux.zip?private=fixture', 'https://mirror.invalid/OlivOS-Linux.zip')
+    artifact = dict(current, tag='release-new', version='1.0.9', urls=urls)
+    monkeypatch.setattr(updateAPI, 'fetch_artifact', lambda *args: artifact)
+
+    def not_found(url, **kwargs):
+        reply = response()
+        failure = updateAPI.req.Response()
+        failure.status_code = 404
+        failure.url = url
+        reply.raise_for_status = failure.raise_for_status
+        return reply
+
+    monkeypatch.setattr(updateAPI.req, 'get', not_found)
+    stage = tmp_path / 'stage'
+    stage.mkdir()
+    monkeypatch.setattr(updateAPI.olivos_booter, 'new_update_directory', lambda: str(stage))
+    preflight = Mock(side_effect=AssertionError('started candidate'))
+    monkeypatch.setattr(updateAPI.olivos_booter, 'prepare_update', preflight)
+    log = Mock()
+    monkeypatch.setattr(updateAPI.OlivOS.bootAPI, 'logG', log)
+
+    offer = check(control)
+    assert prepare(control, offer['candidate_id'])['status'] == 'error'
+    detail = log.call_args.args[1]
+    assert 'primary.invalid: HTTP 404; mirror.invalid: HTTP 404' in detail
+    assert 'private=fixture' not in detail
+    preflight.assert_not_called()
+    assert not stage.exists()
+
+
 @pytest.mark.parametrize('rehearsal', [False, True])
 def test_beta_rehearsal_only_allows_actual_build_when_explicit(monkeypatch, updater, tmp_path, rehearsal):
     current, control = updater

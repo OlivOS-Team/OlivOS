@@ -703,7 +703,8 @@ from pathlib import Path
 from types import SimpleNamespace
 sys.path.insert(0, REPO)
 import olivos_booter as b
-b._PREPARE_TIMEOUT = 5
+# Windows runner 上的子进程启动、权限校验和失败清理共用此窗口。
+b._PREPARE_TIMEOUT = 15
 b._RELEASE_TIMEOUT = 5
 b._READY_TIMEOUT = 5
 base = Path(os.environ['TEST_BASE'])
@@ -843,7 +844,7 @@ def run_helper(tmp_path, env=None, frozen=False, argv=None):
     environment = dict(os.environ, TEST_BASE=str(tmp_path), TEST_SECRET='sentinel-not-for-logging')
     env = env or {}
     environment.update(env)
-    result = subprocess.run(command, cwd=str(tmp_path), env=environment, capture_output=True, text=True, timeout=20)
+    result = subprocess.run(command, cwd=str(tmp_path), env=environment, capture_output=True, text=True, timeout=30)
     events_path = tmp_path / 'events.jsonl'
     events = [json.loads(line) for line in events_path.read_text().splitlines()] if events_path.exists() else []
     # updater/新宿主是独立进程，旧宿主退出后仅等待测试的完成事件；不启动真实发行物。

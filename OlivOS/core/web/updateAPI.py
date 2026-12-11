@@ -203,12 +203,17 @@ def fetch_artifact(channel, platform_key):
     return select_artifact(json.loads(data), channel, platform_key)
 
 
+class UpdateDownloadError(ValueError):
+    """All download locations failed; contains no URL paths, query strings or response bodies."""
+
+
 def download_artifact(artifact, directory):
     directory = Path(directory)
     archive_path = directory / 'download.zip'
     windows = artifact['platform'].startswith('windows-')
     names = ('OlivOS.exe', 'OlivOS_debug.exe') if windows else ('OlivOS', 'OlivOS.bin')
     deadline = time.monotonic() + DOWNLOAD_TIMEOUT
+    failures = []
     for url in artifact['urls']:
         candidate = None
         try:
@@ -234,7 +239,11 @@ def download_artifact(artifact, directory):
                     shutil.copyfileobj(source, output)
             candidate.chmod(0o700)
             return str(candidate)
-        except (OSError, ValueError, RuntimeError, zipfile.BadZipFile, zlib.error):
+        except (OSError, ValueError, RuntimeError, zipfile.BadZipFile, zlib.error) as error:
+            detail = type(error).__name__
+            if isinstance(error, req.HTTPError) and error.response is not None:
+                detail = 'HTTP %d' % error.response.status_code
+            failures.append('%s: %s' % (urlsplit(url).hostname, detail))
             if candidate is not None:
                 with suppress(FileNotFoundError):
                     candidate.unlink()
@@ -243,7 +252,7 @@ def download_artifact(artifact, directory):
         finally:
             with suppress(FileNotFoundError):
                 archive_path.unlink()
-    raise ValueError('all update download locations failed')
+    raise UpdateDownloadError('all update download locations failed (%s)' % '; '.join(failures))
 
 
 def expected_identity(current, channel, artifact):
@@ -336,7 +345,8 @@ def prepare_install(request, control_queue, cancelled=None):
         info['install_tag'] = expected['tag']
         status = 'prepared'
     except (OSError, ValueError, RuntimeError, RecursionError, req.RequestException) as error:
-        detail = str(error) if isinstance(error, olivos_booter.BooterError) else type(error).__name__
+        detail = str(error) if isinstance(error, (olivos_booter.BooterError, UpdateDownloadError)) \
+            else type(error).__name__
         OlivOS.bootAPI.logG(4, L10NAPI.t('OlivOS update cancelled: {0}', detail))
         status = 'error'
     finally:
