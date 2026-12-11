@@ -297,7 +297,7 @@ class dock(OlivOS.API.Proc_templet):
                             if lifecycle['phase'] == 'cancelled':
                                 message = t('OlivOS operation cancelled; check the log for the reason')
                             elif lifecycle['phase'] == 'preparing':
-                                message = t('Checking for updates…')
+                                message = t('Downloading and verifying the OlivOS update…')
                             else:
                                 message = t('Restarting…')
                             self.UIObject['root_shallow'].UIObject['shallow_root'].notify(message)
@@ -320,7 +320,11 @@ class dock(OlivOS.API.Proc_templet):
                     elif 'update_install_result' == rx_packet_data.key['data']['action']:
                         result = rx_packet_data.key['data']
                         if result.get('interactive_tray') and result['status'] != 'installing':
-                            self.notifyUpdate(t('Unable to prepare the update. Check for updates again.'))
+                            if result['status'] == 'initializing':
+                                message = t('OlivOS is initializing; try again shortly')
+                            else:
+                                message = t('Unable to prepare the update. Check for updates again.')
+                            self.notifyUpdate(message)
                     elif 'account_edit' == rx_packet_data.key['data']['action']:
                         if (
                             'event' in rx_packet_data.key['data']

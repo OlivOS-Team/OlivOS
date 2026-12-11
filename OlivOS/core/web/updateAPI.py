@@ -20,6 +20,7 @@ import re
 import secrets
 import stat
 import tempfile
+from collections import namedtuple
 from contextlib import contextmanager, suppress
 from pathlib import Path, PurePosixPath
 from urllib.parse import urljoin, urlsplit
@@ -30,6 +31,7 @@ import requests as req
 import json
 import shutil
 import zipfile
+import zlib
 import hashlib
 
 import OlivOS
@@ -55,6 +57,7 @@ UPDATE_ASSETS = {
     'macos-arm64-cli': 'OlivOS-MacOS-arm64.zip',
 }
 _TAG = re.compile(r'(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-beta\.([1-9][0-9]*))?')
+_Offer = namedtuple('_Offer', 'id expires channel current artifact expected')
 # The core serializes checks, channel changes and install preparation.
 _offer = None
 
@@ -207,7 +210,7 @@ def download_artifact(artifact, directory):
                     shutil.copyfileobj(source, output)
             candidate.chmod(0o700)
             return str(candidate)
-        except (OSError, ValueError, RuntimeError, req.RequestException, zipfile.BadZipFile, NotImplementedError):
+        except (OSError, ValueError, RuntimeError, zipfile.BadZipFile, zlib.error):
             if candidate is not None:
                 with suppress(FileNotFoundError):
                     candidate.unlink()
@@ -230,7 +233,6 @@ def expected_identity(current, channel, artifact):
 
 def check_update(request, control_queue):
     global _offer
-    _offer = None
     channel = request.get('channel')
     if channel is not None:
         try:
@@ -240,6 +242,8 @@ def check_update(request, control_queue):
                            error=L10NAPI.t('Unable to save the update channel; check permissions on conf/update.json'))
             return
     settings = update_settings()
+    if _offer is not None and (settings['error'] or settings['channel'] != _offer.channel):
+        _offer = None
     info = {'channel': settings['channel'], 'current_tag': settings['current_tag']}
     if settings['error']:
         info['error'] = settings['error']
@@ -253,25 +257,35 @@ def check_update(request, control_queue):
             status = 'ahead' if latest < installed or artifact['svn'] < current['svn'] else 'latest'
             if latest > installed and artifact['svn'] >= current['svn']:
                 expected = expected_identity(current, channel, artifact)
-                candidate_id = secrets.token_urlsafe(24)
-                _offer = (candidate_id, time.monotonic() + OFFER_LIFETIME, channel, current, artifact, expected)
+                now = time.monotonic()
+                if (_offer is not None and now < _offer.expires
+                        and (current, artifact, expected) == (_offer.current, _offer.artifact, _offer.expected)):
+                    candidate_id = _offer.id
+                else:
+                    candidate_id = secrets.token_urlsafe(24)
+                _offer = _Offer(candidate_id, now + OFFER_LIFETIME, channel, current, artifact, expected)
                 info.update(candidate_id=candidate_id, tag=artifact['tag'], install_tag=expected['tag'],
                             beta_reinstall=expected['tag'] != artifact['tag'])
                 status = 'available'
+            else:
+                _offer = None
         except (OSError, ValueError, RecursionError, req.RequestException):
             status = 'error'
     OlivOS.bootAPI.logG(2, L10NAPI.t('OlivOS update check result: {0}', status))
     publish_result(control_queue, 'update_check_result', request, status, **info)
 
 
-def prepare_install(request, control_queue):
+def prepare_install(request, control_queue, cancelled=None):
     global _offer
     status = 'stale'
     info = {}
     try:
         settings = update_settings()
-        if not settings['supported'] or not olivos_booter.runtime_info().get('ready'):
+        if not settings['supported']:
             status = 'unsupported'
+            return
+        if not olivos_booter.runtime_info().get('ready'):
+            status = 'initializing'
             return
         if settings['error'] or _offer is None:
             return
@@ -282,12 +296,17 @@ def prepare_install(request, control_queue):
         _offer = None
         if fetch_artifact(channel, current['platform']) != artifact:
             return
+        if cancelled is not None and cancelled.is_set():
+            return
         directory = olivos_booter.new_update_directory()
         try:
             candidate = download_artifact(artifact, directory)
         except (OSError, ValueError):
             shutil.rmtree(directory)
             raise
+        if cancelled is not None and cancelled.is_set():
+            shutil.rmtree(directory)
+            return
         olivos_booter.prepare_update(candidate, expected_identity=expected, request_id=request.get('request_id'))
         info['install_tag'] = expected['tag']
         status = 'prepared'

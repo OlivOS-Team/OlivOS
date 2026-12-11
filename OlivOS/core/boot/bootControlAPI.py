@@ -18,6 +18,7 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 
 import enum
 import platform
+import threading
 import time
 import traceback
 
@@ -317,33 +318,44 @@ def start_update_install(ctx, request):
         return
     lifecycle = _boot().bootLifecycleAPI
     started_at = request.get('started_at')
-    ctx.update_preparing = True
-    lifecycle.publish(ctx, 'update', 'preparing', started_at)
+    cancelled = threading.Event()
+    ctx.update_preparing = request, cancelled
+    lifecycle.publish(ctx, 'update', 'preparing', started_at, request_id=request.get('request_id'))
     try:
-        ctx.start_auxiliary_task('OlivOS_update_install', OlivOS.updateAPI.prepare_install, args=(request, queue))
+        ctx.start_auxiliary_task('OlivOS_update_install', OlivOS.updateAPI.prepare_install,
+                                 args=(request, queue, cancelled))
     except RuntimeError:
-        ctx.update_preparing = False
-        lifecycle.publish(ctx, 'update', 'cancelled', started_at, 'update_worker_unavailable')
+        ctx.update_preparing = None
+        lifecycle.publish(ctx, 'update', 'cancelled', started_at, 'update_worker_unavailable',
+                          request_id=request.get('request_id'), install_status='error')
         OlivOS.updateAPI.publish_result(queue, 'update_install_result', request, 'error')
 
 
 def finish_update_preparation(ctx, result):
-    ctx.update_preparing = False
-    lifecycle = _boot().bootLifecycleAPI
     request, status = result['request'], result['status']
+    pending = ctx.update_preparing
+    if pending is None or pending[0] != request:
+        return
+    ctx.update_preparing = None
+    if pending[1].is_set():
+        if status == 'prepared':
+            OlivOS.updateAPI.cancel_prepared_update()
+        return
+    lifecycle = _boot().bootLifecycleAPI
     started_at = request.get('started_at')
     details = {}
     if status == 'prepared':
-        if lifecycle.request(ctx, 'update', started_at):
+        if lifecycle.request(ctx, 'update', started_at, request_id=request.get('request_id')):
             status = 'installing'
             details = {'install_tag': result['install_tag'],
                        'save_timeout': lifecycle.save_budget(ctx.config, ctx.procs.values()),
-                       'recovery_timeout': lifecycle.booter.runtime_info()['recovery_timeout']}
+                       'recovery_timeout': lifecycle.booter.update_recovery_timeout()}
         else:
             OlivOS.updateAPI.cancel_prepared_update()
             status = 'busy'
     elif ctx.instance_lifecycle is None:
-        lifecycle.publish(ctx, 'update', 'cancelled', started_at, 'update_not_prepared')
+        lifecycle.publish(ctx, 'update', 'cancelled', started_at, 'update_not_prepared',
+                          request_id=request.get('request_id'), install_status=status)
     OlivOS.updateAPI.publish_result(ctx.control.control_queue, 'update_install_result', request, status, **details)
 
 
@@ -357,9 +369,12 @@ def dispatch(ctx, packet):
     if action == 'plugin_lifecycle_rejected':
         return handle_plugin_lifecycle_rejected(ctx, packet)
     if action == 'restart_total':
-        if not getattr(ctx, 'update_preparing', False):
-            started_at = packet.key.get('started_at') if isinstance(packet.key, dict) else None
-            _boot().bootLifecycleAPI.request(ctx, 'restart', started_at)
+        started_at = packet.key.get('started_at') if isinstance(packet.key, dict) else None
+        lifecycle = _boot().bootLifecycleAPI
+        if getattr(ctx, 'update_preparing', False) or ctx.instance_lifecycle is not None:
+            lifecycle.publish(ctx, 'restart', 'cancelled', started_at, 'instance_busy')
+        else:
+            lifecycle.request(ctx, 'restart', started_at)
         return ControlResult.HANDLED
     if action == 'plugin_ready':
         request = packet.key

@@ -599,9 +599,11 @@ class server(OlivOS.API.Proc_templet):
             self.publish('events', {**{key: data[key] for key in fields if key in data},
                                     'type': action, 'instance_id': self.instance_id})
         elif action == 'instance_lifecycle':
+            lifecycle = data.get('data', {})
             with self.lock:
-                self.instance_operation = data.get('data')
-            self.publish('events', dict(data.get('data', {}), type='instance_lifecycle'))
+                if lifecycle.get('reason') != 'instance_busy':
+                    self.instance_operation = lifecycle
+            self.publish('events', dict(lifecycle, type='instance_lifecycle'))
         elif action == 'plugin_schedule_status':
             with self.lock:
                 self.plugin_schedule_status = data.get('data')
@@ -974,10 +976,10 @@ class server(OlivOS.API.Proc_templet):
 
 
 def forward_packet(packet, proc_dict):
-    """旁路分发原生 UI 数据，避免修改六种终端生产者。日志由独立 web 目标转发。"""
+    """旁路分发原生 UI 数据；已有独立 WebUI 目标的消息不重复转发。"""
     if not isinstance(packet.key, dict) or packet.key.get('target', {}).get('type') != 'nativeWinUI':
         return
-    if packet.key.get('data', {}).get('action') == 'logger':
+    if packet.key.get('data', {}).get('action') in ('logger', 'update_check_result', 'update_install_result'):
         return
     for proc in list(proc_dict.values()):
         if getattr(proc, 'Proc_type', None) == 'webUI' and proc.Proc_info.rx_queue is not None:

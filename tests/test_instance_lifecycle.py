@@ -1,4 +1,5 @@
 import queue
+import threading
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -249,16 +250,59 @@ def test_prepared_update_atomically_enters_saving_without_cancel_event(monkeypat
     from OlivOS.core.boot import bootControlAPI
 
     ctx = context()
-    ctx.update_preparing = True
+    request = {'request_id': 'install', 'started_at': 123}
+    ctx.update_preparing = request, threading.Event()
+    monkeypatch.setattr(lifecycle.booter, '_RELEASE_TIMEOUT', 30)
+    monkeypatch.setattr(lifecycle.booter, '_READY_TIMEOUT', 150)
     monkeypatch.setattr(lifecycle.booter, 'runtime_info', lambda: {'update_supported': True, 'recovery_timeout': 150})
-    result = {'request': {'request_id': 'install', 'started_at': 123}, 'status': 'prepared', 'install_tag': '1.0.8'}
+    result = {'request': request, 'status': 'prepared', 'install_tag': '1.0.8'}
     bootControlAPI.dispatch(ctx, ctx.control.packet('update_prepare_done', result))
     assert ctx.instance_lifecycle['operation'] == 'update'
-    assert ctx.update_preparing is False
+    assert ctx.update_preparing is None
     assert ctx.procs['plugin'].Proc_info.rx_queue.get_nowait().action == 'plugin_stop'
     event = ctx.control.control_queue.get_nowait().key['data']
     assert event['status'] == 'installing' and event['request_id'] == 'install'
-    assert event['install_tag'] == '1.0.8' and event['recovery_timeout'] == 150
+    assert event['install_tag'] == '1.0.8' and event['recovery_timeout'] == 360
+
+
+def test_restart_queued_while_update_prepares_does_not_replace_update_state():
+    from OlivOS.core.boot import bootControlAPI
+
+    ctx = context()
+    ctx.update_preparing = {'request_id': 'install', 'started_at': 10}, threading.Event()
+    web = SimpleNamespace(Proc_type='webUI', Proc_info=SimpleNamespace(rx_queue=queue.Queue()))
+    ctx.procs['web'] = web
+    lifecycle.publish(ctx, 'update', 'preparing', 10)
+    web.Proc_info.rx_queue.get_nowait()
+    bootControlAPI.dispatch(ctx, ctx.control.packet('restart_total', {'started_at': 11}))
+    event = web.Proc_info.rx_queue.get_nowait().key['data']['data']
+    assert event == {'operation': 'restart', 'phase': 'cancelled', 'started_at': 11, 'reason': 'instance_busy'}
+    assert web.instance_operation['operation'] == 'update' and web.instance_operation['phase'] == 'preparing'
+    assert ctx.procs['plugin'].Proc_info.rx_queue.empty()
+
+
+def test_stop_cancels_preparing_update_and_ignores_a_late_success(monkeypatch):
+    from OlivOS.core.boot import bootControlAPI
+
+    ctx = context()
+    request = {'request_id': 'install', 'started_at': 123}
+    cancelled = threading.Event()
+    ctx.update_preparing = request, cancelled
+    web = SimpleNamespace(Proc_type='webUI', Proc_info=SimpleNamespace(rx_queue=queue.Queue()))
+    ctx.procs['web'] = web
+    cancel_prepared_update = Mock()
+    monkeypatch.setattr(OlivOS.updateAPI, 'cancel_prepared_update', cancel_prepared_update)
+
+    assert lifecycle.request(ctx, 'stop') and cancelled.is_set()
+    event = web.Proc_info.rx_queue.get_nowait().key['data']['data']
+    assert (event['operation'], event['phase'], event['started_at']) == ('update', 'cancelled', 123)
+    assert event['request_id'] == 'install'
+    assert web.instance_operation['operation'] == 'stop' and web.instance_operation['request_id'] == 'install'
+    result = {'request': request, 'status': 'prepared', 'install_tag': '1.0.8'}
+    bootControlAPI.dispatch(ctx, ctx.control.packet('update_prepare_done', result))
+    cancel_prepared_update.assert_called_once_with()
+    assert ctx.update_preparing is None and ctx.instance_lifecycle['operation'] == 'stop'
+    assert ctx.control.control_queue.empty()
 
 
 def test_fork_children_restore_original_signal_handlers(monkeypatch):

@@ -2,6 +2,7 @@ import io
 import json
 import queue
 import stat
+import threading
 import zipfile
 from pathlib import Path
 from unittest.mock import Mock
@@ -85,6 +86,21 @@ def test_wrong_or_unreachable_primary_falls_back_to_the_platform_mirror(tmp_path
     assert list(tmp_path.iterdir()) == [target]
 
 
+def test_corrupt_deflate_stream_falls_back_to_platform_mirror(tmp_path, monkeypatch):
+    with io.BytesIO() as stream:
+        with zipfile.ZipFile(stream, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr('OlivOS', b'old executable')
+        corrupt = bytearray(stream.getvalue())
+    # The only entry has no extra fields; mark the first deflate block as invalid.
+    corrupt[30 + len('OlivOS')] |= 0b110
+    fetch = Mock(side_effect=[response(corrupt), response(zip_bytes('OlivOS'))])
+    monkeypatch.setattr(updateAPI.req, 'get', fetch)
+    urls = ('https://primary.invalid/OlivOS-Linux.zip', 'https://mirror.invalid/OlivOS-Linux.zip')
+    executable = updateAPI.download_artifact({'platform': 'linux-x64-cli', 'urls': urls}, tmp_path)
+    assert Path(executable).read_bytes() == b'executable'
+    assert [call.args[0] for call in fetch.call_args_list] == list(urls)
+
+
 def test_http_redirect_is_never_requested_and_falls_back(monkeypatch, tmp_path):
     fetch = Mock(side_effect=[response(redirect='http://insecure.invalid/OlivOS-Linux.zip'),
                               response(zip_bytes('OlivOS'))])
@@ -127,8 +143,8 @@ def check(control, **request):
     return message
 
 
-def prepare(control, candidate):
-    updateAPI.prepare_install({'candidate_id': candidate, 'request_id': 'fixture'}, control)
+def prepare(control, candidate, cancelled=None):
+    updateAPI.prepare_install({'candidate_id': candidate, 'request_id': 'fixture'}, control, cancelled)
     return control.get_nowait().key
 
 
@@ -179,6 +195,21 @@ def test_broken_channel_config_does_not_fall_through_to_default_source(monkeypat
     assert json.loads(path.read_text(encoding='utf-8')) == {'channel': []}
 
 
+@pytest.mark.parametrize('transient_error', [False, True])
+def test_later_check_does_not_invalidate_an_unchanged_confirmation(tmp_path, transient_error, monkeypatch, updater):
+    current, control = updater
+    artifact = dict(current, tag='1.0.8-beta.2')
+    recheck = ValueError('fixture unavailable') if transient_error else artifact
+    monkeypatch.setattr(updateAPI, 'fetch_artifact', Mock(side_effect=[artifact, recheck, artifact]))
+    monkeypatch.setattr(updateAPI.olivos_booter, 'new_update_directory', lambda: str(tmp_path))
+    monkeypatch.setattr(updateAPI, 'download_artifact', lambda *args: 'candidate')
+    monkeypatch.setattr(updateAPI.olivos_booter, 'prepare_update', lambda *args, **kwargs: None)
+    web_confirmation = check(control, request_id='web')['candidate_id']
+    check(control, source='tray')
+    result = prepare(control, web_confirmation)
+    assert (result['status'], result['install_tag']) == ('prepared', '1.0.8-beta.2')
+
+
 @pytest.mark.parametrize('change', ['channel', 'artifact', 'expired'])
 def test_confirmation_rejects_a_stale_offer(change, monkeypatch, updater):
     current, control = updater
@@ -193,6 +224,43 @@ def test_confirmation_rejects_a_stale_offer(change, monkeypatch, updater):
         monkeypatch.setattr(updateAPI.time, 'monotonic', lambda: float('inf'))
     monkeypatch.setattr(updateAPI.olivos_booter, 'new_update_directory', lambda: pytest.fail('accepted stale offer'))
     assert prepare(control, offer['candidate_id'])['status'] == 'stale'
+
+
+def test_managed_install_while_core_initializes_does_not_consume_offer(monkeypatch, updater):
+    current, control = updater
+    monkeypatch.setattr(updateAPI, 'fetch_artifact', lambda *args: dict(current, tag='1.0.8-beta.2'))
+    offer = check(control)['candidate_id']
+    runtime = {'update_supported': True, 'ready': False}
+    monkeypatch.setattr(updateAPI.olivos_booter, 'runtime_info', lambda: runtime)
+    with pytest.MonkeyPatch.context() as blocked:
+        blocked.setattr(updateAPI.olivos_booter, 'new_update_directory',
+                        lambda: pytest.fail('started while initializing'))
+        assert prepare(control, offer)['status'] == 'initializing'
+    runtime['ready'] = True
+    assert check(control)['candidate_id'] == offer
+
+
+def test_stop_after_download_discards_stage_without_executing_candidate(tmp_path, monkeypatch, updater):
+    current, control = updater
+    monkeypatch.setattr(updateAPI, 'fetch_artifact', lambda *args: dict(current, tag='1.0.8-beta.2'))
+    offer = check(control)['candidate_id']
+    cancelled = threading.Event()
+    stage = tmp_path / 'stage'
+    stage.mkdir()
+    monkeypatch.setattr(updateAPI.olivos_booter, 'new_update_directory', lambda: str(stage))
+    preflight = Mock(side_effect=AssertionError('started candidate'))
+    monkeypatch.setattr(updateAPI.olivos_booter, 'prepare_update', preflight)
+
+    def download(artifact, directory):
+        candidate = Path(directory) / 'OlivOS'
+        candidate.write_bytes(b'candidate')
+        cancelled.set()
+        return str(candidate)
+
+    monkeypatch.setattr(updateAPI, 'download_artifact', download)
+    assert prepare(control, offer, cancelled)['status'] != 'prepared'
+    preflight.assert_not_called()
+    assert not stage.exists()
 
 
 @pytest.mark.parametrize('rehearsal', [False, True])

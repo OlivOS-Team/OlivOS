@@ -539,7 +539,8 @@ def instance_status(host):
     from OlivOS.core.boot import bootLifecycleAPI
 
     return dict(olivos_booter.runtime_info(), operation=host.instance_operation, instance_id=host.instance_id,
-                save_timeout=bootLifecycleAPI.save_budget(host.boot_config, list(host.runtime.values())))
+                save_timeout=bootLifecycleAPI.save_budget(host.boot_config, list(host.runtime.values())),
+                update_recovery_timeout=olivos_booter.update_recovery_timeout())
 
 
 def runtime_status(host, include_windows=False):
@@ -1219,8 +1220,8 @@ def register_routes(host):
             except (OSError, ValueError, RuntimeError):
                 abort(404)
 
-    def queue_update(action, **fields):
-        request_id = secrets.token_hex(16)
+    def queue_update(action, attempt_id=None, **fields):
+        request_id = attempt_id if attempt_id is not None else secrets.token_hex(16)
         started_at = time.time()
         host.send_control(action, dict(fields, request_id=request_id, started_at=started_at))
         return jsonify(ok=True, request_id=request_id, started_at=started_at), 202
@@ -1247,7 +1248,10 @@ def register_routes(host):
         candidate_id = body.get('candidate_id') if isinstance(body, dict) else None
         if not isinstance(candidate_id, str) or not candidate_id.strip():
             raise ValueError(OlivOS.L10NAPI.t('Invalid update candidate'))
-        return queue_update('update_install', candidate_id=candidate_id)
+        attempt_id = body.get('attempt_id')
+        if 'attempt_id' in body and (not isinstance(attempt_id, str) or not re.fullmatch(r'[0-9a-f]{32}', attempt_id)):
+            raise ValueError(OlivOS.L10NAPI.t('Invalid update attempt'))
+        return queue_update('update_install', attempt_id=attempt_id, candidate_id=candidate_id)
 
     @app.post('/api/restart')
     def restart_total():

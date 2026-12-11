@@ -72,14 +72,14 @@ def test_update_worker_start_failure_releases_preparation_state(monkeypatch):
 
     ctx = _ctx()
     phases = []
-    monkeypatch.setattr(bootLifecycleAPI, 'publish', lambda ctx, operation, phase, *args: phases.append(phase))
+    monkeypatch.setattr(bootLifecycleAPI, 'publish', lambda ctx, operation, phase, *args, **kw: phases.append(phase))
 
     def fail_start(*args, **kwargs):
         raise RuntimeError('fixture cannot start new thread')
 
     monkeypatch.setattr(ctx, 'start_auxiliary_task', fail_start)
     bootControlAPI.start_update_install(ctx, {'request_id': 'install', 'started_at': 123})
-    assert ctx.update_preparing is False
+    assert ctx.update_preparing is None
     assert phases == ['preparing', 'cancelled']
 
 

@@ -35,6 +35,8 @@ if release_platform in {
     if svn is None:
         raise ValueError('Cannot read the release SVN from infoAPI.py')
     release_identity = {'tag': release_tag, 'svn': int(svn[1]), 'platform': release_platform}
+elif release_platform and os.getenv('GITHUB_REF_TYPE') == 'tag':
+    print(f'Self-update identity not supported for tag {release_tag!r}, target {release_platform!r}')
 
 identity_module = Path(workpath) / '_olivos_release_identity.py'
 identity_source = 'IDENTITY = %r\n' % release_identity

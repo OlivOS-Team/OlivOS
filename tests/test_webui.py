@@ -22,6 +22,7 @@ import copy
 import json
 import os
 import queue
+import re
 import secrets
 import socket
 import struct
@@ -35,6 +36,7 @@ import pytest
 
 import OlivOS
 from OlivOS.adapter.qqGuild import qqGuildv2Policy as _policy
+from OlivOS.core.boot import bootControlAPI
 from OlivOS.webUI import assetAPI, pageAPI, serverAPI
 from webui_test_support import QQBindRemote, make_host
 
@@ -544,18 +546,23 @@ def test_update_routes_accept_only_backend_correlated_requests(client, host, mon
     settings = {'channel': 'beta', 'supported': True, 'current_tag': '1.0.8-beta.1', 'error': None}
     monkeypatch.setattr(OlivOS.updateAPI, 'update_settings', lambda root: settings if root == host.root else None)
     assert client.get('/api/update/settings').json == settings
-    for method, endpoint, fields, action in [
-        ('POST', '/api/update/check', {}, 'update_check'),
-        ('PUT', '/api/update/settings', {'channel': 'latest'}, 'update_channel'),
-        ('POST', '/api/update/install', {'candidate_id': 'opaque'}, 'update_install'),
+    attempt = '0123456789abcdef0123456789abcdef'
+    for method, endpoint, fields, action, supplied_attempt in [
+        ('POST', '/api/update/check', {}, 'update_check', True),
+        ('PUT', '/api/update/settings', {'channel': 'latest'}, 'update_channel', True),
+        ('POST', '/api/update/install', {'candidate_id': 'opaque'}, 'update_install', False),
+        ('POST', '/api/update/install', {'candidate_id': 'opaque'}, 'update_install', True),
     ]:
         unauthenticated = host.app.test_client()
         assert unauthenticated.open(endpoint, method=method, json=fields).status_code == 401
+        overrides = {'attempt_id': attempt} if supplied_attempt else {}
         reply = client.open(endpoint, method=method, json={
-            **fields, 'request_id': 'client', 'started_at': 0, 'url': 'https://example.invalid/untrusted.zip',
+            **fields, **overrides, 'request_id': 'client', 'started_at': 0,
+            'url': 'https://example.invalid/untrusted.zip',
         })
         assert reply.status_code == 202
-        assert reply.json['request_id'] != 'client' and reply.json['started_at'] > 0
+        assert re.fullmatch(r'[0-9a-f]{32}', reply.json['request_id']) and reply.json['started_at'] > 0
+        assert (reply.json['request_id'] == attempt) == (action == 'update_install' and supplied_attempt)
         packet = host.Proc_info.control_queue.get_nowait()
         assert packet.action == action
         assert packet.key == dict(fields, request_id=reply.json['request_id'], started_at=reply.json['started_at'])
@@ -564,6 +571,9 @@ def test_update_routes_accept_only_backend_correlated_requests(client, host, mon
         assert client.put('/api/update/settings', json={'channel': channel}).status_code == 400
     for candidate in (None, [], '', '   '):
         assert client.post('/api/update/install', json={'candidate_id': candidate}).status_code == 400
+    for attempt_id in (None, [], 'A' * 32, 'g' * 32, 'a' * 31, 'a' * 33, 'a' * 32 + '\n'):
+        reply = client.post('/api/update/install', json={'candidate_id': 'opaque', 'attempt_id': attempt_id})
+        assert reply.status_code == 400
     assert host.Proc_info.control_queue.empty()
 
 
@@ -1664,6 +1674,21 @@ def test_plugin_list_preserves_gui_and_adds_webui(host):
         host.consume(host.Proc_info.control_queue.get_nowait())
     event = host.snapshot('events')[-1]
     assert event['ready'] and event['started_at'] == shallow.Proc_data['webui_load_started']
+
+
+@pytest.mark.parametrize('action', ['update_check_result', 'update_install_result'])
+def test_update_results_reach_webui_only_from_its_control_target(host, action):
+    ctx = SimpleNamespace(procs={host.Proc_name: host}, models={host.Proc_name: {
+        'type': 'webUI', 'name': host.Proc_name}})
+    for target in ('webUI', 'nativeWinUI'):
+        bootControlAPI.handle_send(ctx, OlivOS.API.Control.packet('send', {
+            'target': {'type': target, 'fliter': 'rx_only'},
+            'data': {'action': action, 'status': 'error', 'request_id': 'attempt'},
+        }))
+    host.consume(host.Proc_info.rx_queue.get_nowait())
+    assert host.Proc_info.rx_queue.empty()
+    event, = host.snapshot('events')
+    assert event['type'] == action and event['request_id'] == 'attempt'
 
 
 def write_plugin_priority(host, content):

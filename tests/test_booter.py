@@ -284,6 +284,7 @@ def test_prepare_requires_ready_and_does_not_exit(core):
     with pytest.raises(booter.BooterError, match='report ready'):
         booter.prepare_update(path)
     assert booter._CONTEXT['pending'] is None
+    assert not path.parent.exists()
     assert core.target.read_bytes() == b'old'
 
 
@@ -294,11 +295,13 @@ def test_prepare_requires_ready_and_does_not_exit(core):
 ])
 def test_candidate_file_and_lock_precheck_failure_keeps_core_alive(core, invalid, exception, expected):
     path = candidate()
+    other_stage = candidate()
     booter.mark_ready()
     if invalid in ('missing', 'directory'):
         path.unlink()
         if invalid == 'directory':
             path.mkdir()
+            booter._private(str(path))
     else:
         Path(str(core.target) + '.olivos-update-lock').write_text('existing update')
     with pytest.raises(exception, match=expected):
@@ -308,6 +311,29 @@ def test_candidate_file_and_lock_precheck_failure_keeps_core_alive(core, invalid
     assert booter._read(core.root, 'core-request.json', core.nonce, optional=True) is None
     assert core.target.read_bytes() == b'old'
     assert not Path(str(core.target) + '.bak').exists()
+    assert not path.parent.exists()
+    assert other_stage.read_bytes() == b'new'
+
+
+def test_update_request_write_failure_does_not_block_retry(core, monkeypatch):
+    path = candidate()
+    booter.mark_ready()
+    write = booter._write
+    attempts = []
+
+    def write_request(root, name, nonce, values):
+        if name == 'core-request.json':
+            attempts.append(values['transaction_id'])
+            if len(attempts) == 1:
+                raise PermissionError('fixture cannot publish request')
+            write(root, 'core-response.json', nonce, {'transaction_id': attempts[-1], 'state': 'ready'})
+        write(root, name, nonce, values)
+
+    monkeypatch.setattr(booter, '_write', write_request)
+    with pytest.raises(PermissionError):
+        booter.prepare_update(path)
+    assert not path.parent.exists()
+    assert booter.prepare_update(candidate()) == {'transaction_id': attempts[-1], 'ready': True}
 
 
 @pytest.mark.parametrize('race', ['waiting', 'timeout'])
@@ -365,10 +391,12 @@ def test_stage_owner_and_write_permission_precheck(core, monkeypatch):
     booter._write(core.root, stage_name, core.nonce, {'owner': dict(booter._identity(), create_time=1)})
     with pytest.raises(booter.BooterError, match='different core'):
         booter.prepare_update(path)
+    assert path.exists()
     booter._write(core.root, stage_name, core.nonce, {'owner': booter._identity()})
     monkeypatch.setattr(os, 'access', lambda *args: False)
     with pytest.raises(booter.BooterError, match='writable'):
         booter.prepare_update(path)
+    assert not path.parent.exists()
 
 
 def test_candidate_startup_precheck_error_keeps_core_alive(core, monkeypatch):
@@ -398,6 +426,8 @@ def test_candidate_startup_precheck_error_keeps_core_alive(core, monkeypatch):
     assert errors == ['Candidate preflight could not be started']
     assert booter.runtime_info()['managed'] and booter._CONTEXT['pending'] is None
     assert core.target.read_bytes() == b'old'
+    assert not path.parent.exists()
+    assert not list(Path(core.root).glob('txn-*'))
 
 
 def test_cancel_is_separate_command_and_update_exit_requires_ready(core):
@@ -418,6 +448,7 @@ def test_cancel_is_separate_command_and_update_exit_requires_ready(core):
 def test_immediate_prepare_after_cancel_keeps_supervisor_and_cancels_old_helper(core, monkeypatch):
     booter.mark_ready()
     old, new = 'b' * 32, 'c' * 32
+    original = candidate()
     directory = Path(core.root) / ('txn-' + old)
     directory.mkdir()
     booter._private(str(directory))
@@ -428,11 +459,43 @@ def test_immediate_prepare_after_cancel_keeps_supervisor_and_cancels_old_helper(
                'candidate': str(path), 'core': booter._identity()}
     booter._write(core.root, 'core-request.json', core.nonce, request)
     monkeypatch.setattr(booter, '_popen', lambda *args, **kwargs: SimpleNamespace(pid=os.getpid()))
-    pending = booter._serve_request(core.root, core.nonce, core.manifest, core.generation,
-                                    {'transaction_id': old, 'process': SimpleNamespace(wait=lambda **kwargs: 0)},
-                                    os.environ)
+
+    def reaped(**kwargs):
+        assert booter._tx_read(core.root, core.nonce, old, 'command.json')['decision'] == 'cancel'
+        assert original.exists()
+        return 0
+
+    monkeypatch.setattr(booter, '_wait_release', lambda *args, **kwargs: None)
+    old_pending = {'transaction_id': old, 'launcher': booter._identity(), 'process': SimpleNamespace(wait=reaped),
+                   'candidate': str(original), 'stage': str(original.parent)}
+    pending = booter._serve_request(core.root, core.nonce, core.manifest, core.generation, old_pending, os.environ)
     assert pending['transaction_id'] == new
-    assert booter._tx_read(core.root, core.nonce, old, 'command.json')['decision'] == 'cancel'
+    assert not directory.exists() and not original.parent.exists()
+    assert path.exists()
+
+
+def test_cancelled_unstarted_stage_cannot_be_reused_and_is_cleaned_before_retry(core, monkeypatch):
+    booter.mark_ready()
+    original = candidate()
+    transaction = 'a' * 32
+    current = booter._identity()
+    marker = os.path.join(original.parent.name, 'stage.json')
+    booter._write(core.root, marker, core.nonce, {'owner': current, 'transaction_id': transaction})
+    booter._write(core.root, 'core-request.json', core.nonce, {'transaction_id': transaction,
+                  'action': 'prepare', 'candidate': str(original), 'generation': core.generation, 'core': current})
+    booter._CONTEXT['pending'] = transaction
+    assert booter.cancel_update()
+    with pytest.raises(booter.BooterError, match='assigned to a transaction'):
+        booter.prepare_update(original)
+    assert original.exists()
+
+    retry = candidate()
+    booter._write(core.root, 'core-request.json', core.nonce, {'transaction_id': 'c' * 32,
+                  'action': 'prepare', 'candidate': str(retry), 'generation': core.generation, 'core': current})
+    monkeypatch.setattr(booter, '_popen', lambda *args, **kwargs: SimpleNamespace(pid=os.getpid()))
+    pending = booter._serve_request(core.root, core.nonce, core.manifest, core.generation, None, os.environ)
+    assert pending['candidate'] == str(retry) and retry.exists()
+    assert not original.parent.exists()
 
 
 def test_update_exit_records_explicit_transaction(core):
@@ -666,6 +729,10 @@ if dist:
         return original_popen([sys.executable, __file__, '--dist', command[0]] + command[1:], cwd, env, **kwargs)
     b._popen = fake_distribution
     entry = [dist]
+    if os.environ.get('TEST_PREPARE_ERROR') and any(item.startswith(b._TEMP) for item in argv):
+        def denied(*args):
+            raise PermissionError('fixture ownership preservation denied')
+        b._copy_permissions = denied
 else:
     entry = [sys.executable, '-B', '-O', __file__]
 def event(name, **values):
@@ -717,11 +784,11 @@ if dist:
         try:
             result = b.prepare_update(staged, expected_identity=NEW_IDENTITY, request_id=UPDATE_REQUEST_ID)
         except b.BooterError as error:
-            if 'TEST_CANDIDATE_IDENTITY' not in os.environ:
+            if not any(key in os.environ for key in ('TEST_CANDIDATE_IDENTITY', 'TEST_PREPARE_ERROR')):
                 raise
             info = b.runtime_info()
             event('rejected', error=str(error), old_ready=info['ready'], receipt=info.get('update_request_id'),
-                  staged_removed=not directory.exists())
+                  staged_removed=not directory.exists(), transactions_removed=not list(directory.parent.glob('txn-*')))
             raise SystemExit(0)
         event('prepared', transaction=result['transaction_id'], receipt=b.runtime_info().get('update_request_id'))
         if os.environ.get('TEST_CANCEL'):
@@ -780,7 +847,8 @@ def run_helper(tmp_path, env=None, frozen=False, argv=None):
     events_path = tmp_path / 'events.jsonl'
     events = [json.loads(line) for line in events_path.read_text().splitlines()] if events_path.exists() else []
     # updater/新宿主是独立进程，旧宿主退出后仅等待测试的完成事件；不启动真实发行物。
-    if frozen and not any(key in env for key in ('TEST_CANCEL', 'TEST_RAW_UPDATE', 'TEST_CANDIDATE_IDENTITY')):
+    no_replacement = ('TEST_CANCEL', 'TEST_RAW_UPDATE', 'TEST_CANDIDATE_IDENTITY', 'TEST_PREPARE_ERROR')
+    if frozen and not any(key in env for key in no_replacement):
         deadline = time.monotonic() + 15
         while not any(event['event'] == 'new_ready' or event['event'] == 'new_core'
                       and env.get('TEST_NEW_FAIL') for event in events):
@@ -846,8 +914,23 @@ def test_subprocess_update_identity_mismatch_keeps_ready_old_core(tmp_path, actu
     rejected = next(event for event in events if event['event'] == 'rejected')
     assert rejected['error'] == 'Candidate release identity does not match the selected update'
     assert rejected['old_ready'] and rejected['staged_removed']
+    assert rejected['transactions_removed']
     assert rejected['receipt'] is None
     assert not any(event['event'] in ('prepared', 'new_core') for event in events)
+
+
+def test_subprocess_preflight_filesystem_error_cleans_stage_and_keeps_old_core(tmp_path):
+    result, events, target = run_helper(tmp_path, env={'TEST_PREPARE_ERROR': '1'}, frozen=True)
+    assert result.returncode == 0, result.stderr
+    assert target.read_bytes() == b'old'
+    assert not Path(str(target) + '.bak').exists()
+    rejected = next(event for event in events if event['event'] == 'rejected')
+    assert rejected['error'] == 'Update filesystem or process operation failed'
+    assert rejected['old_ready'] and rejected['staged_removed'] and rejected['transactions_removed']
+    assert not any(event['event'] in ('prepared', 'new_core') for event in events)
+    root = Path(next(event['stage'] for event in events if event['event'] == 'old_ready')).parent
+    assert (root / 'booter-error.json').is_file()
+    shutil.rmtree(root)
 
 
 def test_subprocess_update_cancel_keeps_old_core_and_executable(tmp_path):
@@ -951,14 +1034,21 @@ def test_existing_same_name_candidate_is_not_deleted_on_failure(tmp_path):
 
 def test_final_update_handoff_honors_cancel_accepted_after_last_supervisor_poll(core, monkeypatch):
     transaction = 'e' * 32
+    path = candidate()
     directory = Path(core.root) / ('txn-' + transaction)
     directory.mkdir()
     booter._private(str(directory))
     current = booter._identity()
     booter._tx_write(core.root, core.nonce, transaction, 'temp-status.json',
                      {'state': 'ready', 'process': current})
+
+    def reaped(**kwargs):
+        assert booter._tx_read(core.root, core.nonce, transaction, 'command.json')['decision'] == 'cancel'
+        assert path.exists()
+        return 0
+
     pending = {'transaction_id': transaction, 'ready': True, 'launcher': current,
-               'process': SimpleNamespace(wait=lambda **kwargs: 0)}
+               'process': SimpleNamespace(wait=reaped), 'candidate': str(path), 'stage': str(path.parent)}
     polls = []
     generation = []
 
@@ -984,25 +1074,28 @@ def test_final_update_handoff_honors_cancel_accepted_after_last_supervisor_poll(
     monkeypatch.setattr(booter, '_popen', launch)
     monkeypatch.setattr(booter, '_serve_request', lambda *args: pending)
     monkeypatch.setattr(booter, '_poll_update', lambda root, nonce, value: value)
+    monkeypatch.setattr(booter, '_wait_release', lambda *args, **kwargs: None)
     monkeypatch.setattr(booter.signal, 'signal', lambda *args: None)
     assert booter._supervise([str(core.target)], [], True) == booter.UPDATE_EXIT
-    assert booter._tx_read(core.root, core.nonce, transaction, 'command.json')['decision'] == 'cancel'
+    assert not directory.exists() and not path.parent.exists()
 
 
 def test_updater_ready_identity_must_belong_to_authorized_launcher(core, monkeypatch):
     transaction = 'e' * 32
+    path = candidate()
     directory = Path(core.root) / ('txn-' + transaction)
     directory.mkdir()
     booter._private(str(directory))
     booter._tx_write(core.root, core.nonce, transaction, 'temp-status.json',
                      {'state': 'ready', 'process': booter._identity()})
     monkeypatch.setattr(booter, '_belongs_to_launch', lambda identity, launcher: False)
+    monkeypatch.setattr(booter, '_wait_release', lambda *args, **kwargs: None)
     pending = {'transaction_id': transaction, 'launcher': booter._identity(), 'ready': False,
                'process': SimpleNamespace(poll=lambda: None, wait=lambda **kwargs: 0),
-               'deadline': time.monotonic() + 5}
+               'deadline': time.monotonic() + 5, 'candidate': str(path), 'stage': str(path.parent)}
     assert booter._poll_update(core.root, core.nonce, pending) is None
     assert booter._read(core.root, 'core-response.json', core.nonce)['state'] == 'error'
-    assert booter._tx_read(core.root, core.nonce, transaction, 'command.json')['decision'] == 'cancel'
+    assert not directory.exists() and not path.parent.exists()
 
 
 def test_legacy_updater_ready_without_release_identity_is_rejected(core, monkeypatch):
@@ -1015,6 +1108,7 @@ def test_legacy_updater_ready_without_release_identity_is_rejected(core, monkeyp
     booter._tx_write(core.root, core.nonce, transaction, 'temp-status.json',
                      {'state': 'ready', 'process': process})
     monkeypatch.setattr(booter, '_belongs_to_launch', lambda identity, launcher: identity == launcher)
+    monkeypatch.setattr(booter, '_wait_release', lambda *args, **kwargs: None)
 
     def wait(timeout):
         assert booter._tx_read(core.root, core.nonce, transaction, 'command.json')['decision'] == 'cancel'
@@ -1023,12 +1117,13 @@ def test_legacy_updater_ready_without_release_identity_is_rejected(core, monkeyp
 
     pending = {'transaction_id': transaction, 'launcher': process, 'ready': False,
                'process': SimpleNamespace(poll=lambda: None, wait=wait), 'deadline': time.monotonic() + 5,
-               'stage': str(path.parent), 'expected_identity': NEW_IDENTITY}
+               'stage': str(path.parent), 'candidate': str(path), 'expected_identity': NEW_IDENTITY}
     assert booter._poll_update(core.root, core.nonce, pending) is None
     response = booter._read(core.root, 'core-response.json', core.nonce)
     assert response['state'] == 'error'
     assert response['error'] == 'Candidate release identity does not match the selected update'
     assert not path.parent.exists()
+    assert not directory.exists()
     assert core.target.read_bytes() == b'old'
 
 
@@ -1109,6 +1204,7 @@ def test_host_closes_its_splash_before_starting_core(monkeypatch):
 
 def test_ready_candidate_is_revoked_after_process_disappears(core, monkeypatch):
     transaction = 'f' * 32
+    path = candidate()
     directory = Path(core.root) / ('txn-' + transaction)
     directory.mkdir()
     booter._private(str(directory))
@@ -1117,10 +1213,12 @@ def test_ready_candidate_is_revoked_after_process_disappears(core, monkeypatch):
                      {'state': 'ready', 'process': current})
     pending = {'transaction_id': transaction, 'ready': True, 'launcher': current,
                'process': SimpleNamespace(poll=lambda: 1, wait=lambda **kwargs: 1),
-               'deadline': time.monotonic() + 100}
+               'deadline': time.monotonic() + 100, 'candidate': str(path), 'stage': str(path.parent)}
     monkeypatch.setattr(booter, '_belongs_to_launch', lambda *args: False)
+    monkeypatch.setattr(booter, '_wait_release', lambda *args, **kwargs: None)
     assert booter._poll_update(core.root, core.nonce, pending) is None
     assert booter._read(core.root, 'core-response.json', core.nonce)['state'] == 'error'
+    assert not directory.exists() and not path.parent.exists()
 
 
 def test_permission_preservation_failure_is_reported_before_old_core_stops(core, monkeypatch):
@@ -1227,6 +1325,7 @@ def test_windows_atomic_record_reader_does_not_block_replacement(core):
 @pytest.mark.parametrize('action', ['timeout', 'cancel'])
 def test_cancelled_preflight_reaps_unresponsive_candidate_without_stopping_core(core, monkeypatch, action):
     transaction = 'b' * 32
+    path = candidate()
     directory = Path(core.root) / ('txn-' + transaction)
     directory.mkdir()
     booter._private(str(directory))
@@ -1237,15 +1336,22 @@ def test_cancelled_preflight_reaps_unresponsive_candidate_without_stopping_core(
     waits, signals = [], []
 
     def wait(timeout):
+        assert booter._tx_read(core.root, core.nonce, transaction, 'command.json')['decision'] == 'cancel'
         waits.append(timeout)
         if len(waits) == 1:
             raise subprocess.TimeoutExpired('fixture candidate', timeout)
         return 0
 
     pending = {'transaction_id': transaction, 'process': SimpleNamespace(poll=lambda: None, wait=wait),
-               'launcher': launcher, 'ready': False, 'deadline': 0}
+               'launcher': launcher, 'ready': False, 'deadline': 0, 'candidate': str(path), 'stage': str(path.parent)}
     monkeypatch.setattr(booter, '_psutil', lambda: SimpleNamespace(Process=lambda pid: parent))
     monkeypatch.setattr(booter, '_signal_verified', lambda identity, signum: signals.append(identity) or True)
+
+    def released(identities, target, timeout):
+        assert {'pid': child.pid, 'create_time': child.create_time()} in identities and launcher in identities
+        assert target == str(path) and path.exists()
+
+    monkeypatch.setattr(booter, '_wait_release', released)
     if action == 'timeout':
         assert booter._poll_update(core.root, core.nonce, pending) is None
     else:
@@ -1256,7 +1362,35 @@ def test_cancelled_preflight_reaps_unresponsive_candidate_without_stopping_core(
         assert booter._serve_request(core.root, core.nonce, core.manifest, core.generation, pending, os.environ) is None
     assert len(waits) == 2
     assert signals == [{'pid': 12346, 'create_time': 2.0}, launcher]
+    assert not path.parent.exists() and not directory.exists()
+
+
+def test_preflight_child_release_failure_retains_stage_and_diagnostics(core, monkeypatch):
+    path = candidate()
+    transaction = 'e' * 32
+    directory = Path(core.root) / ('txn-' + transaction)
+    directory.mkdir()
+    booter._private(str(directory))
+    launcher = {'pid': 12345, 'create_time': 1.0}
+    child = {'pid': 12346, 'create_time': 2.0}
+    booter._tx_write(core.root, core.nonce, transaction, 'temp-status.json',
+                     {'state': 'error', 'process': child, 'error': 'fixture helper failed'})
+    pending = {'transaction_id': transaction, 'launcher': launcher, 'ready': False,
+               'deadline': time.monotonic() + 5, 'candidate': str(path), 'stage': str(path.parent),
+               'process': SimpleNamespace(poll=lambda: 1, wait=lambda **kwargs: 1)}
+
+    def still_running(identities, target, timeout):
+        assert child in identities and launcher in identities
+        raise booter.BooterError('fixture child remains alive')
+
+    monkeypatch.setattr(booter, '_wait_release', still_running)
+    with pytest.raises(booter.BooterError, match='child remains alive'):
+        booter._poll_update(core.root, core.nonce, pending)
+    assert path.exists()
+    assert booter._tx_read(core.root, core.nonce, transaction, 'temp-status.json')['process'] == child
     assert booter._tx_read(core.root, core.nonce, transaction, 'command.json')['decision'] == 'cancel'
+    assert booter._read(core.root, 'core-response.json', core.nonce)['error'] == 'fixture helper failed'
+    assert core.target.read_bytes() == b'old'
 
 
 @pytest.mark.parametrize('failing_record', ['core-status.json', 'core-launch.json'])

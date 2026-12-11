@@ -614,6 +614,11 @@ def runtime_info():
     return info
 
 
+def update_recovery_timeout():
+    # 旧程序退场、接管回执、临时更新器退场，再等新核心就绪。
+    return 2 * (_RELEASE_TIMEOUT + _READY_TIMEOUT)
+
+
 def mark_ready():
     """核心完成初始化后调用；未受管理时返回 False。"""
     context = _core_context()
@@ -680,27 +685,37 @@ def _check_candidate(root, nonce, manifest, request):
 
 def prepare_update(candidate, expected_identity=None, request_id=None):
     """预检及临时 updater 就绪后返回事务；身份不匹配时旧核心继续运行。"""
-    if expected_identity is not None and not (
-        isinstance(expected_identity, dict) and len(expected_identity) == 3
-        and isinstance(expected_identity.get('tag'), str) and type(expected_identity.get('svn')) is int
-        and isinstance(expected_identity.get('platform'), str)
-    ):
-        raise BooterError('Invalid expected release identity')
     context = _core_context(required=True)
     root, nonce = context['root'], context['nonce']
     with _API_LOCK:
         if context['pending']:
             raise BooterError('An update transaction is already pending')
-        status = _read(root, 'core-status.json', nonce)
-        if not status.get('ready'):
-            raise BooterError('The core must report ready before preparing an update')
+        directory = _stage(root, candidate, nonce, context['process'])
+        marker_name = os.path.join(os.path.basename(directory), 'stage.json')
+        marker = _read(root, marker_name, nonce)
+        if marker.get('transaction_id') is not None:
+            raise BooterError('Update directory has already been assigned to a transaction')
         transaction = secrets.token_hex(16)
         request = {'action': 'prepare', 'transaction_id': transaction, 'generation': context['generation'],
                    'candidate': os.path.abspath(os.fspath(candidate)), 'core': context['process'],
                    'expected_identity': expected_identity, 'request_id': request_id}
-        _check_candidate(root, nonce, context['manifest'], request)
+        try:
+            if expected_identity is not None and not (
+                isinstance(expected_identity, dict) and len(expected_identity) == 3
+                and isinstance(expected_identity.get('tag'), str) and type(expected_identity.get('svn')) is int
+                and isinstance(expected_identity.get('platform'), str)
+            ):
+                raise BooterError('Invalid expected release identity')
+            status = _read(root, 'core-status.json', nonce)
+            if not status.get('ready'):
+                raise BooterError('The core must report ready before preparing an update')
+            _check_candidate(root, nonce, context['manifest'], request)
+            _write(root, marker_name, nonce, dict(marker, transaction_id=transaction))
+            _write(root, 'core-request.json', nonce, request)
+        except (BooterError, OSError):
+            _discard_preflight(root, nonce, directory)
+            raise
         context['pending'] = transaction
-        _write(root, 'core-request.json', nonce, request)
     deadline = time.monotonic() + _PREPARE_TIMEOUT
     while time.monotonic() < deadline:
         _core_context(required=True)
@@ -749,6 +764,9 @@ def cancel_update():
             return False
         cancellation = {'action': 'cancel', 'transaction_id': transaction, 'generation': context['generation'],
                         'core': context['process']}
+        previous = _read(context['root'], 'core-request.json', context['nonce'], optional=True)
+        if previous and previous.get('transaction_id') == transaction and previous.get('candidate'):
+            cancellation['candidate'] = previous['candidate']
         _write(context['root'], 'cancel-' + transaction + '.json', context['nonce'], cancellation)
         _write(context['root'], 'core-request.json', context['nonce'], cancellation)
         context['pending'] = None
@@ -837,30 +855,67 @@ def _report(root, nonce, message):
         pass
 
 
+def _discard_preflight(root, nonce, stage, tx_dir=None):
+    """只清理已验证、且再无 updater 持有的暂存目录。"""
+    try:
+        if stage is not None:
+            _safe_remove_tree(root, stage)
+        if tx_dir is not None:
+            _safe_remove_tree(root, tx_dir)
+    except (BooterError, OSError):
+        _report(root, nonce, 'Aborted candidate could not be removed from private staging')
+
+
 def _cancel_preflight(root, nonce, pending):
     _tx_write(root, nonce, pending['transaction_id'], 'command.json', {'decision': 'cancel'})
+    status = _tx_read(root, nonce, pending['transaction_id'], 'temp-status.json', optional=True)
+    identities = [pending['launcher']]
+    if status and status.get('process'):
+        identities += [status['process']] + status.get('outer', [])
     try:
         pending['process'].wait(timeout=3)
+    except subprocess.TimeoutExpired:
+        psutil = _psutil()
+        try:
+            parent = psutil.Process(pending['launcher']['pid'])
+            if not _same_identity(pending['launcher'], {'pid': parent.pid, 'create_time': parent.create_time()}):
+                raise BooterError('Candidate preflight launcher identity changed')
+            descendants = [{'pid': child.pid, 'create_time': child.create_time()}
+                           for child in parent.children(recursive=True)]
+            identities += descendants
+            for identity in descendants + [pending['launcher']]:
+                _signal_verified(identity, signal.SIGTERM)
+        except psutil.NoSuchProcess:
+            pass
+        except psutil.AccessDenied:
+            raise BooterError('Cannot stop the verified candidate preflight') from None
+        try:
+            pending['process'].wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            raise BooterError('Cancelled candidate preflight is still running') from None
+    # 正常 onefile bootloader 等待其子进程退出；强制退出时也须核对已知子进程，
+    # 不因父进程已退出就删除子进程仍使用的候选。
+    status = _tx_read(root, nonce, pending['transaction_id'], 'temp-status.json', optional=True)
+    if status and status.get('process'):
+        identities += [status['process']] + status.get('outer', [])
+    _wait_release(identities, target=pending['candidate'], timeout=3)
+    _discard_preflight(root, nonce, pending['stage'], os.path.join(root, 'txn-' + pending['transaction_id']))
+
+
+def _discard_unstarted_cancellation(root, nonce, cancellation):
+    """只有宿主尚未创建事务，才可直接清理未启动的候选。"""
+    transaction = cancellation['transaction_id']
+    _tx_name(transaction, 'host.json')
+    if not cancellation.get('candidate') or os.path.lexists(os.path.join(root, 'txn-' + transaction)):
         return
-    except subprocess.TimeoutExpired:
-        pass
-    psutil = _psutil()
     try:
-        parent = psutil.Process(pending['launcher']['pid'])
-        if not _same_identity(pending['launcher'], {'pid': parent.pid, 'create_time': parent.create_time()}):
-            raise BooterError('Candidate preflight launcher identity changed')
-        identities = [{'pid': child.pid, 'create_time': child.create_time()}
-                      for child in parent.children(recursive=True)] + [pending['launcher']]
-        for identity in identities:
-            _signal_verified(identity, signal.SIGTERM)
-    except psutil.NoSuchProcess:
-        pass
-    except psutil.AccessDenied:
-        raise BooterError('Cannot stop the verified candidate preflight') from None
-    try:
-        pending['process'].wait(timeout=3)
-    except subprocess.TimeoutExpired:
-        raise BooterError('Cancelled candidate preflight is still running') from None
+        stage = _stage(root, cancellation['candidate'], nonce, cancellation['core'])
+        marker = _read(root, os.path.join(os.path.basename(stage), 'stage.json'), nonce)
+        if marker.get('transaction_id') == transaction:
+            _discard_preflight(root, nonce, stage)
+    except (BooterError, OSError):
+        # 已清理（或不再能验证）不触碰其他目录。
+        return
 
 
 def _serve_request(root, nonce, manifest, generation, pending, env, stopping=False):
@@ -875,10 +930,15 @@ def _serve_request(root, nonce, manifest, generation, pending, env, stopping=Fal
     if pending and _read(root, 'cancel-' + pending['transaction_id'] + '.json', nonce, optional=True):
         _cancel_preflight(root, nonce, pending)
         pending = None
-    if request.get('action') == 'cancel' or _read(root, 'cancel-' + transaction + '.json', nonce, optional=True):
+    cancellation = _read(root, 'cancel-' + transaction + '.json', nonce, optional=True)
+    if request.get('action') == 'cancel' or cancellation:
         if pending and pending['transaction_id'] == transaction:
             _cancel_preflight(root, nonce, pending)
             pending = None
+        response = _read(root, 'core-response.json', nonce, optional=True)
+        if response and response.get('transaction_id') == transaction and response.get('state') == 'cancelled':
+            return pending
+        _discard_unstarted_cancellation(root, nonce, cancellation or request)
         _write(root, 'core-response.json', nonce, {'transaction_id': transaction, 'state': 'cancelled'})
         return pending
     if request.get('action') != 'prepare' or stopping:
@@ -892,12 +952,24 @@ def _serve_request(root, nonce, manifest, generation, pending, env, stopping=Fal
         _write(root, 'core-response.json', nonce,
                {'transaction_id': transaction, 'state': 'error', 'error': 'Another update is already pending'})
         return pending
+    # 重试可能在宿主读到取消请求之前就提交；清理这些从未启动的已取消事务。
+    for name in os.listdir(root):
+        if name.startswith('cancel-') and name.endswith('.json'):
+            cancellation = _read(root, name, nonce, optional=True)
+            if cancellation:
+                _discard_unstarted_cancellation(root, nonce, cancellation)
+    directory = None
+    tx_dir = None
+    process = None
+    launcher = None
     try:
+        directory = _stage(root, request['candidate'], nonce, request['core'])
         if not status.get('ready') or not _alive(status['process']):
             raise BooterError('Core is not ready for update')
-        directory = _check_candidate(root, nonce, manifest, request)
-        tx_dir = os.path.join(root, 'txn-' + transaction)
-        os.mkdir(tx_dir, 0o700)
+        _check_candidate(root, nonce, manifest, request)
+        transaction_path = os.path.join(root, 'txn-' + transaction)
+        os.mkdir(transaction_path, 0o700)
+        tx_dir = transaction_path
         _private(tx_dir)
         host = dict(request, stage=directory, target=manifest['target'],
                     old_parent=manifest['parent'], old_outer=manifest['outer'],
@@ -909,9 +981,24 @@ def _serve_request(root, nonce, manifest, generation, pending, env, stopping=Fal
         launcher = _identity(process.pid)
         _tx_write(root, nonce, transaction, 'temp-launch.json', {'launcher': launcher})
         return {'transaction_id': transaction, 'process': process, 'launcher': launcher, 'ready': False,
-                'stage': directory, 'expected_identity': request.get('expected_identity'),
+                'stage': directory, 'candidate': request['candidate'],
+                'expected_identity': request.get('expected_identity'),
                 'deadline': time.monotonic() + _PREPARE_TIMEOUT}
     except (BooterError, OSError):
+        if process is None:
+            _discard_preflight(root, nonce, directory, tx_dir)
+        else:
+            try:
+                if launcher is not None:
+                    _cancel_preflight(root, nonce, {'transaction_id': transaction, 'process': process,
+                                      'launcher': launcher, 'candidate': request['candidate'], 'stage': directory})
+                else:
+                    # 启动者已退出且无法取得身份时，仅等待已有进程句柄和文件释放，不发信号。
+                    process.wait(timeout=3)
+                    _wait_release([], target=request['candidate'], timeout=3)
+                    _discard_preflight(root, nonce, directory, tx_dir)
+            except (BooterError, OSError, subprocess.TimeoutExpired):
+                _report(root, nonce, 'Candidate launch authorization failed; private staging was retained')
         _write(root, 'core-response.json', nonce,
                {'transaction_id': transaction, 'state': 'error', 'error': 'Candidate preflight could not be started'})
         return None
@@ -943,13 +1030,11 @@ def _poll_update(root, nonce, pending):
         error = 'Timed out waiting for candidate preflight'
     else:
         return pending
-    _cancel_preflight(root, nonce, pending)
-    if identity_mismatch:
-        try:
-            _safe_remove_tree(root, pending['stage'])
-            _safe_remove_tree(root, os.path.join(root, 'txn-' + transaction))
-        except (BooterError, OSError):
-            _report(root, nonce, 'Rejected candidate could not be removed from private staging')
+    try:
+        _cancel_preflight(root, nonce, pending)
+    except (BooterError, OSError):
+        _write(root, 'core-response.json', nonce, {'transaction_id': transaction, 'state': 'error', 'error': error})
+        raise
     _write(root, 'core-response.json', nonce, {'transaction_id': transaction, 'state': 'error', 'error': error})
     return None
 
@@ -1105,7 +1190,9 @@ def _authenticate_transaction(transaction, launch_name, executable):
 
 def _temporary_update(transaction, executable):
     root, nonce, host, launch = _authenticate_transaction(transaction, 'temp-launch.json', executable)
+    ownership = {}
     try:
+        ownership = {'process': _identity(), 'outer': _outer_processes(executable)}
         manifest = _read(root, 'session.json', nonce)
         if not _alive(host['old_parent']) or not _alive(host['core']):
             raise BooterError('Old core exited before candidate preflight')
@@ -1113,7 +1200,7 @@ def _temporary_update(transaction, executable):
         expected = host.get('expected_identity')
         actual = release_identity() if expected is not None else None
         if not _matches_release_identity(expected, actual):
-            _tx_write(root, nonce, transaction, 'temp-status.json', {'state': 'identity_mismatch'})
+            _tx_write(root, nonce, transaction, 'temp-status.json', dict(ownership, state='identity_mismatch'))
             return 1
         # 真正尝试同目录创建，不能只依赖 os.access 的提示。
         fd, probe = tempfile.mkstemp(prefix='.olivos-write-probe-', dir=os.path.dirname(host['target']))
@@ -1122,14 +1209,11 @@ def _temporary_update(transaction, executable):
             _copy_permissions(host['target'], probe)
         finally:
             os.unlink(probe)
-        _tx_write(root, nonce, transaction, 'temp-status.json',
-                  {'state': 'ready', 'process': _identity(), 'outer': _outer_processes(executable),
-                   'release_identity': actual})
+        _tx_write(root, nonce, transaction, 'temp-status.json', dict(ownership, state='ready', release_identity=actual))
         while True:
             command = _tx_read(root, nonce, transaction, 'command.json', optional=True)
             if command and command.get('decision') == 'cancel':
-                _tx_write(root, nonce, transaction, 'temp-status.json',
-                          {'state': 'cancelled', 'process': _identity()})
+                _tx_write(root, nonce, transaction, 'temp-status.json', dict(ownership, state='cancelled'))
                 return 0
             if command and command.get('decision') == 'commit':
                 break
@@ -1138,8 +1222,7 @@ def _temporary_update(transaction, executable):
                 if command and command.get('decision') == 'commit':
                     break
                 if command and command.get('decision') == 'cancel':
-                    _tx_write(root, nonce, transaction, 'temp-status.json',
-                              {'state': 'cancelled', 'process': _identity()})
+                    _tx_write(root, nonce, transaction, 'temp-status.json', dict(ownership, state='cancelled'))
                     return 0
                 raise BooterError('No explicit update handoff received; candidate was not installed')
             time.sleep(_POLL)
@@ -1152,8 +1235,7 @@ def _temporary_update(transaction, executable):
         cleanup_error = _install(host)
         if cleanup_error:
             _report(root, nonce, cleanup_error)
-        _tx_write(root, nonce, transaction, 'temp-status.json',
-                  {'state': 'installed', 'process': _identity(), 'outer': _outer_processes(executable)})
+        _tx_write(root, nonce, transaction, 'temp-status.json', dict(ownership, state='installed'))
         env = _launch_env(os.environ, temporary=True, independent=True)
         process = _popen(host['entry'] + host['argv'] + [_TAKEOVER + transaction], host['cwd'], env)
         new_launcher = _identity(process.pid)
@@ -1171,7 +1253,7 @@ def _temporary_update(transaction, executable):
         raise BooterError('New booter did not acknowledge takeover; no rollback or retry was attempted')
     except (BooterError, OSError) as error:
         message = str(error) if isinstance(error, BooterError) else 'Update filesystem or process operation failed'
-        _tx_write(root, nonce, transaction, 'temp-status.json', {'state': 'error', 'error': message})
+        _tx_write(root, nonce, transaction, 'temp-status.json', dict(ownership, state='error', error=message))
         _report(root, nonce, message)
         return 1
 
@@ -1316,7 +1398,11 @@ def _supervise(entry, argv, compiled, instance_id=None, check_ready=False, updat
         for signum, handler in handlers.items():
             signal.signal(signum, handler)
         if not handed_off and not control_failed and pending:
-            _cancel_preflight(root, nonce, pending)
+            try:
+                _cancel_preflight(root, nonce, pending)
+            except (BooterError, OSError):
+                control_failed = True
+                _report(root, nonce, 'Cancelled candidate release could not be confirmed; private staging was retained')
         # 会话是本宿主新建的私有目录。错误/仍活着的 updater 保留供诊断，绝不删共享解包目录。
         if not handed_off and not control_failed and not os.path.exists(os.path.join(root, 'booter-error.json')):
             live_updater = False
