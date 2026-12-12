@@ -44,38 +44,57 @@ def save_budget(config, procs):
     return max(save_timeout(config), interval)
 
 
-def publish(ctx, operation, phase, started_at=None, reason=None):
+def publish(ctx, operation, phase, started_at=None, reason=None, *, request_id=None, install_status=None):
     data = {'operation': operation, 'phase': phase, 'started_at': started_at, 'reason': reason}
+    if request_id is not None:
+        data['request_id'] = request_id
+    if install_status is not None:
+        data['install_status'] = install_status
+    if operation == 'update' and phase == 'preparing' and ctx.update_preparing:
+        data['source'] = ctx.update_preparing[0].get('source', 'webui')
     for proc in list(ctx.procs.values()):
-        if proc.Proc_type == 'webUI':
+        if proc.Proc_type == 'webUI' and reason != 'instance_busy':
             proc.instance_operation = data
         if proc.Proc_type in ('webUI', 'nativeWinUI') and proc.Proc_info.rx_queue is not None:
             proc.Proc_info.rx_queue.put(ctx.control.packet('send', {
                 'target': {'type': proc.Proc_type},
                 'data': {'action': 'instance_lifecycle', 'data': data},
             }), block=False)
-    if phase == 'cancelled':
+    if phase == 'cancelled' and reason == 'user_cancelled':
+        OlivOS.bootAPI.logG(2, OlivOS.L10NAPI.t('OlivOS update stopped.'))
+    elif phase == 'cancelled':
         OlivOS.bootAPI.logG(3, OlivOS.L10NAPI.t('OlivOS operation cancelled: {0}', reason))
 
 
-def request(ctx, operation, started_at=None):
+def request(ctx, operation, started_at=None, *, request_id=None):
     info = booter.runtime_info()
     if operation not in ('restart', 'update', 'stop'):
         return False
     if operation != 'stop' and not info.get(operation + '_supported', False):
-        publish(ctx, operation, 'cancelled', started_at, 'unsupported')
+        publish(ctx, operation, 'cancelled', started_at, 'unsupported', request_id=request_id)
         return False
+    if operation == 'stop' and getattr(ctx, 'update_preparing', None):
+        install, cancelled = ctx.update_preparing
+        request_id = install.get('request_id')
+        if cancelled is not None:
+            # 整实例停止会立即发布终态，只保留请求以便回收迟到的预检结果。
+            ctx.update_preparing = install, None
+            cancelled.set()
+            publish(ctx, 'update', 'cancelled', install.get('started_at'), 'stop_requested',
+                    request_id=request_id)
     if getattr(ctx, 'instance_lifecycle', None) is not None:
         if operation != 'stop':
             return False
         pending = ctx.instance_lifecycle
         if pending['operation'] == 'update':
             OlivOS.updateAPI.cancel_prepared_update()
+            publish(ctx, 'update', 'cancelled', pending['started_at'], 'stop_requested',
+                    request_id=pending.get('request_id'))
         pending['operation'] = 'stop'
-        publish(ctx, 'stop', 'saving', pending['started_at'])
+        publish(ctx, 'stop', 'saving', pending['started_at'], request_id=pending.get('request_id'))
         return True
     if (ctx.retiring_plugins or ctx.cancelled_instance_requests) and operation != 'stop':
-        publish(ctx, operation, 'cancelled', started_at, 'component_still_stopping')
+        publish(ctx, operation, 'cancelled', started_at, 'component_still_stopping', request_id=request_id)
         return False
     plugins = {}
     for name, proc in list(ctx.procs.items()):
@@ -88,12 +107,13 @@ def request(ctx, operation, started_at=None):
         else:
             plugins[name] = proc.schedule_generation
     budget = save_budget(ctx.config, (ctx.procs[name] for name in plugins))
-    pending = {'id': uuid.uuid4().hex, 'operation': operation, 'started_at': started_at,
+    pending = {'id': uuid.uuid4().hex, 'operation': operation, 'phase': 'saving', 'started_at': started_at,
+               'request_id': request_id,
                'waiting': plugins, 'stopped': set(),
                'deadline': time.monotonic() + budget,
                'helper_check_at': 0.0}
     ctx.instance_lifecycle = pending
-    publish(ctx, operation, 'saving', started_at)
+    publish(ctx, operation, 'saving', started_at, request_id=request_id)
     try:
         for name in plugins:
             if name in ctx.retiring_plugins:
@@ -118,7 +138,7 @@ def cancel(ctx, reason):
         ctx.cancelled_instance_requests[pending['id']] = dict(pending['waiting'])
     for name in pending['stopped']:
         ctx.control.control_queue.put(ctx.control.packet('init', name), block=False)
-    publish(ctx, pending['operation'], 'cancelled', pending['started_at'], reason)
+    publish(ctx, pending['operation'], 'cancelled', pending['started_at'], reason, request_id=pending.get('request_id'))
 
 
 def stop_saved_plugin(ctx, name, generation):
@@ -251,7 +271,8 @@ def tick(ctx):
 
 def finish(ctx, pending):
     try:
-        publish(ctx, pending['operation'], 'stopping', pending['started_at'])
+        pending['phase'] = 'stopping'
+        publish(ctx, pending['operation'], 'stopping', pending['started_at'], request_id=pending.get('request_id'))
         names = sorted(ctx.procs, key=lambda name: ctx.procs[name].Proc_type == 'logger')
         for name in names:
             try:

@@ -15,17 +15,18 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 '''
 
 import os
+import runpy
 import ssl
 import sys
 import sysconfig
 from pathlib import Path
+from types import CodeType
 
 import certifi
 import requests
 
 
 def test_host_dependency_rejects_stale_certifi(monkeypatch):
-    import runpy
     from unittest.mock import patch
 
     from packaging.requirements import Requirement
@@ -44,6 +45,15 @@ def test_host_dependency_rejects_stale_certifi(monkeypatch):
         assert all(bound.operator == '>=' for bound in ca.specifier)
 
 
+def packaged_pyinstaller_archive():
+    from PyInstaller.archive.readers import CArchiveReader
+
+    executable, = (path for path in Path('OlivOS-PKG').iterdir() if path.is_file() and path.name in (
+        'OlivOS', 'OlivOS.exe', 'OlivOS_debug.exe',
+    ))
+    return CArchiveReader(str(executable))
+
+
 def packaged_ca(build_type):
     # CLI 构建复用相同的 PyInstaller/Nuitka 产物布局。
     build_type = build_type.split('-', 1)[0]
@@ -58,17 +68,133 @@ def packaged_ca(build_type):
     if build_type != 'pyinstaller':
         raise ValueError(f'无法检查未知构建类型：{build_type}')
 
-    from PyInstaller.archive.readers import CArchiveReader
-
-    executable, = (path for path in package.iterdir() if path.is_file() and path.name in (
-        'OlivOS', 'OlivOS.exe', 'OlivOS_debug.exe',
-    ))
-    archive = CArchiveReader(str(executable))
+    archive = packaged_pyinstaller_archive()
     # Python 3.7 构建使用 PyInstaller 5，归档名列表和提取结果与 6 不同。
     names = archive.contents() if hasattr(archive, 'contents') else archive.toc
     name, = (n for n in names if os.path.normpath(n) == os.path.normpath('certifi/cacert.pem'))
     data = archive.extract(name)
     return data[1] if isinstance(data, tuple) else data
+
+
+def verify_release_identity(build_type):
+    platform = os.environ.get('OLIVOS_RELEASE_PLATFORM')
+    if not platform:
+        return
+    if build_type not in ('pyinstaller', 'pyinstaller-cli'):
+        raise ValueError('Release identity requires a PyInstaller release artifact')
+
+    windows_cli = platform.startswith('windows-') and platform.endswith('-cli')
+    expected_type = 'pyinstaller-cli' if windows_cli else 'pyinstaller'
+    if build_type != expected_type:
+        raise ValueError('Release platform variant does not match the build type')
+    generator = Path(__file__).resolve().parents[1] / 'tools/build/release_identity.py'
+    expected = runpy.run_path(str(generator))['identity_source'](Path.cwd(), os.environ)
+
+    archive = packaged_pyinstaller_archive()
+    pyz_name, = (name for name, entry in archive.toc.items() if entry[-1] == 'z')
+    pyz = archive.open_embedded_archive(pyz_name)
+    # 只比较编译后的常量赋值代码，不执行归档中的任何模块。
+    if '_olivos_release_identity' not in pyz.toc:
+        raise ValueError('Packaged release identity module is missing')
+    code = pyz.extract('_olivos_release_identity')
+    if not isinstance(code, CodeType) or code != compile(expected, code.co_filename, 'exec', dont_inherit=True):
+        raise ValueError('Packaged release identity does not match build identity')
+    print('Embedded release identity: OK')
+
+
+def release_verification_inputs(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv('OLIVOS_RELEASE_PLATFORM', 'windows-arm64-cli')
+    monkeypatch.setenv('GITHUB_REF_TYPE', 'tag')
+    monkeypatch.setenv('GITHUB_REF_NAME', 'preview-2026.12')
+    monkeypatch.delenv('GITHUB_ACTIONS', raising=False)
+    version = tmp_path / 'OlivOS/core/info/infoAPI.py'
+    version.parent.mkdir(parents=True)
+    version.write_text("OlivOS_Version = '1.0.8'\nOlivOS_SVN = 308\n", encoding='utf-8')
+    (tmp_path / 'beta.json').write_text(
+        '{"tag":"preview-2026.12","channel":"beta","version":"1.0.8","svn":308}', encoding='utf-8')
+    (tmp_path / 'latest.json').write_text('{"tag":"v1.0.8"}', encoding='utf-8')
+    return {'tag': 'preview-2026.12', 'svn': 308, 'platform': 'windows-arm64-cli'}
+
+
+def test_packaged_release_metadata_rejects_wrong_identity_and_does_not_execute_code(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    import pytest
+
+    expected = release_verification_inputs(tmp_path, monkeypatch)
+    module = '_olivos_release_identity'
+    data = {}
+    embedded = SimpleNamespace(toc=data, extract=data.__getitem__)
+    archive = SimpleNamespace(toc={'ignored': (0, 0, 0, 0, 'x'), 'PYZ.pyz': (0, 0, 0, 0, 'z')},
+                              open_embedded_archive=lambda name: embedded)
+    monkeypatch.setattr(sys.modules[__name__], 'packaged_pyinstaller_archive', lambda: archive)
+
+    def compile_identity(identity, channel='beta'):
+        source = 'IDENTITY = %r\nCHANNEL = %r\n' % (identity, channel)
+        data[module] = compile(source, module + '.py', 'exec', dont_inherit=True)
+
+    with pytest.raises(ValueError, match='module is missing'):
+        verify_release_identity('pyinstaller-cli')
+    compile_identity(expected)
+    verify_release_identity('pyinstaller-cli')
+    with pytest.raises(ValueError, match='variant'):
+        verify_release_identity('pyinstaller')
+
+    for wrong in (dict(expected, tag='1.0.8-beta.9'), dict(expected, svn=307),
+                  dict(expected, platform='windows-x64-cli'), None):
+        compile_identity(wrong)
+        with pytest.raises(ValueError, match='does not match'):
+            verify_release_identity('pyinstaller-cli')
+
+    data[module] = compile('IDENTITY = %r\nopen("marker", "w").close()\n' % expected, module + '.py', 'exec')
+    with pytest.raises(ValueError, match='does not match'):
+        verify_release_identity('pyinstaller-cli')
+    assert not (tmp_path / 'marker').exists()
+
+    for ref_type, tag in (('branch', '1.0.8'), ('tag', '1.0.8-rc.1')):
+        monkeypatch.setenv('GITHUB_REF_TYPE', ref_type)
+        monkeypatch.setenv('GITHUB_REF_NAME', tag)
+        compile_identity(expected)
+        with pytest.raises(ValueError, match='does not match'):
+            verify_release_identity('pyinstaller-cli')
+        compile_identity(None, None)
+        verify_release_identity('pyinstaller-cli')
+
+    monkeypatch.setenv('GITHUB_ACTIONS', 'true')
+    monkeypatch.setenv('GITHUB_REF_TYPE', 'branch')
+    monkeypatch.setenv('GITHUB_REF_NAME', '292/merge')
+    with pytest.raises(ValueError, match='does not match'):
+        verify_release_identity('pyinstaller-cli')
+    compile_identity(dict(expected, tag='1.0.8-ci'), 'ci')
+    verify_release_identity('pyinstaller-cli')
+
+
+def test_packaged_release_metadata_reads_real_pyz_archive_without_bootloader(tmp_path, monkeypatch):
+    import pytest
+
+    writers = pytest.importorskip('PyInstaller.archive.writers')
+    readers = pytest.importorskip('PyInstaller.archive.readers')
+    if not hasattr(readers.CArchiveReader, 'open_embedded_archive'):
+        pytest.skip('Requires the release PyInstaller archive reader')
+
+    expected = release_verification_inputs(tmp_path, monkeypatch)
+    module = '_olivos_release_identity'
+    filename = module + '.py'
+    package = tmp_path / 'OlivOS-PKG'
+    package.mkdir()
+    pyz = tmp_path / 'PYZ.pyz'
+
+    def write_archive(identity):
+        bytecode = compile('IDENTITY = %r\nCHANNEL = "beta"\n' % identity, filename, 'exec', dont_inherit=True)
+        writers.ZlibArchiveWriter(str(pyz), [(module, filename, 'PYMODULE')], {module: bytecode})
+        writers.CArchiveWriter(str(package / 'OlivOS.exe'), [('PYZ.pyz', str(pyz), False, 'z')], 'python311.dll')
+
+    write_archive(expected)
+    verify_release_identity('pyinstaller-cli')
+    write_archive(dict(expected, platform='windows-arm64-gui'))
+    with pytest.raises(ValueError, match='does not match'):
+        verify_release_identity('pyinstaller-cli')
 
 
 if __name__ == '__main__':
@@ -80,3 +206,4 @@ if __name__ == '__main__':
     if not context.get_ca_certs():
         sys.exit('产物中没有可用于 TLS 验证的根证书。')
     print(f'certifi {certifi.__version__}: OK')
+    verify_release_identity(sys.argv[1])

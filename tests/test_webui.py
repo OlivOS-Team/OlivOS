@@ -22,6 +22,7 @@ import copy
 import json
 import os
 import queue
+import re
 import secrets
 import socket
 import struct
@@ -35,6 +36,7 @@ import pytest
 
 import OlivOS
 from OlivOS.adapter.qqGuild import qqGuildv2Policy as _policy
+from OlivOS.core.boot import bootControlAPI
 from OlivOS.webUI import assetAPI, pageAPI, serverAPI
 from webui_test_support import QQBindRemote, make_host
 
@@ -107,13 +109,12 @@ def test_api_errors_follow_request_language(host):
 
 def test_auth_and_rate_limit(host):
     client = host.app.test_client()
-    assert client.get('/api/health').json == {
-        'status': 'OK',
-        'version': OlivOS.infoAPI.OlivOS_Version_Short,
-        'version_slogan': OlivOS.infoAPI.OlivOS_Version_Slogan,
-        'language': 'zh-CN',
-        'instance_id': host.instance_id,
-    }
+    health = client.get('/api/health')
+    assert health.status_code == 200
+    assert health.json['instance_id'] == host.instance_id
+    assert health.json['version'] == OlivOS.infoAPI.OlivOS_Version_Short
+    assert health.json['version_slogan'] == OlivOS.infoAPI.OlivOS_Version_Slogan
+    assert health.json['language'] == 'zh-CN'
     assert client.get('/').status_code == 200
     for _ in range(10):
         assert client.get('/api/status').status_code == 401
@@ -536,10 +537,138 @@ def test_all_rest_routes(client, host):
     status = client.get('/api/status').json
     assert status['accounts'] == 1
     assert status['online'] == 0  # 启用不能冒充在线。
-    for endpoint, action in [('/api/plugins/reload', 'restart_send'), ('/api/update/check', 'init_type'),
-                             ('/api/exit', 'exit_total')]:
+    for endpoint, action in [('/api/plugins/reload', 'restart_send'), ('/api/exit', 'exit_total')]:
         assert client.post(endpoint).status_code == 202
         assert host.Proc_info.control_queue.get_nowait().action == action
+
+
+def test_update_routes_accept_only_backend_correlated_requests(client, host, monkeypatch):
+    settings = {'channel': 'beta', 'supported': True, 'current_tag': '1.0.8-beta.1', 'error': None}
+    monkeypatch.setattr(OlivOS.updateAPI, 'update_settings', lambda root: settings if root == host.root else None)
+    assert client.get('/api/update/settings').json == settings
+    attempt = '0123456789abcdef0123456789abcdef'
+    for method, endpoint, fields, action, supplied_attempt in [
+        ('POST', '/api/update/check', {}, 'update_check', True),
+        ('PUT', '/api/update/settings', {'channel': 'latest'}, 'update_channel', True),
+        ('POST', '/api/update/install', {'candidate_id': 'opaque'}, 'update_install', False),
+        ('POST', '/api/update/install', {'candidate_id': 'opaque'}, 'update_install', True),
+    ]:
+        unauthenticated = host.app.test_client()
+        assert unauthenticated.open(endpoint, method=method, json=fields).status_code == 401
+        overrides = {'attempt_id': attempt} if supplied_attempt else {}
+        reply = client.open(endpoint, method=method, json={
+            **fields, **overrides, 'request_id': 'client', 'started_at': 0,
+            'url': 'https://example.invalid/untrusted.zip',
+        })
+        assert reply.status_code == 202
+        assert re.fullmatch(r'[0-9a-f]{32}', reply.json['request_id']) and reply.json['started_at'] > 0
+        assert (reply.json['request_id'] == attempt) == (action == 'update_install' and supplied_attempt)
+        packet = host.Proc_info.control_queue.get_nowait()
+        assert packet.action == action
+        if action == 'update_install':
+            fields['source'] = 'webui_local'
+        assert packet.key == dict(fields, request_id=reply.json['request_id'], started_at=reply.json['started_at'])
+    assert host.app.test_client().get('/api/update/settings').status_code == 401
+    for channel in (None, [], 'nightly'):
+        assert client.put('/api/update/settings', json={'channel': channel}).status_code == 400
+    for candidate in (None, [], '', '   '):
+        assert client.post('/api/update/install', json={'candidate_id': candidate}).status_code == 400
+    for attempt_id in (None, [], 'A' * 32, 'g' * 32, 'a' * 31, 'a' * 33, 'a' * 32 + '\n'):
+        reply = client.post('/api/update/install', json={'candidate_id': 'opaque', 'attempt_id': attempt_id})
+        assert reply.status_code == 400
+    assert host.Proc_info.control_queue.empty()
+
+
+@pytest.mark.parametrize('address,headers,local', [
+    ('127.0.0.1', {}, True), ('::1', {}, True), ('::ffff:127.0.0.1', {}, True),
+    ('192.0.2.2', {}, False), ('127.0.0.1', {'X-Forwarded-For': '127.0.0.1'}, False),
+    ('::1', {'Forwarded': 'for=192.0.2.10'}, False), ('', {}, False),
+])
+def test_update_source_is_a_server_side_hint_only(client, host, address, headers, local):
+    options = {'headers': headers, 'environ_overrides': {'REMOTE_ADDR': address}}
+    assert client.get('/api/status', **options).json['instance']['local_access'] is local
+    assert client.post('/api/update/install', json={'candidate_id': 'test', 'source': 'tray'},
+                       **options).status_code == 202
+    assert host.Proc_info.control_queue.get_nowait().key['source'] == ('webui_local' if local else 'webui_remote')
+
+
+@pytest.mark.parametrize('phase', ['preparing', 'saving'])
+def test_update_cancel_only_targets_accepted_install(client, host, phase):
+    endpoint = '/api/update/cancel'
+    job = {'request_id': 'tray-job', 'started_at': 12.5}
+    assert client.post(endpoint, json=job).status_code == 409
+    send(host, {'action': 'instance_lifecycle', 'data': dict(job, operation='update', phase=phase)})
+    assert host.app.test_client().post(endpoint, json=job).status_code == 401
+    for body in ([], {}, dict(job, started_at=True), dict(job, request_id=[])):
+        assert client.post(endpoint, json=body).status_code == 400
+    for stale in (dict(job, request_id='old'), dict(job, started_at=11)):
+        assert client.post(endpoint, json=stale).json['code'] == 'update_inactive'
+    assert client.post(endpoint, json=dict(job, operation='stop', source='tray')).status_code == 202
+    packet = host.Proc_info.control_queue.get_nowait()
+    assert packet.action == 'update_cancel' and packet.key == job
+    for operation, stage in (('update', 'stopping'), ('update', 'cancelled'), ('restart', 'saving')):
+        send(host, {'action': 'instance_lifecycle', 'data': dict(job, operation=operation, phase=stage)})
+        response = client.post(endpoint, json=job, headers={'X-OlivOS-Language': 'en-US'})
+        assert response.status_code == 409 and response.json['error'] == 'This update can no longer be stopped.'
+    assert host.Proc_info.control_queue.empty()
+
+
+def test_update_cancelling_survives_late_progress_and_refresh(client, host):
+    job = {'request_id': 'current', 'started_at': 12.5}
+
+    def lifecycle(phase, **fields):
+        send(host, {'action': 'instance_lifecycle', 'data': dict(job, operation='update', phase=phase, **fields)})
+
+    lifecycle('preparing', source='tray')
+    lifecycle('cancelling')
+    assert client.post('/api/update/cancel', json=job).status_code == 202
+    assert host.Proc_info.control_queue.empty()
+    send(host, dict(job, action='update_progress', status='downloading', attempt=1, downloaded=512, total=1024))
+    send(host, dict(job, action='update_install_result', status='installing'))
+    assert client.get('/api/status').json['instance']['update']['status'] == 'cancelling'
+    lifecycle('cancelled', reason='user_cancelled')
+    send(host, dict(job, action='update_progress', status='authorizing'))
+    final = client.get('/api/status').json['instance']['update']
+    assert (final['status'], final['reason'], final['source']) == ('cancelled', 'user_cancelled', 'tray')
+
+
+def test_update_snapshot_survives_history_eviction_and_rejects_stale_progress(client, host):
+    job = {'request_id': 'current', 'started_at': 12.5}
+
+    def lifecycle(phase, **fields):
+        send(host, {'action': 'instance_lifecycle', 'data': dict(job, operation='update', phase=phase, **fields)})
+
+    def progress(**fields):
+        send(host, {**job, 'action': 'update_progress', 'status': 'downloading', 'attempt': 1,
+                    'downloaded': 512, 'total': 1024, 'install_tag': 'preview-3', 'channel': 'beta', **fields})
+
+    def snapshot():
+        return client.get('/api/status').json['instance']['update']
+
+    lifecycle('preparing', source='tray')
+    progress(speed_bps=256, candidate_id='private', url='private', error='private')
+    initial = snapshot()
+    assert (initial['source'], initial['install_tag'], initial['channel']) == ('tray', 'preview-3', 'beta')
+    assert (initial['downloaded'], initial['total'], initial['percent'], initial['speed_bps']) == (512, 1024, 50, 256)
+    assert 'private' not in json.dumps(initial)
+    assert 'update' not in host.app.test_client().get('/api/health').json
+    progress(request_id='other', downloaded=900)
+    progress(downloaded=100)
+    send(host, {'action': 'update_install_result', 'request_id': 'other', 'status': 'busy'})
+    for _ in range(host.limit):
+        host.publish('events', {'type': 'init'})
+    assert snapshot() == initial
+    host.update_sample_at -= 4
+    assert snapshot()['speed_bps'] == 0
+    progress(attempt=2, downloaded=0, total=None)
+    retry = snapshot()
+    assert retry['attempt'] == 2 and retry['downloaded'] == 0
+    assert retry['percent'] is None and retry['speed_bps'] is None
+    progress(downloaded=1024)
+    assert snapshot() == retry
+    lifecycle('cancelled', install_status='download_failed')
+    progress(attempt=3)
+    assert snapshot()['install_status'] == 'download_failed' and snapshot()['status'] == 'cancelled'
 
 
 def test_status_returns_statistics_snapshot_and_degrades_without_monitor(client, host):
@@ -1419,29 +1548,27 @@ def test_account_reads_are_quiet_and_still_detect_external_changes(client, host,
     host.account_path.write_bytes(before)
 
 
-@pytest.mark.parametrize('system, version, expected', [
-    ('Windows', OlivOS.infoAPI.OlivOS_SVN + 1, 'available'),
-    ('Windows', OlivOS.infoAPI.OlivOS_SVN, 'latest'),
-    ('Windows', 300, 'latest'),
-    ('Windows', None, 'error'),
-    ('Windows', 'invalid', 'error'),
-    ('Linux', None, 'error'),
-    ('Darwin', None, 'error'),
+@pytest.mark.parametrize('tag, expected', [
+    ('1.0.9', 'available'), ('1.0.8', 'latest'), ('1.0.7', 'ahead'), (None, 'error'),
 ])
-def test_update_checks_report_the_actual_result(host, monkeypatch, system, version, expected):
+def test_update_checks_report_the_actual_result(host, monkeypatch, tag, expected):
     updater = OlivOS.updateAPI
-    monkeypatch.setattr(updater.platform, 'system', lambda: system)
-    monkeypatch.setattr(updater.platform, 'architecture', lambda: ('64bit', ''))
+    monkeypatch.setattr(updater, '_offer', None)
+    identity = {'tag': '1.0.8', 'svn': 308, 'platform': 'linux-x64-cli'}
+    monkeypatch.setattr(updater.olivos_booter, 'release_identity', lambda: identity)
     monkeypatch.setattr(updater.olivos_booter, 'runtime_info', lambda: {'update_supported': True})
-    monkeypatch.setattr(updater, 'GETHttpJson2Dict', lambda url: None if version is None else {
-        'version': {'OlivOS': {'64bit': {'svn': version, 'path': 'https://example.invalid/update.zip'}}},
-    })
+    monkeypatch.setattr(OlivOS.infoAPI, 'OlivOS_Version', '1.0.8')
+
+    def fetch(channel, platform):
+        if tag is None:
+            raise ValueError('fixture unavailable')
+        assert (channel, platform) == ('latest', 'linux-x64-cli')
+        return dict(identity, tag=tag, version=tag)
+
+    monkeypatch.setattr(updater, 'fetch_artifact', fetch)
     before = time.time()
-    assert updater.OlivOSUpdateGet(host, flagChackOnly=True, control_queue=host.Proc_info.control_queue) is False
-    packets = []
-    while not host.Proc_info.control_queue.empty():
-        packets.append(host.Proc_info.control_queue.get_nowait())
-    result = packets[-1]
+    updater.check_update({'request_id': 'check', 'started_at': before}, host.Proc_info.control_queue)
+    result = host.Proc_info.control_queue.get_nowait()
     assert result.key['target']['type'] == 'webUI'
     assert result.key['data']['action'] == 'update_check_result'
     assert result.key['data']['status'] == expected
@@ -1642,6 +1769,44 @@ def test_plugin_list_preserves_gui_and_adds_webui(host):
         host.consume(host.Proc_info.control_queue.get_nowait())
     event = host.snapshot('events')[-1]
     assert event['ready'] and event['started_at'] == shallow.Proc_data['webui_load_started']
+
+
+@pytest.mark.parametrize('action', ['update_check_result', 'update_install_result'])
+def test_update_results_reach_webui_only_from_its_control_target(host, action):
+    ctx = SimpleNamespace(procs={host.Proc_name: host}, models={host.Proc_name: {
+        'type': 'webUI', 'name': host.Proc_name}})
+    for target in ('webUI', 'nativeWinUI'):
+        bootControlAPI.handle_send(ctx, OlivOS.API.Control.packet('send', {
+            'target': {'type': target, 'fliter': 'rx_only'},
+            'data': {'action': action, 'status': 'error', 'request_id': 'attempt'},
+        }))
+    host.consume(host.Proc_info.rx_queue.get_nowait())
+    assert host.Proc_info.rx_queue.empty()
+    event, = host.snapshot('events')
+    assert event['type'] == action and event['request_id'] == 'attempt'
+
+
+def test_update_progress_reaches_event_stream_once_without_private_fields(host):
+    ctx = SimpleNamespace(procs={host.Proc_name: host}, models={host.Proc_name: {
+        'type': 'webUI', 'name': host.Proc_name}})
+    host.update_available = True
+    request = {'request_id': 'attempt', 'started_at': 42.5, 'candidate_id': 'private'}
+    control = host.Proc_info.control_queue
+    OlivOS.updateAPI.publish_result(control, 'update_progress', request, 'downloading',
+                                    downloaded=8192, total=None, attempt=2)
+    packet = control.get_nowait()
+    packet.key['data'].update(url='https://private.invalid/?token=secret', candidate_id='private',
+                              error='private', instance_id='untrusted')
+    bootControlAPI.handle_send(ctx, packet)
+    bootControlAPI.handle_send(ctx, control.get_nowait())
+    host.consume(host.Proc_info.rx_queue.get_nowait())
+    assert control.empty() and host.Proc_info.rx_queue.empty()
+    event, = host.snapshot('events')
+    assert event.pop('sequence') > 0
+    assert event == {'type': 'update_progress', 'status': 'downloading', 'request_id': 'attempt',
+                     'started_at': 42.5, 'downloaded': 8192, 'total': None, 'attempt': 2,
+                     'instance_id': host.instance_id}
+    assert host.update_available is True
 
 
 def write_plugin_priority(host, content):

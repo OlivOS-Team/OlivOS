@@ -21,6 +21,7 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import subprocess
 import sys
 import tempfile
@@ -534,11 +535,21 @@ def _account_connection_state(host):
     return online, known
 
 
+def _local_update_viewer():
+    # 只用于提示在哪台电脑确认 UAC。代理头不能证明来源本地，也不参与权限判断。
+    if any(name in request.headers for name in ('Forwarded', 'X-Forwarded-For', 'X-Real-IP', 'X-Forwarded-Host')):
+        return False
+    return tkBridgeAPI._loopback((request.remote_addr or '', 0))
+
+
 def instance_status(host):
     from OlivOS.core.boot import bootLifecycleAPI
 
-    return dict(olivos_booter.runtime_info(), operation=host.instance_operation, instance_id=host.instance_id,
-                save_timeout=bootLifecycleAPI.save_budget(host.boot_config, list(host.runtime.values())))
+    with host.lock:
+        operation, update = host.instance_operation, host.update_snapshot()
+    return dict(olivos_booter.runtime_info(), operation=operation, update=update, instance_id=host.instance_id,
+                save_timeout=bootLifecycleAPI.save_budget(host.boot_config, list(host.runtime.values())),
+                update_recovery_timeout=olivos_booter.update_recovery_timeout())
 
 
 def runtime_status(host, include_windows=False):
@@ -886,9 +897,13 @@ def register_routes(host):
 
     @app.get('/api/health')
     def health():
+        identity = OlivOS.updateAPI.update_identity()
         return jsonify(status='OK', version=OlivOS.infoAPI.OlivOS_Version_Short,
                        version_slogan=OlivOS.infoAPI.OlivOS_Version_Slogan,
-                       language=OlivOS.L10NDataAPI.flagL10NSelection, instance_id=host.instance_id)
+                       language=OlivOS.L10NDataAPI.flagL10NSelection, instance_id=host.instance_id,
+                       release_tag=identity['tag'] if identity else None,
+                       update_request_id=OlivOS.updateAPI.update_receipt(),
+                       ready=olivos_booter.runtime_info()['ready'])
 
     @app.post('/api/login')
     def login():
@@ -936,7 +951,9 @@ def register_routes(host):
     @app.get('/api/status')
     def status():
         include_windows = request.args.get('windows') == '1'
-        return jsonify(runtime_status(host, include_windows=include_windows))
+        result = runtime_status(host, include_windows=include_windows)
+        result['instance']['local_access'] = _local_update_viewer()
+        return jsonify(result)
 
     @app.get('/api/performance/processes')
     def performance_processes():
@@ -1214,11 +1231,59 @@ def register_routes(host):
             except (OSError, ValueError, RuntimeError):
                 abort(404)
 
+    def queue_update(action, attempt_id=None, **fields):
+        request_id = attempt_id if attempt_id is not None else secrets.token_hex(16)
+        started_at = time.time()
+        host.send_control(action, dict(fields, request_id=request_id, started_at=started_at))
+        return jsonify(ok=True, request_id=request_id, started_at=started_at), 202
+
+    @app.get('/api/update/settings')
+    def update_settings():
+        return jsonify(OlivOS.updateAPI.update_settings(host.root))
+
+    @app.put('/api/update/settings')
+    def set_update_channel():
+        body = request.get_json(silent=True)
+        channel = body.get('channel') if isinstance(body, dict) else None
+        if channel not in ('latest', 'beta'):
+            raise ValueError(OlivOS.L10NAPI.t('Invalid update channel'))
+        return queue_update('update_channel', channel=channel)
+
     @app.post('/api/update/check')
     def update_check():
-        started_at = time.time()
-        host.send_control('init_type', 'update_check')
-        return jsonify(ok=True, started_at=started_at), 202
+        return queue_update('update_check')
+
+    @app.post('/api/update/install')
+    def update_install():
+        body = request.get_json(silent=True)
+        candidate_id = body.get('candidate_id') if isinstance(body, dict) else None
+        if not isinstance(candidate_id, str) or not candidate_id.strip():
+            raise ValueError(OlivOS.L10NAPI.t('Invalid update candidate'))
+        attempt_id = body.get('attempt_id')
+        if 'attempt_id' in body and (not isinstance(attempt_id, str) or not re.fullmatch(r'[0-9a-f]{32}', attempt_id)):
+            raise ValueError(OlivOS.L10NAPI.t('Invalid update attempt'))
+        source = 'webui_local' if _local_update_viewer() else 'webui_remote'
+        return queue_update('update_install', attempt_id=attempt_id, candidate_id=candidate_id, source=source)
+
+    @app.post('/api/update/cancel')
+    def cancel_update():
+        body = request.get_json(silent=True)
+        if (not isinstance(body, dict) or not isinstance(body.get('request_id'), str) or not body['request_id']
+                or type(body.get('started_at')) not in (int, float)):
+            raise ValueError(OlivOS.L10NAPI.t('Invalid update attempt'))
+        with host.lock:
+            # 只接受主控已确认的本次安装；同一个标签页重试也不能取消后续任务。
+            operation = host.instance_operation or {}
+            if (operation.get('operation') != 'update'
+                    or operation.get('phase') not in ('preparing', 'cancelling', 'saving')
+                    or operation.get('request_id') != body['request_id']
+                    or operation.get('started_at') != body['started_at']):
+                return jsonify(error=OlivOS.L10NAPI.t('This update can no longer be stopped.'),
+                               code='update_inactive'), 409
+            if operation['phase'] != 'cancelling':
+                host.send_control('update_cancel', {'request_id': operation['request_id'],
+                                                    'started_at': operation['started_at']})
+        return jsonify(ok=True), 202
 
     @app.post('/api/restart')
     def restart_total():
@@ -1230,7 +1295,8 @@ def register_routes(host):
             if not instance.get('ready'):
                 return jsonify(error=OlivOS.L10NAPI.t('OlivOS is initializing; try again shortly'),
                                code='instance_initializing'), 409
-            if (host.instance_operation or {}).get('phase') in ('pending', 'preparing', 'saving', 'stopping'):
+            phase = (host.instance_operation or {}).get('phase')
+            if phase in ('pending', 'preparing', 'cancelling', 'saving', 'stopping'):
                 return jsonify(error=OlivOS.L10NAPI.t('OlivOS is already restarting or updating'),
                                code='instance_busy'), 409
             started_at = time.time()

@@ -108,20 +108,6 @@ def test_current_schedule_source_requires_live_plugin_generation(source, proc_ty
     assert OlivOS.bootAPI._current_schedule_source(packet, {'plugin': proc, 'link': proc}) is expected
 
 
-@pytest.mark.parametrize('update_available', [True, False])
-def test_update_get_func_only_queues_replace_when_update_exists(monkeypatch, update_available):
-    '''后台更新检查仅在发现新版本时排队 update_replace，否则保持控制队列为空。'''
-
-    monkeypatch.setattr(OlivOS.updateAPI, 'OlivOSUpdateGet', lambda **kwargs: update_available)
-    control_queue = queue.Queue()
-    OlivOS.bootAPI.update_get_func(
-        {'logger': object()}, {'logger_proc': 'logger'}, control_queue)
-    packet = control_queue.get_nowait()
-    assert packet.action == 'update_prepare_done'
-    assert packet.key == {'prepared': update_available}
-    assert control_queue.empty()
-
-
 def test_boot_monitor_tracks_registration_changes(monkeypatch):
     '''组件注册集合出现或消失时应刷新监控登记，并记录本次变化。'''
 

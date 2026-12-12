@@ -2,6 +2,9 @@
 
 import sys
 import os
+import runpy
+import subprocess
+from pathlib import Path
 
 block_cipher = None
 
@@ -19,13 +22,30 @@ print(
     f"is_cli: {is_cli}\n"
 )
 
+# 将发行身份和频道写进 PYZ，不依赖运行环境、文件名或宿主机架构。
+root = Path(SPECPATH)
+identity_source = runpy.run_path(str(root / 'tools/build/release_identity.py'))['identity_source'](root, os.environ)
+identity_module = Path(workpath) / '_olivos_release_identity.py'
+if not identity_module.exists() or identity_module.read_text(encoding='utf-8') != identity_source:
+    identity_module.write_text(identity_source, encoding='utf-8')
+
+update_files = []
+if is_windows and os.environ.get('OLIVOS_RELEASE_PLATFORM', '').startswith('windows-'):
+    # 仅把文件替换助手放进发行包；OlivOS 本身继续以调用者权限启动。
+    compiler = Path(os.environ['SystemRoot']) / 'Microsoft.NET/Framework/v4.0.30319/csc.exe'
+    helper = Path(workpath) / 'OlivOS.Update.exe'
+    subprocess.run([str(compiler), '/nologo', '/target:winexe', '/platform:anycpu', '/optimize+',
+                    '/out:' + str(helper), str(root / 'tools/build/OlivOS.Update.cs')], check=True)
+    update_files.append((str(helper), '.'))
+
 a = Analysis(
     ['main.py'],
-    pathex=['./'],
+    pathex=['./', str(identity_module.parent)],
     binaries=[],
-    datas=[],
+    datas=update_files,
     hiddenimports=[
         'olivos_booter',
+        '_olivos_release_identity',
         'websockets.legacy.auth',
         'websockets.legacy.client',
         'websockets.legacy.server',

@@ -53,6 +53,7 @@ def test_status_and_restart_return_effective_backend_budgets(host, monkeypatch, 
         Proc_type='plugin', Proc_info=SimpleNamespace(dead_interval=interval),
     )
     monkeypatch.setattr(pageAPI.olivos_booter, '_READY_TIMEOUT', 7.5)
+    monkeypatch.setattr(pageAPI.olivos_booter, '_RELEASE_TIMEOUT', 30)
     monkeypatch.setattr(pageAPI.olivos_booter, '_core_context', lambda: {
         'ready': True, 'manifest': {'update_supported': False, 'id': 'fixture'},
     })
@@ -64,6 +65,7 @@ def test_status_and_restart_return_effective_backend_budgets(host, monkeypatch, 
     assert result.status_code == 202
     assert status['save_timeout'] == result.json['save_timeout'] == budget
     assert status['recovery_timeout'] == result.json['recovery_timeout'] == 7.5
+    assert status['update_recovery_timeout'] == 75
     assert status['save_timeout'] == bootLifecycleAPI.save_budget(host.boot_config, host.runtime.values())
     assert host.Proc_info.control_queue.get_nowait().action == 'restart_total'
 

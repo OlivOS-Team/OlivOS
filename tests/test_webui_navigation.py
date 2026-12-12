@@ -1,5 +1,6 @@
 """真实浏览器验证插件分组、独立功能页面、保活及响应式侧栏。"""
 
+import asyncio
 import base64
 import json
 import re
@@ -9,10 +10,11 @@ import time
 from types import SimpleNamespace
 from urllib.parse import unquote
 
+import olivos_booter
 import pytest
 
 import OlivOS
-from OlivOS.webUI import resourceAPI
+from OlivOS.webUI import pageAPI, resourceAPI
 from webui_test_support import ChromeSession, QQBindRemote, login_ui, make_host
 
 
@@ -67,6 +69,7 @@ def navigation_host(tmp_path):
         host.plugin_pages.extend(dict(page, namespace=namespace) for page in pages)
         host.plugins[namespace] = [name, '1.0', 'OlivOS', [], '分组导航测试', '', 1]
     stopped = threading.Event()
+    host.test_update_requests = queue.Queue()
 
     def bus():
         while not stopped.is_set():
@@ -74,6 +77,8 @@ def navigation_host(tmp_path):
                 packet = host.Proc_info.control_queue.get(timeout=0.1)
             except queue.Empty:
                 continue
+            if packet.action in ('update_check', 'update_channel', 'update_install', 'update_cancel', 'restart_total'):
+                host.test_update_requests.put(packet)
             if packet.action == 'webui_accounts':
                 host.commit_accounts(packet.key['request_id'], {})
             if packet.action != 'send':
@@ -8532,7 +8537,7 @@ def test_restart_and_stop_are_adjacent_and_theme_colored(browser, width):
                 syncRestartButton();
                 const restart = document.getElementById('dashboard-restart');
                 const stop = document.getElementById('exit');
-                const controls = [...restart.parentElement.children].map(node => node.id);
+                const adjacent = restart.nextElementSibling === stop;
                 const first = restart.getBoundingClientRect(), second = stop.getBoundingClientRect();
                 const styles = getComputedStyle(restart), stopStyles = getComputedStyle(stop);
                 const probe = document.createElement('span');
@@ -8544,17 +8549,15 @@ def test_restart_and_stop_are_adjacent_and_theme_colored(browser, width):
                 const enabled = {color: styles.color, background: styles.backgroundColor, opacity: styles.opacity};
                 state.instance.ready = false;
                 syncRestartButton();
-                return {controls, sameRow: Math.abs(first.top - second.top) < 1, next: first.right <= second.left,
+                return {adjacent, sameRow: Math.abs(first.top - second.top) < 1, next: first.right <= second.left,
                   color: enabled.color, expected, background: enabled.background,
                   stopColor: stopStyles.color, stopBackground: stopStyles.backgroundColor,
                   enabledOpacity: enabled.opacity, disabled: restart.disabled,
                   disabledOpacity: getComputedStyle(restart).opacity,
                   overflow: document.documentElement.scrollWidth > innerWidth};
             ''', theme, mode)
-            assert colors['controls'] == [
-                'check-update', 'dashboard-reload-plugins', 'community-forum', 'dashboard-restart', 'exit',
-            ], (theme, mode, width, colors)
-            assert colors['sameRow'] and colors['next'] and not colors['overflow'], (theme, mode, width, colors)
+            assert colors['adjacent'] and colors['sameRow'] and colors['next'] and not colors['overflow'], (
+                theme, mode, width, colors)
             assert colors['color'] == colors['expected'] != colors['stopColor'], (theme, mode, width, colors)
             assert colors['background'] != colors['stopBackground'], (theme, mode, width, colors)
             assert colors['disabled'] and float(colors['disabledOpacity']) < float(colors['enabledOpacity'])
@@ -8562,6 +8565,627 @@ def test_restart_and_stop_are_adjacent_and_theme_colored(browser, width):
         OlivOSThemes.apply('classic'); OlivOSThemes.setMode('light');
         for (const id of ['dashboard-restart', 'exit']) document.getElementById(id).style.removeProperty('transition');
     ''')
+
+
+@pytest.fixture
+def update_release(navigation_host, monkeypatch):
+    release = SimpleNamespace(channel='latest', tag='1.0.8-beta.1', supported=True, ready=True, receipt=None,
+                              recovery_timeout=1, update_recovery_timeout=120)
+    monkeypatch.setattr(OlivOS.updateAPI, 'update_settings', lambda root: {
+        'channel': release.channel, 'supported': release.supported, 'current_tag': release.tag, 'error': None})
+    monkeypatch.setattr(OlivOS.updateAPI, 'update_identity', lambda: {'tag': release.tag})
+    monkeypatch.setattr(OlivOS.updateAPI, 'update_receipt', lambda: release.receipt)
+    monkeypatch.setattr(olivos_booter, 'runtime_info', lambda: {
+        'ready': release.ready, 'restart_supported': True, 'recovery_timeout': release.recovery_timeout})
+    monkeypatch.setattr(olivos_booter, 'update_recovery_timeout', lambda: release.update_recovery_timeout)
+    return release
+
+
+def update_request(browser, action):
+    packet = browser.host.test_update_requests.get(timeout=5)
+    assert packet.action == action
+    return packet.key
+
+
+def update_event(browser, action, **fields):
+    browser.host.consume(OlivOS.API.Control.packet('send', {'data': dict(fields, action=action)}))
+
+
+def offer_update(browser, **request):
+    update_event(browser, 'update_check_result', **request, status='available', channel='beta',
+                 current_tag='1.0.8-beta.1', candidate_id='beta-offer', tag='1.0.9-beta.1',
+                 install_tag='1.0.9-beta.1')
+
+
+@pytest.mark.browser
+def test_dashboard_update_channel_requires_install_confirmation(update_release, browser):
+    from selenium.webdriver.common.keys import Keys
+
+    set_viewport(browser, 320, 844, mobile_device=True)
+    browser.driver.execute_script("OlivOSI18N.setLanguage('en-US')")
+    browser.wait.until(lambda _: browser.text('#connection') == 'Connected')
+    browser.wait.until(lambda _: 'Channel: Stable' in browser.text('#update-status'))
+    update_event(browser, 'update_check_result', status='available', channel='latest')
+    browser.wait.until(lambda _: browser.text('#update-message') == 'An update is available.')
+    assert not browser.find('#update-dialog').is_displayed()
+    assert browser.host.test_update_requests.empty()
+
+    browser.click('#update-channel-toggle')
+    stable = browser.find('[data-update-channel=latest]')
+    beta = browser.find('[data-update-channel=beta]')
+    assert stable.get_attribute('aria-checked') == 'true'
+    assert beta.get_attribute('aria-checked') == 'false'
+    assert browser.driver.execute_script('''
+        const menu = document.querySelector('#update-channel-menu').getBoundingClientRect();
+        return menu.left >= 0 && menu.right <= innerWidth;
+    ''')
+    stable.send_keys(Keys.ARROW_DOWN)
+    assert browser.driver.switch_to.active_element == beta.raw()
+    beta.send_keys(Keys.ENTER)
+    change = update_request(browser, 'update_channel')
+    assert change.pop('channel') == 'beta'
+    assert 'Channel: Stable' in browser.text('#update-status')
+    update_release.channel = 'beta'
+    offer_update(browser, **change)
+    browser.wait.until(lambda _: browser.find('#update-dialog').is_displayed())
+    assert 'Channel: Beta' in browser.text('#update-status')
+    assert browser.text('#update-from') == '1.0.8-beta.1'
+    assert browser.text('#update-to') == '1.0.9-beta.1'
+    assert browser.text('#update-dialog-channel') == 'Beta'
+    assert browser.text('#update-install') == 'Install and restart'
+    assert browser.host.test_update_requests.empty()
+    update_release.ready = False
+    browser.wait.until(lambda _: not browser.find('#update-install').is_enabled())
+    assert browser.text('#update-initializing') == 'OlivOS is initializing. Try again shortly.'
+    assert browser.host.test_update_requests.empty()
+    update_release.ready = True
+    browser.wait.until(lambda _: browser.find('#update-install').is_enabled())
+    browser.click('#update-cancel')
+    assert not browser.find('#update-dialog').is_displayed()
+    assert browser.host.test_update_requests.empty()
+
+    browser.click('#check-update')
+    check = update_request(browser, 'update_check')
+    assert browser.text('#update-message') == 'Checking for updates…'
+    offer_update(browser, request_id='another-tab', started_at=check['started_at'])
+    browser.wait.until(lambda driver: driver.execute_script(
+        'return state.seenEvents.has(arguments[0])', browser.host.sequence))
+    assert browser.text('#update-message') == 'Checking for updates…'
+    assert not browser.find('#update-dialog').is_displayed()
+    offer_update(browser, **check)
+    browser.click('#update-install')
+    install = update_request(browser, 'update_install')
+    assert install.pop('candidate_id') == 'beta-offer'
+    assert browser.text('#update-message') == 'Requesting update installation…'
+    assert re.fullmatch(r'[0-9a-f]{32}', install['request_id'])
+    # No result event: the authenticated status poll must recover the terminal reason.
+    browser.host.instance_operation = dict(install, operation='update', phase='cancelled', install_status='stale')
+    browser.wait.until(lambda _: browser.text('#update-message') ==
+                       'This update is no longer available to install. Check for updates again.')
+    assert not browser.find('#update-dialog').is_displayed()
+    assert browser.find('#check-update').is_enabled()
+
+
+@pytest.mark.browser
+def test_dashboard_update_channel_switch_discards_only_completed_status(update_release, browser):
+    browser.wait.until(lambda _: '稳定版' in browser.text('#update-status'))
+    browser.click('#check-update')
+    update_event(browser, 'update_check_result', **update_request(browser, 'update_check'),
+                 status='latest', channel='latest')
+    browser.wait.until(lambda _: browser.text('#update-message') == '检查完成，当前已是最新版本。')
+
+    update_release.channel = 'beta'
+    update_event(browser, 'update_check_result', request_id='other-tab', status='ahead', channel='beta')
+    browser.wait.until(lambda _: '测试版' in browser.text('#update-status'))
+    assert '最新版本' not in browser.text('#update-message')
+
+    browser.click('#check-update')
+    request = update_request(browser, 'update_check')
+    update_release.channel = 'latest'
+    update_event(browser, 'update_check_result', request_id='other-tab', status='ahead', channel='latest')
+    browser.wait.until(lambda _: '稳定版' in browser.text('#update-status'))
+    assert browser.text('#update-message') == '正在检查更新…'
+    update_event(browser, 'update_check_result', **request, status='ahead', channel='latest')
+    browser.wait.until(lambda _: '等待所选渠道追上' in browser.text('#update-message'))
+
+
+def confirm_update(browser, release):
+    release.channel = 'beta'
+    browser.click('#check-update')
+    offer_update(browser, **update_request(browser, 'update_check'))
+    browser.click('#update-install')
+    install = update_request(browser, 'update_install')
+    assert install.pop('candidate_id') == 'beta-offer'
+    return install
+
+
+@pytest.mark.browser
+def test_dashboard_update_unsupported_is_a_warning_not_an_error(update_release, browser):
+    warning = '当前运行方式不支持自更新，请按原部署方式升级。'
+    update_release.supported = False
+    for status, message, kind in (
+        ('unsupported', warning, 'WARN'),
+        ('error', '检查更新失败，请检查网络连接或稍后重试。', 'ERROR'),
+    ):
+        browser.click('#check-update')
+        update_event(browser, 'update_check_result', **update_request(browser, 'update_check'),
+                     status=status, channel='latest')
+        browser.wait.until(lambda _: toast_text(browser) == message)
+        assert browser.text('#update-message') == message
+        assert browser.text('#toast-stack .toast:last-child .toast-kind') == kind
+
+    update_release.supported = True
+    install = confirm_update(browser, update_release)
+    update_event(browser, 'instance_lifecycle', data=dict(install, operation='update', phase='cancelled',
+                 install_status='unsupported'))
+    browser.wait.until(lambda _: toast_text(browser) == warning)
+    assert browser.text('#toast-stack .toast:last-child .toast-kind') == 'WARN'
+
+
+@pytest.mark.browser
+def test_dashboard_update_stop_waits_for_confirmation_and_restores_snapshots(update_release, browser):
+    driver = browser.driver
+    set_viewport(browser, 320, 844, mobile_device=True)
+    install = confirm_update(browser, update_release)
+    stop = browser.find('#update-stop')
+    assert not stop.is_displayed()
+    update_event(browser, 'instance_lifecycle', data=dict(install, operation='update', phase='preparing'))
+    update_event(browser, 'update_progress', **install, status='downloading', attempt=1, downloaded=1024, total=2048)
+    browser.wait.until(lambda _: '50%' in browser.text('#update-counts'))
+    for language, label in (('zh-CN', '停止更新'), ('en-US', 'Stop update')):
+        driver.execute_script('OlivOSI18N.setLanguage(arguments[0])', language)
+        assert stop.accessible_name == label and stop.is_enabled()
+        assert driver.execute_script('''
+            const button = document.getElementById('update-stop');
+            const rect = button.getBoundingClientRect();
+            const next = document.getElementById('dashboard-reload-plugins').getBoundingClientRect();
+            return rect.height >= 44 && rect.left >= 0 && rect.right <= next.left &&
+              button.scrollWidth <= button.clientWidth && document.documentElement.scrollWidth <= innerWidth;
+        ''')
+    stop.click()
+    assert update_request(browser, 'update_cancel') == {
+        'request_id': install['request_id'], 'started_at': install['started_at']}
+    assert browser.text('#update-message') == 'Stopping the update…'
+    assert not stop.is_enabled() and not browser.find('#update-download').is_displayed()
+    assert not browser.find('#dashboard-restart').is_enabled()
+    stop.raw().click()
+    update_event(browser, 'instance_lifecycle', data=dict(install, operation='update', phase='cancelling'))
+    update_event(browser, 'update_progress', **install, status='authorizing')
+    browser.wait_plugin_events()
+    assert not stop.is_enabled() and browser.text('#update-message') == 'Stopping the update…'
+    assert browser.host.test_update_requests.empty()
+    driver.refresh()
+    browser.wait.until(lambda _: browser.text('#update-message') == 'Stopping the update…')
+    assert stop.is_displayed() and not stop.is_enabled()
+    assert not browser.find('#check-update').is_enabled()
+    driver.execute_script("OlivOSI18N.setLanguage('zh-CN')")
+    assert browser.text('#update-message') == '正在停止更新…'
+    update_event(browser, 'instance_lifecycle', data=dict(install, operation='update', phase='cancelled',
+                 reason='user_cancelled'))
+    browser.wait.until(lambda _: browser.text('#update-message') == '更新已停止，OlivOS 仍在运行。')
+    assert not stop.is_displayed() and browser.find('#check-update').is_enabled()
+    assert browser.find('#dashboard-restart').is_enabled()
+    assert not driver.execute_script("return document.querySelector('#toast-stack .toast[data-kind=error]')")
+    driver.refresh()
+    browser.wait.until(lambda _: browser.text('#update-message') == '更新已停止，OlivOS 仍在运行。')
+    assert browser.find('#check-update').is_enabled() and not stop.is_displayed()
+
+
+@pytest.mark.browser
+def test_dashboard_update_stop_tray_after_missed_preparing_and_failed_request(update_release, browser, monkeypatch):
+    from aiohttp import web
+
+    host = browser.host
+    install = {'request_id': 'tray-install', 'started_at': time.time()}
+    # 模拟准备事件已从回放窗口淘汰，旁路事件比可恢复的下载快照更新。
+    with host.lock:
+        update_event(browser, 'instance_lifecycle', data=dict(install, operation='update', phase='preparing',
+                     source='tray'))
+        host.streams['events'].pop()
+        update_event(browser, 'update_progress', **install, status='downloading', attempt=1, downloaded=1, total=4)
+        update_event(browser, 'update_install_result', request_id='other', status='busy')
+        update_event(browser, 'update_progress', request_id='other', status='authorizing')
+    browser.wait_plugin_events()
+    browser.wait.until(lambda _: '25%' in browser.text('#update-counts'))
+    assert '托盘发起' in browser.text('#update-details')
+    dispatch_http = host._dispatch_http
+
+    async def reject_cancel(request, body, length):
+        if request.path == '/api/update/cancel':
+            return web.json_response({'error': 'Service unavailable'}, status=503)
+        return await dispatch_http(request, body, length)
+
+    monkeypatch.setattr(host, '_dispatch_http', reject_cancel)
+    browser.click('#update-stop')
+    browser.wait.until(lambda _: 'Service unavailable' in toast_text(browser))
+    assert browser.text('#toast-stack .toast:last-child .toast-kind') == 'ERROR'
+    assert browser.find('#update-stop').is_enabled() and '25%' in browser.text('#update-counts')
+    monkeypatch.setattr(host, '_dispatch_http', dispatch_http)
+    update_event(browser, 'instance_lifecycle', data=dict(install, operation='update', phase='saving'))
+    browser.wait.until(lambda _: '正在保存并重启' in browser.text('#update-message'))
+    browser.click('#update-stop')
+    assert update_request(browser, 'update_cancel') == install
+    update_event(browser, 'instance_lifecycle', data=dict(install, operation='update', phase='cancelled',
+                 reason='user_cancelled'))
+    browser.wait.until(lambda _: browser.text('#update-message') == '更新已停止，OlivOS 仍在运行。')
+    assert browser.find('#dashboard-restart').is_enabled()
+
+
+@pytest.mark.browser
+def test_dashboard_update_stop_loses_race_to_handoff(update_release, browser, monkeypatch):
+    install = confirm_update(browser, update_release)
+    update_event(browser, 'instance_lifecycle', data=dict(install, operation='update', phase='preparing'))
+    host = browser.host
+    dispatch_http = host._dispatch_http
+
+    async def handoff_before_cancel(request, body, length):
+        if request.path == '/api/update/cancel':
+            with host.lock:
+                update_event(browser, 'instance_lifecycle', data=dict(install, operation='update', phase='stopping'))
+                host.streams['events'].pop()
+        return await dispatch_http(request, body, length)
+
+    monkeypatch.setattr(host, '_dispatch_http', handoff_before_cancel)
+    browser.click('#update-stop')
+    browser.wait.until(lambda _: '等待重新连接' in browser.text('#login-error'))
+    assert not browser.find('#token').is_enabled()
+    assert host.test_update_requests.empty()
+
+
+def observe_download_speed(driver):
+    # 记录下载时实际显示的速度，避免慢速 WebDriver 在断流归零之后才读到界面。
+    driver.execute_script('''
+        const label = document.getElementById('update-speed');
+        window.speedSamples = [];
+        const observer = new MutationObserver(() => {
+            if (label.getClientRects().length) window.speedSamples.push(label.textContent);
+        });
+        observer.observe(label, { childList: true });
+    ''')
+
+
+@pytest.mark.browser
+def test_dashboard_update_tray_observer_restores_download_and_recovers(update_release, browser):
+    driver = browser.driver
+    update_release.channel = 'beta'
+    install = {'request_id': 'tray-install', 'started_at': time.time()}
+    start = dict(install, operation='update', phase='preparing', source='tray')
+    update_event(browser, 'instance_lifecycle', data=start)
+    observe_download_speed(driver)
+    update_event(browser, 'update_progress', **install, status='downloading', attempt=1, downloaded=2097152,
+                 total=8388608, speed_bps=1048576, channel='beta', install_tag='preview-3')
+    browser.wait.until(lambda _: '25%' in browser.text('#update-counts'))
+    assert '托盘发起' in browser.text('#update-details') and 'preview-3' in browser.text('#update-details')
+    assert '下载速度：1.0 MiB/s' in driver.execute_script('return window.speedSamples')
+    assert not browser.find('#update-dialog').is_displayed()
+    driver.refresh()
+    browser.wait.until(lambda _: '25%' in browser.text('#update-counts'))
+    assert not browser.find('#check-update').is_enabled()
+    assert not browser.find('#dashboard-restart').is_enabled()
+    assert '托盘发起' in browser.text('#update-details')
+    assert browser.host.test_update_requests.empty()
+    update_event(browser, 'update_progress', **install, status='authorizing')
+    browser.wait.until(lambda _: '这台电脑' in browser.text('#update-message'))
+    assert not browser.find('#update-download').is_displayed()
+    update_event(browser, 'instance_lifecycle', data=dict(install, operation='update', phase='stopping'))
+    browser.wait.until(lambda _: '等待重新连接' in browser.text('#login-error'))
+    assert not browser.find('#token').is_enabled()
+    update_release.receipt = install['request_id']
+    browser.host.instance_id = 'new-after-tray'
+    browser.wait.until(lambda _: '已更新至' in browser.text('#login-error'))
+    assert browser.find('#token').is_enabled()
+
+
+@pytest.mark.browser
+def test_dashboard_update_second_tab_and_remote_prompt(update_release, browser):
+    driver = browser.driver
+    first, url = driver.current_window_handle, driver.current_url
+    driver.switch_to.new_window('tab')
+    second = driver.current_window_handle
+    try:
+        driver.execute_cdp_cmd('Network.enable', {})
+        driver.execute_cdp_cmd('Network.setExtraHTTPHeaders', {'headers': {'X-Forwarded-For': '192.0.2.4'}})
+        driver.get(url)
+        browser.wait.until(lambda _: browser.find('#check-update').is_enabled())
+        driver.switch_to.window(first)
+        update_release.channel = 'beta'
+        browser.click('#check-update')
+        offer_update(browser, **update_request(browser, 'update_check'))
+        browser.wait.until(lambda _: browser.find('#update-dialog').is_displayed())
+        driver.switch_to.window(second)
+        browser.wait.until(lambda _: '可用更新' in browser.text('#update-message'))
+        assert not browser.find('#update-dialog').is_displayed()
+        driver.switch_to.window(first)
+        browser.click('#update-install')
+        install = update_request(browser, 'update_install')
+        assert install.pop('source') == 'webui_local'
+        install.pop('candidate_id')
+        update_event(browser, 'instance_lifecycle', data=dict(install, operation='update', phase='preparing',
+                     source='webui_local'))
+        driver.switch_to.window(second)
+        driver.execute_script("OlivOSI18N.setLanguage('en-US')")
+        set_viewport(browser, 320, 844, mobile_device=True)
+        observe_download_speed(driver)
+        update_event(browser, 'update_progress', **install, status='downloading', attempt=2, downloaded=524288,
+                     total=None, speed_bps=262144, channel='beta', install_tag='preview-3')
+        browser.wait.until(lambda d: 'Download speed: 256.0 KiB/s' in d.execute_script('return window.speedSamples'))
+        details = browser.text('#update-details')
+        assert 'local WebUI' in details and 'Target: preview-3' in details
+        assert 'mirror 1' in browser.text('#update-message')
+        assert 'total size unknown' in browser.text('#update-counts')
+        assert driver.execute_script('return document.documentElement.scrollWidth <= innerWidth')
+        assert not browser.find('#check-update').is_enabled()
+        update_event(browser, 'update_progress', **install, status='authorizing')
+        browser.wait.until(lambda _: 'remote browser' in browser.text('#update-message'))
+        assert browser.text('#update-stop') == 'Stop update' and browser.find('#update-stop').is_enabled()
+        driver.execute_script("OlivOSI18N.setLanguage('zh-CN')")
+        assert '远程浏览器无法代为确认' in browser.text('#update-message')
+        update_event(browser, 'instance_lifecycle', data=dict(install, operation='update', phase='cancelled',
+                     install_status='download_failed'))
+        for tab in (second, first):
+            driver.switch_to.window(tab)
+            browser.wait.until(lambda _: '所有下载地址' in browser.text('#update-message'))
+            assert browser.find('#check-update').is_enabled()
+            assert not browser.find('#update-dialog').is_displayed()
+        assert browser.host.test_update_requests.empty()
+    finally:
+        driver.switch_to.window(second)
+        driver.close()
+        driver.switch_to.window(first)
+
+
+@pytest.mark.browser
+def test_dashboard_update_download_progress_and_mirror_retry(update_release, browser):
+    driver = browser.driver
+    install = confirm_update(browser, update_release)
+    mib = 1024 * 1024
+
+    def progress(status, **fields):
+        update_event(browser, 'update_progress', status=status, **{**install, **fields})
+        browser.wait.until(lambda driver: driver.execute_script(
+            'return state.seenEvents.has(arguments[0])', browser.host.sequence))
+
+    progress('checking')
+    assert browser.text('#update-message') == '正在检查更新信息…'
+    progress('downloading', request_id='another-install', attempt=1, downloaded=1, total=2)
+    assert not browser.find('#update-progress').is_displayed()
+    observe_download_speed(driver)
+    progress('downloading', attempt=1, downloaded=24 * mib, total=64 * mib, speed_bps=2 * mib)
+    assert '下载速度：2.0 MiB/s' in driver.execute_script('return window.speedSamples')
+    assert browser.text('#update-message') == '正在下载更新…'
+    assert browser.text('#update-counts') == '24.0 MiB / 64.0 MiB · 37%'
+    assert driver.execute_script("return document.getElementById('update-progress').position") == 0.375
+    assert not browser.find('#check-update').is_enabled()
+    assert not browser.find('#dashboard-restart').is_enabled()
+    progress('downloading', attempt=1, downloaded=mib, total=64 * mib)
+    progress('checking')
+    assert '37%' in browser.text('#update-counts')
+    progress('extracting')
+    assert browser.text('#update-message') == '正在解压更新…'
+    assert not browser.find('#update-progress').is_displayed()
+
+    # 解压失败后换源，上一镜像的总大小和迟到事件都不能影响新下载。
+    progress('downloading', attempt=2, downloaded=0, total=None)
+    assert '镜像 1' in browser.text('#update-message')
+    assert browser.text('#update-speed') == '正在等待下载速度…'
+    assert browser.text('#update-counts') == '已下载 0 B（总大小未知）'
+    progress('downloading', attempt=2, downloaded=512 * 1024, total=None)
+    progress('downloading', attempt=1, downloaded=64 * mib, total=64 * mib)
+    driver.execute_script("OlivOSI18N.setLanguage('en-US')")
+    set_viewport(browser, 320, 844, mobile_device=True)
+    assert 'mirror 1' in browser.text('#update-message')
+    assert browser.text('#update-counts') == 'Downloaded 512.0 KiB (total size unknown)'
+    assert driver.execute_script('''
+        const bar = document.getElementById('update-progress');
+        const row = document.getElementById('update-download');
+        return bar.position === -1 && bar.clientWidth > 0 && row.scrollWidth <= row.clientWidth;
+    ''')
+    progress('downloading', attempt=2, downloaded=mib, total=4 * mib)
+    assert '25%' in browser.text('#update-counts')
+    progress('downloading', attempt=2, downloaded=5 * mib, total=4 * mib)
+    assert browser.text('#update-counts') == 'Downloaded 5.0 MiB (total size unknown)'
+    assert driver.execute_script("return document.getElementById('update-progress').position") == -1
+    progress('preparing')
+    progress('downloading', attempt=3, downloaded=1, total=2)
+    assert browser.text('#update-message') == 'Preparing to install the update…'
+    assert not browser.find('#update-progress').is_displayed()
+    update_event(browser, 'update_install_result', **install, status='installing', save_timeout=5, recovery_timeout=30)
+    progress('downloading', attempt=4, downloaded=1, total=2)
+    assert 'Saving' in browser.text('#update-message')
+    assert not browser.find('#update-progress').is_displayed()
+    update_event(browser, 'instance_lifecycle', data=dict(install, operation='update', phase='cancelled'))
+    browser.wait.until(lambda _: 'cancelled' in browser.text('#update-message'))
+    progress('checking')
+    assert 'cancelled' in browser.text('#update-message')
+    assert browser.find('#check-update').is_enabled()
+
+    install = confirm_update(browser, update_release)
+    update_event(browser, 'instance_lifecycle', data=dict(install, operation='update', phase='stopping'))
+    browser.wait.until(lambda _: 'Waiting to reconnect' in browser.text('#login-error'))
+    assert not browser.find('#token').is_enabled()
+    assert not browser.find('#shell').is_displayed()
+
+
+@pytest.mark.browser
+def test_dashboard_update_legacy_health_allows_sign_in_without_claiming_success(update_release, browser, monkeypatch):
+    from aiohttp import web
+
+    dispatch_http = browser.host._dispatch_http
+    health = {'status': 'OK', 'instance_id': browser.host.instance_id, 'version': '1.0.8'}
+
+    async def legacy_health(request, body, length):
+        if request.path == '/api/health':
+            return web.json_response(health)
+        return await dispatch_http(request, body, length)
+
+    monkeypatch.setattr(browser.host, '_dispatch_http', legacy_health)
+    install = confirm_update(browser, update_release)
+
+    def still_waiting():
+        since = browser.driver.execute_script('return performance.now()')
+        browser.wait.until(lambda driver: driver.execute_script('''
+            return performance.getEntriesByType('resource').some(entry =>
+                new URL(entry.name).pathname === '/api/health' && entry.startTime > arguments[0]);
+        ''', since))
+        assert browser.find('#login').is_displayed()
+        assert not browser.find('#token').is_enabled()
+        assert not browser.find('#login-form button[type=submit]').is_enabled()
+
+    update_event(browser, 'instance_lifecycle', data=dict(install, operation='update', phase='stopping'))
+    browser.wait.until(lambda _: browser.text('#login-error') == 'OlivOS 正在重启，等待重新连接…')
+    assert not browser.find('#shell').is_displayed()
+    still_waiting()
+    health.update(instance_id='replacement', ready=True)
+    still_waiting()
+    health['update_request_id'] = None
+    del health['ready']
+    still_waiting()
+    del health['update_request_id']
+    browser.wait.until(lambda _: '此版本无法确认更新结果' in browser.text('#login-error'))
+    assert browser.attribute('#login-error', 'data-kind') == 'info'
+    assert browser.find('#token').is_enabled()
+    assert browser.find('#login-form button[type=submit]').is_enabled()
+
+
+@pytest.mark.browser
+def test_dashboard_update_recovery_checks_receipt_and_instance(update_release, browser, monkeypatch):
+    from aiohttp import web
+
+    dispatch_http = browser.host._dispatch_http
+    lose_ack = threading.Event()
+
+    async def lose_install_response(request, body, length):
+        response = await dispatch_http(request, body, length)
+        if request.path == '/api/update/install' and response.status == 202:
+            # The real server accepted the attempt; the proxy never delivered its acknowledgement.
+            await asyncio.to_thread(lose_ack.wait, 6)
+            return web.Response(status=504)
+        return response
+
+    monkeypatch.setattr(browser.host, '_dispatch_http', lose_install_response)
+    driver = browser.driver
+    install = confirm_update(browser, update_release)
+
+    def assert_unchanged_after_health_probe(notice):
+        since = driver.execute_script('return performance.now()')
+        browser.wait.until(lambda driver: driver.execute_script('''
+            return performance.getEntriesByType('resource').some(entry =>
+                new URL(entry.name).pathname === '/api/health' && entry.startTime > arguments[0]);
+        ''', since))
+        assert browser.text('#login-error') == notice
+
+    # Reinstalling the same actual tag still requires a fresh instance. No installing event is delivered.
+    try:
+        update_release.receipt = install['request_id']
+        assert_unchanged_after_health_probe('')
+        assert browser.text('#update-message') == '正在请求安装更新…'
+    finally:
+        lose_ack.set()
+    browser.wait.until(lambda _: browser.text('#update-message') == '未收到安装响应，正在确认更新结果…')
+    assert browser.find('#shell').is_displayed()
+    update_release.ready = False
+    browser.host.instance_id = 'replacement-instance'
+    with browser.host.lock:
+        browser.host.browser_tokens.clear()
+    awaiting_ready = 'OlivOS 正在重启，等待重新连接…'
+    browser.wait.until(lambda _: browser.text('#login-error') == awaiting_ready)
+    assert not browser.find('#login-form button[type=submit]').is_enabled()
+    assert not browser.find('#token').is_enabled()
+    driver.execute_script('''
+        document.getElementById('token').value = 'wrong-password';
+        document.getElementById('login-form').dispatchEvent(new Event('submit', { cancelable: true }));
+    ''')
+    assert_unchanged_after_health_probe(awaiting_ready)
+
+    # 只以新实例和事务回执确认恢复，不比对实际运行的 tag。
+    update_release.ready = True
+    update_release.receipt = None
+    assert_unchanged_after_health_probe(awaiting_ready)
+    update_release.receipt = 'another-update'
+    assert_unchanged_after_health_probe(awaiting_ready)
+    update_release.tag = '1.0.8-beta.1'
+    update_release.receipt = install['request_id']
+    save_timeout = pageAPI.instance_status(browser.host)['save_timeout']
+    driver.execute_script('''
+        const now = performance.now.bind(performance);
+        const offset = arguments[0];
+        performance.now = () => now() + offset;
+    ''', (48 * 60 + save_timeout + update_release.recovery_timeout + 1) * 1000)
+    browser.wait.until(lambda _: browser.text('#login-error') == '已更新至 1.0.8-beta.1，请重新登录。')
+    assert browser.attribute('#login-error', 'role') == 'status'
+    assert browser.find('#token').is_enabled()
+    assert browser.find('#login-form button[type=submit]').is_enabled()
+    assert browser.host.test_update_requests.empty()
+    driver.execute_script('delete performance.now')
+
+
+@pytest.mark.browser
+def test_dashboard_restart_rejection_keeps_in_progress_update(update_release, browser):
+    from selenium.webdriver.support import expected_conditions as ec
+
+    browser.click('#dashboard-restart')
+    browser.wait.until(ec.alert_is_present()).accept()
+    restart = update_request(browser, 'restart_total')
+    active = {'operation': 'update', 'phase': 'preparing', 'started_at': restart['started_at'] - 1}
+    update_event(browser, 'instance_lifecycle', data=active)
+    rejected = {'operation': 'restart', 'phase': 'cancelled', 'reason': 'instance_busy'}
+    update_event(browser, 'instance_lifecycle', data=dict(rejected, started_at=restart['started_at'] + 1))
+    browser.wait.until(lambda driver: driver.execute_script(
+        'return state.seenEvents.has(arguments[0])', browser.host.sequence))
+    assert '请稍后重试' not in toast_text(browser)
+    update_event(browser, 'instance_lifecycle', data=dict(rejected, **restart))
+    browser.wait.until(lambda _: 'OlivOS 正在重启或更新' in toast_text(browser))
+    assert browser.host.instance_operation == active
+    assert not browser.find('#check-update').is_enabled()
+    assert not browser.find('#dashboard-restart').is_enabled()
+
+
+@pytest.mark.browser
+def test_dashboard_update_reports_lifecycle_cancellation_and_recovery_timeout(update_release, browser):
+    install = confirm_update(browser, update_release)
+    update_event(browser, 'update_install_result', **install, status='installing', install_tag=update_release.tag,
+                 save_timeout=20, recovery_timeout=20)
+    browser.wait.until(lambda _: browser.text('#update-message') == '正在保存并重启 OlivOS…')
+    assert not browser.find('#dashboard-restart').is_enabled()
+    update_event(browser, 'instance_lifecycle', data=dict(install, request_id='other-attempt',
+                 operation='update', phase='cancelled', reason='timeout'))
+    browser.wait.until(lambda driver: driver.execute_script(
+        'return state.seenEvents.has(arguments[0])', browser.host.sequence))
+    assert '正在保存并重启' in browser.text('#update-message')
+    update_event(browser, 'instance_lifecycle',
+                 data=dict(install, operation='update', phase='cancelled', reason='timeout'))
+    browser.wait.until(lambda _: browser.text('#update-message') == '保存超时，更新已取消。')
+    assert browser.find('#dashboard-restart').is_enabled()
+
+    install = confirm_update(browser, update_release)
+    update_event(browser, 'update_install_result', **install, status='initializing')
+    browser.wait.until(lambda _: browser.text('#update-message') == 'OlivOS 正在初始化，请稍后重试。')
+
+    install = confirm_update(browser, update_release)
+    update_event(browser, 'update_progress', **install, status='preparing')
+    update_event(browser, 'update_progress', **install, status='authorizing')
+    browser.wait.until(lambda _: '确认 Windows 授权' in browser.text('#update-message'))
+    assert not browser.find('#dashboard-restart').is_enabled()
+    update_event(browser, 'instance_lifecycle', data=dict(install, operation='update', phase='cancelled',
+                 install_status='uac_cancelled'))
+    browser.wait.until(lambda _: '已取消 Windows 授权' in browser.text('#update-message'))
+    assert browser.find('#shell').is_displayed()
+    assert browser.find('#check-update').is_enabled()
+
+    install = confirm_update(browser, update_release)
+    update_event(browser, 'instance_lifecycle', data=dict(install, operation='update', phase='cancelled',
+                 install_status='permission_denied'))
+    browser.wait.until(lambda _: '当前实例仍在运行' in browser.text('#update-message'))
+    assert '.bak' in browser.text('#update-message')
+    assert browser.find('#dashboard-restart').is_enabled()
+
+    install = confirm_update(browser, update_release)
+    update_event(browser, 'update_install_result', **install, status='installing', install_tag=update_release.tag,
+                 save_timeout=0.05, recovery_timeout=0.05)
+    browser.wait.until(lambda _: '.bak' in browser.text('#update-message'))
+    assert '超时' in browser.text('#update-message') and '日志' in browser.text('#update-message')
+    assert browser.find('#shell').is_displayed()
+    assert browser.find('#check-update').is_enabled()
 
 
 @pytest.mark.browser

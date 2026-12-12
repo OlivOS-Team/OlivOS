@@ -36,6 +36,7 @@ jobs:
             freethreaded: false
             build-type: pyinstaller
             debug: false
+            release-platform: windows-x64-gui
 
           - name: OlivOS-Win64-cpy-3-11-cli-release
             enable: true
@@ -46,6 +47,7 @@ jobs:
             freethreaded: false
             build-type: pyinstaller-cli
             debug: false
+            release-platform: windows-x64-cli
 
           - name: OlivOS-Win-arm64-cpy-3-11-cli-release
             enable: true
@@ -56,6 +58,7 @@ jobs:
             freethreaded: false
             build-type: pyinstaller-cli
             debug: false
+            release-platform: windows-arm64-cli
 
           - name: OlivOS-Win-arm64-cpy-3-11-release
             enable: true
@@ -66,6 +69,7 @@ jobs:
             freethreaded: false
             build-type: pyinstaller
             debug: false
+            release-platform: windows-arm64-gui
     with:
       name: ${{ matrix.name }}
       enable: ${{ matrix.enable }}
@@ -76,6 +80,7 @@ jobs:
       freethreaded: ${{ matrix.freethreaded }}
       build-type: ${{ matrix.build-type }}
       debug: ${{ matrix.debug }}
+      release-platform: ${{ matrix.release-platform }}
 
   build-windows:
     needs: all-test-success
@@ -282,6 +287,7 @@ jobs:
             freethreaded: false
             build-type: pyinstaller
             debug: false
+            release-platform: linux-x64-cli
 
           # 公开仓库的 arm64 托管 runner 是免费的（4 vCPU），
           # x86 runner 上装 arm64 的 Python 跑不起来，必须换 arm64 runner。
@@ -300,6 +306,7 @@ jobs:
             freethreaded: false
             build-type: pyinstaller
             debug: false
+            release-platform: linux-arm64-cli
     with:
       name: ${{ matrix.name }}
       enable: ${{ matrix.enable }}
@@ -310,6 +317,7 @@ jobs:
       freethreaded: ${{ matrix.freethreaded }}
       build-type: ${{ matrix.build-type }}
       debug: ${{ matrix.debug }}
+      release-platform: ${{ matrix.release-platform }}
 
   build-linux:
     needs: all-test-success
@@ -389,6 +397,8 @@ jobs:
             freethreaded: false
             build-type: pyinstaller
             debug: false
+            release-platform: macos-x64-cli
+
           - name: OlivOS-MacOS-arm64-cpy-3-11-release
             enable: true
             runs-on: macos-latest
@@ -398,6 +408,7 @@ jobs:
             freethreaded: false
             build-type: pyinstaller
             debug: false
+            release-platform: macos-arm64-cli
     with:
       name: ${{ matrix.name }}
       enable: ${{ matrix.enable }}
@@ -408,6 +419,7 @@ jobs:
       freethreaded: ${{ matrix.freethreaded }}
       build-type: ${{ matrix.build-type }}
       debug: ${{ matrix.debug }}
+      release-platform: ${{ matrix.release-platform }}
 
   build-macos:
     needs: all-test-success
