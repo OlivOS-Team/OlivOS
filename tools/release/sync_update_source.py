@@ -22,6 +22,7 @@ import stat
 import sys
 import tempfile
 import time
+import uuid
 import zipfile
 from pathlib import Path, PurePosixPath
 from urllib.parse import quote, urlsplit
@@ -59,6 +60,13 @@ RETRIES = 3
 COS_TIMEOUT = 60
 UPLOAD_PART_SIZE = 5
 UPLOAD_THREADS = 10
+PROBE_SIZE = 2 * 1024 * 1024
+PROBE_PART_SIZE = 1
+PROBE_THREADS = 2
+MIN_UPLOAD_WAIT = 30 * 60
+MAX_UPLOAD_WAIT = int(5.5 * 60 * 60)
+UPLOAD_ATTEMPTS = 20
+UPLOAD_RETRY_DELAY = 5
 
 VERSION_RE = re.compile(r"^OlivOS_Version\s*=\s*'([^']+)'", re.MULTILINE)
 SVN_RE = re.compile(r'^OlivOS_SVN\s*=\s*(\d+)', re.MULTILINE)
@@ -291,6 +299,34 @@ def release_asset_url(tag, asset):
     return GITHUB_RELEASE + quote(tag, safe='') + '/' + quote(asset, safe='')
 
 
+class UploadBudget(object):
+    '''按探测速率和实际进度动态计算上传等待预算。'''
+
+    def __init__(self, total_bytes, probe_rate):
+        now = time.monotonic()
+        estimated = max(total_bytes, 1) / max(probe_rate, 1.0)
+        wait = min(MAX_UPLOAD_WAIT, max(MIN_UPLOAD_WAIT, estimated * 2))
+        self.start = now
+        self.total_bytes = max(total_bytes, 1)
+        self.deadline = now + wait
+        self.max_deadline = now + MAX_UPLOAD_WAIT
+
+    def extend(self, done):
+        if done <= 0:
+            return
+        elapsed = max(time.monotonic() - self.start, 0.001)
+        rate = done / elapsed
+        remaining = max(self.total_bytes - done, 0)
+        candidate = time.monotonic() + (remaining / max(rate, 1.0)) * 2
+        self.deadline = min(self.max_deadline, max(self.deadline, candidate))
+
+    def expired(self):
+        return time.monotonic() >= self.deadline
+
+    def minutes_left(self):
+        return max(0.0, self.deadline - time.monotonic()) / 60.0
+
+
 class Publisher(object):
     def put(self, name, path):
         raise NotImplementedError
@@ -325,12 +361,49 @@ class CosPublisher(Publisher):
         )
         self.client = CosS3Client(config)
 
-    def put(self, name, path):
+    def probe(self):
+        '''上传 2MB 分片探测对象，测量上传速率并清理。'''
+        key = self.prefix + '/.probe-' + uuid.uuid4().hex
+        probe_path = None
+        try:
+            with tempfile.NamedTemporaryFile(prefix='olivos-cos-probe-', delete=False) as stream:
+                stream.write(b'\0' * PROBE_SIZE)
+                probe_path = Path(stream.name)
+            started = time.monotonic()
+            self.client.upload_file(
+                Bucket=COS_BUCKET,
+                Key=key,
+                LocalFilePath=str(probe_path),
+                PartSize=PROBE_PART_SIZE,
+                MAXThread=PROBE_THREADS,
+                EnableMD5=True,
+                ContentType='application/octet-stream',
+                CacheControl='no-store',
+            )
+            elapsed = max(time.monotonic() - started, 0.001)
+        finally:
+            if probe_path is not None:
+                try:
+                    probe_path.unlink()
+                except OSError:
+                    pass
+            try:
+                self.client.delete_object(Bucket=COS_BUCKET, Key=key)
+            except Exception as error:
+                log('probe cleanup failed: %s' % error)
+        rate = PROBE_SIZE / elapsed
+        log('upload probe: %.2f MB/s (%d bytes in %.1fs)' % (
+            rate / 1024 / 1024, PROBE_SIZE, elapsed))
+        return max(rate, 1.0)
+
+    def put(self, name, path, budget=None, uploaded_before=0):
         key = self.prefix + '/' + name
         log('upload %s ...' % name)
         milestone = [0]
 
         def progress(done, total):
+            if budget is not None:
+                budget.extend(uploaded_before + done)
             percent = int(done * 100 / total) if total else 100
             for point in (25, 50, 75, 100):
                 if percent >= point > milestone[0]:
@@ -383,6 +456,7 @@ def run(args):
     log('manifest: %s' % manifest_path)
 
     publisher = None
+    probe_rate = None
     if not args.dry_run:
         publisher = CosPublisher(args.channel)
         for key in PLATFORM_KEYS:
@@ -390,6 +464,7 @@ def run(args):
             expected = publisher.public_url(item['asset'])
             if item['url'] != expected:
                 raise SyncError('%s.url 与发布目标不一致: %s != %s' % (key, item['url'], expected))
+        probe_rate = publisher.probe()
 
     with tempfile.TemporaryDirectory(prefix='olivos-update-sync-') as temporary:
         temporary = Path(temporary)
@@ -418,8 +493,26 @@ def run(args):
             ])
             return 0
 
+        total_bytes = sum(path.stat().st_size for _, _, path in downloaded)
+        budget = UploadBudget(total_bytes, probe_rate)
+        log('upload budget: %.1f min (probe %.2f MB/s, total %.1f MB)' % (
+            budget.minutes_left(), probe_rate / 1024 / 1024, total_bytes / 1024 / 1024))
+        uploaded_before = 0
         for key, asset, path in downloaded:
-            publisher.put(asset, path)
+            attempts = 0
+            while True:
+                attempts += 1
+                try:
+                    publisher.put(asset, path, budget, uploaded_before)
+                    break
+                except Exception as error:
+                    if attempts >= UPLOAD_ATTEMPTS or budget.expired():
+                        raise
+                    delay = min(60, UPLOAD_RETRY_DELAY * attempts)
+                    log('upload %s retry %d/%d after %ds: %s: %s' % (
+                        asset, attempts, UPLOAD_ATTEMPTS, delay, type(error).__name__, error))
+                    time.sleep(delay)
+            uploaded_before += path.stat().st_size
             log('synced %s (%s)' % (asset, key))
 
     log('result=success')

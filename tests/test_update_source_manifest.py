@@ -228,3 +228,45 @@ def test_cos_publisher_uses_multipart_upload(monkeypatch, tmp_path):
     assert callable(call['progress_callback'])
     assert configs[0]['Timeout'] == sync_update_source.COS_TIMEOUT
     assert configs[0]['Domain'] == 'cos.example.test'
+
+
+def test_upload_budget_uses_probe_rate_and_caps():
+    fast = sync_update_source.UploadBudget(100 * 1024 * 1024, 10 * 1024 * 1024)
+    assert sync_update_source.MIN_UPLOAD_WAIT <= fast.deadline - fast.start <= sync_update_source.MAX_UPLOAD_WAIT
+    slow = sync_update_source.UploadBudget(100 * 1024 * 1024, 1)
+    assert slow.deadline - slow.start == sync_update_source.MAX_UPLOAD_WAIT
+    slow.extend(50 * 1024 * 1024)
+    assert slow.deadline <= slow.max_deadline
+
+
+def test_cos_publisher_probe_uploads_and_cleans(monkeypatch):
+    uploads = []
+    deletes = []
+
+    class Client(object):
+        def upload_file(self, **kwargs):
+            uploads.append(kwargs)
+            return {'ETag': 'probe-etag'}
+
+        def delete_object(self, **kwargs):
+            deletes.append(kwargs)
+            return {}
+
+    monkeypatch.setenv('COS_SECRET_ID', 'fixture-id')
+    monkeypatch.setenv('COS_SECRET_KEY', 'fixture-key')
+    monkeypatch.delenv('OLIVOS_COS_DOMAIN', raising=False)
+    monkeypatch.setitem(sys.modules, 'qcloud_cos', SimpleNamespace(
+        CosConfig=lambda **kwargs: kwargs,
+        CosS3Client=lambda config: Client(),
+    ))
+    publisher = sync_update_source.CosPublisher('beta')
+    rate = publisher.probe()
+
+    call = uploads[0]
+    assert call['Key'].startswith('beta/.probe-')
+    assert call['PartSize'] == sync_update_source.PROBE_PART_SIZE
+    assert call['MAXThread'] == sync_update_source.PROBE_THREADS
+    assert call['ContentType'] == 'application/octet-stream'
+    assert call['CacheControl'] == 'no-store'
+    assert deletes[0]['Key'] == call['Key']
+    assert rate > 0
