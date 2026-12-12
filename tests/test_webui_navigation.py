@@ -314,6 +314,16 @@ def toast_text(browser):
         "return [...document.querySelectorAll('#toast-stack .toast-message')].at(-1)?.textContent || ''")
 
 
+def wait_for_toast_kind(browser, message):
+    # 正文写入 DOM 时入场动画可能仍完全透明。一次读取同一条可见通知，避免两次查询命中不同帧。
+    return browser.wait.until(lambda driver: driver.execute_script('''
+        const toast = document.querySelector('#toast-stack .toast:last-child');
+        if (!toast || toast.querySelector('.toast-message').innerText !== arguments[0]) return null;
+        const label = toast.querySelector('.toast-kind');
+        return label.checkVisibility({opacityProperty: true, visibilityProperty: true}) ? label.innerText : null;
+    ''', message))
+
+
 def set_viewport(browser, width, height, *, mobile_device=False):
     """切换视口，并等侧边栏完成移动端/桌面端模式同步。
 
@@ -8710,16 +8720,14 @@ def test_dashboard_update_unsupported_is_a_warning_not_an_error(update_release, 
         browser.click('#check-update')
         update_event(browser, 'update_check_result', **update_request(browser, 'update_check'),
                      status=status, channel='latest')
-        browser.wait.until(lambda _: toast_text(browser) == message)
+        assert wait_for_toast_kind(browser, message) == kind
         assert browser.text('#update-message') == message
-        assert browser.text('#toast-stack .toast:last-child .toast-kind') == kind
 
     update_release.supported = True
     install = confirm_update(browser, update_release)
     update_event(browser, 'instance_lifecycle', data=dict(install, operation='update', phase='cancelled',
                  install_status='unsupported'))
-    browser.wait.until(lambda _: toast_text(browser) == warning)
-    assert browser.text('#toast-stack .toast:last-child .toast-kind') == 'WARN'
+    assert wait_for_toast_kind(browser, warning) == 'WARN'
 
 
 @pytest.mark.browser
@@ -8797,8 +8805,7 @@ def test_dashboard_update_stop_tray_after_missed_preparing_and_failed_request(up
 
     monkeypatch.setattr(host, '_dispatch_http', reject_cancel)
     browser.click('#update-stop')
-    browser.wait.until(lambda _: 'Service unavailable' in toast_text(browser))
-    assert browser.text('#toast-stack .toast:last-child .toast-kind') == 'ERROR'
+    assert wait_for_toast_kind(browser, '无法确认停止更新的请求：Service unavailable') == 'ERROR'
     assert browser.find('#update-stop').is_enabled() and '25%' in browser.text('#update-counts')
     monkeypatch.setattr(host, '_dispatch_http', dispatch_http)
     update_event(browser, 'instance_lifecycle', data=dict(install, operation='update', phase='saving'))
