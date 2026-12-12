@@ -263,7 +263,7 @@ def test_cos_publisher_probe_uploads_and_cleans(monkeypatch):
     rate = publisher.probe()
 
     call = uploads[0]
-    assert call['Key'].startswith('beta/.probe-')
+    assert call['Key'] == 'beta/.probe'
     assert call['PartSize'] == sync_update_source.PROBE_PART_SIZE
     assert call['MAXThread'] == sync_update_source.PROBE_THREADS
     assert call['ContentType'] == 'application/octet-stream'

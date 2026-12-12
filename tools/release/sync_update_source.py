@@ -22,7 +22,6 @@ import stat
 import sys
 import tempfile
 import time
-import uuid
 import zipfile
 from pathlib import Path, PurePosixPath
 from urllib.parse import quote, urlsplit
@@ -362,8 +361,8 @@ class CosPublisher(Publisher):
         self.client = CosS3Client(config)
 
     def probe(self):
-        '''上传 2MB 分片探测对象，测量上传速率并清理。'''
-        key = self.prefix + '/.probe-' + uuid.uuid4().hex
+        '''上传 2MB 分片探测对象，测量上传速率并清理；固定文件名覆盖上一次探测。'''
+        key = self.prefix + '/.probe'
         probe_path = None
         try:
             with tempfile.NamedTemporaryFile(prefix='olivos-cos-probe-', delete=False) as stream:

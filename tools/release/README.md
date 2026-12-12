@@ -106,8 +106,8 @@ CI 不部署远端 JSON，需要开发者手动上传。
 - 建议最小权限子账号只允许 `latest/`、`beta/` 写入；分片上传还需要
   `CreateMultipartUpload`、`UploadPart`、`CompleteMultipartUpload`、`AbortMultipartUpload`、
   `ListMultipartUploads` 权限；探测对象清理需要 `DeleteObject`；
-- 上传前先上传一个 2MB 分片探测对象 `<channel>/.probe-<uuid>`，成功后删除；探测失败会直接失败，
-  不会继续下载/上传资产；
+- 上传前先上传一个 2MB 分片探测对象 `<channel>/.probe`（固定文件名，覆盖上一次探测，内容可不同），
+  成功后删除；探测失败会直接失败，不会继续下载/上传资产；
 - 上传使用分片并发（5MB/10 线程），`CosConfig` 超时 60 秒；上传前和每 25% 输出进度日志；
 - 上传等待预算按 `2MB 探测速率 + 资产总大小` 计算，范围 30 分钟到 5.5 小时；上传过程中按实际
   进度延长，失败按退避重试最多 20 次；job timeout 6 小时是最终硬上限；
