@@ -238,9 +238,9 @@ def test_cos_publisher_uses_multipart_upload(monkeypatch, tmp_path):
 
 def test_upload_budget_uses_probe_rate_and_caps():
     fast = sync_update_source.UploadBudget(100 * 1024 * 1024, 10 * 1024 * 1024)
-    assert sync_update_source.MIN_UPLOAD_WAIT <= fast.deadline - fast.start <= sync_update_source.MAX_UPLOAD_WAIT
+    assert fast.deadline - fast.start == pytest.approx(sync_update_source.MIN_UPLOAD_WAIT)
     slow = sync_update_source.UploadBudget(100 * 1024 * 1024, 1)
-    assert slow.deadline - slow.start == sync_update_source.MAX_UPLOAD_WAIT
+    assert slow.deadline - slow.start == pytest.approx(sync_update_source.MAX_UPLOAD_WAIT)
     slow.extend(50 * 1024 * 1024)
     assert slow.deadline <= slow.max_deadline
 
