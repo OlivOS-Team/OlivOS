@@ -37,8 +37,8 @@ from OlivOS.core.L10N import L10NAPI
 
 
 DATABASE_SVN = 1
-# 建表可能包含多次磁盘同步，不能用单次读写的超时限制整个批次。
-_SCHEMA_TIMEOUT = 10
+# 首次建表与版本迁移在慢磁盘（CI、机械盘、杀毒扫描）上可能远超单次操作预算
+DATABASE_INIT_TIMEOUT = 30
 DATABASE_PATH = os.path.join(".", "plugin", "conf", "UserConfAll.db")
 DATABASE_SQL = {
     # CREATE
@@ -145,9 +145,10 @@ class DataBaseAPI:
             self.cur.close()
             self.conn.commit()
 
-    def __init__(self, proc_log, max_thread=None, timeout=1):
+    def __init__(self, proc_log, max_thread=None, timeout=1, init_timeout=DATABASE_INIT_TIMEOUT):
         self.proc_log = proc_log
         self.timeout = timeout
+        self.init_timeout = max(timeout, init_timeout)
         self.cache = {}
         self.namespace_list = []
         self._thread_pool = PoolExecutor(max_thread, initializer=self.__init_thread)
@@ -189,13 +190,13 @@ class DataBaseAPI:
             DATABASE_SQL["select.master.namespace"],
             DATABASE_SQL["pragma.get.version"],
         ]
-        res = self._execmany(sql_list)
+        res = self._execmany(sql_list, timeout=self.init_timeout)
         namespace_sql = res[DATABASE_SQL["select.master.namespace"]]
         svn = res[DATABASE_SQL["pragma.get.version"]][0][0]
         if svn != DATABASE_SVN:
             if svn == 0:
                 # svn 不存在，为新建的sqlite数据库
-                self._execmany([DATABASE_SQL["pragma.set.version"].format(ver=DATABASE_SVN)])
+                self._exec(DATABASE_SQL["pragma.set.version"].format(ver=DATABASE_SVN), timeout=self.init_timeout)
             else:
                 self.proc_log(3, L10NAPI.t('User database version mismatch: database {0}, OlivOS requires {1}', svn, DATABASE_SVN))  # noqa: E501
         for i in namespace_sql:
@@ -217,28 +218,30 @@ class DataBaseAPI:
             DATABASE_SQL["create.trigger.namespace"].format(namespace_hash=namespace_hash),
             (DATABASE_SQL["insert.table_master"], {"hash_namespace": namespace_hash, "str_namespace": namespace})
         ]
-        self._execmany(sql_list)
+        self._execmany(sql_list, timeout=self.init_timeout)
         self.namespace_list.append(namespace)
         return True
 
-    def _execmany(self, sql_list):
+    def _execmany(self, sql_list, timeout=None):
         """
-        执行初始化数据库和插件命名空间的 SQL 批次。
+        低层次接口函数，一次性运行多个 sql 指令
         """
         r = self._thread_pool.submit(self.__run_sql_thread, sql_list)
-        return r.result(max(self.timeout, _SCHEMA_TIMEOUT))
+        return r.result(self.timeout if timeout is None else timeout)
 
-    def _exec(self, sql, param=None):
+    def _exec(self, sql, param=None, timeout=None):
         """
         低层次接口函数，直接运行对应的 sql 指令，完成数据库操作
         """
         # self.proc_log(0, f"{sql}, {param}")
+        if timeout is None:
+            timeout = self.timeout
         if param is None:
             r = self._thread_pool.submit(self.__run_sql_thread, [sql,])
-            return r.result(self.timeout)[sql]
+            return r.result(timeout)[sql]
         else:
             r = self._thread_pool.submit(self.__run_sql_thread, [(sql, param)])
-            return r.result(self.timeout)[str((sql, param))]
+            return r.result(timeout)[str((sql, param))]
         # else:
         #     return r
 

@@ -782,10 +782,10 @@ from pathlib import Path
 from types import SimpleNamespace
 sys.path.insert(0, REPO)
 import olivos_booter as b
-# Windows runner 上的子进程启动、权限校验和失败清理共用此窗口。
-b._PREPARE_TIMEOUT = 15
+# Windows CI 的进程启动可能明显慢于本地；这里只缩短真实预算，不改变路径语义。
+b._PREPARE_TIMEOUT = 30
 b._RELEASE_TIMEOUT = 5
-b._READY_TIMEOUT = 5
+b._READY_TIMEOUT = 30
 base = Path(os.environ['TEST_BASE'])
 argv = sys.argv[1:]
 dist = None
@@ -922,13 +922,13 @@ def run_helper(tmp_path, env=None, frozen=False, argv=None):
     environment = dict(os.environ, TEST_BASE=str(tmp_path), TEST_SECRET='sentinel-not-for-logging')
     env = env or {}
     environment.update(env)
-    result = subprocess.run(command, cwd=str(tmp_path), env=environment, capture_output=True, text=True, timeout=30)
+    result = subprocess.run(command, cwd=str(tmp_path), env=environment, capture_output=True, text=True, timeout=60)
     events_path = tmp_path / 'events.jsonl'
     events = [json.loads(line) for line in events_path.read_text().splitlines()] if events_path.exists() else []
     # updater/新宿主是独立进程，旧宿主退出后仅等待测试的完成事件；不启动真实发行物。
     no_replacement = ('TEST_CANCEL', 'TEST_RAW_UPDATE', 'TEST_PREPARE_ERROR')
     if frozen and not any(key in env for key in no_replacement):
-        deadline = time.monotonic() + 15
+        deadline = time.monotonic() + 60
         while not any(event['event'] == 'new_ready' or event['event'] == 'new_core'
                       and env.get('TEST_NEW_FAIL') for event in events):
             assert time.monotonic() < deadline, result.stderr

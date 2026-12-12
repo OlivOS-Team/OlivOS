@@ -97,6 +97,34 @@ python tools/release/sync_update_source.py \
 
 CI 不部署远端 JSON，需要开发者手动上传。
 
+## 服务器定时同步
+
+服务器可以只跟踪 GitHub main 的 manifest，不依赖 tag checkout，也不校验代码版本：
+
+```bash
+python tools/release/sync_update_source.py \
+  --channel beta \
+  --follow-manifest \
+  --state /var/lib/olivos-sync/beta.state.json
+```
+
+- 默认通过 GitHub API 读取 main 的 `<channel>.json`（`contents` + `ref=main`），不依赖 tag checkout；
+- 使用 manifest 中的 `tag` 下载该 release 的资产，不检查 `OlivOS_Version`、`OlivOS_SVN`、
+  `tag.startswith(version)` 或 release 的 prerelease 状态；
+- 仍然校验 manifest 结构、channel、release 存在且不是 draft、资产齐全、zip 内容和 COS 地址；
+- `--manifest-url` 指定其他 manifest URL；`--manifest` 可指定本地文件；优先级为 URL > 本地 > 默认 main；
+- `--state` 记录成功同步的 tag，相同 tag 跳过上传；`--force` 强制重跑；`--dry-run` 不写 state；
+- `--tag` 在 follow 模式下被忽略，实际使用 manifest 中的 tag。
+
+每日 cron 示例：
+
+```cron
+0 2 * * * olivos-sync /srv/olivos-sync/run.sh latest
+10 2 * * * olivos-sync /srv/olivos-sync/run.sh beta
+```
+
+`run.sh` 负责加载 COS/GitHub 凭据、切换目录和加 `flock`，然后调用上面的命令。
+
 ## COS
 
 - Bucket：`olivos-update-1253866028`
@@ -118,8 +146,8 @@ CI 不部署远端 JSON，需要开发者手动上传。
 - 上传对象设置 `Content-Type: application/zip` 和 `Cache-Control: no-cache`；
 - 如果 CDN 有独立缓存，上传后刷新对应前缀。
 
-如果探测或上传仍然失败，优先改用中国区 self-hosted runner、原服务器执行，或给 COS 配置
-全球加速域名；单纯调大 job timeout 不能解决跨区带宽或连接问题。
+如果探测或上传仍然失败，优先改用服务器定时同步（`--follow-manifest`）、中国区 self-hosted
+runner，或给 COS 配置全球加速域名；单纯调大 job timeout 不能解决跨区带宽或连接问题。
 
 旧同步脚本中的 COS 密钥如果曾经泄露，必须先轮换再配置 GitHub secrets。
 

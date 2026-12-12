@@ -33,6 +33,7 @@ ROOT = Path(__file__).resolve().parents[2]
 GITHUB_REPO = 'OlivOS-Team/OlivOS'
 GITHUB_API = 'https://api.github.com/repos/' + GITHUB_REPO
 GITHUB_RELEASE = 'https://github.com/' + GITHUB_REPO + '/releases/download/'
+GITHUB_CONTENTS = GITHUB_API + '/contents/'
 
 COS_BUCKET = 'olivos-update-1253866028'
 COS_REGION = 'ap-shanghai'
@@ -107,7 +108,7 @@ def api_json(url):
     raise SyncError('GitHub API 请求失败: %s (%s)' % (url, last_error)) from None
 
 
-def resolve_release(tag):
+def resolve_release(tag, require_published=False):
     if tag == 'latest':
         url = GITHUB_API + '/releases/latest'
     else:
@@ -118,6 +119,8 @@ def resolve_release(tag):
     tag_name = payload.get('tag_name')
     if not isinstance(tag_name, str) or not tag_name:
         raise SyncError('GitHub release 缺少 tag_name')
+    if require_published and payload.get('draft'):
+        raise SyncError('GitHub release 仍是 draft: ' + tag_name)
     assets = {
         item.get('name')
         for item in payload.get('assets', [])
@@ -205,6 +208,89 @@ def load_manifest(path):
     return parse_manifest(data)
 
 
+def load_main_manifest(channel):
+    url = GITHUB_CONTENTS + channel + '.json?ref=main'
+    last_error = None
+    for attempt in range(RETRIES):
+        try:
+            response = SESSION.get(url, timeout=TIMEOUT, headers={
+                'Accept': 'application/vnd.github.raw',
+                'Cache-Control': 'no-cache',
+            })
+            if response.status_code == 404:
+                raise SyncError('manifest 不存在: ' + url)
+            response.raise_for_status()
+            return parse_manifest(response.json())
+        except SyncError:
+            raise
+        except (requests.RequestException, ValueError) as error:
+            last_error = error
+            if attempt + 1 == RETRIES:
+                break
+            time.sleep(1 + attempt)
+    raise SyncError('manifest 请求失败: %s (%s)' % (url, last_error)) from None
+
+
+def load_manifest_url(url):
+    parsed = urlsplit(url)
+    if parsed.scheme != 'https' or not parsed.hostname or parsed.username or parsed.password:
+        raise SyncError('manifest URL 必须是 https 且不能包含凭据')
+    last_error = None
+    for attempt in range(RETRIES):
+        try:
+            response = requests.get(url, timeout=TIMEOUT, headers={
+                'User-Agent': SESSION.headers.get('User-Agent', 'OlivOS-update-source-sync/1.0'),
+                'Cache-Control': 'no-cache',
+            })
+            if response.status_code == 404:
+                raise SyncError('manifest 不存在: ' + url)
+            response.raise_for_status()
+            if urlsplit(response.url).scheme != 'https':
+                raise SyncError('manifest 发生了非 https 跳转: ' + response.url)
+            return parse_manifest(response.json())
+        except SyncError:
+            raise
+        except (requests.RequestException, ValueError) as error:
+            last_error = error
+            if attempt + 1 == RETRIES:
+                break
+            time.sleep(1 + attempt)
+    raise SyncError('manifest 请求失败: %s (%s)' % (url, last_error)) from None
+
+
+def load_follow_manifest(args):
+    if args.manifest_url:
+        return load_manifest_url(args.manifest_url), args.manifest_url
+    if args.manifest:
+        path = Path(args.manifest)
+        return load_manifest(path), str(path)
+    url = GITHUB_CONTENTS + args.channel + '.json?ref=main'
+    return load_main_manifest(args.channel), url
+
+
+def load_state(path):
+    try:
+        data = json.loads(Path(path).read_text(encoding='utf-8'))
+    except (OSError, UnicodeError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def write_state(path, manifest, release_tag):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    data = {
+        'channel': manifest['channel'],
+        'tag': release_tag,
+        'version': manifest['version'],
+        'svn': manifest['svn'],
+        'synced_at': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
+    }
+    temporary = path.with_name('.' + path.name + '.tmp')
+    temporary.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    os.replace(temporary, path)
+
+
 def check_release(manifest, release_tag, prerelease, release_assets, code_version, code_svn):
     channel = manifest['channel']
     tag = manifest['tag']
@@ -220,6 +306,16 @@ def check_release(manifest, release_tag, prerelease, release_assets, code_versio
         raise SkipSync('预发布 release 不能使用 latest manifest')
     if channel == 'beta' and not prerelease:
         raise SkipSync('正式 release 不能使用 beta manifest')
+    missing = sorted({item['asset'] for item in manifest['platforms'].values()} - release_assets)
+    if missing:
+        raise SyncError('release 缺少资产: ' + ', '.join(missing))
+
+
+def check_follow_release(manifest, release_tag, release_assets):
+    '''follow 模式：只确认 release 与 manifest tag 一致、资产齐全，不校验代码版本。'''
+    if release_tag != manifest['tag']:
+        raise SyncError('GitHub release tag %s 与 manifest tag %s 不一致' % (
+            release_tag, manifest['tag']))
     missing = sorted({item['asset'] for item in manifest['platforms'].values()} - release_assets)
     if missing:
         raise SyncError('release 缺少资产: ' + ', '.join(missing))
@@ -444,15 +540,46 @@ def write_summary(lines):
 
 
 def run(args):
-    code_version, code_svn = read_code_version()
-    manifest_path = Path(args.manifest) if args.manifest else ROOT / (args.channel + '.json')
-    manifest = load_manifest(manifest_path)
-    if manifest['channel'] != args.channel:
-        raise SyncError('manifest channel %s 与 --channel %s 不一致' % (manifest['channel'], args.channel))
-    release_tag, prerelease, release_assets = resolve_release(args.tag)
-    check_release(manifest, release_tag, prerelease, release_assets, code_version, code_svn)
-    log('release: %s (%s)' % (release_tag, 'prerelease' if prerelease else 'stable'))
-    log('manifest: %s' % manifest_path)
+    if args.follow_manifest:
+        manifest, manifest_source = load_follow_manifest(args)
+        if manifest['channel'] != args.channel:
+            raise SyncError('manifest channel %s 与 --channel %s 不一致' % (manifest['channel'], args.channel))
+        log('manifest: %s' % manifest_source)
+        log('follow-manifest: 使用 manifest tag %s' % manifest['tag'])
+        if args.tag != 'latest':
+            log('follow-manifest: 忽略 --tag %s' % args.tag)
+
+        if args.state and not args.force and not args.dry_run:
+            state = load_state(args.state)
+            if state.get('tag') == manifest['tag'] and state.get('channel') == args.channel:
+                log('state: %s 已同步，跳过' % manifest['tag'])
+                log('result=skipped')
+                set_output('result', 'skipped')
+                set_output('tag', manifest['tag'])
+                write_summary([
+                    '## Update source skipped',
+                    '',
+                    '- release: `%s`' % manifest['tag'],
+                    '- channel: `%s`' % args.channel,
+                    '- reason: state 中已有同 tag 记录',
+                    '- result: skipped',
+                ])
+                return 0
+
+        release_tag, prerelease, release_assets = resolve_release(
+            manifest['tag'], require_published=True)
+        check_follow_release(manifest, release_tag, release_assets)
+        log('release: %s (%s)' % (release_tag, 'prerelease' if prerelease else 'stable'))
+    else:
+        code_version, code_svn = read_code_version()
+        manifest_path = Path(args.manifest) if args.manifest else ROOT / (args.channel + '.json')
+        manifest = load_manifest(manifest_path)
+        if manifest['channel'] != args.channel:
+            raise SyncError('manifest channel %s 与 --channel %s 不一致' % (manifest['channel'], args.channel))
+        release_tag, prerelease, release_assets = resolve_release(args.tag)
+        check_release(manifest, release_tag, prerelease, release_assets, code_version, code_svn)
+        log('release: %s (%s)' % (release_tag, 'prerelease' if prerelease else 'stable'))
+        log('manifest: %s' % manifest_path)
 
     publisher = None
     probe_rate = None
@@ -514,6 +641,12 @@ def run(args):
             uploaded_before += path.stat().st_size
             log('synced %s (%s)' % (asset, key))
 
+    if args.follow_manifest and args.state:
+        try:
+            write_state(args.state, manifest, release_tag)
+        except OSError as error:
+            log('state write failed: %s' % error)
+
     log('result=success')
     set_output('result', 'success')
     set_output('tag', release_tag)
@@ -531,11 +664,18 @@ def run(args):
 def main(argv=None):
     parser = argparse.ArgumentParser(description='校验并同步 OlivOS 更新源构建产物到 COS')
     parser.add_argument('--channel', required=True, choices=('latest', 'beta'), help='发布渠道')
-    parser.add_argument('--tag', default='latest', help='release tag；默认 latest')
+    parser.add_argument('--tag', default='latest', help='release tag；默认 latest；--follow-manifest 时忽略')
     parser.add_argument('--manifest', help='manifest 路径；默认仓库根目录 <channel>.json')
+    parser.add_argument('--follow-manifest', action='store_true',
+                        help='按 GitHub main 的 <channel>.json 同步，使用 manifest 中的 tag，不校验代码版本')
+    parser.add_argument('--manifest-url', help='follow 模式的 manifest URL；默认 GitHub main 的 <channel>.json')
+    parser.add_argument('--state', help='follow 模式的状态文件；相同 tag 跳过上传')
+    parser.add_argument('--force', action='store_true', help='忽略 state，强制重新上传')
     parser.add_argument('--dry-run', action='store_true', help='只下载/校验，不写 COS')
     parser.add_argument('--debug', action='store_true', help='失败时显示异常堆栈')
     args = parser.parse_args(argv)
+    if not args.follow_manifest and (args.manifest_url or args.state or args.force):
+        parser.error('--manifest-url/--state/--force 只能与 --follow-manifest 一起使用')
     try:
         return run(args)
     except SkipSync as error:
