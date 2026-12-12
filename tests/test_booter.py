@@ -18,6 +18,9 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 import olivos_booter as booter  # noqa: E402
 
+NEW_IDENTITY = {'tag': '1.0.9-beta.10', 'svn': 308, 'platform': 'windows-x64-gui'}
+UPDATE_REQUEST_ID = '9' * 32
+
 
 @pytest.fixture(autouse=True)
 def isolated_installation(tmp_path, monkeypatch):
@@ -48,10 +51,13 @@ def core(tmp_path, monkeypatch):
             shutil.rmtree(root)
 
 
-def candidate():
+def candidate(*, executable=False):
     directory = Path(booter.new_update_directory())
-    path = directory / 'new.exe'
-    path.write_bytes(b'new')
+    path = directory / 'OlivOS.exe'
+    if executable and os.name == 'nt':
+        shutil.copyfile(sys.executable, path)
+    else:
+        path.write_bytes(b'new')
     return path
 
 
@@ -281,21 +287,24 @@ def test_prepare_requires_ready_and_does_not_exit(core):
     with pytest.raises(booter.BooterError, match='report ready'):
         booter.prepare_update(path)
     assert booter._CONTEXT['pending'] is None
+    assert not path.parent.exists()
     assert core.target.read_bytes() == b'old'
 
 
 @pytest.mark.parametrize('invalid,exception,expected', [
-    ('missing', FileNotFoundError, r'new\.exe'),
+    ('missing', FileNotFoundError, r'(?i)OlivOS\.exe'),
     ('directory', booter.BooterError, 'regular file'),
     ('locked', booter.BooterError, 'update lock'),
 ])
 def test_candidate_file_and_lock_precheck_failure_keeps_core_alive(core, invalid, exception, expected):
     path = candidate()
+    other_stage = candidate()
     booter.mark_ready()
     if invalid in ('missing', 'directory'):
         path.unlink()
         if invalid == 'directory':
             path.mkdir()
+            booter._private(str(path))
     else:
         Path(str(core.target) + '.olivos-update-lock').write_text('existing update')
     with pytest.raises(exception, match=expected):
@@ -305,6 +314,29 @@ def test_candidate_file_and_lock_precheck_failure_keeps_core_alive(core, invalid
     assert booter._read(core.root, 'core-request.json', core.nonce, optional=True) is None
     assert core.target.read_bytes() == b'old'
     assert not Path(str(core.target) + '.bak').exists()
+    assert not path.parent.exists()
+    assert other_stage.read_bytes() == b'new'
+
+
+def test_update_request_write_failure_does_not_block_retry(core, monkeypatch):
+    path = candidate()
+    booter.mark_ready()
+    write = booter._write
+    attempts = []
+
+    def write_request(root, name, nonce, values):
+        if name == 'core-request.json':
+            attempts.append(values['transaction_id'])
+            if len(attempts) == 1:
+                raise PermissionError('fixture cannot publish request')
+            write(root, 'core-response.json', nonce, {'transaction_id': attempts[-1], 'state': 'ready'})
+        write(root, name, nonce, values)
+
+    monkeypatch.setattr(booter, '_write', write_request)
+    with pytest.raises(PermissionError):
+        booter.prepare_update(path)
+    assert not path.parent.exists()
+    assert booter.prepare_update(candidate()) == {'transaction_id': attempts[-1], 'ready': True}
 
 
 @pytest.mark.parametrize('race', ['waiting', 'timeout'])
@@ -362,14 +394,127 @@ def test_stage_owner_and_write_permission_precheck(core, monkeypatch):
     booter._write(core.root, stage_name, core.nonce, {'owner': dict(booter._identity(), create_time=1)})
     with pytest.raises(booter.BooterError, match='different core'):
         booter.prepare_update(path)
+    assert path.exists()
     booter._write(core.root, stage_name, core.nonce, {'owner': booter._identity()})
     monkeypatch.setattr(os, 'access', lambda *args: False)
     with pytest.raises(booter.BooterError, match='writable'):
         booter.prepare_update(path)
+    assert not path.parent.exists()
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='Windows replacement permissions')
+@pytest.mark.parametrize('denied', ['directory', 'target', 'backup'])
+def test_update_refuses_unreplaceable_files_before_stopping(core, denied):
+    booter.mark_ready()
+    path = candidate()
+    backup = Path(str(core.target) + '.bak')
+    backup.write_bytes(b'previous')
+    parent = core.target.parent
+
+    def acl(file, *args):
+        subprocess.run(['icacls', str(file), *args], check=True, stdout=subprocess.DEVNULL)
+
+    restricted = core.target if denied == 'target' else backup
+    try:
+        acl(parent, '/deny', '*S-1-1-0:(WD)' if denied == 'directory' else '*S-1-1-0:(DC)')
+        if denied != 'directory':
+            acl(restricted, '/deny', '*S-1-1-0:(DE)')  # 只拒绝 DELETE，保留读取和同步权限。
+        with pytest.raises(booter.UpdatePermissionError):
+            booter.prepare_update(path)
+        assert booter.runtime_info()['ready']
+        assert core.target.read_bytes() == b'old'
+        assert backup.read_bytes() == b'previous'
+        assert not path.parent.exists()
+    finally:
+        acl(parent, '/remove:d', '*S-1-1-0')
+        if denied != 'directory':
+            acl(restricted, '/remove:d', '*S-1-1-0')
+
+
+def test_writable_installation_skips_windows_consent(core, monkeypatch):
+    monkeypatch.setattr(booter, '_can_request_elevation', lambda: pytest.fail('unexpected elevation check'))
+    assert not booter._requires_elevation(str(core.target))
+    assert candidate().is_file()
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='Windows file ownership')
+def test_current_owner_can_secure_lock_without_write_owner(tmp_path, monkeypatch):
+    import ctypes
+    import win32api
+    import win32con
+    import win32security as security
+
+    host = install_host(tmp_path)
+    token = security.OpenProcessToken(win32api.GetCurrentProcess(), win32con.TOKEN_QUERY)
+    user = security.GetTokenInformation(token, security.TokenUser)[0]
+    load = ctypes.WinDLL
+    advapi = load('advapi32', use_last_error=True)
+    set_security = advapi.SetFileSecurityW
+    set_security.argtypes = [ctypes.c_wchar_p, ctypes.c_ulong, ctypes.c_void_p]
+
+    def modify_only(path, flags, descriptor):
+        owner = security.GetFileSecurity(path, security.OWNER_SECURITY_INFORMATION).GetSecurityDescriptorOwner()
+        if flags & 1 and owner == user:
+            ctypes.set_last_error(5)
+            return False
+        return set_security(path, flags, descriptor)
+
+    advapi.SetFileSecurityW = modify_only
+    monkeypatch.setattr(ctypes, 'WinDLL', lambda name, **kw: advapi if name == 'advapi32' else load(name, **kw))
+    booter._install(host)
+    assert Path(host['target']).read_bytes() == b'new'
+    assert Path(host['target'] + '.bak').read_bytes() == b'old'
+    assert not Path(host['target'] + '.olivos-update-lock').exists()
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='Windows executable preflight')
+def test_local_coordinator_rejects_invalid_candidate_before_stopping(core):
+    booter.mark_ready()
+    path = candidate()
+    host = dict(target=str(core.target), stage=str(path.parent), candidate=str(path))
+    with pytest.raises(booter.BooterError, match='Invalid Windows update executable'):
+        booter._stage_coordinator(host)
+    assert booter.runtime_info()['ready'] and core.target.read_bytes() == b'old'
+    assert not Path(booter._updater_path(host)).exists()
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='Windows consent API')
+def test_cancelled_windows_consent_keeps_core_and_backup(core, monkeypatch):
+    import pywintypes
+    from win32com.shell import shell
+
+    booter.mark_ready()
+    path = candidate()
+    backup = Path(str(core.target) + '.bak')
+    backup.write_bytes(b'previous')
+    monkeypatch.setattr(booter, '_can_request_elevation', lambda: True)
+    monkeypatch.setattr(booter, '_windows_update_access', lambda *args: False)
+    assert booter._requires_elevation(str(core.target))
+    transaction = 'c' * 32
+    directory = Path(core.root) / ('txn-' + transaction)
+    directory.mkdir()
+    booter._private(str(directory))
+    current = booter._identity()
+    host = dict(old_parent=current, core=current, target=str(core.target), stage=str(path.parent),
+                transaction_id=transaction, elevate=True, candidate=str(path))
+    monkeypatch.setattr(booter, '_authenticate_transaction', lambda *args: (core.root, core.nonce, host, {}))
+    calls = []
+
+    def decline(**kwargs):
+        calls.append((kwargs['lpVerb'], Path(kwargs['lpFile']).name))
+        raise pywintypes.error(1223, 'ShellExecuteEx', 'cancelled')
+
+    monkeypatch.setattr(shell, 'ShellExecuteEx', decline)
+    assert booter._temporary_update(transaction, booter._updater_path(host)) == 1
+    assert calls == [('runas', 'OlivOS.Update.exe')]
+    assert booter._tx_read(core.root, core.nonce, transaction, 'temp-status.json')['reason'] == 'uac_cancelled'
+    assert booter.runtime_info()['ready']
+    assert core.target.read_bytes() == b'old' and backup.read_bytes() == b'previous'
+    assert not (directory / 'takeover-launch.json').exists()
 
 
 def test_candidate_startup_precheck_error_keeps_core_alive(core, monkeypatch):
-    path = candidate()
+    path = candidate(executable=True)
     booter.mark_ready()
     errors = []
 
@@ -395,6 +540,39 @@ def test_candidate_startup_precheck_error_keeps_core_alive(core, monkeypatch):
     assert errors == ['Candidate preflight could not be started']
     assert booter.runtime_info()['managed'] and booter._CONTEXT['pending'] is None
     assert core.target.read_bytes() == b'old'
+    assert not path.parent.exists()
+    assert not list(Path(core.root).glob('txn-*'))
+
+
+@pytest.mark.parametrize('before_start', [True, False])
+def test_stop_update_disposes_unstarted_or_pending_preflight(core, monkeypatch, before_start):
+    booter.mark_ready()
+    path = candidate()
+    stop = threading.Event()
+    if before_start:
+        stop.set()
+    else:
+        # 在宿主收到预检请求、但还没启动安装器时点停止。
+        write = booter._write
+
+        def stop_on_prepare(root, name, nonce, values):
+            write(root, name, nonce, values)
+            if name == 'core-request.json' and values['action'] == 'prepare':
+                stop.set()
+
+        monkeypatch.setattr(booter, '_write', stop_on_prepare)
+    with pytest.raises(booter.UpdateCancelled):
+        booter.prepare_update(path, cancelled=stop)
+    request = booter._read(core.root, 'core-request.json', core.nonce, optional=True)
+    if before_start:
+        assert request is None
+    else:
+        assert request['action'] == 'cancel' and request['candidate'] == str(path)
+        assert booter._serve_request(core.root, core.nonce, core.manifest, core.generation, None, os.environ) is None
+    assert booter._CONTEXT['pending'] is None and booter.runtime_info()['ready']
+    assert not path.parent.exists() and core.target.read_bytes() == b'old'
+    with pytest.raises(booter.BooterError, match='ready update'):
+        booter.exit_reason('update')
 
 
 def test_cancel_is_separate_command_and_update_exit_requires_ready(core):
@@ -415,21 +593,59 @@ def test_cancel_is_separate_command_and_update_exit_requires_ready(core):
 def test_immediate_prepare_after_cancel_keeps_supervisor_and_cancels_old_helper(core, monkeypatch):
     booter.mark_ready()
     old, new = 'b' * 32, 'c' * 32
+    original = candidate()
     directory = Path(core.root) / ('txn-' + old)
     directory.mkdir()
     booter._private(str(directory))
     booter._CONTEXT['pending'] = old
     assert booter.cancel_update()
-    path = candidate()
+    path = candidate(executable=True)
     request = {'action': 'prepare', 'transaction_id': new, 'generation': core.generation,
                'candidate': str(path), 'core': booter._identity()}
     booter._write(core.root, 'core-request.json', core.nonce, request)
     monkeypatch.setattr(booter, '_popen', lambda *args, **kwargs: SimpleNamespace(pid=os.getpid()))
-    pending = booter._serve_request(core.root, core.nonce, core.manifest, core.generation,
-                                    {'transaction_id': old, 'process': SimpleNamespace(wait=lambda **kwargs: 0)},
-                                    os.environ)
+
+    def reaped(**kwargs):
+        assert booter._tx_read(core.root, core.nonce, old, 'command.json')['decision'] == 'cancel'
+        assert original.exists()
+        return 0
+
+    monkeypatch.setattr(booter, '_wait_release', lambda *args, **kwargs: None)
+    old_pending = {'transaction_id': old, 'launcher': booter._identity(), 'process': SimpleNamespace(wait=reaped),
+                   'candidate': str(original), 'stage': str(original.parent)}
+    pending = booter._serve_request(core.root, core.nonce, core.manifest, core.generation, old_pending, os.environ)
     assert pending['transaction_id'] == new
-    assert booter._tx_read(core.root, core.nonce, old, 'command.json')['decision'] == 'cancel'
+    assert not directory.exists() and not original.parent.exists()
+    assert path.exists()
+
+
+def test_cancelled_unstarted_stage_cannot_be_reused_and_is_cleaned_before_retry(core, monkeypatch):
+    booter.mark_ready()
+    original = candidate()
+    transaction = 'a' * 32
+    current = booter._identity()
+    marker = os.path.join(original.parent.name, 'stage.json')
+    booter._write(core.root, marker, core.nonce, {'owner': current, 'transaction_id': transaction})
+    booter._write(core.root, 'core-request.json', core.nonce, {'transaction_id': transaction,
+                  'action': 'prepare', 'candidate': str(original), 'generation': core.generation, 'core': current})
+    booter._CONTEXT['pending'] = transaction
+    assert booter.cancel_update()
+    with pytest.raises(booter.BooterError, match='assigned to a transaction'):
+        booter.prepare_update(original)
+    assert original.exists()
+
+    retry = candidate(executable=True)
+    booter._write(core.root, 'core-request.json', core.nonce, {'transaction_id': 'c' * 32,
+                  'action': 'prepare', 'candidate': str(retry), 'generation': core.generation, 'core': current})
+    monkeypatch.setattr(booter, '_popen', lambda *args, **kwargs: SimpleNamespace(pid=os.getpid()))
+    pending = booter._serve_request(core.root, core.nonce, core.manifest, core.generation, None, os.environ)
+    assert Path(pending['stage']) == retry.parent and retry.exists()
+    if os.name == 'nt':
+        assert Path(pending['candidate']).read_bytes() == core.target.read_bytes()
+        assert not (retry.parent / 'OlivOS.Update.exe').exists()
+    else:
+        assert pending['candidate'] == str(retry)
+    assert not original.parent.exists()
 
 
 def test_update_exit_records_explicit_transaction(core):
@@ -494,17 +710,21 @@ def test_nuitka_independent_launch_removes_only_confirmed_parent_environment():
     assert result == {'KEEP': 'yes', 'PYINSTALLER_RESET_ENVIRONMENT': '1'}
 
 
-@pytest.mark.parametrize('temporary,gui', [(True, False), (False, True), (False, False)])
-def test_windows_temporary_or_gui_launch_has_no_extra_console(monkeypatch, temporary, gui):
+@pytest.mark.parametrize('temporary,gui,console,hidden', [
+    (True, False, True, False), (True, False, False, True), (True, True, True, True),
+    (False, True, False, True), (False, False, True, False),
+])
+def test_windows_update_preserves_console_visibility(monkeypatch, temporary, gui, console, hidden):
     calls = []
     if gui:
         monkeypatch.setattr(sys, 'stdout', None)
+    monkeypatch.setattr(booter, '_has_windows_console', lambda: console)
     monkeypatch.setattr(subprocess, 'Popen', lambda command, **kwargs: calls.append((command, kwargs)))
     booter._popen([sys.executable], os.getcwd(), {}, temporary=temporary)
     options = calls[0][1]
     assert options['shell'] is False
     if os.name == 'nt':
-        assert bool(options['creationflags'] & subprocess.CREATE_NO_WINDOW) == (temporary or gui)
+        assert bool(options['creationflags'] & subprocess.CREATE_NO_WINDOW) == hidden
         assert options['creationflags'] & subprocess.CREATE_NEW_PROCESS_GROUP
     else:
         assert options['start_new_session'] is True
@@ -520,10 +740,14 @@ def install_host(tmp_path, old=b'old', new=b'new'):
 
 def test_single_backup_is_preserved_across_updates_without_rollback(tmp_path):
     host = install_host(tmp_path)
+    os.utime(host['target'], (1600000000, 1600000000))
+    os.utime(host['candidate'], (1700000000, 1700000000))
     booter._install(host)
     assert Path(host['target']).read_bytes() == b'new'
     backup = Path(host['target'] + '.bak')
     assert backup.read_bytes() == b'old'
+    assert backup.stat().st_mtime == 1600000000
+    assert Path(host['target']).stat().st_mtime == 1700000000
     Path(host['candidate']).write_bytes(b'next')
     booter._install(host)
     assert backup.read_bytes() == b'new'
@@ -634,6 +858,7 @@ import os
 import sys
 import time
 from pathlib import Path
+from types import SimpleNamespace
 sys.path.insert(0, REPO)
 import olivos_booter as b
 # Windows CI 的进程启动可能明显慢于本地；这里只缩短真实预算，不改变路径语义。
@@ -648,12 +873,37 @@ if argv[:1] == ['--dist']:
     argv = argv[2:]
 original_popen = b._popen
 if dist:
+    sys.frozen = True
+    artifact = Path(dist).read_bytes()
+    if os.name == 'nt' and artifact.startswith(b'MZ'):
+        # 仅借用本地 Python 的 PE 作为候选数据。实际启动的始终是隔离测试脚本。
+        assert not any(arg.startswith(b._TEMP) for arg in argv), 'candidate ran as Windows installer'
+        artifact = b'new'
+    if artifact == b'old':
+        identity = dict(NEW_IDENTITY, tag='1.0.9-beta.9')
+    elif artifact == b'new':
+        identity = NEW_IDENTITY
+    else:
+        identity = json.loads(artifact)
+    sys.modules['_olivos_release_identity'] = SimpleNamespace(IDENTITY=identity)
     b._container = lambda: False
     def fake_distribution(command, cwd, env, **kwargs):
         assert command[0] != sys.executable
         return original_popen([sys.executable, __file__, '--dist', command[0]] + command[1:], cwd, env, **kwargs)
     b._popen = fake_distribution
     entry = [dist]
+    if os.environ.get('TEST_PREPARE_ERROR') and any(item.startswith(b._TEMP) for item in argv):
+        if os.environ['TEST_PREPARE_ERROR'] == 'lock':
+            private = b._private
+            def deny_lock(path):
+                if Path(path).parent == base and Path(path).name.startswith('.olivos-write-probe-'):
+                    raise b.BooterError('SetFileSecurityW failed (WinError 5)')
+                private(path)
+            b._private = deny_lock
+        else:
+            def denied(*args):
+                raise PermissionError('fixture ownership preservation denied')
+            b._copy_permissions = denied
 else:
     entry = [sys.executable, '-B', '-O', __file__]
 def event(name, **values):
@@ -688,21 +938,33 @@ if '--booter' in argv:
                     return
                 time.sleep(.01)
         threading.Thread(target=stop_host, daemon=True).start()
-code = b.bootstrap(argv, entry=entry, compiled=bool(dist))
+code = b.bootstrap(argv, entry=entry)
 if code is not None:
     event('updater_exit' if any(item.startswith(b._TEMP) for item in argv) else 'host_exit', code=code)
     raise SystemExit(code)
 assert b.runtime_info()['managed']
 assert 'OlivOS' not in sys.modules
 if dist:
-    if Path(dist).read_bytes() == b'old':
+    if artifact == b'old':
         b.mark_ready()
         directory = Path(b.new_update_directory())
-        staged = directory / 'candidate.exe'
-        staged.write_bytes(b'new')
+        staged = directory / 'OlivOS.exe'
+        if os.name == 'nt':
+            import shutil
+            shutil.copyfile(sys.executable, staged)
+        else:
+            staged.write_bytes(b'new')
         event('old_ready', stage=str(directory))
-        result = b.prepare_update(staged)
-        event('prepared', transaction=result['transaction_id'])
+        try:
+            result = b.prepare_update(staged, request_id=UPDATE_REQUEST_ID)
+        except b.BooterError as error:
+            if not os.environ.get('TEST_PREPARE_ERROR'):
+                raise
+            info = b.runtime_info()
+            event('rejected', error=str(error), old_ready=info['ready'], receipt=info.get('update_request_id'),
+                  staged_removed=not directory.exists(), transactions_removed=not list(directory.parent.glob('txn-*')))
+            raise SystemExit(0)
+        event('prepared', transaction=result['transaction_id'], receipt=b.runtime_info().get('update_request_id'))
         if os.environ.get('TEST_CANCEL'):
             assert b.cancel_update()
             event('cancelled')
@@ -716,7 +978,7 @@ if dist:
         if os.environ.get('TEST_NEW_FAIL'):
             raise SystemExit(1)
         b.mark_ready()
-        event('new_ready')
+        event('new_ready', identity=b.release_identity(), receipt=b.runtime_info().get('update_request_id'))
         raise SystemExit(0)
 else:
     b.mark_ready()
@@ -739,7 +1001,8 @@ else:
 
 def helper_program(tmp_path):
     path = tmp_path / 'fake_core.py'
-    path.write_text('REPO = %r\n' % str(REPO) + HELPER, encoding='utf-8')
+    path.write_text('REPO = %r\nNEW_IDENTITY = %r\nUPDATE_REQUEST_ID = %r\n' %
+                    (str(REPO), NEW_IDENTITY, UPDATE_REQUEST_ID) + HELPER, encoding='utf-8')
     return path
 
 
@@ -752,12 +1015,14 @@ def run_helper(tmp_path, env=None, frozen=False, argv=None):
         command += ['--dist', str(target)]
     command += ['--booter'] + (argv or [])
     environment = dict(os.environ, TEST_BASE=str(tmp_path), TEST_SECRET='sentinel-not-for-logging')
-    environment.update(env or {})
+    env = env or {}
+    environment.update(env)
     result = subprocess.run(command, cwd=str(tmp_path), env=environment, capture_output=True, text=True, timeout=60)
     events_path = tmp_path / 'events.jsonl'
     events = [json.loads(line) for line in events_path.read_text().splitlines()] if events_path.exists() else []
     # updater/新宿主是独立进程，旧宿主退出后仅等待测试的完成事件；不启动真实发行物。
-    if frozen and not env.get('TEST_CANCEL') and not env.get('TEST_RAW_UPDATE'):
+    no_replacement = ('TEST_CANCEL', 'TEST_RAW_UPDATE', 'TEST_PREPARE_ERROR')
+    if frozen and not any(key in env for key in no_replacement):
         deadline = time.monotonic() + 60
         while not any(event['event'] == 'new_ready' or event['event'] == 'new_core'
                       and env.get('TEST_NEW_FAIL') for event in events):
@@ -797,12 +1062,39 @@ def test_subprocess_restart_preserves_cwd_env_flags_and_noblock(tmp_path):
 def test_subprocess_update_handshake_no_mutual_wait_and_transaction_cleanup(tmp_path):
     result, events, target = run_helper(tmp_path, env={}, frozen=True)
     assert result.returncode == 0, result.stderr
-    assert target.read_bytes() == b'new'
+    assert target.read_bytes() == (Path(sys.executable).read_bytes() if os.name == 'nt' else b'new')
+    assert not list(tmp_path.glob('*.olivos-update-lock'))
+    assert not list(tmp_path.glob('.olivos-*-probe-*'))
     assert Path(str(target) + '.bak').read_bytes() == b'old'
     names = [event['event'] for event in events]
     assert names.index('prepared') < names.index('new_core') < names.index('new_ready')
+    assert next(event for event in events if event['event'] == 'prepared')['receipt'] is None
+    ready = next(event for event in events if event['event'] == 'new_ready')
+    assert ready['identity'] == NEW_IDENTITY
+    assert ready['receipt'] == UPDATE_REQUEST_ID
     assert not Path(next(event['stage'] for event in events if event['event'] == 'old_ready')).exists()
     assert len(list(tmp_path.glob('*.bak'))) == 1
+
+
+@pytest.mark.parametrize('failure,expected', [
+    ('copy', 'Update filesystem or process operation failed'),
+    pytest.param('lock', 'Cannot secure the Windows update lock: SetFileSecurityW failed (WinError 5)',
+                 marks=pytest.mark.skipif(os.name != 'nt', reason='Windows lock security')),
+])
+def test_subprocess_preflight_filesystem_error_cleans_stage_and_keeps_old_core(tmp_path, failure, expected):
+    backup = tmp_path / 'formal.exe.bak'
+    backup.write_bytes(b'previous')
+    result, events, target = run_helper(tmp_path, env={'TEST_PREPARE_ERROR': failure}, frozen=True)
+    assert result.returncode == 0, result.stderr
+    assert target.read_bytes() == b'old' and backup.read_bytes() == b'previous'
+    assert not list(tmp_path.glob('.olivos-*-probe-*'))
+    rejected = next(event for event in events if event['event'] == 'rejected')
+    assert rejected['error'] == expected
+    assert rejected['old_ready'] and rejected['staged_removed'] and rejected['transactions_removed']
+    assert not any(event['event'] in ('prepared', 'new_core') for event in events)
+    root = Path(next(event['stage'] for event in events if event['event'] == 'old_ready')).parent
+    assert (root / 'booter-error.json').is_file()
+    shutil.rmtree(root)
 
 
 def test_subprocess_update_cancel_keeps_old_core_and_executable(tmp_path):
@@ -825,7 +1117,7 @@ def test_subprocess_raw_update_exit_without_reason_does_not_upgrade(tmp_path):
 def test_subprocess_new_core_failure_never_rolls_back_or_retries(tmp_path):
     result, events, target = run_helper(tmp_path, env={'TEST_NEW_FAIL': '1'}, frozen=True)
     assert result.returncode == 0, result.stderr
-    assert target.read_bytes() == b'new'
+    assert target.read_bytes() == (Path(sys.executable).read_bytes() if os.name == 'nt' else b'new')
     assert Path(str(target) + '.bak').read_bytes() == b'old'
     assert len([event for event in events if event['event'] == 'new_core']) == 1
     assert [event['code'] for event in events if event['event'] == 'host_exit'] == [0, 1]
@@ -906,14 +1198,21 @@ def test_existing_same_name_candidate_is_not_deleted_on_failure(tmp_path):
 
 def test_final_update_handoff_honors_cancel_accepted_after_last_supervisor_poll(core, monkeypatch):
     transaction = 'e' * 32
+    path = candidate()
     directory = Path(core.root) / ('txn-' + transaction)
     directory.mkdir()
     booter._private(str(directory))
     current = booter._identity()
     booter._tx_write(core.root, core.nonce, transaction, 'temp-status.json',
                      {'state': 'ready', 'process': current})
+
+    def reaped(**kwargs):
+        assert booter._tx_read(core.root, core.nonce, transaction, 'command.json')['decision'] == 'cancel'
+        assert path.exists()
+        return 0
+
     pending = {'transaction_id': transaction, 'ready': True, 'launcher': current,
-               'process': SimpleNamespace(wait=lambda **kwargs: 0)}
+               'process': SimpleNamespace(wait=reaped), 'candidate': str(path), 'stage': str(path.parent)}
     polls = []
     generation = []
 
@@ -939,25 +1238,48 @@ def test_final_update_handoff_honors_cancel_accepted_after_last_supervisor_poll(
     monkeypatch.setattr(booter, '_popen', launch)
     monkeypatch.setattr(booter, '_serve_request', lambda *args: pending)
     monkeypatch.setattr(booter, '_poll_update', lambda root, nonce, value: value)
+    monkeypatch.setattr(booter, '_wait_release', lambda *args, **kwargs: None)
     monkeypatch.setattr(booter.signal, 'signal', lambda *args: None)
     assert booter._supervise([str(core.target)], [], True) == booter.UPDATE_EXIT
-    assert booter._tx_read(core.root, core.nonce, transaction, 'command.json')['decision'] == 'cancel'
+    assert not directory.exists() and not path.parent.exists()
 
 
 def test_updater_ready_identity_must_belong_to_authorized_launcher(core, monkeypatch):
     transaction = 'e' * 32
+    path = candidate()
     directory = Path(core.root) / ('txn-' + transaction)
     directory.mkdir()
     booter._private(str(directory))
     booter._tx_write(core.root, core.nonce, transaction, 'temp-status.json',
                      {'state': 'ready', 'process': booter._identity()})
     monkeypatch.setattr(booter, '_belongs_to_launch', lambda identity, launcher: False)
+    monkeypatch.setattr(booter, '_wait_release', lambda *args, **kwargs: None)
     pending = {'transaction_id': transaction, 'launcher': booter._identity(), 'ready': False,
                'process': SimpleNamespace(poll=lambda: None, wait=lambda **kwargs: 0),
-               'deadline': time.monotonic() + 5}
+               'deadline': time.monotonic() + 5, 'candidate': str(path), 'stage': str(path.parent)}
     assert booter._poll_update(core.root, core.nonce, pending) is None
     assert booter._read(core.root, 'core-response.json', core.nonce)['state'] == 'error'
-    assert booter._tx_read(core.root, core.nonce, transaction, 'command.json')['decision'] == 'cancel'
+    assert not directory.exists() and not path.parent.exists()
+
+
+def test_authorized_updater_ready_is_forwarded_to_core(core, monkeypatch):
+    path = candidate()
+    transaction = 'e' * 32
+    directory = Path(core.root) / ('txn-' + transaction)
+    directory.mkdir()
+    booter._private(str(directory))
+    process = booter._identity()
+    booter._tx_write(core.root, core.nonce, transaction, 'temp-status.json',
+                     {'state': 'ready', 'process': process})
+    monkeypatch.setattr(booter, '_belongs_to_launch', lambda identity, launcher: identity == launcher)
+
+    pending = {'transaction_id': transaction, 'launcher': process, 'ready': False,
+               'process': SimpleNamespace(poll=lambda: None), 'deadline': time.monotonic() + 5,
+               'stage': str(path.parent), 'candidate': str(path)}
+    assert booter._poll_update(core.root, core.nonce, pending) is pending
+    assert pending['ready'] is True
+    response = booter._read(core.root, 'core-response.json', core.nonce)
+    assert (response['transaction_id'], response['state']) == (transaction, 'ready')
 
 
 def test_transaction_cannot_redirect_installed_target(core, tmp_path):
@@ -1037,6 +1359,7 @@ def test_host_closes_its_splash_before_starting_core(monkeypatch):
 
 def test_ready_candidate_is_revoked_after_process_disappears(core, monkeypatch):
     transaction = 'f' * 32
+    path = candidate()
     directory = Path(core.root) / ('txn-' + transaction)
     directory.mkdir()
     booter._private(str(directory))
@@ -1045,10 +1368,12 @@ def test_ready_candidate_is_revoked_after_process_disappears(core, monkeypatch):
                      {'state': 'ready', 'process': current})
     pending = {'transaction_id': transaction, 'ready': True, 'launcher': current,
                'process': SimpleNamespace(poll=lambda: 1, wait=lambda **kwargs: 1),
-               'deadline': time.monotonic() + 100}
+               'deadline': time.monotonic() + 100, 'candidate': str(path), 'stage': str(path.parent)}
     monkeypatch.setattr(booter, '_belongs_to_launch', lambda *args: False)
+    monkeypatch.setattr(booter, '_wait_release', lambda *args, **kwargs: None)
     assert booter._poll_update(core.root, core.nonce, pending) is None
     assert booter._read(core.root, 'core-response.json', core.nonce)['state'] == 'error'
+    assert not directory.exists() and not path.parent.exists()
 
 
 def test_permission_preservation_failure_is_reported_before_old_core_stops(core, monkeypatch):
@@ -1155,6 +1480,7 @@ def test_windows_atomic_record_reader_does_not_block_replacement(core):
 @pytest.mark.parametrize('action', ['timeout', 'cancel'])
 def test_cancelled_preflight_reaps_unresponsive_candidate_without_stopping_core(core, monkeypatch, action):
     transaction = 'b' * 32
+    path = candidate()
     directory = Path(core.root) / ('txn-' + transaction)
     directory.mkdir()
     booter._private(str(directory))
@@ -1165,15 +1491,22 @@ def test_cancelled_preflight_reaps_unresponsive_candidate_without_stopping_core(
     waits, signals = [], []
 
     def wait(timeout):
+        assert booter._tx_read(core.root, core.nonce, transaction, 'command.json')['decision'] == 'cancel'
         waits.append(timeout)
         if len(waits) == 1:
             raise subprocess.TimeoutExpired('fixture candidate', timeout)
         return 0
 
     pending = {'transaction_id': transaction, 'process': SimpleNamespace(poll=lambda: None, wait=wait),
-               'launcher': launcher, 'ready': False, 'deadline': 0}
+               'launcher': launcher, 'ready': False, 'deadline': 0, 'candidate': str(path), 'stage': str(path.parent)}
     monkeypatch.setattr(booter, '_psutil', lambda: SimpleNamespace(Process=lambda pid: parent))
     monkeypatch.setattr(booter, '_signal_verified', lambda identity, signum: signals.append(identity) or True)
+
+    def released(identities, target, timeout):
+        assert {'pid': child.pid, 'create_time': child.create_time()} in identities and launcher in identities
+        assert target == str(path) and path.exists()
+
+    monkeypatch.setattr(booter, '_wait_release', released)
     if action == 'timeout':
         assert booter._poll_update(core.root, core.nonce, pending) is None
     else:
@@ -1184,7 +1517,35 @@ def test_cancelled_preflight_reaps_unresponsive_candidate_without_stopping_core(
         assert booter._serve_request(core.root, core.nonce, core.manifest, core.generation, pending, os.environ) is None
     assert len(waits) == 2
     assert signals == [{'pid': 12346, 'create_time': 2.0}, launcher]
+    assert not path.parent.exists() and not directory.exists()
+
+
+def test_preflight_child_release_failure_retains_stage_and_diagnostics(core, monkeypatch):
+    path = candidate()
+    transaction = 'e' * 32
+    directory = Path(core.root) / ('txn-' + transaction)
+    directory.mkdir()
+    booter._private(str(directory))
+    launcher = {'pid': 12345, 'create_time': 1.0}
+    child = {'pid': 12346, 'create_time': 2.0}
+    booter._tx_write(core.root, core.nonce, transaction, 'temp-status.json',
+                     {'state': 'error', 'process': child, 'error': 'fixture helper failed'})
+    pending = {'transaction_id': transaction, 'launcher': launcher, 'ready': False,
+               'deadline': time.monotonic() + 5, 'candidate': str(path), 'stage': str(path.parent),
+               'process': SimpleNamespace(poll=lambda: 1, wait=lambda **kwargs: 1)}
+
+    def still_running(identities, target, timeout):
+        assert child in identities and launcher in identities
+        raise booter.BooterError('fixture child remains alive')
+
+    monkeypatch.setattr(booter, '_wait_release', still_running)
+    with pytest.raises(booter.BooterError, match='child remains alive'):
+        booter._poll_update(core.root, core.nonce, pending)
+    assert path.exists()
+    assert booter._tx_read(core.root, core.nonce, transaction, 'temp-status.json')['process'] == child
     assert booter._tx_read(core.root, core.nonce, transaction, 'command.json')['decision'] == 'cancel'
+    assert booter._read(core.root, 'core-response.json', core.nonce)['error'] == 'fixture helper failed'
+    assert core.target.read_bytes() == b'old'
 
 
 @pytest.mark.parametrize('failing_record', ['core-status.json', 'core-launch.json'])

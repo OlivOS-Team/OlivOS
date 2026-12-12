@@ -25,6 +25,7 @@ import tkinter
 import tkinter.messagebox
 import olivos_booter
 import threading
+import uuid
 import re
 import datetime
 import webbrowser
@@ -292,11 +293,21 @@ class dock(OlivOS.API.Proc_templet):
                         self.confirmOlivOSRestart()
                     elif 'instance_lifecycle' == rx_packet_data.key['data']['action']:
                         lifecycle = rx_packet_data.key['data']['data']
-                        if self.UIObject['root_shallow'] is not None:
+                        if lifecycle['operation'] == 'update' and lifecycle.get('reason') != 'instance_busy':
+                            if lifecycle['phase'] == 'preparing':
+                                self.UIData['update_attempt'] = lifecycle.get('request_id'), lifecycle.get('started_at')
+                            else:
+                                self.UIData.pop('update_attempt', None)
+                                if self.UIObject['root_shallow'] is not None:
+                                    icon = self.UIObject['root_shallow'].UIObject['shallow_root']
+                                    icon.title = (t('Stopping the OlivOS update…')
+                                                  if lifecycle['phase'] == 'cancelling' else 'OlivOS')
+                        if self.UIObject['root_shallow'] is not None and lifecycle['phase'] != 'cancelling':
                             if lifecycle['phase'] == 'cancelled':
-                                message = t('OlivOS operation cancelled; check the log for the reason')
+                                message = (t('OlivOS update stopped.') if lifecycle.get('reason') == 'user_cancelled'
+                                           else t('OlivOS operation cancelled; check the log for the reason'))
                             elif lifecycle['phase'] == 'preparing':
-                                message = t('Checking for updates…')
+                                message = t('Downloading and verifying the OlivOS update…')
                             else:
                                 message = t('Restarting…')
                             self.UIObject['root_shallow'].UIObject['shallow_root'].notify(message)
@@ -314,11 +325,24 @@ class dock(OlivOS.API.Proc_templet):
                         else:
                             self.updateShallow()
                             self.updatePluginEdit()
-                    elif 'show_update' == rx_packet_data.key['data']['action']:
-                        self.UIObject['flag_have_update'] = True
-                        self.updateShallowMenuList()
-                        if self.UIObject['root_shallow'] is not None:
-                            self.updateShallow()
+                    elif 'update_check_result' == rx_packet_data.key['data']['action']:
+                        self.handleUpdateCheckResult(rx_packet_data.key['data'])
+                    elif 'update_progress' == rx_packet_data.key['data']['action']:
+                        self.showUpdateProgress(rx_packet_data.key['data'])
+                    elif 'update_install_result' == rx_packet_data.key['data']['action']:
+                        result = rx_packet_data.key['data']
+                        if result.get('interactive_tray') and result['status'] != 'installing':
+                            if result['status'] == 'initializing':
+                                message = t('OlivOS is initializing; try again shortly')
+                            elif result['status'] == 'download_failed':
+                                message = t('Unable to download the update from any source.')
+                            elif result['status'] == 'uac_cancelled':
+                                message = t('Windows authorization cancelled. OlivOS is still running.')
+                            elif result['status'] == 'permission_denied':
+                                message = t('Cannot replace OlivOS or its backup. Check the installation permissions.')
+                            else:
+                                message = t('Unable to prepare the update. Check for updates again.')
+                            self.notifyUpdate(message)
                     elif 'account_edit' == rx_packet_data.key['data']['action']:
                         if (
                             'event' in rx_packet_data.key['data']
@@ -911,7 +935,8 @@ class dock(OlivOS.API.Proc_templet):
             ['重载插件', self.sendPluginRestart],
             ['社区论坛', self.sendOpenForum],
             ['更新OlivOS',
-             self.sendOlivOSUpdateGet if launcher.get('update_supported') and launcher.get('ready') else None],
+             self.sendOlivOSUpdateGet if (launcher.get('update_supported') and launcher.get('ready')
+                                          and OlivOS.updateAPI.update_identity()) else None],
             ['重启OlivOS',
              self.sendOlivOSRestart if launcher.get('restart_supported') and launcher.get('ready') else None],
             ['退出OlivOS', self.setOlivOSExit]
@@ -1655,16 +1680,68 @@ class dock(OlivOS.API.Proc_templet):
                     'started_at': time.time(),
                 }), block=False)
 
-    def sendOlivOSUpdateGet(self):
+    def showUpdateProgress(self, data):
+        if (data.get('request_id'), data.get('started_at')) != self.UIData.get('update_attempt'):
+            return
+        tray = self.UIObject['root_shallow']
+        if tray is None:
+            return
+        icon = tray.UIObject['shallow_root']
+        status = data.get('status')
+        if status == 'downloading':
+            size, total = data['downloaded'], data.get('total')
+            text = ('%d%%' % (size * 100 // total) if total and size <= total else '%.1f MiB' % (size / 1048576))
+            title = t('Downloading OlivOS: {0}', text)
+        elif status == 'authorizing':
+            title = t('Confirm the Windows prompt to update OlivOS.')
+        elif status == 'extracting':
+            title = t('Extracting the OlivOS update…')
+        else:
+            title = t('Preparing the OlivOS update…')
+        if icon.title != title:
+            icon.title = title
+            if status == 'authorizing':
+                icon.notify(title)
+
+    def notifyUpdate(self, message):
         if self.UIObject['root_shallow'] is not None:
-            self.UIObject['root_shallow'].UIObject['shallow_root'].notify(
-                t('Checking for updates…')
-            )
+            self.UIObject['root_shallow'].UIObject['shallow_root'].notify(message)
+
+    def sendOlivOSUpdateGet(self):
         if self.Proc_info.control_queue is not None:
-            self.Proc_info.control_queue.put(
-                OlivOS.API.Control.packet('init_type', 'update_get'),
-                block=False
-            )
+            self.notifyUpdate(t('Checking for updates…'))
+            self.Proc_info.control_queue.put(OlivOS.API.Control.packet('update_check', {
+                'source': 'tray', 'started_at': time.time(),
+            }), block=False)
+
+    def handleUpdateCheckResult(self, result):
+        status = result['status']
+        if status != 'busy':
+            self.UIObject['flag_have_update'] = status == 'available'
+            self.updateShallowMenuList()
+            if self.UIObject['root_shallow'] is not None:
+                self.updateShallow()
+        if not result.get('interactive_tray'):
+            return
+        if status == 'available':
+            channel = t('Beta channel') if result['channel'] == 'beta' else t('Stable channel')
+            message = t('Install OlivOS {0} ({1})? The running version is {2}. OlivOS will restart.',
+                        result['install_tag'], channel, result['current_tag'])
+            if tkinter.messagebox.askyesno(t('Install OlivOS update'), message, parent=self.UIObject['main_tk']):
+                self.Proc_info.control_queue.put(OlivOS.API.Control.packet('update_install', {
+                    'source': 'tray', 'started_at': time.time(), 'request_id': uuid.uuid4().hex,
+                    'candidate_id': result['candidate_id'],
+                }), block=False)
+        elif status == 'latest':
+            self.notifyUpdate(t('OlivOS is up to date'))
+        elif status == 'ahead':
+            self.notifyUpdate(t('The running version is newer than this channel'))
+        elif status == 'busy':
+            self.notifyUpdate(t('OlivOS is already restarting or updating'))
+        elif status == 'unsupported':
+            self.notifyUpdate(t('This installation does not support automatic updates.'))
+        else:
+            self.notifyUpdate(result.get('error') or t('Unable to check for OlivOS updates'))
 
     def sendOpenForum(self):
         if self.UIObject['root_shallow'] is not None:
@@ -3529,6 +3606,8 @@ def show_password_dialog(master, password, migrated=False, on_ready=None):
     window = None
     try:
         window = tkinter.Toplevel(master)
+        # 密码只展示一次，不能被先打开的 WebUI 浏览器盖住。
+        window.attributes('-topmost', True)
         window.title(t('WebUI password (shown only once)'))
         window.resizable(False, False)
         window.configure(bg=palette['bg'])
@@ -3606,6 +3685,7 @@ def show_password_dialog(master, password, migrated=False, on_ready=None):
         window.bind('<Escape>', lambda event: window.destroy())
         window.protocol('WM_DELETE_WINDOW', window.destroy)
         window.update_idletasks()
+        window.lift()
         gPasswordDialogWindows.append(window)
         if on_ready:
             on_ready()

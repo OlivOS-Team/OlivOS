@@ -243,15 +243,6 @@ def patch_config_by_path(basic_conf: dict, patch_conf: dict, path: list):
     return bootConfigAPI.patch_config_by_path(basic_conf, patch_conf, path)
 
 
-def update_get_func(Proc_dict, basic_conf_models_this, control_queue):
-    prepared = False
-    try:
-        prepared = OlivOS.updateAPI.OlivOSUpdateGet(
-            logger_proc=Proc_dict[basic_conf_models_this['logger_proc']], control_queue=control_queue)
-    finally:
-        control_queue.put(OlivOS.API.Control.packet('update_prepare_done', {'prepared': prepared}), block=False)
-
-
 # 进程监控
 def bootMonitor(varDict: dict):
     try:
@@ -381,7 +372,7 @@ def complete_plugin_lifecycle(packet, proc_dict, process_dict, ctx=None):
     name = request.get('name')
     proc = proc_dict.get(name)
     operation = request.get('operation')
-    permitted = ('restart',) if packet.action == 'restart_do' else ('stop', 'update')
+    permitted = ('restart',) if packet.action == 'restart_do' else ('stop',)
     if (operation not in permitted or name not in process_dict or getattr(proc, 'Proc_type', None) != 'plugin'
             or request.get('generation') != proc.schedule_generation):
         return None

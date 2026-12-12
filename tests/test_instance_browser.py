@@ -141,24 +141,33 @@ def test_restart_confirmation_cancel_and_actual_recovery(browser, live_instance)
     from selenium.webdriver.support.ui import WebDriverWait
 
     process, url, root = live_instance
-    wait = WebDriverWait(browser, 30)
+    wait = WebDriverWait(browser, 30, ignored_exceptions=(requests.Timeout, requests.ConnectionError))
+
+    def instance_id(_):
+        response = requests.get(url + '/api/health', timeout=3)
+        response.raise_for_status()
+        identity = response.json()['instance_id']
+        assert identity
+        return identity
+
     status = browser.execute_script('return state.instance')
     assert status['save_timeout'] == 300
     assert status['recovery_timeout'] == OlivOS.bootAPI.bootLifecycleAPI.booter._READY_TIMEOUT
-    first = requests.get(url + '/api/health', timeout=3).json()['instance_id']
+    first = wait.until(instance_id)
     button = wait.until(ec.element_to_be_clickable((By.ID, 'dashboard-restart')))
     button.click()
     prompt = wait.until(ec.alert_is_present())
     assert '所有账号和插件将短暂停止' in prompt.text
     prompt.dismiss()
-    assert requests.get(url + '/api/health', timeout=3).json()['instance_id'] == first
+    # 只重试短暂的网络故障，取消后的首个有效响应必须仍是原实例。
+    assert wait.until(instance_id) == first
     assert not (root / 'save-complete').exists()
     browser.find_element(By.ID, 'dashboard-restart').click()
     wait.until(ec.alert_is_present()).accept()
     wait.until(lambda driver: driver.execute_script('return !document.getElementById("login").hidden'))
     assert browser.execute_script('return document.getElementById("login-error").dataset.kind') == 'success'
     assert browser.execute_script('return document.getElementById("login-error").getAttribute("role")') == 'status'
-    wait.until(lambda _: requests.get(url + '/api/health', timeout=3).json()['instance_id'] != first)
+    wait.until(lambda driver: instance_id(driver) != first)
     assert process.poll() is None
     assert (root / 'save-complete').read_text(encoding='utf-8') == 'saved'
     login_ui(browser, FIXTURE_PASSWORD)

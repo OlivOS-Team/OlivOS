@@ -103,6 +103,12 @@ def test_asset_must_be_a_file_name():
         sync_update_source.parse_manifest(data)
 
 
+@pytest.mark.parametrize('name,tag', [('latest.json', 'v1.0.8'), ('beta.json', 'preview-2')])
+def test_release_gate_matches_exact_tag_and_independent_code_version(name, tag):
+    manifest = sync_update_source.parse_manifest(dict(manifest_data(name), tag=tag))
+    run_gate(manifest)
+
+
 @pytest.mark.parametrize('name', ['latest.json', 'beta.json'])
 def test_latest_and_beta_gates_pass_for_matching_release(name):
     manifest = sync_update_source.load_manifest(ROOT / name)

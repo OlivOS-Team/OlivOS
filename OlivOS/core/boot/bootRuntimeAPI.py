@@ -67,7 +67,7 @@ class BootContext(object):
         self.external_stop = False
         self.external_stop_handled = False
         self.external_stop_check_at = 0.0
-        self.update_preparing = False
+        self.update_preparing = None
 
     def model(self, name):
         return self.models[name]

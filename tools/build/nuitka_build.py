@@ -46,6 +46,13 @@ includeList = [
     'tzdata',  # zoneinfo 运行时动态导入各地区的数据包。
 ]
 
+# macOS 单文件是 CLI/WebUI，不包含 Windows 原生界面及其在 macOS 上的 PyObjC 后端。
+MACOS_NATIVE_GUI_PACKAGES = (
+    'webview', 'pystray',
+    'objc', 'PyObjCTools', 'AppKit', 'Cocoa', 'CoreFoundation', 'Foundation',
+    'Quartz', 'JavaScriptCore', 'WebKit', 'Security', 'UniformTypeIdentifiers',
+)
+
 
 def read_int(path):
     try:
@@ -377,8 +384,11 @@ def build_command(plan, packages):
     if cli_mode:
         # CLI 产物运行时由 main.py 读取该标记，默认追加 --no-gui。
         cmd.append('--force-runtime-environment-variable=OLIVOS_CLI=1')
+    macos_exclusions = MACOS_NATIVE_GUI_PACKAGES if sys.platform == 'darwin' else ()
+    # 除了跳过强制打包，也禁止间接导入；Foundation 要求 .app，与单文件布局不兼容。
+    cmd.extend('--nofollow-import-to=%s' % pkg for pkg in macos_exclusions)
     for pkg in dict.fromkeys(packages):
-        if pkg.lower() not in excludeList:
+        if pkg.lower() not in excludeList and pkg not in macos_exclusions:
             print("Hit %s" % pkg)
             cmd.extend(["--include-package=%s" % pkg])
         else:
