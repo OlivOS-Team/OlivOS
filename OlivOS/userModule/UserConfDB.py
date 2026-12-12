@@ -37,6 +37,8 @@ from OlivOS.core.L10N import L10NAPI
 
 
 DATABASE_SVN = 1
+# 建表可能包含多次磁盘同步，不能用单次读写的超时限制整个批次。
+_SCHEMA_TIMEOUT = 10
 DATABASE_PATH = os.path.join(".", "plugin", "conf", "UserConfAll.db")
 DATABASE_SQL = {
     # CREATE
@@ -193,7 +195,7 @@ class DataBaseAPI:
         if svn != DATABASE_SVN:
             if svn == 0:
                 # svn 不存在，为新建的sqlite数据库
-                self._exec(DATABASE_SQL["pragma.set.version"].format(ver=DATABASE_SVN))
+                self._execmany([DATABASE_SQL["pragma.set.version"].format(ver=DATABASE_SVN)])
             else:
                 self.proc_log(3, L10NAPI.t('User database version mismatch: database {0}, OlivOS requires {1}', svn, DATABASE_SVN))  # noqa: E501
         for i in namespace_sql:
@@ -221,10 +223,10 @@ class DataBaseAPI:
 
     def _execmany(self, sql_list):
         """
-        低层次接口函数，一次性运行多个 sql 指令
+        执行初始化数据库和插件命名空间的 SQL 批次。
         """
         r = self._thread_pool.submit(self.__run_sql_thread, sql_list)
-        return r.result(self.timeout)
+        return r.result(max(self.timeout, _SCHEMA_TIMEOUT))
 
     def _exec(self, sql, param=None):
         """

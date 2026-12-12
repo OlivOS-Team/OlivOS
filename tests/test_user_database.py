@@ -1,5 +1,6 @@
 """Real temporary SQLite databases, including persistence beyond the memory cache."""
 
+import time
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import Mock
 
@@ -16,6 +17,35 @@ def database(tmp_path, monkeypatch):
         db._init_namespace(namespace)
     yield db
     db.stop()
+
+
+def test_slow_namespace_creation_can_outlast_normal_query_timeout(tmp_path, monkeypatch):
+    path = tmp_path / 'slow.db'
+    monkeypatch.setattr(UserConfDB, 'DATABASE_PATH', str(path))
+    connect = UserConfDB.sqlite3.connect
+
+    def slow_connect(**kwargs):
+        conn = connect(**kwargs)
+
+        def delay_schema(sql):
+            if sql.startswith('CREATE TABLE IF NOT EXISTS table_namespace_'):
+                time.sleep(0.05)
+
+        conn.set_trace_callback(delay_schema)
+        return conn
+
+    monkeypatch.setattr(UserConfDB.sqlite3, 'connect', slow_connect)
+    db = UserConfDB.DataBaseAPI(Mock(), max_thread=1, timeout=0.01)
+    try:
+        db._init_namespace('save_probe')
+    finally:
+        db.stop()
+    conn = connect(path)
+    try:
+        namespaces = conn.execute('SELECT str_namespace FROM table_master').fetchall()
+        assert set(namespaces) == {('unity',), ('save_probe',)}
+    finally:
+        conn.close()
 
 
 def test_database_persists_values_after_reopening(database):
