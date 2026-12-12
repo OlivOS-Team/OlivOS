@@ -76,6 +76,7 @@ Linux/macOS 只有 `-cli` 变体；32 位 Windows 暂不纳入。
 
 - `release: published` 触发，按 `release.prerelease` 自动选择 `beta` 或 `latest`；
 - `workflow_dispatch` 可手动指定 tag/channel，`dry_run` 默认 `true`；
+- job timeout 为 360 分钟：这是 GitHub-hosted runner 的单 job 硬上限，更长需要 self-hosted runner；
 - checkout release tag，安装 `requests` 和 `cos-python-sdk-v5`；
 - 调用：
 
