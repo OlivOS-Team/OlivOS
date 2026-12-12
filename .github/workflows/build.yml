@@ -79,6 +79,8 @@ jobs:
 
   build-windows:
     needs: all-test-success
+    # 发布 tag 触发的流水线只跑发布构建，日常构建由 push / PR 触发。
+    if: github.ref_type != 'tag'
     uses: ./.github/workflows/build-task-windows.yml
     strategy:
       fail-fast: false 
@@ -311,6 +313,8 @@ jobs:
 
   build-linux:
     needs: all-test-success
+    # 发布 tag 触发的流水线只跑发布构建，日常构建由 push / PR 触发。
+    if: github.ref_type != 'tag'
     uses: ./.github/workflows/build-task-linux.yml
     strategy:
       fail-fast: false 
@@ -407,6 +411,8 @@ jobs:
 
   build-macos:
     needs: all-test-success
+    # 发布 tag 触发的流水线只跑发布构建，日常构建由 push / PR 触发。
+    if: github.ref_type != 'tag'
     uses: ./.github/workflows/build-task-macos.yml
     strategy:
       fail-fast: false 
@@ -523,8 +529,9 @@ jobs:
         with:
           label: build
           allow-skipped: 'false'
-          # build-macos 当前没有启用的非发布矩阵任务，空矩阵会以 skipped 结案。
-          allow-skipped-jobs: 'build-macos'
+          # build-macos 当前没有启用的非发布矩阵任务，空矩阵会以 skipped 结案；
+          # 发布 tag 触发的流水线会整体跳过日常构建，也要放行。
+          allow-skipped-jobs: 'build-macos,build-windows,build-linux'
           needs-json: ${{ toJSON(needs) }}
 
   all-publish-build-success:
