@@ -294,7 +294,7 @@ background: #eaf9ff;
 }
 
 :root[data-theme-id='olivos-avant-garde'] .switch:checked {
-  --switch-thumb: #003044;
+  --switch-thumb: #ffffff;
 }
 
 :root[data-theme-id='olivos-avant-garde'] .select-menu,

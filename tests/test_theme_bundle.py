@@ -141,6 +141,16 @@ def test_avant_garde_primary_buttons_use_white_text():
     assert '--primary-text: #002b3e;' not in text
 
 
+def test_avant_garde_switch_thumb_is_white():
+    text = (THEMES / 'olivos-avant-garde' / 'theme.css').read_text(encoding='utf-8')
+    assert '--switch-thumb: #003044;' not in text
+    assert re.search(
+        r":root\[data-theme-id='olivos-avant-garde'\] \.switch:checked \{[^}]*"
+        r"--switch-thumb: #ffffff;",
+        text,
+    ), 'checked switch thumb must be white'
+
+
 def test_avant_garde_account_select_all_matches_toolbar_buttons():
     text = (THEMES / 'olivos-avant-garde' / 'theme.css').read_text(encoding='utf-8')
     assert ":root[data-theme-id='olivos-avant-garde'] .account-select-all-control {" in text
