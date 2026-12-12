@@ -2,6 +2,7 @@
 
 import time
 from concurrent.futures import ThreadPoolExecutor
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
@@ -34,7 +35,8 @@ def test_slow_namespace_creation_can_outlast_normal_query_timeout(tmp_path, monk
         conn.set_trace_callback(delay_schema)
         return conn
 
-    monkeypatch.setattr(UserConfDB.sqlite3, 'connect', slow_connect)
+    # Coverage also uses sqlite3; only delay the configuration database.
+    monkeypatch.setattr(UserConfDB, 'sqlite3', SimpleNamespace(connect=slow_connect))
     db = UserConfDB.DataBaseAPI(Mock(), max_thread=1, timeout=0.01)
     try:
         db._init_namespace('save_probe')
