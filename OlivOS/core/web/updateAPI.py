@@ -280,7 +280,7 @@ def download_artifact(artifact, directory, progress=None):
                 member = members[0]
                 if stat.S_IFMT(member.external_attr >> 16) not in (0, stat.S_IFREG):
                     raise ValueError('update executable is not a regular file')
-                candidate = directory / PurePosixPath(member.filename).name
+                candidate = directory / ('OlivOS.exe' if windows else PurePosixPath(member.filename).name)
                 with archive.open(member) as source, candidate.open('xb') as output:
                     shutil.copyfileobj(source, output)
             candidate.chmod(0o700)
@@ -379,9 +379,16 @@ def prepare_install(request, control_queue, cancelled=None):
             shutil.rmtree(directory)
             return
         _report_progress(progress, 'preparing')
-        olivos_booter.prepare_update(candidate, request_id=request.get('request_id'))
+        olivos_booter.prepare_update(candidate, request_id=request.get('request_id'),
+                                     on_elevation=lambda: _report_progress(progress, 'authorizing'))
         info['install_tag'] = artifact['tag']
         status = 'prepared'
+    except olivos_booter.UpdateCancelled:
+        status = 'uac_cancelled'
+        OlivOS.bootAPI.logG(2, L10NAPI.t('Windows authorization cancelled. OlivOS is still running.'))
+    except olivos_booter.UpdatePermissionError:
+        status = 'permission_denied'
+        OlivOS.bootAPI.logG(4, L10NAPI.t('Cannot replace OlivOS or its backup. Check the installation permissions.'))
     except (OSError, ValueError, RuntimeError, RecursionError, req.RequestException) as error:
         detail = str(error) if isinstance(error, (olivos_booter.BooterError, UpdateDownloadError)) \
             else type(error).__name__

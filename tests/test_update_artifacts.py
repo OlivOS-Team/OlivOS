@@ -246,7 +246,8 @@ def test_install_progress_resets_on_mirror_and_never_blocks_preparation(tmp_path
 
     monkeypatch.setattr(control, 'put', deliver)
     updateAPI.prepare_install(request, control)
-    preflight.assert_called_once_with(str(tmp_path / 'OlivOS'), request_id='install')
+    assert preflight.call_args.args == (str(tmp_path / 'OlivOS'),)
+    assert preflight.call_args.kwargs['request_id'] == 'install'
     done = control.get_nowait()
     assert done.action == 'update_prepare_done' and done.key['status'] == 'prepared'
     assert control.empty()
@@ -390,6 +391,31 @@ def test_managed_install_while_core_initializes_does_not_consume_offer(monkeypat
         assert prepare(control, offer)['status'] == 'initializing'
     runtime['ready'] = True
     assert check(control)['candidate_id'] == offer
+
+
+def test_cancelled_windows_prompt_does_not_request_shutdown(tmp_path, monkeypatch, updater):
+    current, control = updater
+    monkeypatch.setattr(updateAPI, 'fetch_artifact', lambda *args: dict(current, tag='1.0.8-beta.2', version='1.0.8'))
+    offer = check(control)['candidate_id']
+    monkeypatch.setattr(updateAPI.olivos_booter, 'new_update_directory', lambda: str(tmp_path))
+    monkeypatch.setattr(updateAPI, 'download_artifact', lambda *args: 'candidate')
+
+    def cancel(candidate, request_id, on_elevation):
+        on_elevation()
+        raise updateAPI.olivos_booter.UpdateCancelled('cancelled')
+
+    monkeypatch.setattr(updateAPI.olivos_booter, 'prepare_update', cancel)
+    assert prepare(control, offer)['status'] == 'uac_cancelled'
+    assert check(control)['status'] == 'available'
+
+
+def test_install_reports_permission_denial_before_download(monkeypatch, updater):
+    current, control = updater
+    monkeypatch.setattr(updateAPI, 'fetch_artifact', lambda *args: dict(current, tag='1.0.8-beta.2', version='1.0.8'))
+    offer = check(control)['candidate_id']
+    monkeypatch.setattr(updateAPI.olivos_booter, 'new_update_directory',
+                        Mock(side_effect=updateAPI.olivos_booter.UpdatePermissionError('denied')))
+    assert prepare(control, offer)['status'] == 'permission_denied'
 
 
 def test_stop_after_download_discards_stage_without_executing_candidate(tmp_path, monkeypatch, updater):

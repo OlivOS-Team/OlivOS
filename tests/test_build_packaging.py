@@ -45,6 +45,19 @@ def test_pyinstaller_includes_booter_and_preserves_console_mode(monkeypatch, tmp
     assert exe['console'] is (debug if system == 'Windows' and not cli else True)
 
 
+@pytest.mark.skipif(sys.platform != 'win32', reason='Windows installer compiler')
+@pytest.mark.parametrize('kind', ['gui', 'cli'])
+def test_windows_release_includes_separate_installer_without_elevating_app(tmp_path, monkeypatch, kind):
+    monkeypatch.setenv('OLIVOS_RELEASE_PLATFORM', 'windows-x64-' + kind)
+    monkeypatch.setenv('OLIVOS_CLI', '1' if kind == 'cli' else '0')
+    analysis, exe = run_pyinstaller_spec(tmp_path)
+    helper = tmp_path / 'OlivOS.Update.exe'
+    assert (str(helper), '.') in analysis['datas']
+    with helper.open('rb') as stream:
+        assert stream.read(2) == b'MZ'
+    assert not exe.get('uac_admin')
+
+
 @pytest.fixture
 def simulated_pyinstaller(monkeypatch, tmp_path):
     project = tmp_path / 'source'
@@ -66,7 +79,9 @@ def simulated_pyinstaller(monkeypatch, tmp_path):
         monkeypatch.setenv('GITHUB_REF_TYPE', ref_type)
         monkeypatch.setenv('GITHUB_REF_NAME', tag)
         monkeypatch.setenv('OLIVOS_RELEASE_PLATFORM', target)
-        analysis, _ = run_pyinstaller_spec(output, project)
+        # 仅模拟元数据，不为每个矩阵项调用 Windows 编译器。
+        with patch('subprocess.run'):
+            analysis, _ = run_pyinstaller_spec(output, project)
         module = '_olivos_release_identity'
         assert module in analysis['hiddenimports']
         generated = runpy.run_path(str(Path(analysis['pathex'][-1]) / (module + '.py')))

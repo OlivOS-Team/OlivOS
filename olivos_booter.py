@@ -48,6 +48,14 @@ class BooterError(RuntimeError):
     """可向用户显示的事务错误；不包含环境、凭据或完整启动命令。"""
 
 
+class UpdatePermissionError(BooterError):
+    """安装位置不允许当前用户完成替换，旧核心应继续运行。"""
+
+
+class UpdateCancelled(BooterError):
+    """用户取消了本次 Windows 授权，不进入停机流程。"""
+
+
 def _packager(compiled=False):
     if compiled or '__compiled__' in globals():
         return 'nuitka'
@@ -539,11 +547,17 @@ def _launch_env(env, temporary=False, independent=False, packager=None):
     return result
 
 
+def _has_windows_console():
+    import ctypes
+    return bool(ctypes.windll.kernel32.GetConsoleCP())
+
+
 def _popen(command, cwd, env, temporary=False):
     options = {'cwd': cwd, 'env': env, 'shell': False}
     if os.name == 'nt':
         options['creationflags'] = subprocess.CREATE_NEW_PROCESS_GROUP
-        if temporary or sys.stdout is None:
+        # 临时更新器还要拉起新宿主。已有控制台时直接继承，否则新 CLI 也会变成无窗口进程。
+        if sys.stdout is None or (temporary and not _has_windows_console()):
             options['creationflags'] |= subprocess.CREATE_NO_WINDOW
     else:
         options['start_new_session'] = True
@@ -646,11 +660,168 @@ def stop_requested():
     return bool(record and record.get('generation') == context['generation'] and record.get('action') == 'stop')
 
 
+def _windows_update_access(path, access):
+    """用当前进程的实际权限打开现有对象；不创建、删除或独占正在运行的 EXE。"""
+    import ctypes
+    from ctypes import wintypes
+
+    kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+    kernel.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p,
+                                   wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+    kernel.CreateFileW.restype = wintypes.HANDLE
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    # 共享读、写、删除；OPEN_EXISTING，允许目录句柄且不跟随重解析点。
+    handle = kernel.CreateFileW(path, access, 7, None, 3, 0x02200000, None)
+    if handle == ctypes.c_void_p(-1).value:
+        code = ctypes.get_last_error()
+        if code == 5:  # ERROR_ACCESS_DENIED
+            return False
+        raise ctypes.WinError(code)
+    kernel.CloseHandle(handle)
+    return True
+
+
+def _check_install_access(target):
+    parent = os.path.dirname(target)
+    _no_links(target)
+    _no_links(parent)
+    if not os.access(target, os.W_OK) or not os.access(parent, os.W_OK):
+        raise BooterError('The installed executable directory is not writable')
+    if os.name != 'nt':
+        return
+    # Windows 的 os.access 只检查只读属性。替换还需创建文件，并能删除旧目录项。
+    if not _windows_update_access(parent, 0x0002):  # FILE_ADD_FILE
+        raise UpdatePermissionError('Cannot create files in the installation directory')
+    delete_child = _windows_update_access(parent, 0x0040)  # FILE_DELETE_CHILD
+    for path in (target, target + '.bak'):
+        if path != target:
+            try:
+                backup = _no_links(path)
+            except FileNotFoundError:
+                continue
+            if not stat.S_ISREG(backup.st_mode):
+                raise BooterError('The sole backup is not a regular file')
+            if not os.access(path, os.W_OK):
+                raise BooterError('The backup is read-only')
+        if not delete_child and not _windows_update_access(path, 0x00010000):  # DELETE
+            raise UpdatePermissionError('Cannot replace the installed executable or its backup')
+
+
+def _can_request_elevation():
+    if os.name != 'nt' or not release_identity():
+        return False
+    import ctypes
+    return not ctypes.windll.shell32.IsUserAnAdmin()
+
+
+def _requires_elevation(target):
+    try:
+        _check_install_access(target)
+    except UpdatePermissionError:
+        if not _can_request_elevation():
+            raise
+        return True
+    return False
+
+
+def _updater_path(host):
+    if host.get('elevate'):
+        return os.path.join(os.path.dirname(host['candidate']), 'OlivOS.Coordinator.exe')
+    return host['candidate']
+
+
+def _stage_coordinator(host):
+    # 只向管理员授予读取三个程序文件的权限；事务、启动参数及会话目录仍归原用户独占。
+    import win32security as security
+    import pywintypes
+    directory = host['stage']
+    if _path(host['candidate']) != _path(os.path.join(directory, 'OlivOS.exe')):
+        raise BooterError('Invalid Windows update staging path')
+    helper = os.path.join(directory, 'OlivOS.Update.exe')
+    coordinator = _updater_path(host)
+    bundled = os.path.join(sys._MEIPASS, 'OlivOS.Update.exe')
+    for source, destination in ((host['target'], coordinator), (bundled, helper)):
+        with open(source, 'rb') as incoming, open(destination, 'xb') as outgoing:
+            shutil.copyfileobj(incoming, outgoing, 1024 * 1024)
+    try:
+        admins = security.CreateWellKnownSid(security.WinBuiltinAdministratorsSid)
+        for path in (helper, coordinator, host['candidate']):
+            descriptor = security.GetFileSecurity(path, security.DACL_SECURITY_INFORMATION)
+            acl = descriptor.GetSecurityDescriptorDacl()
+            acl.AddAccessAllowedAce(security.ACL_REVISION, 0x1200a9, admins)  # FILE_GENERIC_READ | EXECUTE
+            descriptor.SetSecurityDescriptorDacl(True, acl, False)
+            security.SetFileSecurity(path, security.DACL_SECURITY_INFORMATION, descriptor)
+    except pywintypes.error as error:
+        raise UpdatePermissionError('Cannot prepare the Windows installer') from error
+
+
+def _request_consent(helper, parameters):
+    import pywintypes
+    import win32api
+    from win32com.shell import shell, shellcon
+    try:
+        result = shell.ShellExecuteEx(lpVerb='runas', lpFile=helper, lpParameters=parameters,
+                                      lpDirectory=win32api.GetSystemDirectory(),
+                                      fMask=shellcon.SEE_MASK_NOCLOSEPROCESS | shellcon.SEE_MASK_FLAG_NO_UI,
+                                      nShow=1)
+        return result['hProcess']
+    except (pywintypes.error, pywintypes.com_error) as error:
+        if error.args[0] & 0xffff == 1223:  # ERROR_CANCELLED 或对应的 HRESULT
+            raise UpdateCancelled('Windows update authorization was cancelled') from None
+        raise UpdatePermissionError('Could not request Windows update authorization') from error
+
+
+class _WindowsInstaller:
+    """原用户的协调器保留会话；UAC 助手只等待一次提交，不启动新核心。"""
+
+    def __init__(self, host):
+        import pywintypes
+        import win32api
+        import win32con
+        import win32event
+        import win32security as security
+        prefix = 'Local\\OlivOS.Update.' + host['transaction_id']
+        try:
+            attributes = pywintypes.SECURITY_ATTRIBUTES()
+            token = security.OpenProcessToken(win32api.GetCurrentProcess(), win32con.TOKEN_QUERY)
+            user = security.GetTokenInformation(token, security.TokenUser)[0]
+            sid = security.ConvertSidToStringSid(user)
+            attributes.SECURITY_DESCRIPTOR = security.ConvertStringSecurityDescriptorToSecurityDescriptor(
+                'D:P(A;;GA;;;%s)(A;;GA;;;BA)' % sid, security.SDDL_REVISION_1)
+            ready = win32event.CreateEvent(attributes, True, False, prefix + '.ready')
+            if win32api.GetLastError() == 183:
+                raise BooterError('Windows update event already exists')
+            self.commit = win32event.CreateEvent(attributes, True, False, prefix + '.commit')
+            if win32api.GetLastError() == 183:
+                raise BooterError('Windows update event already exists')
+            helper = os.path.join(host['stage'], 'OlivOS.Update.exe')
+            parameters = '%s %d %d' % (host['transaction_id'], host['old_parent']['pid'], os.getpid())
+            self.process = _request_consent(helper, parameters)
+            if win32event.WaitForMultipleObjects([self.process, ready], False, int(_PREPARE_TIMEOUT * 1000)) != 1:
+                raise UpdatePermissionError('The Windows installer could not prepare the replacement')
+        except pywintypes.error as error:
+            raise UpdatePermissionError('Windows update authorization failed') from error
+
+    def check(self):
+        import win32event
+        if win32event.WaitForSingleObject(self.process, 0) != win32event.WAIT_TIMEOUT:
+            raise UpdatePermissionError('The Windows installer exited before handoff')
+
+    def install(self):
+        import win32event
+        import win32process
+        win32event.SetEvent(self.commit)
+        if (win32event.WaitForSingleObject(self.process, int(_RELEASE_TIMEOUT * 1000)) != win32event.WAIT_OBJECT_0
+                or win32process.GetExitCodeProcess(self.process) != 0):
+            raise BooterError('Windows could not replace OlivOS; check file permissions and locks')
+
+
 def new_update_directory():
     """返回本 session 的专属下载目录；候选必须放在此目录中，不接受共享 tmp/resource。"""
     context = _core_context(required=True)
     if not context['manifest']['update_supported']:
         raise BooterError('Self-update is not supported by this distribution or container')
+    _requires_elevation(context['manifest']['target'])
     directory = tempfile.mkdtemp(prefix='stage-', dir=context['root'])
     _private(directory)
     _write(context['root'], os.path.join(os.path.basename(directory), 'stage.json'), context['nonce'],
@@ -680,16 +851,14 @@ def _check_candidate(root, nonce, manifest, request):
     if _path(candidate) == _path(manifest['target']) or not stat.S_ISREG(_no_links(candidate).st_mode):
         raise BooterError('The candidate must be a separate regular file')
     target = manifest['target']
-    _no_links(target)
-    _no_links(os.path.dirname(target))
+    if not request.get('elevate'):
+        _check_install_access(target)
     if os.path.lexists(target + '.olivos-update-lock'):
         raise BooterError('An update lock already exists; check the previous update before retrying')
-    if not os.access(target, os.W_OK) or not os.access(os.path.dirname(target), os.W_OK):
-        raise BooterError('The installed executable directory is not writable')
     return directory
 
 
-def prepare_update(candidate, request_id=None):
+def prepare_update(candidate, request_id=None, on_elevation=None):
     """预检及临时 updater 就绪后返回事务；预检失败时旧核心继续运行。"""
     context = _core_context(required=True)
     root, nonce = context['root'], context['nonce']
@@ -709,6 +878,10 @@ def prepare_update(candidate, request_id=None):
             status = _read(root, 'core-status.json', nonce)
             if not status.get('ready'):
                 raise BooterError('The core must report ready before preparing an update')
+            if _requires_elevation(context['manifest']['target']):
+                request['elevate'] = True
+                if on_elevation:
+                    on_elevation()
             _check_candidate(root, nonce, context['manifest'], request)
             _write(root, marker_name, nonce, dict(marker, transaction_id=transaction))
             _write(root, 'core-request.json', nonce, request)
@@ -729,6 +902,10 @@ def prepare_update(candidate, request_id=None):
             with _API_LOCK:
                 if context['pending'] == transaction:
                     context['pending'] = None
+            if response.get('reason') == 'uac_cancelled':
+                raise UpdateCancelled(response['error'])
+            if response.get('reason') == 'permission_denied':
+                raise UpdatePermissionError(response['error'])
             raise BooterError(response.get('error', 'Update preparation was cancelled'))
         time.sleep(_POLL)
     with _API_LOCK:
@@ -975,13 +1152,19 @@ def _serve_request(root, nonce, manifest, generation, pending, env, stopping=Fal
                     old_parent=manifest['parent'], old_outer=manifest['outer'],
                     core_launcher=_read(root, 'core-launch.json', nonce)['launcher'],
                     entry=manifest['entry'], argv=_args(manifest['argv'], restart=True), cwd=manifest['cwd'])
+        if host.get('elevate'):
+            if not _requires_elevation(host['target']):
+                host.pop('elevate')
+            else:
+                _stage_coordinator(host)
         _tx_write(root, nonce, transaction, 'host.json', host)
         updater_env = _launch_env(env, temporary=True, independent=True, packager=manifest['packager'])
-        process = _popen([request['candidate'], _TEMP + transaction], manifest['cwd'], updater_env, temporary=True)
+        updater = _updater_path(host)
+        process = _popen([updater, _TEMP + transaction], manifest['cwd'], updater_env, temporary=True)
         launcher = _identity(process.pid)
         _tx_write(root, nonce, transaction, 'temp-launch.json', {'launcher': launcher})
         return {'transaction_id': transaction, 'process': process, 'launcher': launcher, 'ready': False,
-                'stage': directory, 'candidate': request['candidate'],
+                'stage': directory, 'candidate': updater,
                 'deadline': time.monotonic() + _PREPARE_TIMEOUT}
     except (BooterError, OSError):
         if process is None:
@@ -1024,12 +1207,12 @@ def _poll_update(root, nonce, pending):
         error = 'Timed out waiting for candidate preflight'
     else:
         return pending
+    response = {'transaction_id': transaction, 'state': 'error', 'error': error,
+                'reason': (status or {}).get('reason')}
     try:
         _cancel_preflight(root, nonce, pending)
-    except (BooterError, OSError):
-        _write(root, 'core-response.json', nonce, {'transaction_id': transaction, 'state': 'error', 'error': error})
-        raise
-    _write(root, 'core-response.json', nonce, {'transaction_id': transaction, 'state': 'error', 'error': error})
+    finally:
+        _write(root, 'core-response.json', nonce, response)
     return None
 
 
@@ -1117,6 +1300,9 @@ def _install(host):
         _copy_exclusive(candidate, temporary)
         created_candidate = True
         _copy_permissions(target, temporary)
+        # copystat 也复制了旧程序的时间戳；新文件保留候选文件的时间，备份沿用旧时间。
+        info = os.stat(candidate, follow_symlinks=False)
+        os.utime(temporary, ns=(info.st_atime_ns, info.st_mtime_ns))
         backup = target + '.bak'
         if os.path.lexists(backup) and not stat.S_ISREG(_no_links(backup).st_mode):
             raise BooterError('The sole backup is not a regular file')
@@ -1166,7 +1352,7 @@ def _authenticate_transaction(transaction, launch_name, executable):
     _stage(root, host['candidate'], nonce, host['core'])
     if not all(_valid_identity(identity) for identity in host['old_outer']):
         raise BooterError('Invalid outer bootloader identity')
-    expected = host['candidate'] if launch_name == 'temp-launch.json' else host['target']
+    expected = _updater_path(host) if launch_name == 'temp-launch.json' else host['target']
     if _path(executable) != _path(expected):
         raise BooterError('Transaction executable path does not match')
     deadline = time.monotonic() + _PREPARE_TIMEOUT
@@ -1191,15 +1377,21 @@ def _temporary_update(transaction, executable):
         if not _alive(host['old_parent']) or not _alive(host['core']):
             raise BooterError('Old core exited before candidate preflight')
         _check_candidate(root, nonce, manifest, host)
-        # 真正尝试同目录创建，不能只依赖 os.access 的提示。
-        fd, probe = tempfile.mkstemp(prefix='.olivos-write-probe-', dir=os.path.dirname(host['target']))
-        os.close(fd)
-        try:
-            _copy_permissions(host['target'], probe)
-        finally:
-            os.unlink(probe)
+        installer = None
+        if host.get('elevate'):
+            installer = _WindowsInstaller(host)
+        else:
+            # 真正尝试同目录创建，不能只依赖 os.access 的提示。
+            fd, probe = tempfile.mkstemp(prefix='.olivos-write-probe-', dir=os.path.dirname(host['target']))
+            os.close(fd)
+            try:
+                _copy_permissions(host['target'], probe)
+            finally:
+                os.unlink(probe)
         _tx_write(root, nonce, transaction, 'temp-status.json', dict(ownership, state='ready'))
         while True:
+            if installer:
+                installer.check()
             command = _tx_read(root, nonce, transaction, 'command.json', optional=True)
             if command and command.get('decision') == 'cancel':
                 _tx_write(root, nonce, transaction, 'temp-status.json', dict(ownership, state='cancelled'))
@@ -1221,9 +1413,12 @@ def _temporary_update(transaction, executable):
             raise BooterError('Core did not record an explicit update exit; candidate was not installed')
         identities = [host['core'], host['core_launcher'], host['old_parent']] + host['old_outer']
         _wait_release(identities, target=host['target'])
-        cleanup_error = _install(host)
-        if cleanup_error:
-            _report(root, nonce, cleanup_error)
+        if installer:
+            installer.install()
+        else:
+            cleanup_error = _install(host)
+            if cleanup_error:
+                _report(root, nonce, cleanup_error)
         _tx_write(root, nonce, transaction, 'temp-status.json', dict(ownership, state='installed'))
         env = _launch_env(os.environ, temporary=True, independent=True)
         process = _popen(host['entry'] + host['argv'] + [_TAKEOVER + transaction], host['cwd'], env)
@@ -1242,8 +1437,13 @@ def _temporary_update(transaction, executable):
         raise BooterError('New booter did not acknowledge takeover; no rollback or retry was attempted')
     except (BooterError, OSError) as error:
         message = str(error) if isinstance(error, BooterError) else 'Update filesystem or process operation failed'
+        if isinstance(error, UpdateCancelled):
+            ownership['reason'] = 'uac_cancelled'
+        elif isinstance(error, UpdatePermissionError):
+            ownership['reason'] = 'permission_denied'
         _tx_write(root, nonce, transaction, 'temp-status.json', dict(ownership, state='error', error=message))
-        _report(root, nonce, message)
+        if not isinstance(error, UpdateCancelled):
+            _report(root, nonce, message)
         return 1
 
 

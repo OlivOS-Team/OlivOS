@@ -8751,17 +8751,21 @@ def test_dashboard_update_download_progress_and_mirror_retry(update_release, bro
     progress('downloading', attempt=3, downloaded=1, total=2)
     assert browser.text('#update-message') == 'Preparing to install the update…'
     assert not browser.find('#update-progress').is_displayed()
-    update_event(browser, 'instance_lifecycle', data=dict(install, operation='update', phase='stopping'))
-    browser.wait.until(lambda _: 'Waiting to reconnect' in browser.text('#update-message'))
     update_event(browser, 'update_install_result', **install, status='installing', save_timeout=5, recovery_timeout=30)
     progress('downloading', attempt=4, downloaded=1, total=2)
-    assert 'Waiting to reconnect' in browser.text('#update-message')
+    assert 'Saving' in browser.text('#update-message')
     assert not browser.find('#update-progress').is_displayed()
     update_event(browser, 'instance_lifecycle', data=dict(install, operation='update', phase='cancelled'))
     browser.wait.until(lambda _: 'cancelled' in browser.text('#update-message'))
     progress('checking')
     assert 'cancelled' in browser.text('#update-message')
     assert browser.find('#check-update').is_enabled()
+
+    install = confirm_update(browser, update_release)
+    update_event(browser, 'instance_lifecycle', data=dict(install, operation='update', phase='stopping'))
+    browser.wait.until(lambda _: 'Waiting to reconnect' in browser.text('#login-error'))
+    assert not browser.find('#token').is_enabled()
+    assert not browser.find('#shell').is_displayed()
 
 
 @pytest.mark.browser
@@ -8777,7 +8781,7 @@ def test_dashboard_update_legacy_health_allows_sign_in_without_claiming_success(
         return await dispatch_http(request, body, length)
 
     monkeypatch.setattr(browser.host, '_dispatch_http', legacy_health)
-    confirm_update(browser, update_release)
+    install = confirm_update(browser, update_release)
 
     def still_waiting():
         since = browser.driver.execute_script('return performance.now()')
@@ -8785,9 +8789,13 @@ def test_dashboard_update_legacy_health_allows_sign_in_without_claiming_success(
             return performance.getEntriesByType('resource').some(entry =>
                 new URL(entry.name).pathname === '/api/health' && entry.startTime > arguments[0]);
         ''', since))
-        assert browser.find('#shell').is_displayed()
-        assert not browser.find('#check-update').is_enabled()
+        assert browser.find('#login').is_displayed()
+        assert not browser.find('#token').is_enabled()
+        assert not browser.find('#login-form button[type=submit]').is_enabled()
 
+    update_event(browser, 'instance_lifecycle', data=dict(install, operation='update', phase='stopping'))
+    browser.wait.until(lambda _: browser.text('#login-error') == 'OlivOS 正在重启，等待重新连接…')
+    assert not browser.find('#shell').is_displayed()
     still_waiting()
     health.update(instance_id='replacement', ready=True)
     still_waiting()
@@ -8914,6 +8922,24 @@ def test_dashboard_update_reports_lifecycle_cancellation_and_recovery_timeout(up
     install = confirm_update(browser, update_release)
     update_event(browser, 'update_install_result', **install, status='initializing')
     browser.wait.until(lambda _: browser.text('#update-message') == 'OlivOS 正在初始化，请稍后重试。')
+
+    install = confirm_update(browser, update_release)
+    update_event(browser, 'update_progress', **install, status='preparing')
+    update_event(browser, 'update_progress', **install, status='authorizing')
+    browser.wait.until(lambda _: '确认 Windows 授权' in browser.text('#update-message'))
+    assert not browser.find('#dashboard-restart').is_enabled()
+    update_event(browser, 'instance_lifecycle', data=dict(install, operation='update', phase='cancelled',
+                 install_status='uac_cancelled'))
+    browser.wait.until(lambda _: '已取消 Windows 授权' in browser.text('#update-message'))
+    assert browser.find('#shell').is_displayed()
+    assert browser.find('#check-update').is_enabled()
+
+    install = confirm_update(browser, update_release)
+    update_event(browser, 'instance_lifecycle', data=dict(install, operation='update', phase='cancelled',
+                 install_status='permission_denied'))
+    browser.wait.until(lambda _: '当前实例仍在运行' in browser.text('#update-message'))
+    assert '.bak' in browser.text('#update-message')
+    assert browser.find('#dashboard-restart').is_enabled()
 
     install = confirm_update(browser, update_release)
     update_event(browser, 'update_install_result', **install, status='installing', install_tag=update_release.tag,

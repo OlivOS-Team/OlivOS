@@ -322,6 +322,10 @@ class dock(OlivOS.API.Proc_templet):
                         if result.get('interactive_tray') and result['status'] != 'installing':
                             if result['status'] == 'initializing':
                                 message = t('OlivOS is initializing; try again shortly')
+                            elif result['status'] == 'uac_cancelled':
+                                message = t('Windows authorization cancelled. OlivOS is still running.')
+                            elif result['status'] == 'permission_denied':
+                                message = t('Cannot replace OlivOS or its backup. Check the installation permissions.')
                             else:
                                 message = t('Unable to prepare the update. Check for updates again.')
                             self.notifyUpdate(message)

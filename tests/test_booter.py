@@ -399,6 +399,77 @@ def test_stage_owner_and_write_permission_precheck(core, monkeypatch):
     assert not path.parent.exists()
 
 
+@pytest.mark.skipif(os.name != 'nt', reason='Windows replacement permissions')
+@pytest.mark.parametrize('denied', ['directory', 'target', 'backup'])
+def test_update_refuses_unreplaceable_files_before_stopping(core, denied):
+    booter.mark_ready()
+    path = candidate()
+    backup = Path(str(core.target) + '.bak')
+    backup.write_bytes(b'previous')
+    parent = core.target.parent
+
+    def acl(file, *args):
+        subprocess.run(['icacls', str(file), *args], check=True, stdout=subprocess.DEVNULL)
+
+    restricted = core.target if denied == 'target' else backup
+    try:
+        acl(parent, '/deny', '*S-1-1-0:(WD)' if denied == 'directory' else '*S-1-1-0:(DC)')
+        if denied != 'directory':
+            acl(restricted, '/deny', '*S-1-1-0:(DE)')  # 只拒绝 DELETE，保留读取和同步权限。
+        with pytest.raises(booter.UpdatePermissionError):
+            booter.prepare_update(path)
+        assert booter.runtime_info()['ready']
+        assert core.target.read_bytes() == b'old'
+        assert backup.read_bytes() == b'previous'
+        assert not path.parent.exists()
+    finally:
+        acl(parent, '/remove:d', '*S-1-1-0')
+        if denied != 'directory':
+            acl(restricted, '/remove:d', '*S-1-1-0')
+
+
+def test_writable_installation_skips_windows_consent(core, monkeypatch):
+    monkeypatch.setattr(booter, '_can_request_elevation', lambda: pytest.fail('unexpected elevation check'))
+    assert not booter._requires_elevation(str(core.target))
+    assert candidate().is_file()
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='Windows consent API')
+def test_cancelled_windows_consent_keeps_core_and_backup(core, monkeypatch):
+    import pywintypes
+    from win32com.shell import shell
+
+    booter.mark_ready()
+    path = candidate()
+    path = path.rename(path.parent / 'OlivOS.exe')
+    backup = Path(str(core.target) + '.bak')
+    backup.write_bytes(b'previous')
+    monkeypatch.setattr(booter, '_can_request_elevation', lambda: True)
+    monkeypatch.setattr(booter, '_windows_update_access', lambda *args: False)
+    assert booter._requires_elevation(str(core.target))
+    transaction = 'c' * 32
+    directory = Path(core.root) / ('txn-' + transaction)
+    directory.mkdir()
+    booter._private(str(directory))
+    current = booter._identity()
+    host = dict(old_parent=current, core=current, target=str(core.target), stage=str(path.parent),
+                transaction_id=transaction, elevate=True, candidate=str(path))
+    monkeypatch.setattr(booter, '_authenticate_transaction', lambda *args: (core.root, core.nonce, host, {}))
+    calls = []
+
+    def decline(**kwargs):
+        calls.append((kwargs['lpVerb'], Path(kwargs['lpFile']).name))
+        raise pywintypes.error(1223, 'ShellExecuteEx', 'cancelled')
+
+    monkeypatch.setattr(shell, 'ShellExecuteEx', decline)
+    assert booter._temporary_update(transaction, booter._updater_path(host)) == 1
+    assert calls == [('runas', 'OlivOS.Update.exe')]
+    assert booter._tx_read(core.root, core.nonce, transaction, 'temp-status.json')['reason'] == 'uac_cancelled'
+    assert booter.runtime_info()['ready']
+    assert core.target.read_bytes() == b'old' and backup.read_bytes() == b'previous'
+    assert not (directory / 'takeover-launch.json').exists()
+
+
 def test_candidate_startup_precheck_error_keeps_core_alive(core, monkeypatch):
     path = candidate()
     booter.mark_ready()
@@ -560,17 +631,21 @@ def test_nuitka_independent_launch_removes_only_confirmed_parent_environment():
     assert result == {'KEEP': 'yes', 'PYINSTALLER_RESET_ENVIRONMENT': '1'}
 
 
-@pytest.mark.parametrize('temporary,gui', [(True, False), (False, True), (False, False)])
-def test_windows_temporary_or_gui_launch_has_no_extra_console(monkeypatch, temporary, gui):
+@pytest.mark.parametrize('temporary,gui,console,hidden', [
+    (True, False, True, False), (True, False, False, True), (True, True, True, True),
+    (False, True, False, True), (False, False, True, False),
+])
+def test_windows_update_preserves_console_visibility(monkeypatch, temporary, gui, console, hidden):
     calls = []
     if gui:
         monkeypatch.setattr(sys, 'stdout', None)
+    monkeypatch.setattr(booter, '_has_windows_console', lambda: console)
     monkeypatch.setattr(subprocess, 'Popen', lambda command, **kwargs: calls.append((command, kwargs)))
     booter._popen([sys.executable], os.getcwd(), {}, temporary=temporary)
     options = calls[0][1]
     assert options['shell'] is False
     if os.name == 'nt':
-        assert bool(options['creationflags'] & subprocess.CREATE_NO_WINDOW) == (temporary or gui)
+        assert bool(options['creationflags'] & subprocess.CREATE_NO_WINDOW) == hidden
         assert options['creationflags'] & subprocess.CREATE_NEW_PROCESS_GROUP
     else:
         assert options['start_new_session'] is True
@@ -586,10 +661,14 @@ def install_host(tmp_path, old=b'old', new=b'new'):
 
 def test_single_backup_is_preserved_across_updates_without_rollback(tmp_path):
     host = install_host(tmp_path)
+    os.utime(host['target'], (1600000000, 1600000000))
+    os.utime(host['candidate'], (1700000000, 1700000000))
     booter._install(host)
     assert Path(host['target']).read_bytes() == b'new'
     backup = Path(host['target'] + '.bak')
     assert backup.read_bytes() == b'old'
+    assert backup.stat().st_mtime == 1600000000
+    assert Path(host['target']).stat().st_mtime == 1700000000
     Path(host['candidate']).write_bytes(b'next')
     booter._install(host)
     assert backup.read_bytes() == b'new'

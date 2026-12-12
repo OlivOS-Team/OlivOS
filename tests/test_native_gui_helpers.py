@@ -308,6 +308,25 @@ def test_tray_open_forum_skips_webui_sandbox_forwarding(monkeypatch):
     assert control_queue.empty()
 
 
+@pytest.mark.parametrize('status,language,expected', [
+    ('permission_denied', 'en-US', 'permissions'), ('permission_denied', 'zh-CN', '权限'),
+    ('uac_cancelled', 'en-US', 'still running'), ('uac_cancelled', 'zh-CN', '仍在运行'),
+])
+def test_tray_reports_update_permission_denial(monkeypatch, status, language, expected):
+    dock = nativeWinUIAPI.dock(rx_queue=queue.Queue())
+    notices = []
+    monkeypatch.setattr(dock, 'notifyUpdate', notices.append)
+    dock.Proc_info.rx_queue.put(OlivOS.API.Control.packet('send', {'data': {
+        'action': 'update_install_result', 'interactive_tray': True, 'status': status,
+    }}))
+    token = OlivOS.L10NAPI.use_request_language(language)
+    try:
+        dock.mainrun()
+    finally:
+        OlivOS.L10NAPI.reset_request_language(token)
+    assert expected in notices[0]
+
+
 @pytest.mark.parametrize('accept,language,channel_label', [(False, 'en-US', 'Beta channel'), (True, 'zh-CN', '测试版')])
 def test_tray_update_needs_confirmation_on_selected_channel(monkeypatch, accept, language, channel_label):
     control = queue.Queue()
