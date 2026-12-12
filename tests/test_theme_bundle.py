@@ -125,6 +125,30 @@ def test_host_contains_no_theme_specific_payload():
         assert f"'{text}':" not in i18n
 
 
+def test_avant_garde_dashboard_action_buttons_are_themed():
+    text = (THEMES / 'olivos-avant-garde' / 'theme.css').read_text(encoding='utf-8')
+    for selector in (
+        ":root[data-theme-id='olivos-avant-garde'] #dashboard-restart {",
+        ":root[data-theme-id='olivos-avant-garde'] #dashboard-restart:hover:not(:disabled) {",
+        ":root[data-theme-id='olivos-avant-garde'] #dashboard-restart:active:not(:disabled) {",
+    ):
+        assert selector in text
+    assert re.search(
+        r":root\[data-theme-id='olivos-avant-garde'\] dialog \{[^}]*--primary-text: #ffffff;",
+        text,
+    ), 'dialog primary text must be white'
+
+
+def test_avant_garde_account_select_all_matches_toolbar_buttons():
+    text = (THEMES / 'olivos-avant-garde' / 'theme.css').read_text(encoding='utf-8')
+    assert ":root[data-theme-id='olivos-avant-garde'] .account-select-all-control {" in text
+    assert re.search(
+        r":root\[data-theme-id='olivos-avant-garde'\] \.account-select-all-control \{[^}]*"
+        r"box-shadow: var\(--button-glow\);",
+        text,
+    ), 'select-all control must use the shared button glow'
+
+
 def _selectors(text):
     selectors = []
     for block in text.split('}'):
