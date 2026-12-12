@@ -72,6 +72,10 @@ Linux/macOS 只有 `-cli` 变体；32 位 Windows 暂不纳入。
 
 ## CI
 
+> 当前 CI 上传默认停用：仓库变量 `SYNC_UPDATE_SOURCE_ENABLED` 未设为 `true` 时，
+> `Sync update source` 步骤会显示 skipped，并输出 `result=skipped`；COS 上传计划由
+> 自有 Linux 服务器上的每日定时任务接管。需要临时恢复 CI 上传时，把该变量设为 `true`。
+
 `.github/workflows/sync-update-source.yml`：
 
 - `release: published` 触发，按 `release.prerelease` 自动选择 `beta` 或 `latest`；
@@ -128,8 +132,8 @@ CI 不部署远端 JSON，需要开发者手动上传。
 3. 提交并合并；
 4. 打正式 tag（非 prerelease）；
 5. publish draft release；
-6. `Sync Update Source` 自动运行；
-7. 确认 `result=success`，COS `latest/` 八个对象更新；
+6. `Sync Update Source` 默认显示 skipped（CI 上传已停用）；
+7. 等待服务器每日定时任务完成，确认其日志 `result=success`、COS `latest/` 八个对象更新；
 8. 上传 `latest.json` 到 `https://api.oliva.icu/olivosver/latest/` 的目录 index（无 `.json` 后缀）；
 9. 检查远端 URL 返回 JSON，`channel`/`tag`/`version`/`svn` 正确。
 
@@ -138,7 +142,7 @@ CI 不部署远端 JSON，需要开发者手动上传。
 1. 更新 `beta.json`：`version` 为基础版本，`tag` 为完整预发布 tag，`svn` 与仓库一致，`mirrors` 同步更新；
 2. 确认 `tag.startswith(version)`；
 3. 打 prerelease tag 并 publish；
-4. CI 只写 COS `beta/`；
+4. CI 默认显示 skipped；由服务器定时任务写 COS `beta/`；
 5. 上传 `beta.json` 到 `https://api.oliva.icu/olivosver/beta/` 的目录 index；
 6. 确认 `latest/` 未被修改。
 

@@ -28,6 +28,8 @@ concurrency:
 jobs:
   sync:
     runs-on: ubuntu-latest
+    # 更新源上传计划迁移到自有 Linux 服务器定时任务。
+    # 需要临时恢复 CI 上传时，把仓库变量 SYNC_UPDATE_SOURCE_ENABLED 设为 true。
     # GitHub-hosted runner 单 job 硬上限为 6 小时；更长需要 self-hosted runner。
     timeout-minutes: 360
     steps:
@@ -62,15 +64,29 @@ jobs:
         with:
           ref: ${{ steps.meta.outputs.tag }}
 
+      - name: Update source sync disabled
+        if: vars.SYNC_UPDATE_SOURCE_ENABLED != 'true'
+        run: |
+          echo "result=skipped"
+          {
+            echo "## Update source sync skipped"
+            echo ""
+            echo "CI 上传步骤已停用，等待自有 Linux 服务器定时任务接管。"
+            echo "需要临时恢复时，将仓库变量 SYNC_UPDATE_SOURCE_ENABLED 设为 true。"
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Setup Python
+        if: vars.SYNC_UPDATE_SOURCE_ENABLED == 'true'
         uses: actions/setup-python@v6
         with:
           python-version: '3.11'
 
       - name: Install dependencies
+        if: vars.SYNC_UPDATE_SOURCE_ENABLED == 'true'
         run: python -m pip install requests cos-python-sdk-v5
 
       - name: Sync update source
+        if: vars.SYNC_UPDATE_SOURCE_ENABLED == 'true'
         env:
           COS_SECRET_ID: ${{ secrets.COS_SECRET_ID }}
           COS_SECRET_KEY: ${{ secrets.COS_SECRET_KEY }}
