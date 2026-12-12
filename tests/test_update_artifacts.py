@@ -187,6 +187,7 @@ def test_download_progress_throttles_bursts_but_flushes_final_bytes(monkeypatch)
     assert [(call.kwargs['downloaded'], call.kwargs['total']) for call in progress.call_args_list] == [
         (1, 100), (51, 100), (100, 100),
     ]
+    assert [call.kwargs.get('speed_bps') for call in progress.call_args_list] == [None, 50, 50]
 
 
 @pytest.fixture
@@ -238,7 +239,8 @@ def test_install_progress_resets_on_mirror_and_never_blocks_preparation(tmp_path
 
     def deliver(packet, block):
         if packet.action == 'send':
-            events.append(packet.key['data'])
+            if packet.key['target']['type'] == 'webUI':
+                events.append(packet.key['data'])
             if drop_progress:
                 raise queue.Full
         else:
@@ -251,7 +253,8 @@ def test_install_progress_resets_on_mirror_and_never_blocks_preparation(tmp_path
     done = control.get_nowait()
     assert done.action == 'update_prepare_done' and done.key['status'] == 'prepared'
     assert control.empty()
-    common = {'action': 'update_progress', 'request_id': 'install', 'started_at': 123.5}
+    common = {'action': 'update_progress', 'request_id': 'install', 'started_at': 123.5,
+              'install_tag': '1.0.9-beta.1', 'channel': 'beta'}
     assert events == [
         dict(common, status='checking'),
         dict(common, status='downloading', attempt=1, downloaded=0, total=None),
@@ -465,7 +468,7 @@ def test_unpublished_update_reports_both_http_failures_and_keeps_old_core(tmp_pa
     monkeypatch.setattr(updateAPI.OlivOS.bootAPI, 'logG', log)
 
     offer = check(control)
-    assert prepare(control, offer['candidate_id'])['status'] == 'error'
+    assert prepare(control, offer['candidate_id'])['status'] == 'download_failed'
     detail = log.call_args.args[1]
     assert 'primary.invalid: HTTP 404; mirror.invalid: HTTP 404' in detail
     assert 'private=fixture' not in detail

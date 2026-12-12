@@ -565,6 +565,8 @@ def test_update_routes_accept_only_backend_correlated_requests(client, host, mon
         assert (reply.json['request_id'] == attempt) == (action == 'update_install' and supplied_attempt)
         packet = host.Proc_info.control_queue.get_nowait()
         assert packet.action == action
+        if action == 'update_install':
+            fields['source'] = 'webui_local'
         assert packet.key == dict(fields, request_id=reply.json['request_id'], started_at=reply.json['started_at'])
     assert host.app.test_client().get('/api/update/settings').status_code == 401
     for channel in (None, [], 'nightly'):
@@ -575,6 +577,58 @@ def test_update_routes_accept_only_backend_correlated_requests(client, host, mon
         reply = client.post('/api/update/install', json={'candidate_id': 'opaque', 'attempt_id': attempt_id})
         assert reply.status_code == 400
     assert host.Proc_info.control_queue.empty()
+
+
+@pytest.mark.parametrize('address,headers,local', [
+    ('127.0.0.1', {}, True), ('::1', {}, True), ('::ffff:127.0.0.1', {}, True),
+    ('192.0.2.2', {}, False), ('127.0.0.1', {'X-Forwarded-For': '127.0.0.1'}, False),
+    ('::1', {'Forwarded': 'for=192.0.2.10'}, False), ('', {}, False),
+])
+def test_update_source_is_a_server_side_hint_only(client, host, address, headers, local):
+    options = {'headers': headers, 'environ_overrides': {'REMOTE_ADDR': address}}
+    assert client.get('/api/status', **options).json['instance']['local_access'] is local
+    assert client.post('/api/update/install', json={'candidate_id': 'test', 'source': 'tray'},
+                       **options).status_code == 202
+    assert host.Proc_info.control_queue.get_nowait().key['source'] == ('webui_local' if local else 'webui_remote')
+
+
+def test_update_snapshot_survives_history_eviction_and_rejects_stale_progress(client, host):
+    job = {'request_id': 'current', 'started_at': 12.5}
+
+    def lifecycle(phase, **fields):
+        send(host, {'action': 'instance_lifecycle', 'data': dict(job, operation='update', phase=phase, **fields)})
+
+    def progress(**fields):
+        send(host, {**job, 'action': 'update_progress', 'status': 'downloading', 'attempt': 1,
+                    'downloaded': 512, 'total': 1024, 'install_tag': 'preview-3', 'channel': 'beta', **fields})
+
+    def snapshot():
+        return client.get('/api/status').json['instance']['update']
+
+    lifecycle('preparing', source='tray')
+    progress(speed_bps=256, candidate_id='private', url='private', error='private')
+    initial = snapshot()
+    assert (initial['source'], initial['install_tag'], initial['channel']) == ('tray', 'preview-3', 'beta')
+    assert (initial['downloaded'], initial['total'], initial['percent'], initial['speed_bps']) == (512, 1024, 50, 256)
+    assert 'private' not in json.dumps(initial)
+    assert 'update' not in host.app.test_client().get('/api/health').json
+    progress(request_id='other', downloaded=900)
+    progress(downloaded=100)
+    send(host, {'action': 'update_install_result', 'request_id': 'other', 'status': 'busy'})
+    for _ in range(host.limit):
+        host.publish('events', {'type': 'init'})
+    assert snapshot() == initial
+    host.update_sample_at -= 4
+    assert snapshot()['speed_bps'] == 0
+    progress(attempt=2, downloaded=0, total=None)
+    retry = snapshot()
+    assert retry['attempt'] == 2 and retry['downloaded'] == 0
+    assert retry['percent'] is None and retry['speed_bps'] is None
+    progress(downloaded=1024)
+    assert snapshot() == retry
+    lifecycle('cancelled', install_status='download_failed')
+    progress(attempt=3)
+    assert snapshot()['install_status'] == 'download_failed' and snapshot()['status'] == 'cancelled'
 
 
 def test_status_returns_statistics_snapshot_and_degrades_without_monitor(client, host):
@@ -1704,9 +1758,7 @@ def test_update_progress_reaches_event_stream_once_without_private_fields(host):
     packet.key['data'].update(url='https://private.invalid/?token=secret', candidate_id='private',
                               error='private', instance_id='untrusted')
     bootControlAPI.handle_send(ctx, packet)
-    bootControlAPI.handle_send(ctx, OlivOS.API.Control.packet('send', {
-        'target': {'type': 'nativeWinUI'}, 'data': packet.key['data'],
-    }))
+    bootControlAPI.handle_send(ctx, control.get_nowait())
     host.consume(host.Proc_info.rx_queue.get_nowait())
     assert control.empty() and host.Proc_info.rx_queue.empty()
     event, = host.snapshot('events')

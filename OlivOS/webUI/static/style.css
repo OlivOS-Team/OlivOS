@@ -1672,6 +1672,20 @@ header h1 {
   font-size: 12px;
   color: var(--muted);
 }
+@media (max-width: 359px) {
+  #shell > main > header,
+  .page-heading {
+    gap: 6px;
+  }
+  header h1 {
+    font-size: 20px;
+  }
+  #connection {
+    flex-shrink: 1;
+    max-width: 28%;
+    overflow-wrap: anywhere;
+  }
+}
 #toast-stack {
   position: fixed;
   right: 24px;
@@ -1906,6 +1920,16 @@ header h1 {
 }
 .runtime-summary #update-status {
   margin: 0 0 16px;
+  text-wrap: pretty;
+}
+#update-details:not([hidden]) {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+#update-speed {
+  color: var(--muted);
 }
 #update-download {
   display: flex;
@@ -1913,7 +1937,7 @@ header h1 {
   align-items: center;
   gap: 4px 12px;
   margin-top: 6px;
-  max-width: 560px;
+  max-width: 680px;
   color: var(--text);
   font-variant-numeric: tabular-nums;
 }

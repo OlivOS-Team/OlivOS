@@ -151,6 +151,8 @@ class server(OlivOS.API.Proc_templet):
         self.retired_plugin_roots = set()
         self.update_available = False
         self.instance_operation = None
+        self.update_state = None
+        self.update_sample_at = 0
         self.pending = {}
         self.sessions = {}
         self.browser_tokens = OrderedDict()
@@ -351,10 +353,71 @@ class server(OlivOS.API.Proc_templet):
         with self.lock:
             return self.sessions.get(session, 0) > time.monotonic()
 
+    def update_snapshot(self):
+        with self.lock:
+            state = self.update_state
+            if state and state.get('speed_bps') and time.monotonic() - self.update_sample_at >= 3:
+                return dict(state, speed_bps=0)
+            return state
+
+    def _record_update(self, event):
+        # 与事件共用序号和锁。只有主控已接受的安装能开始新任务，旁路检查、忙碌拒绝不能抢占它。
+        request_id = event.get('request_id')
+        if not request_id:
+            return
+        phase = event.get('phase') if event.get('operation') == 'update' else None
+        current = self.update_state
+        if phase == 'preparing':
+            current = {'request_id': request_id, 'instance_id': self.instance_id, 'source': event.get('source'),
+                       'started_at': event.get('started_at')}
+        elif not current or current['request_id'] != request_id or current['status'] == 'cancelled':
+            return
+        elif event.get('started_at') is not None and event['started_at'] != current['started_at']:
+            return
+        if phase:
+            status = 'checking' if phase == 'preparing' else phase
+        elif event['type'] == 'update_install_result':
+            if event.get('status') != 'installing' or current['status'] == 'stopping':
+                return
+            status = 'saving'
+        elif event['type'] == 'update_progress':
+            status = event['status']
+            last = current['status']
+            if last in ('saving', 'stopping', 'authorizing') or (last == 'preparing' and status != 'authorizing'):
+                return
+            if status == 'checking' and last != 'checking':
+                return
+            if status == 'downloading':
+                attempt, downloaded = event.get('attempt'), event.get('downloaded')
+                if type(attempt) is not int or attempt < 1 or type(downloaded) is not int or downloaded < 0:
+                    return
+                previous = current.get('attempt', 0)
+                if attempt < previous or (attempt == previous and (
+                        last == 'extracting' or downloaded < current.get('downloaded', 0))):
+                    return
+                total = event.get('total')
+                if type(total) is not int or total <= 0 or downloaded > total:
+                    total = None
+                current = dict(current, attempt=attempt, downloaded=downloaded, total=total,
+                               percent=downloaded * 100 // total if total else None,
+                               speed_bps=event.get('speed_bps'))
+                self.update_sample_at = time.monotonic()
+        else:
+            return
+        fields = ('install_tag', 'channel', 'install_status', 'reason', 'save_timeout', 'recovery_timeout')
+        state = dict(current, sequence=event['sequence'], status=status)
+        state.update((key, event[key]) for key in fields if key in event)
+        if status != 'downloading':
+            state.pop('speed_bps', None)
+        self.update_state = state
+
     def publish(self, stream, item):
         with self.lock:
             self.sequence += 1
             item = dict(item, sequence=self.sequence)
+            if stream == 'events' and item.get('type') in (
+                    'instance_lifecycle', 'update_progress', 'update_install_result'):
+                self._record_update(item)
             self.streams.setdefault(stream, deque(maxlen=self.limit)).append(item)
             if stream == 'logs' and item.get('level', 2) in self.log_levels:
                 self.log_levels[item.get('level', 2)].append(item)
@@ -595,7 +658,8 @@ class server(OlivOS.API.Proc_templet):
                                        if key in data and (key != 'request_id' or data[key] is not None)},
                                     'type': action})
         elif action == 'update_progress':
-            fields = ('request_id', 'started_at', 'status', 'downloaded', 'total', 'attempt')
+            fields = ('request_id', 'started_at', 'status', 'downloaded', 'total', 'attempt', 'speed_bps',
+                      'install_tag', 'channel')
             self.publish('events', {**{key: data[key] for key in fields if key in data},
                                     'type': action, 'instance_id': self.instance_id})
         elif action == 'update_install_result':
@@ -607,7 +671,7 @@ class server(OlivOS.API.Proc_templet):
             with self.lock:
                 if lifecycle.get('reason') != 'instance_busy':
                     self.instance_operation = lifecycle
-            self.publish('events', dict(lifecycle, type='instance_lifecycle'))
+                self.publish('events', dict(lifecycle, type='instance_lifecycle'))
         elif action == 'plugin_schedule_status':
             with self.lock:
                 self.plugin_schedule_status = data.get('data')

@@ -8699,6 +8699,107 @@ def confirm_update(browser, release):
     return install
 
 
+def observe_download_speed(driver):
+    # 记录下载时实际显示的速度，避免慢速 WebDriver 在断流归零之后才读到界面。
+    driver.execute_script('''
+        const label = document.getElementById('update-speed');
+        window.speedSamples = [];
+        const observer = new MutationObserver(() => {
+            if (label.getClientRects().length) window.speedSamples.push(label.textContent);
+        });
+        observer.observe(label, { childList: true });
+    ''')
+
+
+@pytest.mark.browser
+def test_dashboard_update_tray_observer_restores_download_and_recovers(update_release, browser):
+    driver = browser.driver
+    update_release.channel = 'beta'
+    install = {'request_id': 'tray-install', 'started_at': time.time()}
+    start = dict(install, operation='update', phase='preparing', source='tray')
+    update_event(browser, 'instance_lifecycle', data=start)
+    observe_download_speed(driver)
+    update_event(browser, 'update_progress', **install, status='downloading', attempt=1, downloaded=2097152,
+                 total=8388608, speed_bps=1048576, channel='beta', install_tag='preview-3')
+    browser.wait.until(lambda _: '25%' in browser.text('#update-counts'))
+    assert '托盘发起' in browser.text('#update-details') and 'preview-3' in browser.text('#update-details')
+    assert '下载速度：1.0 MiB/s' in driver.execute_script('return window.speedSamples')
+    assert not browser.find('#update-dialog').is_displayed()
+    driver.refresh()
+    browser.wait.until(lambda _: '25%' in browser.text('#update-counts'))
+    assert not browser.find('#check-update').is_enabled()
+    assert not browser.find('#dashboard-restart').is_enabled()
+    assert '托盘发起' in browser.text('#update-details')
+    assert browser.host.test_update_requests.empty()
+    update_event(browser, 'update_progress', **install, status='authorizing')
+    browser.wait.until(lambda _: '这台电脑' in browser.text('#update-message'))
+    assert not browser.find('#update-download').is_displayed()
+    update_event(browser, 'instance_lifecycle', data=dict(install, operation='update', phase='stopping'))
+    browser.wait.until(lambda _: '等待重新连接' in browser.text('#login-error'))
+    assert not browser.find('#token').is_enabled()
+    update_release.receipt = install['request_id']
+    browser.host.instance_id = 'new-after-tray'
+    browser.wait.until(lambda _: '已更新至' in browser.text('#login-error'))
+    assert browser.find('#token').is_enabled()
+
+
+@pytest.mark.browser
+def test_dashboard_update_second_tab_and_remote_prompt(update_release, browser):
+    driver = browser.driver
+    first, url = driver.current_window_handle, driver.current_url
+    driver.switch_to.new_window('tab')
+    second = driver.current_window_handle
+    try:
+        driver.execute_cdp_cmd('Network.enable', {})
+        driver.execute_cdp_cmd('Network.setExtraHTTPHeaders', {'headers': {'X-Forwarded-For': '192.0.2.4'}})
+        driver.get(url)
+        browser.wait.until(lambda _: browser.find('#check-update').is_enabled())
+        driver.switch_to.window(first)
+        update_release.channel = 'beta'
+        browser.click('#check-update')
+        offer_update(browser, **update_request(browser, 'update_check'))
+        browser.wait.until(lambda _: browser.find('#update-dialog').is_displayed())
+        driver.switch_to.window(second)
+        browser.wait.until(lambda _: '可用更新' in browser.text('#update-message'))
+        assert not browser.find('#update-dialog').is_displayed()
+        driver.switch_to.window(first)
+        browser.click('#update-install')
+        install = update_request(browser, 'update_install')
+        assert install.pop('source') == 'webui_local'
+        install.pop('candidate_id')
+        update_event(browser, 'instance_lifecycle', data=dict(install, operation='update', phase='preparing',
+                     source='webui_local'))
+        driver.switch_to.window(second)
+        driver.execute_script("OlivOSI18N.setLanguage('en-US')")
+        set_viewport(browser, 320, 844, mobile_device=True)
+        observe_download_speed(driver)
+        update_event(browser, 'update_progress', **install, status='downloading', attempt=2, downloaded=524288,
+                     total=None, speed_bps=262144, channel='beta', install_tag='preview-3')
+        browser.wait.until(lambda d: 'Download speed: 256.0 KiB/s' in d.execute_script('return window.speedSamples'))
+        details = browser.text('#update-details')
+        assert 'local WebUI' in details and 'Target: preview-3' in details
+        assert 'mirror 1' in browser.text('#update-message')
+        assert 'total size unknown' in browser.text('#update-counts')
+        assert driver.execute_script('return document.documentElement.scrollWidth <= innerWidth')
+        assert not browser.find('#check-update').is_enabled()
+        update_event(browser, 'update_progress', **install, status='authorizing')
+        browser.wait.until(lambda _: 'remote browser' in browser.text('#update-message'))
+        driver.execute_script("OlivOSI18N.setLanguage('zh-CN')")
+        assert '远程浏览器无法代为确认' in browser.text('#update-message')
+        update_event(browser, 'instance_lifecycle', data=dict(install, operation='update', phase='cancelled',
+                     install_status='download_failed'))
+        for tab in (second, first):
+            driver.switch_to.window(tab)
+            browser.wait.until(lambda _: '所有下载地址' in browser.text('#update-message'))
+            assert browser.find('#check-update').is_enabled()
+            assert not browser.find('#update-dialog').is_displayed()
+        assert browser.host.test_update_requests.empty()
+    finally:
+        driver.switch_to.window(second)
+        driver.close()
+        driver.switch_to.window(first)
+
+
 @pytest.mark.browser
 def test_dashboard_update_download_progress_and_mirror_retry(update_release, browser):
     driver = browser.driver
@@ -8714,7 +8815,9 @@ def test_dashboard_update_download_progress_and_mirror_retry(update_release, bro
     assert browser.text('#update-message') == '正在检查更新信息…'
     progress('downloading', request_id='another-install', attempt=1, downloaded=1, total=2)
     assert not browser.find('#update-progress').is_displayed()
-    progress('downloading', attempt=1, downloaded=24 * mib, total=64 * mib)
+    observe_download_speed(driver)
+    progress('downloading', attempt=1, downloaded=24 * mib, total=64 * mib, speed_bps=2 * mib)
+    assert '下载速度：2.0 MiB/s' in driver.execute_script('return window.speedSamples')
     assert browser.text('#update-message') == '正在下载更新…'
     assert browser.text('#update-counts') == '24.0 MiB / 64.0 MiB · 37%'
     assert driver.execute_script("return document.getElementById('update-progress').position") == 0.375
@@ -8730,6 +8833,7 @@ def test_dashboard_update_download_progress_and_mirror_retry(update_release, bro
     # 解压失败后换源，上一镜像的总大小和迟到事件都不能影响新下载。
     progress('downloading', attempt=2, downloaded=0, total=None)
     assert '镜像 1' in browser.text('#update-message')
+    assert browser.text('#update-speed') == '正在等待下载速度…'
     assert browser.text('#update-counts') == '已下载 0 B（总大小未知）'
     progress('downloading', attempt=2, downloaded=512 * 1024, total=None)
     progress('downloading', attempt=1, downloaded=64 * mib, total=64 * mib)
@@ -8916,7 +9020,7 @@ def test_dashboard_update_reports_lifecycle_cancellation_and_recovery_timeout(up
     assert '正在保存并重启' in browser.text('#update-message')
     update_event(browser, 'instance_lifecycle',
                  data=dict(install, operation='update', phase='cancelled', reason='timeout'))
-    browser.wait.until(lambda _: browser.text('#update-message') == '更新已取消，请查看日志了解原因。')
+    browser.wait.until(lambda _: browser.text('#update-message') == '保存超时，更新已取消。')
     assert browser.find('#dashboard-restart').is_enabled()
 
     install = confirm_update(browser, update_release)

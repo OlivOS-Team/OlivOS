@@ -535,10 +535,19 @@ def _account_connection_state(host):
     return online, known
 
 
+def _local_update_viewer():
+    # 只用于提示在哪台电脑确认 UAC。代理头不能证明来源本地，也不参与权限判断。
+    if any(name in request.headers for name in ('Forwarded', 'X-Forwarded-For', 'X-Real-IP', 'X-Forwarded-Host')):
+        return False
+    return tkBridgeAPI._loopback((request.remote_addr or '', 0))
+
+
 def instance_status(host):
     from OlivOS.core.boot import bootLifecycleAPI
 
-    return dict(olivos_booter.runtime_info(), operation=host.instance_operation, instance_id=host.instance_id,
+    with host.lock:
+        operation, update = host.instance_operation, host.update_snapshot()
+    return dict(olivos_booter.runtime_info(), operation=operation, update=update, instance_id=host.instance_id,
                 save_timeout=bootLifecycleAPI.save_budget(host.boot_config, list(host.runtime.values())),
                 update_recovery_timeout=olivos_booter.update_recovery_timeout())
 
@@ -942,7 +951,9 @@ def register_routes(host):
     @app.get('/api/status')
     def status():
         include_windows = request.args.get('windows') == '1'
-        return jsonify(runtime_status(host, include_windows=include_windows))
+        result = runtime_status(host, include_windows=include_windows)
+        result['instance']['local_access'] = _local_update_viewer()
+        return jsonify(result)
 
     @app.get('/api/performance/processes')
     def performance_processes():
@@ -1251,7 +1262,8 @@ def register_routes(host):
         attempt_id = body.get('attempt_id')
         if 'attempt_id' in body and (not isinstance(attempt_id, str) or not re.fullmatch(r'[0-9a-f]{32}', attempt_id)):
             raise ValueError(OlivOS.L10NAPI.t('Invalid update attempt'))
-        return queue_update('update_install', attempt_id=attempt_id, candidate_id=candidate_id)
+        source = 'webui_local' if _local_update_viewer() else 'webui_remote'
+        return queue_update('update_install', attempt_id=attempt_id, candidate_id=candidate_id, source=source)
 
     @app.post('/api/restart')
     def restart_total():

@@ -211,6 +211,8 @@ def _download_size(response, limit):
 def read_update(response, deadline, limit, write, progress=None, attempt=1):
     size = _download_size(response, limit) if progress is not None else None
     next_report = 0
+    sample_at = None
+    speed = {}
     reported = 0
     total = 0
     for chunk in response.iter_content(min(limit, 64 * 1024)):
@@ -224,12 +226,16 @@ def read_update(response, deadline, limit, write, progress=None, attempt=1):
         if progress is not None and total > reported and now >= next_report:
             if size is not None and total > size:
                 size = None
-            _report_progress(progress, 'downloading', attempt=attempt, downloaded=total, total=size)
+            # 在下载线程内采样，浏览器刷新和控制队列延迟不影响速度。每个镜像独立计速。
+            if sample_at is not None:
+                speed['speed_bps'] = round((total - reported) / (now - sample_at))
+            sample_at = now
+            _report_progress(progress, 'downloading', attempt=attempt, downloaded=total, total=size, **speed)
             reported = total
             next_report = now + PROGRESS_INTERVAL
     if progress is not None and (total != reported or (size is not None and size != total)):
         _report_progress(progress, 'downloading', attempt=attempt, downloaded=total,
-                         total=size if size == total else None)
+                         total=size if size == total else None, **speed)
 
 
 def fetch_artifact(channel, platform_key):
@@ -363,7 +369,8 @@ def prepare_install(request, control_queue, cancelled=None):
                 or settings['channel'] != channel or update_identity() != current):
             return
         _offer = None
-        progress = partial(publish_result, control_queue, 'update_progress', request)
+        progress = partial(publish_result, control_queue, 'update_progress', request,
+                           install_tag=artifact['tag'], channel=channel)
         _report_progress(progress, 'checking')
         if fetch_artifact(channel, current['platform']) != artifact:
             return
@@ -393,7 +400,7 @@ def prepare_install(request, control_queue, cancelled=None):
         detail = str(error) if isinstance(error, (olivos_booter.BooterError, UpdateDownloadError)) \
             else type(error).__name__
         OlivOS.bootAPI.logG(4, L10NAPI.t('OlivOS update cancelled: {0}', detail))
-        status = 'error'
+        status = 'download_failed' if isinstance(error, UpdateDownloadError) else 'error'
     finally:
         control_queue.put(OlivOS.API.Control.packet('update_prepare_done', {
             'request': request, 'status': status, **info,
@@ -404,9 +411,10 @@ def publish_result(control_queue, action, request, status, **fields):
     data = {'action': action, 'status': status, 'request_id': request.get('request_id'),
             'started_at': request.get('started_at'), **fields}
     if action == 'update_progress':
-        control_queue.put(OlivOS.API.Control.packet('send', {
-            'target': {'type': 'webUI', 'fliter': 'rx_only'}, 'data': data,
-        }), block=False)
+        for target in ('webUI', 'nativeWinUI'):
+            control_queue.put(OlivOS.API.Control.packet('send', {
+                'target': {'type': target, 'fliter': 'rx_only'}, 'data': data,
+            }), block=False)
         return
     for target in ('webUI', 'nativeWinUI'):
         # The tray sees availability from all checks; only its own request may pop up a native dialog.

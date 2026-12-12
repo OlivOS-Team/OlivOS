@@ -50,6 +50,8 @@ def publish(ctx, operation, phase, started_at=None, reason=None, *, request_id=N
         data['request_id'] = request_id
     if install_status is not None:
         data['install_status'] = install_status
+    if operation == 'update' and phase == 'preparing' and ctx.update_preparing:
+        data['source'] = ctx.update_preparing[0].get('source', 'webui')
     for proc in list(ctx.procs.values()):
         if proc.Proc_type == 'webUI' and reason != 'instance_busy':
             proc.instance_operation = data

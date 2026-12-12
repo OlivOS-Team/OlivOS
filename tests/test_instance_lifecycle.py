@@ -269,11 +269,11 @@ def test_restart_queued_while_update_prepares_does_not_replace_update_state():
     from OlivOS.core.boot import bootControlAPI
 
     ctx = context()
-    ctx.update_preparing = {'request_id': 'install', 'started_at': 10}, threading.Event()
+    ctx.update_preparing = {'request_id': 'install', 'started_at': 10, 'source': 'tray'}, threading.Event()
     web = SimpleNamespace(Proc_type='webUI', Proc_info=SimpleNamespace(rx_queue=queue.Queue()))
     ctx.procs['web'] = web
     lifecycle.publish(ctx, 'update', 'preparing', 10)
-    web.Proc_info.rx_queue.get_nowait()
+    assert web.Proc_info.rx_queue.get_nowait().key['data']['data']['source'] == 'tray'
     bootControlAPI.dispatch(ctx, ctx.control.packet('restart_total', {'started_at': 11}))
     event = web.Proc_info.rx_queue.get_nowait().key['data']['data']
     assert event == {'operation': 'restart', 'phase': 'cancelled', 'started_at': 11, 'reason': 'instance_busy'}

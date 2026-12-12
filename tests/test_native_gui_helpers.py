@@ -308,6 +308,33 @@ def test_tray_open_forum_skips_webui_sandbox_forwarding(monkeypatch):
     assert control_queue.empty()
 
 
+@pytest.mark.parametrize('language,authorization', [('en-US', 'Windows prompt'), ('zh-CN', 'Windows 授权')])
+def test_tray_shows_shared_update_without_repeated_notifications(language, authorization):
+    dock = nativeWinUIAPI.dock(rx_queue=queue.Queue())
+    messages = []
+    icon = SimpleNamespace(title='OlivOS', notify=messages.append)
+    dock.UIObject['root_shallow'] = SimpleNamespace(UIObject={'shallow_root': icon})
+
+    def event(action, **fields):
+        dock.Proc_info.rx_queue.put(OlivOS.API.Control.packet('send', {'data': dict(action=action, **fields)}))
+        dock.mainrun()
+
+    token = OlivOS.L10NAPI.use_request_language(language)
+    try:
+        lifecycle = dict(operation='update', phase='preparing', request_id='web')
+        event('instance_lifecycle', data=lifecycle)
+        event('update_progress', request_id='web', status='downloading', downloaded=32, total=128)
+        assert '25%' in icon.title
+        event('update_progress', request_id='other', status='downloading', downloaded=96, total=128)
+        assert '25%' in icon.title and len(messages) == 1
+        event('update_progress', request_id='web', status='authorizing')
+        assert authorization in icon.title and messages[-1] == icon.title
+        event('instance_lifecycle', data=dict(lifecycle, phase='cancelled'))
+        assert icon.title == 'OlivOS'
+    finally:
+        OlivOS.L10NAPI.reset_request_language(token)
+
+
 @pytest.mark.parametrize('status,language,expected', [
     ('permission_denied', 'en-US', 'permissions'), ('permission_denied', 'zh-CN', '权限'),
     ('uac_cancelled', 'en-US', 'still running'), ('uac_cancelled', 'zh-CN', '仍在运行'),

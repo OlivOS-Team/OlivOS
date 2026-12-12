@@ -293,6 +293,13 @@ class dock(OlivOS.API.Proc_templet):
                         self.confirmOlivOSRestart()
                     elif 'instance_lifecycle' == rx_packet_data.key['data']['action']:
                         lifecycle = rx_packet_data.key['data']['data']
+                        if lifecycle['operation'] == 'update' and lifecycle.get('reason') != 'instance_busy':
+                            if lifecycle['phase'] == 'preparing':
+                                self.UIData['update_request_id'] = lifecycle.get('request_id')
+                            else:
+                                self.UIData.pop('update_request_id', None)
+                                if self.UIObject['root_shallow'] is not None:
+                                    self.UIObject['root_shallow'].UIObject['shallow_root'].title = 'OlivOS'
                         if self.UIObject['root_shallow'] is not None:
                             if lifecycle['phase'] == 'cancelled':
                                 message = t('OlivOS operation cancelled; check the log for the reason')
@@ -317,11 +324,15 @@ class dock(OlivOS.API.Proc_templet):
                             self.updatePluginEdit()
                     elif 'update_check_result' == rx_packet_data.key['data']['action']:
                         self.handleUpdateCheckResult(rx_packet_data.key['data'])
+                    elif 'update_progress' == rx_packet_data.key['data']['action']:
+                        self.showUpdateProgress(rx_packet_data.key['data'])
                     elif 'update_install_result' == rx_packet_data.key['data']['action']:
                         result = rx_packet_data.key['data']
                         if result.get('interactive_tray') and result['status'] != 'installing':
                             if result['status'] == 'initializing':
                                 message = t('OlivOS is initializing; try again shortly')
+                            elif result['status'] == 'download_failed':
+                                message = t('Unable to download the update from any source.')
                             elif result['status'] == 'uac_cancelled':
                                 message = t('Windows authorization cancelled. OlivOS is still running.')
                             elif result['status'] == 'permission_denied':
@@ -1665,6 +1676,29 @@ class dock(OlivOS.API.Proc_templet):
                 self.Proc_info.control_queue.put(OlivOS.API.Control.packet('restart_total', {
                     'started_at': time.time(),
                 }), block=False)
+
+    def showUpdateProgress(self, data):
+        if data.get('request_id') != self.UIData.get('update_request_id'):
+            return
+        tray = self.UIObject['root_shallow']
+        if tray is None:
+            return
+        icon = tray.UIObject['shallow_root']
+        status = data.get('status')
+        if status == 'downloading':
+            size, total = data['downloaded'], data.get('total')
+            text = ('%d%%' % (size * 100 // total) if total and size <= total else '%.1f MiB' % (size / 1048576))
+            title = t('Downloading OlivOS: {0}', text)
+        elif status == 'authorizing':
+            title = t('Confirm the Windows prompt to update OlivOS.')
+        elif status == 'extracting':
+            title = t('Extracting the OlivOS update…')
+        else:
+            title = t('Preparing the OlivOS update…')
+        if icon.title != title:
+            icon.title = title
+            if status == 'authorizing':
+                icon.notify(title)
 
     def notifyUpdate(self, message):
         if self.UIObject['root_shallow'] is not None:
