@@ -133,10 +133,12 @@ def test_avant_garde_dashboard_action_buttons_are_themed():
         ":root[data-theme-id='olivos-avant-garde'] #dashboard-restart:active:not(:disabled) {",
     ):
         assert selector in text
-    assert re.search(
-        r":root\[data-theme-id='olivos-avant-garde'\] dialog \{[^}]*--primary-text: #ffffff;",
-        text,
-    ), 'dialog primary text must be white'
+
+
+def test_avant_garde_primary_buttons_use_white_text():
+    text = (THEMES / 'olivos-avant-garde' / 'theme.css').read_text(encoding='utf-8')
+    assert '--primary-text: #ffffff;' in text
+    assert '--primary-text: #002b3e;' not in text
 
 
 def test_avant_garde_account_select_all_matches_toolbar_buttons():

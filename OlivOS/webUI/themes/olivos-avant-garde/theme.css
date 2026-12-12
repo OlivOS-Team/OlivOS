@@ -48,7 +48,7 @@ box-shadow: none;
   --hover: #eaf9ff;
   --primary-bg: #00a0ea;
   --primary-hover: #18a9ef;
-  --primary-text: #002b3e;
+  --primary-text: #ffffff;
   color: var(--text);
 }
 
@@ -282,7 +282,6 @@ background: #eaf9ff;
 :root[data-theme-id='olivos-avant-garde'] dialog {
   --control-bg: #ffffff;
   --control-border: #3f728a;
-  --primary-text: #ffffff;
   background-color: var(--panel);
 }
 
