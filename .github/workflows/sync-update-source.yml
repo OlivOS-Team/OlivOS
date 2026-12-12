@@ -28,7 +28,8 @@ concurrency:
 jobs:
   sync:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # GitHub-hosted runner 单 job 硬上限为 6 小时；更长需要 self-hosted runner。
+    timeout-minutes: 360
     steps:
       - name: Resolve release
         id: meta
