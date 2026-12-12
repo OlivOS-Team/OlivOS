@@ -101,9 +101,16 @@ CI 不部署远端 JSON，需要开发者手动上传。
 - GitHub Actions secrets：`COS_SECRET_ID`、`COS_SECRET_KEY`
 - 如果 COS 前面有自定义 CDN，设置 `OLIVOS_PUBLISH_PUBLIC_BASE`；脚本会校验 manifest `url`
   等于该基地址 + `/<channel>/<asset>`；
-- 建议最小权限子账号只允许 `latest/`、`beta/` 写入；
+- 如果需要自定义/加速上传域名，设置 `OLIVOS_COS_DOMAIN`，脚本会传给 `CosConfig(Domain=...)`；
+- 建议最小权限子账号只允许 `latest/`、`beta/` 写入；分片上传还需要
+  `CreateMultipartUpload`、`UploadPart`、`CompleteMultipartUpload`、`AbortMultipartUpload`、
+  `ListMultipartUploads` 权限；
+- 上传使用分片并发（5MB/10 线程），`CosConfig` 超时 60 秒；上传前和每 25% 输出进度日志；
 - 上传对象设置 `Content-Type: application/zip` 和 `Cache-Control: no-cache`；
 - 如果 CDN 有独立缓存，上传后刷新对应前缀。
+
+如果 GitHub-hosted runner 到 COS 上海仍然上传超时，优先改用中国区 self-hosted runner、
+原服务器执行，或给 COS 配置全球加速域名；单纯调大 job timeout 不能解决跨区带宽问题。
 
 旧同步脚本中的 COS 密钥如果曾经泄露，必须先轮换再配置 GitHub secrets。
 
@@ -118,7 +125,7 @@ CI 不部署远端 JSON，需要开发者手动上传。
 5. publish draft release；
 6. `Sync Update Source` 自动运行；
 7. 确认 `result=success`，COS `latest/` 八个对象更新；
-8. 上传 `latest.json` 到 `https://api.olivos.run/olivosversion/latest/` 的目录 index（无 `.json` 后缀）；
+8. 上传 `latest.json` 到 `https://api.oliva.icu/olivosver/latest/` 的目录 index（无 `.json` 后缀）；
 9. 检查远端 URL 返回 JSON，`channel`/`tag`/`version`/`svn` 正确。
 
 ### 预发布版本
@@ -127,7 +134,7 @@ CI 不部署远端 JSON，需要开发者手动上传。
 2. 确认 `tag.startswith(version)`；
 3. 打 prerelease tag 并 publish；
 4. CI 只写 COS `beta/`；
-5. 上传 `beta.json` 到 `https://api.olivos.run/olivosversion/beta/` 的目录 index；
+5. 上传 `beta.json` 到 `https://api.oliva.icu/olivosver/beta/` 的目录 index；
 6. 确认 `latest/` 未被修改。
 
 ### 版本号未改

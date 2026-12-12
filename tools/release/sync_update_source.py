@@ -56,6 +56,9 @@ MAX_DOWNLOAD = 512 * 1024 * 1024
 MAX_ENTRY = 512 * 1024 * 1024
 TIMEOUT = (15, 120)
 RETRIES = 3
+COS_TIMEOUT = 60
+UPLOAD_PART_SIZE = 5
+UPLOAD_THREADS = 10
 
 VERSION_RE = re.compile(r"^OlivOS_Version\s*=\s*'([^']+)'", re.MULTILINE)
 SVN_RE = re.compile(r'^OlivOS_SVN\s*=\s*(\d+)', re.MULTILINE)
@@ -312,22 +315,41 @@ class CosPublisher(Publisher):
         parsed = urlsplit(self.base_url)
         if parsed.scheme != 'https' or not parsed.hostname or parsed.username or parsed.password:
             raise SyncError('OLIVOS_PUBLISH_PUBLIC_BASE 必须是 https 且不能包含凭据')
-        config = CosConfig(Region=COS_REGION, SecretId=secret_id, SecretKey=secret_key)
+        config = CosConfig(
+            Region=COS_REGION,
+            SecretId=secret_id,
+            SecretKey=secret_key,
+            Timeout=COS_TIMEOUT,
+            **({'Domain': os.environ['OLIVOS_COS_DOMAIN'].strip()}
+               if os.environ.get('OLIVOS_COS_DOMAIN', '').strip() else {})
+        )
         self.client = CosS3Client(config)
 
     def put(self, name, path):
         key = self.prefix + '/' + name
-        with path.open('rb') as stream:
-            response = self.client.put_object(
-                Bucket=COS_BUCKET,
-                Body=stream,
-                Key=key,
-                EnableMD5=True,
-                StorageClass='STANDARD',
-                ContentType='application/zip',
-                CacheControl='no-cache',
-            )
-        log('upload %s -> cos://%s/%s (%s)' % (name, COS_BUCKET, key, response.get('ETag', '')))
+        log('upload %s ...' % name)
+        milestone = [0]
+
+        def progress(done, total):
+            percent = int(done * 100 / total) if total else 100
+            for point in (25, 50, 75, 100):
+                if percent >= point > milestone[0]:
+                    milestone[0] = point
+                    log('  %s %d%%' % (name, point))
+
+        response = self.client.upload_file(
+            Bucket=COS_BUCKET,
+            Key=key,
+            LocalFilePath=str(path),
+            PartSize=UPLOAD_PART_SIZE,
+            MAXThread=UPLOAD_THREADS,
+            EnableMD5=True,
+            StorageClass='STANDARD',
+            ContentType='application/zip',
+            CacheControl='no-cache',
+            progress_callback=progress,
+        )
+        log('upload %s done (%s)' % (name, response.get('ETag', '')))
 
     def public_url(self, name):
         return self.base_url + '/' + self.prefix + '/' + name

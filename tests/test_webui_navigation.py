@@ -1494,6 +1494,44 @@ def test_theme_page_switches_builtin_themes_and_modes(browser):
 
 
 @pytest.mark.browser
+def test_theme_previews_are_not_repainted_by_active_theme(browser):
+    driver = browser.driver
+    driver.execute_script("""
+        localStorage.removeItem('olivos.webui.theme');
+        localStorage.removeItem('olivos.webui.theme.id');
+    """)
+    driver.refresh()
+    browser.wait.until(lambda _: browser.find('#shell').is_displayed())
+    browser.click('[data-page="themes"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.page') == 'themes')
+    # 固定深色，避免切换深色专用主题时预览按 scheme 正常换色，干扰对比。
+    driver.execute_script("OlivOSThemes.setMode('dark')")
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.documentElement.dataset.theme === 'dark'"))
+
+    def previews():
+        return driver.execute_script("""
+            const read = (node) => {
+              const style = getComputedStyle(node);
+              return [style.backgroundColor, style.backgroundImage];
+            };
+            return Object.fromEntries([...document.querySelectorAll('#theme-list .theme-preview')]
+              .map((node) => [node.dataset.themePreview, read(node)]));
+        """)
+
+    baseline = previews()
+    assert baseline['classic'][1] == 'none', baseline
+    assert baseline['tactical-terminal'][1] != 'none', baseline
+    assert baseline['prts'][1] != 'none', baseline
+
+    for theme_id in ('tactical-terminal', 'prts'):
+        driver.execute_script("OlivOSThemes.apply(arguments[0])", theme_id)
+        browser.wait.until(lambda _, target=theme_id: driver.execute_script(
+            "return document.documentElement.dataset.themeId === arguments[0]", target))
+        assert previews() == baseline, theme_id
+
+
+@pytest.mark.browser
 def test_theme_dark_only_badge_follows_name_and_check_stays_right(browser):
     driver = browser.driver
     driver.execute_script("""

@@ -31,6 +31,25 @@ def release_assets(manifest):
     return {item['asset'] for item in manifest['platforms'].values()}
 
 
+def run_gate(manifest, assets=None, **overrides):
+    # tag、version、svn 全部取自仓库内 manifest，避免测试绑定某个具体版本号
+    arguments = {
+        'release_tag': manifest['tag'],
+        'prerelease': manifest['channel'] == 'beta',
+        'code_version': manifest['version'],
+        'code_svn': manifest['svn'],
+    }
+    arguments.update(overrides)
+    return sync_update_source.check_release(
+        manifest,
+        arguments['release_tag'],
+        arguments['prerelease'],
+        release_assets(manifest) if assets is None else assets,
+        arguments['code_version'],
+        arguments['code_svn'],
+    )
+
+
 @pytest.mark.parametrize('name', ['latest.json', 'beta.json'])
 def test_repository_manifests_are_valid(name):
     manifest = sync_update_source.load_manifest(ROOT / name)
@@ -84,42 +103,43 @@ def test_asset_must_be_a_file_name():
         sync_update_source.parse_manifest(data)
 
 
-def test_latest_and_beta_gates_pass_for_matching_release():
-    latest = sync_update_source.load_manifest(ROOT / 'latest.json')
-    beta = sync_update_source.load_manifest(ROOT / 'beta.json')
-    latest_assets = release_assets(latest)
-    beta_assets = release_assets(beta)
-    sync_update_source.check_release(latest, '1.0.8', False, latest_assets, '1.0.8', 308)
-    sync_update_source.check_release(beta, '1.0.8-beta.1', True, beta_assets, '1.0.8', 308)
-
-
-@pytest.mark.parametrize('name,tag,prerelease', [('latest.json', 'v1.0.8', False), ('beta.json', 'preview-2', True)])
-def test_release_gate_matches_exact_tag_and_independent_code_version(name, tag, prerelease):
+@pytest.mark.parametrize('name,tag', [('latest.json', 'v1.0.8'), ('beta.json', 'preview-2')])
+def test_release_gate_matches_exact_tag_and_independent_code_version(name, tag):
     manifest = sync_update_source.parse_manifest(dict(manifest_data(name), tag=tag))
-    sync_update_source.check_release(manifest, tag, prerelease, release_assets(manifest), '1.0.8', 308)
+    run_gate(manifest)
 
 
-@pytest.mark.parametrize('name,release_tag,prerelease,code_version,code_svn,reason', [
-    ('latest.json', '1.0.7', False, '1.0.8', 308, 'release tag'),
-    ('latest.json', '1.0.8', True, '1.0.8', 308, 'latest manifest'),
-    ('latest.json', '1.0.8', False, '1.0.7', 308, 'version'),
-    ('latest.json', '1.0.8', False, '1.0.8', 307, 'svn'),
-    ('beta.json', '1.0.8-beta.1', False, '1.0.8', 308, 'beta manifest'),
-    ('beta.json', '1.0.8', True, '1.0.8', 308, 'release tag'),
-])
-def test_release_gate_skips_mismatch(name, release_tag, prerelease, code_version, code_svn, reason):
+@pytest.mark.parametrize('name', ['latest.json', 'beta.json'])
+def test_latest_and_beta_gates_pass_for_matching_release(name):
     manifest = sync_update_source.load_manifest(ROOT / name)
+    run_gate(manifest)
+
+
+@pytest.mark.parametrize('name,field,reason', [
+    ('latest.json', 'release_tag', 'release tag'),
+    ('latest.json', 'prerelease', 'latest manifest'),
+    ('latest.json', 'code_version', 'version'),
+    ('latest.json', 'code_svn', 'svn'),
+    ('beta.json', 'prerelease', 'beta manifest'),
+    ('beta.json', 'release_tag', 'release tag'),
+])
+def test_release_gate_skips_mismatch(name, field, reason):
+    manifest = sync_update_source.load_manifest(ROOT / name)
+    mismatched = {
+        'release_tag': manifest['tag'] + '-other',
+        'prerelease': manifest['channel'] != 'beta',
+        'code_version': manifest['version'] + '.999',
+        'code_svn': manifest['svn'] + 1,
+    }
     with pytest.raises(sync_update_source.SkipSync, match=reason):
-        sync_update_source.check_release(
-            manifest, release_tag, prerelease, release_assets(manifest), code_version, code_svn,
-        )
+        run_gate(manifest, **{field: mismatched[field]})
 
 
 def test_missing_release_asset_is_hard_failure():
     manifest = sync_update_source.load_manifest(ROOT / 'latest.json')
-    assets = release_assets(manifest) - {'OlivOS-Win.zip'}
+    assets = release_assets(manifest) - {manifest['platforms']['windows-x64-gui']['asset']}
     with pytest.raises(sync_update_source.SyncError, match='缺少资产'):
-        sync_update_source.check_release(manifest, '1.0.8', False, assets, '1.0.8', 308)
+        run_gate(manifest, assets=assets)
 
 
 def make_zip(path, entries):
@@ -175,3 +195,42 @@ def test_cos_publisher_public_url(monkeypatch):
     assert publisher.public_url('OlivOS-Win.zip') == (
         sync_update_source.DEFAULT_PUBLIC_BASE + '/latest/OlivOS-Win.zip'
     )
+
+
+def test_cos_publisher_uses_multipart_upload(monkeypatch, tmp_path):
+    calls = []
+    configs = []
+
+    class Client(object):
+        def upload_file(self, **kwargs):
+            calls.append(kwargs)
+            return {'ETag': 'fixture-etag'}
+
+    def config(**kwargs):
+        configs.append(kwargs)
+        return kwargs
+
+    monkeypatch.setenv('COS_SECRET_ID', 'fixture-id')
+    monkeypatch.setenv('COS_SECRET_KEY', 'fixture-key')
+    monkeypatch.setenv('OLIVOS_COS_DOMAIN', 'cos.example.test')
+    monkeypatch.setitem(sys.modules, 'qcloud_cos', SimpleNamespace(
+        CosConfig=config,
+        CosS3Client=lambda config: Client(),
+    ))
+    path = tmp_path / 'OlivOS-Win.zip'
+    path.write_bytes(b'fixture')
+    publisher = sync_update_source.CosPublisher('beta')
+    publisher.put('OlivOS-Win.zip', path)
+
+    call = calls[0]
+    assert call['Bucket'] == sync_update_source.COS_BUCKET
+    assert call['Key'] == 'beta/OlivOS-Win.zip'
+    assert call['LocalFilePath'] == str(path)
+    assert call['PartSize'] == sync_update_source.UPLOAD_PART_SIZE
+    assert call['MAXThread'] == sync_update_source.UPLOAD_THREADS
+    assert call['EnableMD5'] is True
+    assert call['ContentType'] == 'application/zip'
+    assert call['CacheControl'] == 'no-cache'
+    assert callable(call['progress_callback'])
+    assert configs[0]['Timeout'] == sync_update_source.COS_TIMEOUT
+    assert configs[0]['Domain'] == 'cos.example.test'
