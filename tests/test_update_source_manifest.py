@@ -270,3 +270,197 @@ def test_cos_publisher_probe_uploads_and_cleans(monkeypatch):
     assert call['CacheControl'] == 'no-store'
     assert deletes[0]['Key'] == call['Key']
     assert rate > 0
+
+
+def follow_args(**overrides):
+    values = {
+        'channel': 'beta',
+        'tag': 'latest',
+        'manifest': None,
+        'follow_manifest': True,
+        'manifest_url': None,
+        'state': None,
+        'force': False,
+        'dry_run': True,
+        'debug': False,
+    }
+    values.update(overrides)
+    return SimpleNamespace(**values)
+
+
+def test_load_main_manifest_uses_github_api(monkeypatch):
+    manifest = manifest_data('beta.json')
+    calls = []
+
+    class Response(object):
+        status_code = 200
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return manifest
+
+    def fake_get(url, **kwargs):
+        calls.append((url, kwargs))
+        return Response()
+
+    monkeypatch.setattr(sync_update_source.SESSION, 'get', fake_get)
+    loaded = sync_update_source.load_main_manifest('beta')
+    assert loaded['tag'] == manifest['tag']
+    assert calls[0][0].endswith('/contents/beta.json?ref=main')
+    assert calls[0][1]['headers']['Accept'] == 'application/vnd.github.raw'
+
+
+def test_load_manifest_url_parses_manifest_without_auth(monkeypatch):
+    manifest = manifest_data('beta.json')
+    calls = []
+
+    class Response(object):
+        status_code = 200
+        url = 'https://raw.githubusercontent.com/OlivOS-Team/OlivOS/main/beta.json'
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return manifest
+
+    def fake_get(url, **kwargs):
+        calls.append((url, kwargs))
+        return Response()
+
+    monkeypatch.setattr(sync_update_source.requests, 'get', fake_get)
+    loaded = sync_update_source.load_manifest_url(
+        'https://raw.githubusercontent.com/OlivOS-Team/OlivOS/main/beta.json')
+    assert loaded['tag'] == manifest['tag']
+    assert 'Authorization' not in calls[0][1]['headers']
+
+
+def test_follow_manifest_uses_manifest_tag_without_code_version(monkeypatch):
+    manifest = sync_update_source.parse_manifest(manifest_data('beta.json'))
+    manifest['version'] = '9.9.9'
+    manifest['svn'] = 999
+    calls = []
+
+    def fail_read():
+        raise AssertionError('read_code_version should not be called')
+
+    def fake_resolve(tag, require_published=False):
+        calls.append((tag, require_published))
+        return tag, True, release_assets(manifest)
+
+    def fake_download(url, path):
+        path.write_bytes(b'fixture')
+
+    monkeypatch.setattr(sync_update_source, 'load_main_manifest', lambda channel: manifest)
+    monkeypatch.setattr(sync_update_source, 'read_code_version', fail_read)
+    monkeypatch.setattr(sync_update_source, 'resolve_release', fake_resolve)
+    monkeypatch.setattr(sync_update_source, 'download', fake_download)
+    monkeypatch.setattr(sync_update_source, 'validate_zip', lambda path, key: None)
+    monkeypatch.setattr(sync_update_source, 'set_output', lambda *args: None)
+    monkeypatch.setattr(sync_update_source, 'write_summary', lambda *args: None)
+
+    assert sync_update_source.run(follow_args()) == 0
+    assert calls == [(manifest['tag'], True)]
+
+
+def test_follow_manifest_rejects_channel_mismatch(monkeypatch):
+    manifest = sync_update_source.parse_manifest(manifest_data('beta.json'))
+    monkeypatch.setattr(sync_update_source, 'load_main_manifest', lambda channel: manifest)
+    with pytest.raises(sync_update_source.SyncError, match='channel'):
+        sync_update_source.run(follow_args(channel='latest'))
+
+
+def test_follow_manifest_missing_asset_is_hard_failure():
+    manifest = sync_update_source.parse_manifest(manifest_data('beta.json'))
+    assets = release_assets(manifest) - {manifest['platforms']['windows-x64-gui']['asset']}
+    with pytest.raises(sync_update_source.SyncError, match='缺少资产'):
+        sync_update_source.check_follow_release(manifest, manifest['tag'], assets)
+
+
+def test_follow_manifest_state_skips_same_tag(monkeypatch, tmp_path):
+    manifest = sync_update_source.parse_manifest(manifest_data('beta.json'))
+    state_path = tmp_path / 'beta.state.json'
+    state_path.write_text(json.dumps({
+        'channel': manifest['channel'],
+        'tag': manifest['tag'],
+    }), encoding='utf-8')
+
+    def fail_resolve(*args, **kwargs):
+        raise AssertionError('resolve_release should not be called')
+
+    monkeypatch.setattr(sync_update_source, 'load_main_manifest', lambda channel: manifest)
+    monkeypatch.setattr(sync_update_source, 'resolve_release', fail_resolve)
+    monkeypatch.setattr(sync_update_source, 'set_output', lambda *args: None)
+    monkeypatch.setattr(sync_update_source, 'write_summary', lambda *args: None)
+
+    assert sync_update_source.run(follow_args(state=str(state_path), dry_run=False)) == 0
+
+
+def test_follow_manifest_writes_state_after_upload(monkeypatch, tmp_path):
+    manifest = sync_update_source.parse_manifest(manifest_data('beta.json'))
+    state_path = tmp_path / 'beta.state.json'
+    urls = {item['asset']: item['url'] for item in manifest['platforms'].values()}
+
+    class Publisher(object):
+        def __init__(self, channel):
+            self.channel = channel
+
+        def public_url(self, name):
+            return urls[name]
+
+        def probe(self):
+            return 1024 * 1024
+
+        def put(self, name, path, budget=None, uploaded_before=0):
+            pass
+
+    def fake_download(url, path):
+        path.write_bytes(b'fixture')
+
+    monkeypatch.setattr(sync_update_source, 'load_main_manifest', lambda channel: manifest)
+    monkeypatch.setattr(sync_update_source, 'resolve_release', lambda tag, require_published=False: (
+        tag, True, release_assets(manifest)))
+    monkeypatch.setattr(sync_update_source, 'download', fake_download)
+    monkeypatch.setattr(sync_update_source, 'validate_zip', lambda path, key: None)
+    monkeypatch.setattr(sync_update_source, 'CosPublisher', Publisher)
+    monkeypatch.setattr(sync_update_source, 'set_output', lambda *args: None)
+    monkeypatch.setattr(sync_update_source, 'write_summary', lambda *args: None)
+
+    assert sync_update_source.run(follow_args(state=str(state_path), dry_run=False)) == 0
+    data = json.loads(state_path.read_text(encoding='utf-8'))
+    assert data['channel'] == manifest['channel']
+    assert data['tag'] == manifest['tag']
+
+
+def test_write_state_records_manifest_tag(tmp_path):
+    manifest = sync_update_source.parse_manifest(manifest_data('beta.json'))
+    path = tmp_path / 'state' / 'beta.json'
+    sync_update_source.write_state(path, manifest, manifest['tag'])
+    data = json.loads(path.read_text(encoding='utf-8'))
+    assert data['channel'] == 'beta'
+    assert data['tag'] == manifest['tag']
+    assert data['version'] == manifest['version']
+    assert data['svn'] == manifest['svn']
+
+
+def test_manifest_url_requires_https():
+    with pytest.raises(sync_update_source.SyncError, match='https'):
+        sync_update_source.load_manifest_url('http://example.test/beta.json')
+
+
+def test_resolve_release_can_require_published(monkeypatch):
+    monkeypatch.setattr(sync_update_source, 'api_json', lambda url: {
+        'tag_name': '1.0.8-beta.7',
+        'draft': True,
+        'prerelease': True,
+        'assets': [],
+    })
+    with pytest.raises(sync_update_source.SyncError, match='draft'):
+        sync_update_source.resolve_release('1.0.8-beta.7', require_published=True)
+
+
+def test_state_requires_follow_manifest():
+    with pytest.raises(SystemExit):
+        sync_update_source.main(['--channel', 'beta', '--state', '/tmp/beta.state'])
