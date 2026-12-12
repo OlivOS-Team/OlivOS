@@ -1907,6 +1907,22 @@ header h1 {
 .runtime-summary #update-status {
   margin: 0 0 16px;
 }
+#update-download {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-top: 6px;
+  max-width: 560px;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+#update-progress {
+  flex: 1 1 220px;
+  min-width: 0;
+  height: 14px;
+  accent-color: var(--brand);
+}
 #update-channel-current {
   font-weight: 600;
 }

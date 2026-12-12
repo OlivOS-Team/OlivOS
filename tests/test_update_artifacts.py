@@ -71,6 +71,36 @@ def response(body=b'', *, redirect=None):
     return result
 
 
+def test_manifest_timeout_retries_once_within_check_budget(monkeypatch):
+    manifest = (ROOT / 'beta.json').read_bytes()
+    fetch = Mock(side_effect=[updateAPI.req.ReadTimeout(), response(manifest)])
+    monkeypatch.setattr(updateAPI.req, 'get', fetch)
+    assert updateAPI.fetch_artifact('beta', 'windows-x64-cli')['tag'] == json.loads(manifest)['tag']
+    fetch.reset_mock()
+    fetch.side_effect = updateAPI.req.ReadTimeout()
+    with pytest.raises(updateAPI.req.ReadTimeout):
+        updateAPI.fetch_artifact('beta', 'windows-x64-cli')
+    assert fetch.call_count == 2
+
+
+def test_download_timeout_leaves_time_for_slow_mirror(tmp_path, monkeypatch):
+    clock = Mock()
+    clock.monotonic.return_value = 1
+    monkeypatch.setattr(updateAPI, 'time', clock)
+
+    def transfer(elapsed, data):
+        clock.monotonic.return_value += elapsed
+        yield data
+
+    primary, mirror = response(), response()
+    primary.iter_content.return_value = transfer(updateAPI.DOWNLOAD_TIMEOUT + 1, b'incomplete')
+    mirror.iter_content.return_value = transfer(12 * 60, zip_bytes('OlivOS.exe'))
+    monkeypatch.setattr(updateAPI.req, 'get', Mock(side_effect=[primary, mirror]))
+    urls = ('https://primary.invalid/package.zip', 'https://mirror.invalid/package.zip')
+    target = updateAPI.download_artifact({'platform': 'windows-x64-cli', 'urls': urls}, tmp_path)
+    assert Path(target).read_bytes() == b'executable'
+
+
 @pytest.mark.parametrize('platform_key, filename', [
     ('windows-x64-gui', 'OlivOS.exe'), ('windows-arm64-cli', './OlivOS.exe'),
     ('linux-x64-cli', 'OlivOS'), ('macos-arm64-cli', './OlivOS.bin'),
@@ -125,6 +155,40 @@ def test_invalid_archive_does_not_leave_an_executable(tmp_path, monkeypatch, fil
     assert list(tmp_path.iterdir()) == []
 
 
+@pytest.mark.parametrize('headers', [
+    {}, {'Content-Length': 'invalid'}, {'Content-Length': '-1'}, {'Content-Length': '0'},
+    {'Content-Length': '9' * 5000}, {'Content-Length': '2'}, {'Content-Length': '12'},
+    {'Content-Length': '6', 'Content-Encoding': 'gzip'}, {'Content-Length': '6', 'Transfer-Encoding': 'chunked'},
+])
+def test_unreliable_download_size_keeps_actual_bytes(headers):
+    reply = response(b'abcdef')
+    reply.headers = headers
+    output = bytearray()
+    progress = Mock()
+    updateAPI.read_update(reply, float('inf'), 12, output.extend, progress)
+    assert output == b'abcdef'
+    assert progress.call_args.kwargs == {'attempt': 1, 'downloaded': 6, 'total': None}
+
+
+def test_download_progress_throttles_bursts_but_flushes_final_bytes(monkeypatch):
+    clock = Mock()
+    monkeypatch.setattr(updateAPI, 'time', clock)
+    reply = response()
+    reply.headers['Content-Length'] = '100'
+
+    def chunks():
+        for i in range(100):
+            clock.monotonic.return_value = 10 + i // 50
+            yield b'x'
+
+    reply.iter_content.return_value = chunks()
+    progress = Mock()
+    updateAPI.read_update(reply, 12, 100, bytearray().extend, progress)
+    assert [(call.kwargs['downloaded'], call.kwargs['total']) for call in progress.call_args_list] == [
+        (1, 100), (51, 100), (100, 100),
+    ]
+
+
 @pytest.fixture
 def updater(monkeypatch):
     current = {'tag': '1.0.8-beta.1', 'svn': 308, 'platform': 'linux-x64-cli'}
@@ -146,7 +210,57 @@ def check(control, **request):
 
 def prepare(control, candidate, cancelled=None):
     updateAPI.prepare_install({'candidate_id': candidate, 'request_id': 'fixture'}, control, cancelled)
-    return control.get_nowait().key
+    packet = control.get_nowait()
+    while packet.action == 'send':
+        assert packet.key['data']['action'] == 'update_progress'
+        packet = control.get_nowait()
+    assert packet.action == 'update_prepare_done'
+    return packet.key
+
+
+@pytest.mark.parametrize('drop_progress', [False, True])
+def test_install_progress_resets_on_mirror_and_never_blocks_preparation(tmp_path, monkeypatch, updater, drop_progress):
+    current, control = updater
+    urls = ('https://primary.invalid/private.zip?token=secret', 'https://mirror.invalid/private.zip')
+    artifact = dict(current, tag='1.0.9-beta.1', version='1.0.9', urls=urls)
+    monkeypatch.setattr(updateAPI, 'fetch_artifact', lambda *args: artifact)
+    candidate = check(control)['candidate_id']
+    request = {'candidate_id': candidate, 'request_id': 'install', 'started_at': 123.5}
+    archive = zip_bytes('OlivOS')
+    mirror = response(archive)
+    mirror.headers['Content-Length'] = str(len(archive))
+    monkeypatch.setattr(updateAPI.req, 'get', Mock(side_effect=[response(b'bad'), mirror]))
+    monkeypatch.setattr(updateAPI.olivos_booter, 'new_update_directory', lambda: str(tmp_path))
+    preflight = Mock()
+    monkeypatch.setattr(updateAPI.olivos_booter, 'prepare_update', preflight)
+    events = []
+    put = control.put
+
+    def deliver(packet, block):
+        if packet.action == 'send':
+            events.append(packet.key['data'])
+            if drop_progress:
+                raise queue.Full
+        else:
+            put(packet, block=block)
+
+    monkeypatch.setattr(control, 'put', deliver)
+    updateAPI.prepare_install(request, control)
+    preflight.assert_called_once_with(str(tmp_path / 'OlivOS'), request_id='install')
+    done = control.get_nowait()
+    assert done.action == 'update_prepare_done' and done.key['status'] == 'prepared'
+    assert control.empty()
+    common = {'action': 'update_progress', 'request_id': 'install', 'started_at': 123.5}
+    assert events == [
+        dict(common, status='checking'),
+        dict(common, status='downloading', attempt=1, downloaded=0, total=None),
+        dict(common, status='downloading', attempt=1, downloaded=3, total=None),
+        dict(common, status='extracting'),
+        dict(common, status='downloading', attempt=2, downloaded=0, total=None),
+        dict(common, status='downloading', attempt=2, downloaded=len(archive), total=len(archive)),
+        dict(common, status='extracting'),
+        dict(common, status='preparing'),
+    ]
 
 
 @pytest.mark.parametrize('tag, version, svn, status', [
@@ -289,7 +403,7 @@ def test_stop_after_download_discards_stage_without_executing_candidate(tmp_path
     preflight = Mock(side_effect=AssertionError('started candidate'))
     monkeypatch.setattr(updateAPI.olivos_booter, 'prepare_update', preflight)
 
-    def download(artifact, directory):
+    def download(artifact, directory, progress):
         candidate = Path(directory) / 'OlivOS'
         candidate.write_bytes(b'candidate')
         cancelled.set()

@@ -594,6 +594,10 @@ class server(OlivOS.API.Proc_templet):
             self.publish('events', {**{key: data[key] for key in fields
                                        if key in data and (key != 'request_id' or data[key] is not None)},
                                     'type': action})
+        elif action == 'update_progress':
+            fields = ('request_id', 'started_at', 'status', 'downloaded', 'total', 'attempt')
+            self.publish('events', {**{key: data[key] for key in fields if key in data},
+                                    'type': action, 'instance_id': self.instance_id})
         elif action == 'update_install_result':
             fields = ('request_id', 'started_at', 'status', 'install_tag', 'save_timeout', 'recovery_timeout')
             self.publish('events', {**{key: data[key] for key in fields if key in data},
@@ -979,7 +983,8 @@ def forward_packet(packet, proc_dict):
     """旁路分发原生 UI 数据；已有独立 WebUI 目标的消息不重复转发。"""
     if not isinstance(packet.key, dict) or packet.key.get('target', {}).get('type') != 'nativeWinUI':
         return
-    if packet.key.get('data', {}).get('action') in ('logger', 'update_check_result', 'update_install_result'):
+    if packet.key.get('data', {}).get('action') in (
+            'logger', 'update_check_result', 'update_progress', 'update_install_result'):
         return
     for proc in list(proc_dict.values()):
         if getattr(proc, 'Proc_type', None) == 'webUI' and proc.Proc_info.rx_queue is not None:

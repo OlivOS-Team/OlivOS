@@ -1692,6 +1692,31 @@ def test_update_results_reach_webui_only_from_its_control_target(host, action):
     assert event['type'] == action and event['request_id'] == 'attempt'
 
 
+def test_update_progress_reaches_event_stream_once_without_private_fields(host):
+    ctx = SimpleNamespace(procs={host.Proc_name: host}, models={host.Proc_name: {
+        'type': 'webUI', 'name': host.Proc_name}})
+    host.update_available = True
+    request = {'request_id': 'attempt', 'started_at': 42.5, 'candidate_id': 'private'}
+    control = host.Proc_info.control_queue
+    OlivOS.updateAPI.publish_result(control, 'update_progress', request, 'downloading',
+                                    downloaded=8192, total=None, attempt=2)
+    packet = control.get_nowait()
+    packet.key['data'].update(url='https://private.invalid/?token=secret', candidate_id='private',
+                              error='private', instance_id='untrusted')
+    bootControlAPI.handle_send(ctx, packet)
+    bootControlAPI.handle_send(ctx, OlivOS.API.Control.packet('send', {
+        'target': {'type': 'nativeWinUI'}, 'data': packet.key['data'],
+    }))
+    host.consume(host.Proc_info.rx_queue.get_nowait())
+    assert control.empty() and host.Proc_info.rx_queue.empty()
+    event, = host.snapshot('events')
+    assert event.pop('sequence') > 0
+    assert event == {'type': 'update_progress', 'status': 'downloading', 'request_id': 'attempt',
+                     'started_at': 42.5, 'downloaded': 8192, 'total': None, 'attempt': 2,
+                     'instance_id': host.instance_id}
+    assert host.update_available is True
+
+
 def write_plugin_priority(host, content):
     path = host.root / pageAPI.PLUGIN_PRIORITY_PATH
     path.parent.mkdir(parents=True, exist_ok=True)

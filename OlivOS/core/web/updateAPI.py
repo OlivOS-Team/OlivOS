@@ -22,6 +22,7 @@ import stat
 import tempfile
 from collections import namedtuple
 from contextlib import contextmanager, suppress
+from functools import partial
 from pathlib import Path, PurePosixPath
 from urllib.parse import urljoin, urlsplit
 
@@ -44,7 +45,10 @@ UPDATE_URL = 'https://api.oliva.icu/olivosver/'
 CHANNELS = ('latest', 'beta')
 MAX_UPDATE_SIZE = 512 * 1024 * 1024
 CHECK_TIMEOUT = 20
-DOWNLOAD_TIMEOUT = 120
+# Allow slow continuous transfers; socket timeouts still cover stalled connections.
+DOWNLOAD_TIMEOUT = 30 * 60
+DOWNLOAD_BUDGET = 45 * 60
+PROGRESS_INTERVAL = 0.25
 OFFER_LIFETIME = 300
 UPDATE_ASSETS = {
     'windows-x64-gui': 'OlivOS-Win.zip',
@@ -184,22 +188,61 @@ def update_response(url, deadline):
     raise ValueError('too many update redirects')
 
 
-def read_update(response, deadline, limit, write):
+def _report_progress(progress, status, **fields):
+    if progress is not None:
+        # A full or closed UI queue must not abort staging or trigger a mirror retry.
+        with suppress(Exception):
+            progress(status, **fields)
+
+
+def _download_size(response, limit):
+    # iter_content yields decoded bytes, not necessarily the length on the wire.
+    headers = response.headers
+    if headers.get('Transfer-Encoding') or headers.get('Content-Encoding', 'identity').lower() != 'identity':
+        return None
+    length = headers.get('Content-Length')
+    if isinstance(length, str) and re.fullmatch(r'[0-9]{1,10}', length.strip()):
+        size = int(length)
+        if 0 < size <= limit:
+            return size
+    return None
+
+
+def read_update(response, deadline, limit, write, progress=None, attempt=1):
+    size = _download_size(response, limit) if progress is not None else None
+    next_report = 0
+    reported = 0
     total = 0
-    for chunk in response.iter_content(min(limit, 1024 * 1024)):
+    for chunk in response.iter_content(min(limit, 64 * 1024)):
         total += len(chunk)
         if total > limit:
             raise ValueError('update response is too large')
-        if time.monotonic() > deadline:
+        now = time.monotonic()
+        if now > deadline:
             raise TimeoutError('update download timed out')
         write(chunk)
+        if progress is not None and total > reported and now >= next_report:
+            if size is not None and total > size:
+                size = None
+            _report_progress(progress, 'downloading', attempt=attempt, downloaded=total, total=size)
+            reported = total
+            next_report = now + PROGRESS_INTERVAL
+    if progress is not None and (total != reported or (size is not None and size != total)):
+        _report_progress(progress, 'downloading', attempt=attempt, downloaded=total,
+                         total=size if size == total else None)
 
 
 def fetch_artifact(channel, platform_key):
     deadline = time.monotonic() + CHECK_TIMEOUT
-    data = bytearray()
-    with update_response(UPDATE_URL + channel + '/', deadline) as response:
-        read_update(response, deadline, 128 * 1024, data.extend)
+    for attempt in range(2):
+        data = bytearray()
+        try:
+            with update_response(UPDATE_URL + channel + '/', deadline) as response:
+                read_update(response, deadline, 128 * 1024, data.extend)
+            break
+        except req.Timeout:
+            if attempt or time.monotonic() >= deadline:
+                raise
     return select_artifact(json.loads(data), channel, platform_key)
 
 
@@ -207,18 +250,21 @@ class UpdateDownloadError(ValueError):
     """All download locations failed; contains no URL paths, query strings or response bodies."""
 
 
-def download_artifact(artifact, directory):
+def download_artifact(artifact, directory, progress=None):
     directory = Path(directory)
     archive_path = directory / 'download.zip'
     windows = artifact['platform'].startswith('windows-')
     names = ('OlivOS.exe', 'OlivOS_debug.exe') if windows else ('OlivOS', 'OlivOS.bin')
-    deadline = time.monotonic() + DOWNLOAD_TIMEOUT
+    expires = time.monotonic() + DOWNLOAD_BUDGET
     failures = []
-    for url in artifact['urls']:
+    for attempt, url in enumerate(artifact['urls'], 1):
+        deadline = min(expires, time.monotonic() + DOWNLOAD_TIMEOUT)
+        _report_progress(progress, 'downloading', attempt=attempt, downloaded=0, total=None)
         candidate = None
         try:
             with update_response(url, deadline) as response, archive_path.open('wb') as output:
-                read_update(response, deadline, MAX_UPDATE_SIZE, output.write)
+                read_update(response, deadline, MAX_UPDATE_SIZE, output.write, progress, attempt)
+            _report_progress(progress, 'extracting')
             with zipfile.ZipFile(archive_path) as archive:
                 members = []
                 for item in archive.infolist():
@@ -247,7 +293,7 @@ def download_artifact(artifact, directory):
             if candidate is not None:
                 with suppress(FileNotFoundError):
                     candidate.unlink()
-            if time.monotonic() >= deadline:
+            if time.monotonic() >= expires:
                 break
         finally:
             with suppress(FileNotFoundError):
@@ -317,19 +363,22 @@ def prepare_install(request, control_queue, cancelled=None):
                 or settings['channel'] != channel or update_identity() != current):
             return
         _offer = None
+        progress = partial(publish_result, control_queue, 'update_progress', request)
+        _report_progress(progress, 'checking')
         if fetch_artifact(channel, current['platform']) != artifact:
             return
         if cancelled is not None and cancelled.is_set():
             return
         directory = olivos_booter.new_update_directory()
         try:
-            candidate = download_artifact(artifact, directory)
+            candidate = download_artifact(artifact, directory, progress)
         except (OSError, ValueError):
             shutil.rmtree(directory)
             raise
         if cancelled is not None and cancelled.is_set():
             shutil.rmtree(directory)
             return
+        _report_progress(progress, 'preparing')
         olivos_booter.prepare_update(candidate, request_id=request.get('request_id'))
         info['install_tag'] = artifact['tag']
         status = 'prepared'
@@ -347,6 +396,11 @@ def prepare_install(request, control_queue, cancelled=None):
 def publish_result(control_queue, action, request, status, **fields):
     data = {'action': action, 'status': status, 'request_id': request.get('request_id'),
             'started_at': request.get('started_at'), **fields}
+    if action == 'update_progress':
+        control_queue.put(OlivOS.API.Control.packet('send', {
+            'target': {'type': 'webUI', 'fliter': 'rx_only'}, 'data': data,
+        }), block=False)
+        return
     for target in ('webUI', 'nativeWinUI'):
         # The tray sees availability from all checks; only its own request may pop up a native dialog.
         tray = target == 'nativeWinUI' and request.get('source') == 'tray'

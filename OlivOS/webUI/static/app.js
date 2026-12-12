@@ -8230,11 +8230,20 @@ async function watchInstanceRestart(pending) {
 }
 
 const updateChannels = { latest: '稳定版', beta: '测试版' };
-// 下载、镜像回退和 Booter 预检先于保存与换代预算。
-const updatePreparationTimeout = 300000;
+// 下载（含镜像）、接口请求和 Booter 预检先于保存与换代预算。
+const updatePreparationTimeout = (45 + 3) * 60 * 1000;
 const updateUnsupported = '当前运行方式不支持自更新，请按原部署方式升级。';
 const updateBusy = 'OlivOS 正在执行更新，请稍后重试。';
-const updateRecoveryFailure = '未能确认更新后的版本已就绪，请查看日志。若已替换程序，可先停止失败的实例，再从程序旁的 .bak 文件手动恢复。';
+const updateRecoveryFailure = '等待更新结果超时。请查看日志并确认 OlivOS 是否已启动。若已替换程序且启动失败，请先停止失败的实例，再从程序旁的 .bak 文件手动恢复。';
+const updateReconnect = 'OlivOS 正在重启，等待重新连接…';
+const updateStages = {
+  checking: '正在检查更新信息…',
+  downloading: '正在下载更新…',
+  extracting: '正在解压更新…',
+  preparing: '正在准备安装更新…',
+  saving: '正在保存并重启 OlivOS…',
+  reconnecting: updateReconnect,
+};
 const updateCheckMessages = {
   latest: '检查完成，当前已是最新版本。',
   ahead: '当前版本更新，等待所选渠道追上。',
@@ -8257,8 +8266,65 @@ function waitForUpdateAfterLogout() {
   if (!pending?.offer || !pending.requestId) return false;
   // 新监听器可以先拒绝旧登录凭据，再完成启动。清除会话，但用公开 health 继续确认本次更新。
   pending.authExpired = true;
-  resetLogin(t('正在确认更新后的 OlivOS 是否就绪…'), 'info', { keepUpdate: true });
+  pending.progress = { stage: 'reconnecting', key: updateReconnect };
+  resetLogin(t(updateReconnect), 'info', { keepUpdate: true });
   return true;
+}
+
+function renderUpdateDownload(progress) {
+  const meter = $('update-progress');
+  const counts = $('update-counts');
+  const visible = progress?.stage === 'downloading';
+  $('update-download').hidden = !visible;
+  if (!visible) {
+    if (counts.textContent) counts.textContent = '';
+    meter.removeAttribute('value');
+    return;
+  }
+  const { downloaded, total } = progress;
+  let text;
+  if (Number.isSafeInteger(total) && total > 0 && total >= downloaded) {
+    meter.max = total;
+    meter.value = downloaded;
+    const percent = Math.floor(downloaded * 100 / total);
+    text = `${formatBytes(downloaded)} / ${formatBytes(total)} · ${percent}%`;
+  } else {
+    meter.removeAttribute('value');
+    text = t('已下载 {0}（总大小未知）', { 0: formatBytes(downloaded) });
+  }
+  if (counts.textContent !== text) counts.textContent = text;
+}
+
+function handleUpdateProgress(item) {
+  const pending = state.actions.update;
+  if (!pending?.offer || item.request_id !== pending.requestId || item.instance_id !== pending.instanceId ||
+      item.sequence <= pending.progressSequence) return;
+  const { stage, attempt = 0, downloaded = 0 } = pending.progress;
+  if (['preparing', 'saving', 'reconnecting'].includes(stage)) return;
+  const next = item.status;
+  if (next === 'downloading') {
+    if (!Number.isSafeInteger(item.attempt) || item.attempt < 1 || item.attempt < attempt ||
+        !Number.isSafeInteger(item.downloaded) || item.downloaded < 0) return;
+    // 解压失败后可切换镜像，只有新镜像才能从头下载。
+    if (item.attempt === attempt && (stage === 'extracting' || item.downloaded < downloaded)) return;
+    pending.progress = {
+      stage: next, attempt: item.attempt, downloaded: item.downloaded, total: item.total,
+      key: item.attempt > 1 ? '正在从镜像 {0} 下载更新…' : updateStages.downloading,
+      values: { 0: item.attempt - 1 },
+    };
+  } else if (next === 'extracting' || next === 'preparing' || (next === 'checking' && !stage)) {
+    pending.progress = { stage: next, key: updateStages[next], attempt };
+  } else {
+    return;
+  }
+  pending.progressSequence = item.sequence;
+  renderUpdateStatus();
+}
+
+function showUpdateRestart(pending, stage) {
+  if (pending.progress.stage === 'reconnecting' || pending.progress.stage === stage) return;
+  pending.progress = { stage, key: updateStages[stage] };
+  renderUpdateStatus();
 }
 
 function renderUpdateStatus() {
@@ -8282,6 +8348,7 @@ function renderUpdateStatus() {
       ? updateUnsupported : '当前未收到新版本通知。' });
   const message = t(key, values) + (detail ? ` ${detail}` : '');
   if ($('update-message').textContent !== message) $('update-message').textContent = message;
+  renderUpdateDownload(state.actions.update?.progress);
   $('update-install').disabled = blocked || !state.instance?.ready;
   $('update-initializing').hidden = !!state.instance?.ready;
   if (state.updateOffer) renderUpdateOffer(state.updateOffer);
@@ -8328,8 +8395,7 @@ function finishUpdate(result) {
   if (result.status === 'installing') {
     pending.instanceId = result.instance_id;
     pending.deadline = performance.now() + (result.save_timeout + result.recovery_timeout) * 1000;
-    pending.progress = { key: '正在保存并重启 OlivOS…' };
-    renderUpdateStatus();
+    showUpdateRestart(pending, 'saving');
     return;
   }
   if (!pending.offer && result.status === 'available' && result.candidate_id && result.install_tag && result.current_tag) {
@@ -8361,10 +8427,8 @@ function handleUpdateLifecycle(item) {
   if (!pending?.offer || item.request_id !== pending.requestId) return;
   if ((item.operation === 'update' && item.phase === 'cancelled') || item.operation === 'stop') {
     finishInstallFailure(pending, updateInstallMessages[item.install_status] || '更新已取消，请查看日志了解原因。');
-  } else if (item.operation === 'update' && ['saving', 'stopping'].includes(item.phase) &&
-             pending.progress.key !== '正在保存并重启 OlivOS…') {
-    pending.progress = { key: '正在保存并重启 OlivOS…' };
-    renderUpdateStatus();
+  } else if (item.operation === 'update' && ['saving', 'stopping'].includes(item.phase)) {
+    showUpdateRestart(pending, item.phase === 'stopping' ? 'reconnecting' : 'saving');
   }
 }
 
@@ -8381,7 +8445,7 @@ async function requestUpdate(path, method, body, progress, offer = null) {
     (byte) => byte.toString(16).padStart(2, '0')).join('') : null;
   const pending = { offer, instanceId: instance?.instance_id, requestId,
     earlyResults: offer ? null : new Map(), page: state.page, authExpired: false, timer: null,
-    progress: { key: progress } };
+    progress: { key: progress }, progressSequence: 0 };
   state.actions.update = pending;
   state.updateMessage = null;
   renderUpdateStatus();
@@ -8436,12 +8500,22 @@ async function watchUpdatedInstance(pending) {
     }
     if (state.actions.update !== pending) return;
     if (performance.now() >= pending.deadline) break;
-    if (health?.ready && health.instance_id && pending.instanceId && health.instance_id !== pending.instanceId &&
-        health.update_request_id === pending.requestId) {
+    const replaced = health?.instance_id && pending.instanceId && health.instance_id !== pending.instanceId;
+    if (replaced && health.ready === true && health.update_request_id === pending.requestId) {
       const installedTag = health.release_tag || pending.offer.install_tag;
       resetLogin(t('已更新至 {0}，请重新登录。', { 0: installedTag }), 'success');
       loadPublicVersion();
       return;
+    }
+    // 旧版 health 只能证明服务换代，不能证明更新成功。
+    if (replaced && health.status === 'OK' && !Object.hasOwn(health, 'ready') &&
+        !Object.hasOwn(health, 'update_request_id')) {
+      resetLogin(t('服务已重启。此版本无法确认更新结果，请重新登录并查看当前版本。'), 'info');
+      loadPublicVersion();
+      return;
+    }
+    if (replaced || (!health && pending.progress.stage === 'saving')) {
+      showUpdateRestart(pending, 'reconnecting');
     }
   }
   if (state.actions.update !== pending) return;
@@ -8531,6 +8605,8 @@ async function handleEvent(item) {
     finishUpdate(item);
     renderUpdateStatus();
     await refreshUpdateSettings();
+  } else if (item.type === 'update_progress') {
+    handleUpdateProgress(item);
   } else if (item.type === 'update_install_result') {
     finishUpdate(item);
   } else if (item.type === 'plugin_reply' && state.requests.has(item.request_id)) {
@@ -9151,7 +9227,7 @@ bind('update-install', () => {
   if (!offer || $('update-install').disabled) return;
   state.updateOffer = null;
   $('update-dialog').close();
-  return requestUpdate('/api/update/install', 'POST', { candidate_id: offer.candidate_id }, '正在下载并验证更新…', offer);
+  return requestUpdate('/api/update/install', 'POST', { candidate_id: offer.candidate_id }, '正在请求安装更新…', offer);
 });
 bind('dashboard-restart', async () => {
   if (confirm(t('确定重启 OlivOS？所有账号和插件将短暂停止。'))) {

@@ -8618,7 +8618,7 @@ def test_dashboard_update_channel_requires_install_confirmation(update_release, 
     browser.click('#update-install')
     install = update_request(browser, 'update_install')
     assert install.pop('candidate_id') == 'beta-offer'
-    assert browser.text('#update-message') == 'Downloading and verifying the update…'
+    assert browser.text('#update-message') == 'Requesting update installation…'
     assert re.fullmatch(r'[0-9a-f]{32}', install['request_id'])
     # No result event: the authenticated status poll must recover the terminal reason.
     browser.host.instance_operation = dict(install, operation='update', phase='cancelled', install_status='stale')
@@ -8662,6 +8662,108 @@ def confirm_update(browser, release):
 
 
 @pytest.mark.browser
+def test_dashboard_update_download_progress_and_mirror_retry(update_release, browser):
+    driver = browser.driver
+    install = confirm_update(browser, update_release)
+    mib = 1024 * 1024
+
+    def progress(status, **fields):
+        update_event(browser, 'update_progress', status=status, **{**install, **fields})
+        browser.wait.until(lambda driver: driver.execute_script(
+            'return state.seenEvents.has(arguments[0])', browser.host.sequence))
+
+    progress('checking')
+    assert browser.text('#update-message') == '正在检查更新信息…'
+    progress('downloading', request_id='another-install', attempt=1, downloaded=1, total=2)
+    assert not browser.find('#update-progress').is_displayed()
+    progress('downloading', attempt=1, downloaded=24 * mib, total=64 * mib)
+    assert browser.text('#update-message') == '正在下载更新…'
+    assert browser.text('#update-counts') == '24.0 MiB / 64.0 MiB · 37%'
+    assert driver.execute_script("return document.getElementById('update-progress').position") == 0.375
+    assert not browser.find('#check-update').is_enabled()
+    assert not browser.find('#dashboard-restart').is_enabled()
+    progress('downloading', attempt=1, downloaded=mib, total=64 * mib)
+    progress('checking')
+    assert '37%' in browser.text('#update-counts')
+    progress('extracting')
+    assert browser.text('#update-message') == '正在解压更新…'
+    assert not browser.find('#update-progress').is_displayed()
+
+    # 解压失败后换源，上一镜像的总大小和迟到事件都不能影响新下载。
+    progress('downloading', attempt=2, downloaded=0, total=None)
+    assert '镜像 1' in browser.text('#update-message')
+    assert browser.text('#update-counts') == '已下载 0 B（总大小未知）'
+    progress('downloading', attempt=2, downloaded=512 * 1024, total=None)
+    progress('downloading', attempt=1, downloaded=64 * mib, total=64 * mib)
+    driver.execute_script("OlivOSI18N.setLanguage('en-US')")
+    set_viewport(browser, 320, 844, mobile_device=True)
+    assert 'mirror 1' in browser.text('#update-message')
+    assert browser.text('#update-counts') == 'Downloaded 512.0 KiB (total size unknown)'
+    assert driver.execute_script('''
+        const bar = document.getElementById('update-progress');
+        const row = document.getElementById('update-download');
+        return bar.position === -1 && bar.clientWidth > 0 && row.scrollWidth <= row.clientWidth;
+    ''')
+    progress('downloading', attempt=2, downloaded=mib, total=4 * mib)
+    assert '25%' in browser.text('#update-counts')
+    progress('downloading', attempt=2, downloaded=5 * mib, total=4 * mib)
+    assert browser.text('#update-counts') == 'Downloaded 5.0 MiB (total size unknown)'
+    assert driver.execute_script("return document.getElementById('update-progress').position") == -1
+    progress('preparing')
+    progress('downloading', attempt=3, downloaded=1, total=2)
+    assert browser.text('#update-message') == 'Preparing to install the update…'
+    assert not browser.find('#update-progress').is_displayed()
+    update_event(browser, 'instance_lifecycle', data=dict(install, operation='update', phase='stopping'))
+    browser.wait.until(lambda _: 'Waiting to reconnect' in browser.text('#update-message'))
+    update_event(browser, 'update_install_result', **install, status='installing', save_timeout=5, recovery_timeout=30)
+    progress('downloading', attempt=4, downloaded=1, total=2)
+    assert 'Waiting to reconnect' in browser.text('#update-message')
+    assert not browser.find('#update-progress').is_displayed()
+    update_event(browser, 'instance_lifecycle', data=dict(install, operation='update', phase='cancelled'))
+    browser.wait.until(lambda _: 'cancelled' in browser.text('#update-message'))
+    progress('checking')
+    assert 'cancelled' in browser.text('#update-message')
+    assert browser.find('#check-update').is_enabled()
+
+
+@pytest.mark.browser
+def test_dashboard_update_legacy_health_allows_sign_in_without_claiming_success(update_release, browser, monkeypatch):
+    from aiohttp import web
+
+    dispatch_http = browser.host._dispatch_http
+    health = {'status': 'OK', 'instance_id': browser.host.instance_id, 'version': '1.0.8'}
+
+    async def legacy_health(request, body, length):
+        if request.path == '/api/health':
+            return web.json_response(health)
+        return await dispatch_http(request, body, length)
+
+    monkeypatch.setattr(browser.host, '_dispatch_http', legacy_health)
+    confirm_update(browser, update_release)
+
+    def still_waiting():
+        since = browser.driver.execute_script('return performance.now()')
+        browser.wait.until(lambda driver: driver.execute_script('''
+            return performance.getEntriesByType('resource').some(entry =>
+                new URL(entry.name).pathname === '/api/health' && entry.startTime > arguments[0]);
+        ''', since))
+        assert browser.find('#shell').is_displayed()
+        assert not browser.find('#check-update').is_enabled()
+
+    still_waiting()
+    health.update(instance_id='replacement', ready=True)
+    still_waiting()
+    health['update_request_id'] = None
+    del health['ready']
+    still_waiting()
+    del health['update_request_id']
+    browser.wait.until(lambda _: '此版本无法确认更新结果' in browser.text('#login-error'))
+    assert browser.attribute('#login-error', 'data-kind') == 'info'
+    assert browser.find('#token').is_enabled()
+    assert browser.find('#login-form button[type=submit]').is_enabled()
+
+
+@pytest.mark.browser
 def test_dashboard_update_recovery_checks_receipt_and_instance(update_release, browser, monkeypatch):
     from aiohttp import web
 
@@ -8692,7 +8794,7 @@ def test_dashboard_update_recovery_checks_receipt_and_instance(update_release, b
     try:
         update_release.receipt = install['request_id']
         assert_unchanged_after_health_probe('')
-        assert browser.text('#update-message') == '正在下载并验证更新…'
+        assert browser.text('#update-message') == '正在请求安装更新…'
     finally:
         lose_ack.set()
     browser.wait.until(lambda _: browser.text('#update-message') == '未收到安装响应，正在确认更新结果…')
@@ -8701,7 +8803,7 @@ def test_dashboard_update_recovery_checks_receipt_and_instance(update_release, b
     browser.host.instance_id = 'replacement-instance'
     with browser.host.lock:
         browser.host.browser_tokens.clear()
-    awaiting_ready = '正在确认更新后的 OlivOS 是否就绪…'
+    awaiting_ready = 'OlivOS 正在重启，等待重新连接…'
     browser.wait.until(lambda _: browser.text('#login-error') == awaiting_ready)
     assert not browser.find('#login-form button[type=submit]').is_enabled()
     assert not browser.find('#token').is_enabled()
@@ -8724,7 +8826,7 @@ def test_dashboard_update_recovery_checks_receipt_and_instance(update_release, b
         const now = performance.now.bind(performance);
         const offset = arguments[0];
         performance.now = () => now() + offset;
-    ''', (300 + save_timeout + update_release.recovery_timeout + 1) * 1000)
+    ''', (48 * 60 + save_timeout + update_release.recovery_timeout + 1) * 1000)
     browser.wait.until(lambda _: browser.text('#login-error') == '已更新至 1.0.8-beta.1，请重新登录。')
     assert browser.attribute('#login-error', 'role') == 'status'
     assert browser.find('#token').is_enabled()
@@ -8779,6 +8881,7 @@ def test_dashboard_update_reports_lifecycle_cancellation_and_recovery_timeout(up
     update_event(browser, 'update_install_result', **install, status='installing', install_tag=update_release.tag,
                  save_timeout=0.05, recovery_timeout=0.05)
     browser.wait.until(lambda _: '.bak' in browser.text('#update-message'))
+    assert '超时' in browser.text('#update-message') and '日志' in browser.text('#update-message')
     assert browser.find('#shell').is_displayed()
     assert browser.find('#check-update').is_enabled()
 
