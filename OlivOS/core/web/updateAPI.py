@@ -63,7 +63,7 @@ UPDATE_ASSETS = {
     'macos-arm64-cli': 'OlivOS-MacOS-arm64.zip',
 }
 _VERSION = re.compile(r'(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)')
-_STAGE = {'ci': 0, 'beta': 1, 'latest': 2}
+_STAGE = {'ci': 0, 'beta': 1, 'rc': 2, 'latest': 3}
 _Offer = namedtuple('_Offer', 'id expires channel current artifact')
 # The core serializes checks, channel changes and install preparation.
 _offer = None
@@ -76,9 +76,17 @@ def version_order(version):
     return tuple(map(int, match.groups()))
 
 
-def beta_number(tag, version):
-    match = re.fullmatch(r'v?' + re.escape(version) + r'-beta\.([1-9][0-9]*)', tag)
-    return int(match[1]) if match else None
+def _release_stage(tag, version, channel):
+    # 渠道是下载源，不是发行阶段。latest 也可以提供 RC；非标准历史标签才按渠道回退。
+    name = tag[1:] if tag.startswith('v') else tag
+    if name == version:
+        return _STAGE['latest'], None
+    if name == version + '-ci':
+        return _STAGE['ci'], None
+    match = re.fullmatch(re.escape(version) + r'-(beta|rc)\.(0|[1-9][0-9]*)', name)
+    if match:
+        return _STAGE[match[1]], int(match[2])
+    return _STAGE[channel], None
 
 
 def compare_update(current, version, channel, artifact, target_channel):
@@ -86,20 +94,30 @@ def compare_update(current, version, channel, artifact, target_channel):
         return -1
     if artifact['tag'] == current['tag']:
         return 0
-    installed = version_order(version), _STAGE[channel]
-    target = version_order(artifact['version']), _STAGE[target_channel]
+    installed = version_order(version)
+    target = version_order(artifact['version'])
     if installed != target:
         return 1 if target > installed else -1
-    if channel == 'beta':
-        old = beta_number(current['tag'], version)
-        new = beta_number(artifact['tag'], artifact['version'])
-        if old is not None and new is not None and old != new:
-            return 1 if new > old else -1
+    old_stage, old_number = _release_stage(current['tag'], version, channel)
+    new_stage, new_number = _release_stage(artifact['tag'], version, target_channel)
+    if old_stage != new_stage:
+        return 1 if new_stage > old_stage else -1
+    if old_number is not None and new_number is not None and old_number != new_number:
+        return 1 if new_number > old_number else -1
     return int(artifact['svn'] > current['svn'])
 
 
 def update_identity():
     return olivos_booter.release_identity()
+
+
+def current_tag(identity):
+    # 源码标识只用于展示，不能作为可自更新的发行身份。
+    if identity:
+        return identity['tag']
+    if olivos_booter.is_source():
+        return OlivOS.infoAPI.OlivOS_Version + '-src'
+    return OlivOS.infoAPI.OlivOS_Version
 
 
 def update_receipt():
@@ -109,7 +127,7 @@ def update_receipt():
 def update_settings(root='.'):
     identity = update_identity()
     default = 'beta' if identity and olivos_booter.release_channel() == 'beta' else 'latest'
-    status = {'channel': default, 'current_tag': identity['tag'] if identity else OlivOS.infoAPI.OlivOS_Version,
+    status = {'channel': default, 'current_tag': current_tag(identity),
               'supported': bool(identity and olivos_booter.runtime_info().get('update_supported')),
               'error': None}
     try:

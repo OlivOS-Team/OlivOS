@@ -115,6 +115,21 @@ def test_pyinstaller_bakes_release_tag_code_svn_and_matrix_target(
     assert olivos_booter.release_identity() == expected
 
 
+@pytest.mark.parametrize('channel, suffix', [('latest', 'rc'), ('beta', 'beta')])
+def test_tagged_build_follows_manifest_without_core_version_change(
+        tmp_path, monkeypatch, simulated_pyinstaller, channel, suffix):
+    manifest = tmp_path / 'source' / (channel + '.json')
+    data = json.loads(manifest.read_text(encoding='utf-8'))
+    monkeypatch.setattr(sys, 'frozen', True, raising=False)
+    for number in (2, 10):
+        tag = f"{data['version']}-{suffix}.{number}"
+        manifest.write_text(json.dumps(dict(data, tag=tag)), encoding='utf-8')
+        simulated_pyinstaller('tag', tag, 'linux-x64-cli', actions=True)
+        monkeypatch.delenv('GITHUB_REF_NAME')
+        assert olivos_booter.release_identity()['tag'] == tag
+        assert olivos_booter.release_channel() == channel
+
+
 @pytest.mark.parametrize('ref_type,tag,target,actions', [
     ('branch', '1.0.8', 'windows-x64-gui', False),
     ('branch', '292/merge', '', True),

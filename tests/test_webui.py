@@ -891,11 +891,30 @@ def test_plugin_schedule_only_changes_active_timezone_after_loader_report(client
     assert client.get(route).json['active'] == new_status
 
 
-def test_status_exposes_version_and_slogan(client, host):
-    # 仪表盘版本卡要同时显示版本号与标识大版本的简称。
-    status = client.get('/api/status').json
-    assert status['version'] == OlivOS.infoAPI.OlivOS_Version_Short
-    assert status['version_slogan'] == OlivOS.infoAPI.OlivOS_Version_Slogan
+@pytest.mark.parametrize('tag', [None, '1.0.8-ci', '1.0.8-beta.7', '1.0.8-rc.2', '1.0.8'])
+def test_status_exposes_version_and_slogan(client, monkeypatch, tag):
+    identity = {'tag': tag} if tag else None
+    monkeypatch.setattr(OlivOS.updateAPI, 'update_identity', lambda: identity)
+    for endpoint in ('/api/health', '/api/status'):
+        status = client.get(endpoint).json
+        assert status['release_tag'] == tag
+        assert status['current_tag'] == (tag or OlivOS.infoAPI.OlivOS_Version + '-src')
+        assert status['svn'] == OlivOS.infoAPI.OlivOS_SVN
+        assert status['version'] == OlivOS.infoAPI.OlivOS_Version_Short
+        assert status['version_slogan'] == OlivOS.infoAPI.OlivOS_Version_Slogan
+
+
+@pytest.mark.parametrize('packager', [None, 'pyinstaller', 'nuitka'])
+def test_unmarked_build_version_does_not_enable_updates(client, monkeypatch, packager):
+    monkeypatch.setattr(pageAPI.olivos_booter, '_packager', lambda: packager)
+    monkeypatch.setattr(OlivOS.updateAPI, 'update_identity', lambda: None)
+    expected = OlivOS.infoAPI.OlivOS_Version + ('-src' if packager is None else '')
+    settings = client.get('/api/update/settings').json
+    assert settings['current_tag'] == expected and not settings['supported']
+    for endpoint in ('/api/health', '/api/status'):
+        status = client.get(endpoint).json
+        assert status['current_tag'] == expected and status['release_tag'] is None
+        assert status['version'] == OlivOS.infoAPI.OlivOS_Version_Short
 
 
 def test_log_display_setting_changes_webui_history_not_original_logs(client, host):

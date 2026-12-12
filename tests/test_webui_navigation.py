@@ -5063,7 +5063,7 @@ def test_login_page_shows_version_beside_theme_toggle(browser, width):
     browser.wait.until(lambda _: browser.find('#login-version').is_displayed())
     browser.wait.until(lambda _: driver.execute_script(
         "return document.querySelector('[data-version-number]').textContent"
-    ) == OlivOS.infoAPI.OlivOS_Version_Short)
+    ) == f'{OlivOS.infoAPI.OlivOS_Version}-src({OlivOS.infoAPI.OlivOS_SVN})')
     layout = driver.execute_script("""
         const row = document.querySelector('.login-theme-control');
         const version = document.getElementById('login-version');
@@ -8450,13 +8450,32 @@ def test_dashboard_version_card_keeps_slogan_within_viewport(browser, width):
     ) == OlivOS.infoAPI.OlivOS_Version_Slogan)
     assert driver.execute_script(
         'return document.querySelector(".card-version .version-value").textContent',
-    ) == OlivOS.infoAPI.OlivOS_Version_Short
+    ) == f'{OlivOS.infoAPI.OlivOS_Version}-src({OlivOS.infoAPI.OlivOS_SVN})'
     # 版本号折行、简称省略号截断，版本卡自身不能把整页撑出横向滚动条。
     assert driver.execute_script("""
         const card = document.querySelector('.card-version');
         return [card.scrollWidth <= card.clientWidth + 1,
                 document.documentElement.scrollWidth <= innerWidth];
     """) == [True, True]
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize('tag', [None, '1.0.8-ci', '1.0.8-beta.10', '1.0.8-rc.2', '1.0.8'])
+def test_dashboard_and_login_show_installed_build_tag(browser, monkeypatch, tag):
+    monkeypatch.setattr(olivos_booter, '_packager', lambda: 'pyinstaller')
+    monkeypatch.setattr(OlivOS.updateAPI, 'update_identity', lambda: {'tag': tag} if tag else None)
+    expected = f'{tag}({OlivOS.infoAPI.OlivOS_SVN})' if tag else OlivOS.infoAPI.OlivOS_Version_Short
+    set_viewport(browser, 320, 844, mobile_device=True)
+    browser.driver.refresh()
+    browser.wait.until(lambda _: browser.text('.card-version .version-value') == expected)
+    assert browser.text('.card-version .version-slogan') == OlivOS.infoAPI.OlivOS_Version_Slogan
+    assert browser.driver.execute_script('return document.documentElement.scrollWidth <= innerWidth')
+    browser.driver.execute_script('resetLogin()')
+    browser.wait.until(lambda _: browser.text('[data-version-number]') == expected)
+    assert browser.driver.execute_script('''
+        const version = document.getElementById('login-version');
+        return version.scrollWidth <= version.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth;
+    ''')
 
 
 @pytest.mark.browser
@@ -8640,6 +8659,7 @@ def test_dashboard_update_channel_requires_install_confirmation(update_release, 
     browser.wait.until(lambda _: browser.find('#update-dialog').is_displayed())
     assert 'Channel: Beta' in browser.text('#update-status')
     assert browser.text('#update-from') == '1.0.8-beta.1'
+    assert browser.text('.card-version .version-value') == f'1.0.8-beta.1({OlivOS.infoAPI.OlivOS_SVN})'
     assert browser.text('#update-to') == '1.0.9-beta.1'
     assert browser.text('#update-dialog-channel') == 'Beta'
     assert browser.text('#update-install') == 'Install and restart'

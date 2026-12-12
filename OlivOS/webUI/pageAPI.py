@@ -552,6 +552,16 @@ def instance_status(host):
                 update_recovery_timeout=olivos_booter.update_recovery_timeout())
 
 
+def _version_fields():
+    # 保留 version 的原始 API 语义，构建标签只取当前发行包，不读取目标更新源。
+    identity = OlivOS.updateAPI.update_identity()
+    return {'version': OlivOS.infoAPI.OlivOS_Version_Short,
+            'svn': OlivOS.infoAPI.OlivOS_SVN,
+            'version_slogan': OlivOS.infoAPI.OlivOS_Version_Slogan,
+            'current_tag': OlivOS.updateAPI.current_tag(identity),
+            'release_tag': identity['tag'] if identity else None}
+
+
 def runtime_status(host, include_windows=False):
     online, known = _account_connection_state(host)
     accounts = host.accounts
@@ -567,8 +577,7 @@ def runtime_status(host, include_windows=False):
               else 'offline' if key in known else 'unknown')
         for key, bot in accounts.items()
     }
-    status = {'version': OlivOS.infoAPI.OlivOS_Version_Short,
-              'version_slogan': OlivOS.infoAPI.OlivOS_Version_Slogan,
+    status = {**_version_fields(),
               'accounts': len(accounts), 'enabled': len(enabled),
               'online': len(online & enabled), 'unknown': len(unknown),
               'unknown_accounts': unknown_accounts, 'account_connections': account_connections,
@@ -897,11 +906,8 @@ def register_routes(host):
 
     @app.get('/api/health')
     def health():
-        identity = OlivOS.updateAPI.update_identity()
-        return jsonify(status='OK', version=OlivOS.infoAPI.OlivOS_Version_Short,
-                       version_slogan=OlivOS.infoAPI.OlivOS_Version_Slogan,
+        return jsonify(status='OK', **_version_fields(),
                        language=OlivOS.L10NDataAPI.flagL10NSelection, instance_id=host.instance_id,
-                       release_tag=identity['tag'] if identity else None,
                        update_request_id=OlivOS.updateAPI.update_receipt(),
                        ready=olivos_booter.runtime_info()['ready'])
 

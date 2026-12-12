@@ -680,6 +680,14 @@ async function readInstanceHealth() {
   const response = await fetch('/api/health', { cache: 'no-store', signal: AbortSignal.timeout(3000) });
   return response.ok ? response.json() : null;
 }
+function renderVersionNumber(node, data) {
+  if (data.current_tag && Number.isInteger(data.svn)) {
+    // 窄屏允许在 SVN 前换行，版本标签本身不包含括号。
+    node.replaceChildren(data.current_tag, document.createElement('wbr'), `(${data.svn})`);
+  } else {
+    node.textContent = data.version || '';
+  }
+}
 // 版本信息在登录前也需要可见；health 是唯一无需认证的 API。
 async function loadPublicVersion() {
   const version = $('login-version');
@@ -691,10 +699,11 @@ async function loadPublicVersion() {
     if (!window.OlivOSI18N?.hasPreference?.() && data.language) {
       window.OlivOSI18N?.setLanguage(data.language);
     }
-    const number = typeof data.version === 'string' ? data.version.trim() : '';
+    const label = version.querySelector('[data-version-number]');
+    renderVersionNumber(label, data);
+    const number = label.textContent;
     const slogan = typeof data.version_slogan === 'string' ? data.version_slogan.trim() : '';
     if (!number) return;
-    version.querySelector('[data-version-number]').textContent = number;
     const sloganElement = version.querySelector('[data-version-slogan]');
     const separator = version.querySelector('[data-version-separator]');
     sloganElement.textContent = slogan;
@@ -1526,10 +1535,13 @@ async function navigate(page) {
 }
 // 版本简称标识大版本，与版本号分两行显示；横向空间不够时简称按省略号截断，
 // 完整内容留在 title 上，窄屏也不会把卡片撑破。
-function versionCard(version, slogan) {
+function versionCard(status) {
+  const slogan = status.version_slogan;
   const card = element('div', null, { class: 'panel card card-version' });
   card.append(element('span', '版本'));
-  card.append(rawElement('strong', version, { class: 'version-value' }));
+  const number = rawElement('strong', null, { class: 'version-value' });
+  renderVersionNumber(number, status);
+  card.append(number);
   if (slogan) card.append(rawElement('span', slogan, { class: 'version-slogan', title: slogan }));
   return card;
 }
@@ -3477,7 +3489,7 @@ async function refreshStatus() {
   }
   const cards = $('status-cards');
   cards.replaceChildren();
-  cards.append(versionCard(status.version, status.version_slogan));
+  cards.append(versionCard(status));
   for (const [label, value] of [
     ['账号', status.accounts],
     ['启用', status.enabled],

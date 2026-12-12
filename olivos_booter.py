@@ -62,6 +62,10 @@ def _packager(compiled=False):
     return 'pyinstaller' if getattr(sys, 'frozen', False) else None
 
 
+def is_source():
+    return _packager() is None
+
+
 def release_identity():
     """返回正式发行物内嵌的 tag、SVN 和目标键；未标记构建返回 None。"""
     if _packager() != 'pyinstaller':

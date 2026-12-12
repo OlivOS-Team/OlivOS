@@ -311,6 +311,35 @@ def test_check_orders_by_version_without_installing(monkeypatch, updater, tag, v
     assert check(control)['status'] == status
 
 
+@pytest.mark.parametrize('installed, source, target, version, svn, status', [
+    ('1.0.8-ci', 'beta', '1.0.8-beta.1', '1.0.8', 308, 'available'),
+    ('1.0.8-beta.10', 'latest', '1.0.8-rc.1', '1.0.8', 308, 'available'),
+    ('1.0.8-rc.1', 'beta', '1.0.8-beta.10', '1.0.8', 309, 'ahead'),
+    ('1.0.8-rc.2', 'latest', 'v1.0.8-rc.10', '1.0.8', 308, 'available'),
+    ('1.0.8-rc.10', 'latest', '1.0.8-rc.2', '1.0.8', 309, 'ahead'),
+    ('v1.0.8-rc.10', 'latest', '1.0.8', '1.0.8', 308, 'available'),
+    ('1.0.8', 'latest', '1.0.8-rc.3', '1.0.8', 309, 'ahead'),
+    ('1.0.8', 'beta', '1.0.9-beta.1', '1.0.9', 308, 'available'),
+    ('1.0.8-rc.1', 'latest', '1.0.7', '1.0.7', 309, 'ahead'),
+    ('1.0.8', 'latest', '1.0.9', '1.0.9', 308, 'available'),
+    ('1.0.8', 'latest', '1.0.8', '1.0.8', 309, 'latest'),
+    ('1.0.8', 'latest', 'v1.0.8', '1.0.8', 309, 'available'),
+])
+def test_check_release_stages_only_break_version_ties(
+        monkeypatch, updater, installed, source, target, version, svn, status):
+    current, control = updater
+    current['tag'] = installed
+    channel = 'ci' if installed.endswith('-ci') else 'beta' if '-beta.' in installed else 'latest'
+    monkeypatch.setattr(updateAPI.olivos_booter, 'release_channel', lambda: channel)
+    manifest = json.loads((ROOT / (source + '.json')).read_text(encoding='utf-8'))
+    artifact = updateAPI.select_artifact(dict(manifest, tag=target, version=version, svn=svn), source,
+                                         current['platform'])
+    monkeypatch.setattr(updateAPI, 'fetch_artifact', lambda *args: artifact)
+    result = check(control, channel=source)
+    assert result['status'] == status and result['current_tag'] == installed
+    assert result.get('install_tag') == (target if status == 'available' else None)
+
+
 def test_channel_is_saved_and_stable_does_not_downgrade(monkeypatch, updater):
     current, control = updater
     current['tag'] = '1.0.9-beta.1'

@@ -1035,6 +1035,7 @@ nav h2 {
 }
 .login-version-number {
   flex: 0 0 auto;
+  max-width: 100%;
   font-variant-numeric: tabular-nums;
 }
 .login-version-slogan {
@@ -6083,6 +6084,14 @@ dialog a.button-link:focus-visible {
   }
 }
 @media (max-width: 400px) {
+  .login-version {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+  .login-version-separator {
+    display: none;
+  }
   .plugin-tab {
     font-size: 12px;
     padding-inline: 6px;
