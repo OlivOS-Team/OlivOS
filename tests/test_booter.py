@@ -434,6 +434,70 @@ def test_writable_installation_skips_windows_consent(core, monkeypatch):
     assert candidate().is_file()
 
 
+@pytest.mark.skipif(os.name != 'nt', reason='Windows file ownership')
+def test_current_owner_can_secure_lock_without_write_owner(tmp_path, monkeypatch):
+    import ctypes
+    import win32api
+    import win32con
+    import win32security as security
+
+    host = install_host(tmp_path)
+    token = security.OpenProcessToken(win32api.GetCurrentProcess(), win32con.TOKEN_QUERY)
+    user = security.GetTokenInformation(token, security.TokenUser)[0]
+    load = ctypes.WinDLL
+    advapi = load('advapi32', use_last_error=True)
+    set_security = advapi.SetFileSecurityW
+    set_security.argtypes = [ctypes.c_wchar_p, ctypes.c_ulong, ctypes.c_void_p]
+
+    def modify_only(path, flags, descriptor):
+        owner = security.GetFileSecurity(path, security.OWNER_SECURITY_INFORMATION).GetSecurityDescriptorOwner()
+        if flags & 1 and owner == user:
+            ctypes.set_last_error(5)
+            return False
+        return set_security(path, flags, descriptor)
+
+    advapi.SetFileSecurityW = modify_only
+    monkeypatch.setattr(ctypes, 'WinDLL', lambda name, **kw: advapi if name == 'advapi32' else load(name, **kw))
+    booter._install(host)
+    assert Path(host['target']).read_bytes() == b'new'
+    assert Path(host['target'] + '.bak').read_bytes() == b'old'
+    assert not Path(host['target'] + '.olivos-update-lock').exists()
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='Windows lock security')
+def test_windows_lock_security_failure_precedes_handoff(core, monkeypatch):
+    booter.mark_ready()
+    path = candidate()
+    backup = Path(str(core.target) + '.bak')
+    backup.write_bytes(b'previous')
+    private = booter._private
+
+    def deny_lock(file):
+        if Path(file).parent == core.target.parent:
+            raise booter.BooterError('SetFileSecurityW failed (WinError 5)')
+        private(file)
+
+    monkeypatch.setattr(booter, '_private', deny_lock)
+    with pytest.raises(booter.BooterError, match='update lock: .*WinError 5'):
+        booter.prepare_update(path)
+    assert booter.runtime_info()['ready'] and not booter.update_ready()
+    assert not (Path(core.root) / 'core-request.json').exists()
+    assert core.target.read_bytes() == b'old' and backup.read_bytes() == b'previous'
+    assert not path.parent.exists() and not list(core.target.parent.glob('.olivos-*-probe-*'))
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='Windows executable preflight')
+def test_local_coordinator_rejects_invalid_candidate_before_stopping(core):
+    booter.mark_ready()
+    path = candidate()
+    path = path.rename(path.parent / 'OlivOS.exe')
+    host = dict(target=str(core.target), stage=str(path.parent), coordinator=True, candidate=str(path))
+    with pytest.raises(booter.BooterError, match='Invalid Windows update executable'):
+        booter._stage_coordinator(host)
+    assert booter.runtime_info()['ready'] and core.target.read_bytes() == b'old'
+    assert not Path(booter._updater_path(host)).exists()
+
+
 @pytest.mark.skipif(os.name != 'nt', reason='Windows consent API')
 def test_cancelled_windows_consent_keeps_core_and_backup(core, monkeypatch):
     import pywintypes
@@ -827,6 +891,14 @@ original_popen = b._popen
 if dist:
     sys.frozen = True
     artifact = Path(dist).read_bytes()
+    if os.environ.get('TEST_MODIFY_ONLY'):
+        # 用真实 PE 供 Windows 识别，仍由 fake_distribution 运行测试脚本，不执行下载物。
+        if artifact.startswith(b'MZ'):
+            if any(arg.startswith(b._TEMP) for arg in argv):
+                raise AssertionError('legacy candidate must not be the installer')
+            artifact = b'new'
+        original_access = b._windows_update_access
+        b._windows_update_access = lambda path, mask: mask != 0x80000 and original_access(path, mask)
     if artifact == b'old':
         identity = dict(NEW_IDENTITY, tag='1.0.9-beta.9')
     elif artifact == b'new':
@@ -888,8 +960,11 @@ if dist:
     if artifact == b'old':
         b.mark_ready()
         directory = Path(b.new_update_directory())
-        staged = directory / 'candidate.exe'
-        staged.write_bytes(b'new')
+        staged = directory / 'OlivOS.exe'
+        if os.environ.get('TEST_MODIFY_ONLY'):
+            staged.write_bytes(Path(sys.executable).read_bytes())
+        else:
+            staged.write_bytes(b'new')
         event('old_ready', stage=str(directory))
         try:
             result = b.prepare_update(staged, request_id=UPDATE_REQUEST_ID)
@@ -1008,6 +1083,18 @@ def test_subprocess_update_handshake_no_mutual_wait_and_transaction_cleanup(tmp_
     assert ready['receipt'] == UPDATE_REQUEST_ID
     assert not Path(next(event['stage'] for event in events if event['event'] == 'old_ready')).exists()
     assert len(list(tmp_path.glob('*.bak'))) == 1
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='Windows Modify without WRITE_OWNER')
+def test_subprocess_windows_modify_only_installs_legacy_candidate_without_consent(tmp_path):
+    result, events, target = run_helper(tmp_path, env={'TEST_MODIFY_ONLY': '1'}, frozen=True)
+    assert result.returncode == 0, result.stderr
+    assert target.read_bytes() == Path(sys.executable).read_bytes()
+    assert Path(str(target) + '.bak').read_bytes() == b'old'
+    assert next(event for event in events if event['event'] == 'new_ready')['receipt'] == UPDATE_REQUEST_ID
+    assert not list(tmp_path.glob('*.olivos-update-lock'))
+    assert not list(tmp_path.glob('.olivos-*-probe-*'))
+    assert not Path(next(event['stage'] for event in events if event['event'] == 'old_ready')).exists()
 
 
 def test_subprocess_preflight_filesystem_error_cleans_stage_and_keeps_old_core(tmp_path):

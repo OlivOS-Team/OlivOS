@@ -215,8 +215,6 @@ def _windows_security(path, tighten=False):
     advapi.ConvertStringSecurityDescriptorToSecurityDescriptorW.argtypes = [
         wintypes.LPCWSTR, wintypes.DWORD, ctypes.POINTER(pointer), pointer]
     advapi.SetFileSecurityW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, pointer]
-    advapi.GetFileSecurityW.argtypes = [
-        wintypes.LPCWSTR, wintypes.DWORD, pointer, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)]
     advapi.GetSecurityDescriptorOwner.argtypes = [pointer, ctypes.POINTER(pointer), ctypes.POINTER(wintypes.BOOL)]
     advapi.GetSecurityDescriptorDacl.argtypes = [
         pointer, ctypes.POINTER(wintypes.BOOL), ctypes.POINTER(pointer), ctypes.POINTER(wintypes.BOOL)]
@@ -228,6 +226,16 @@ def _windows_security(path, tighten=False):
     descriptor, security = pointer(), pointer()
     file_handle = None
     sid_text = wintypes.LPWSTR()
+
+    def read_owner():
+        result = advapi.GetSecurityInfo(file_handle, 1, 1 | 4, None, None, None, None, ctypes.byref(security))
+        if result:
+            raise BooterError('GetSecurityInfo failed (WinError %d)' % result)
+        owner = pointer()
+        if not advapi.GetSecurityDescriptorOwner(security, ctypes.byref(owner), ctypes.byref(wintypes.BOOL())):
+            raise OSError()
+        return advapi.EqualSid(owner, sid)
+
     try:
         if not advapi.OpenProcessToken(kernel.GetCurrentProcess(), 8, ctypes.byref(token)):
             raise OSError()
@@ -237,31 +245,36 @@ def _windows_security(path, tighten=False):
         if not advapi.GetTokenInformation(token, 1, user, size, ctypes.byref(size)):
             raise OSError()
         sid = pointer.from_buffer(user).value
-        if tighten:
-            if not advapi.ConvertSidToStringSidW(sid, ctypes.byref(sid_text)):
-                raise OSError()
-            # 提权 token 的默认所有者可能是 Administrators，收紧 DACL 不会改变所有者。
-            sddl = 'O:%sD:P(A;OICI;FA;;;%s)' % (sid_text.value, sid_text.value)
-            if not advapi.ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl, 1,
-                                                                               ctypes.byref(descriptor), None):
-                raise OSError()
-            if not advapi.SetFileSecurityW(path, 1 | 4 | 0x80000000, descriptor):
-                raise OSError()
-        # GetFileSecurityW 自行打开的句柄不允许 delete；以 share-delete 句柄查 ACL，避免阻塞 JSON replace。
+        # 共享删除，避免阻塞并发 JSON replace；设置后用同一句柄复核所有者和 DACL。
         file_handle = kernel.CreateFileW(path, 0x00020000, 7, None, 3, 0x02200000, None)
         if file_handle == pointer(-1).value:
             file_handle = None
-            raise OSError()
-        if advapi.GetSecurityInfo(file_handle, 1, 1 | 4, None, None, None, None, ctypes.byref(security)) != 0:
-            raise OSError()
+            raise BooterError('Cannot read Windows file security (WinError %d)' % ctypes.get_last_error())
+        owned = read_owner()
+        if tighten:
+            kernel.LocalFree(security)
+            security = pointer()
+            if not advapi.ConvertSidToStringSidW(sid, ctypes.byref(sid_text)):
+                raise OSError()
+            # Modify 目录中新文件通常已属于当前用户，但没有 WRITE_OWNER。
+            # 只有提权创建等导致默认所有者不同的情况才同时更正所有者。
+            flags = 4 | 0x80000000
+            sddl = 'D:P(A;OICI;FA;;;%s)' % sid_text.value
+            if not owned:
+                flags |= 1
+                sddl = 'O:%s%s' % (sid_text.value, sddl)
+            if not advapi.ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl, 1,
+                                                                               ctypes.byref(descriptor), None):
+                raise OSError()
+            if not advapi.SetFileSecurityW(path, flags, descriptor):
+                raise BooterError('SetFileSecurityW failed (WinError %d)' % ctypes.get_last_error())
+            owned = read_owner()
+        if not owned:
+            raise BooterError('Control path is not owned by the current user')
         data = security
-        owner, dacl = pointer(), pointer()
+        dacl = pointer()
         defaulted, present = wintypes.BOOL(), wintypes.BOOL()
         control, revision = wintypes.WORD(), wintypes.DWORD()
-        if not advapi.GetSecurityDescriptorOwner(data, ctypes.byref(owner), ctypes.byref(defaulted)):
-            raise OSError()
-        if not advapi.EqualSid(owner, sid):
-            raise OSError()
         if not advapi.GetSecurityDescriptorControl(data, ctypes.byref(control), ctypes.byref(revision)):
             raise OSError()
         # 子文件可继承已收紧目录；根目录必须是受保护 DACL。
@@ -724,25 +737,53 @@ def _requires_elevation(target):
     return False
 
 
+def _probe_windows_lock(target):
+    """在旧核心仍运行时验证新文件的继承权限，而不是用 EXE 自身的 ACL 推测。"""
+    fd, path = tempfile.mkstemp(prefix='.olivos-lock-probe-', dir=os.path.dirname(target))
+    os.close(fd)
+    try:
+        # 旧候选会无条件设置锁文件所有者；收紧 DACL 后再测会误判为具备 WRITE_OWNER。
+        can_set_owner = _windows_update_access(path, 0x00080000)
+        _private(path)
+        return can_set_owner
+    except BooterError as error:
+        raise BooterError('Cannot secure the Windows update lock: %s' % error) from None
+    finally:
+        os.unlink(path)
+
+
 def _updater_path(host):
-    if host.get('elevate'):
+    if host.get('elevate') or host.get('coordinator'):
         return os.path.join(os.path.dirname(host['candidate']), 'OlivOS.Coordinator.exe')
     return host['candidate']
 
 
 def _stage_coordinator(host):
-    # 只向管理员授予读取三个程序文件的权限；事务、启动参数及会话目录仍归原用户独占。
-    import win32security as security
-    import pywintypes
+    import ctypes
+    from ctypes import wintypes
+
     directory = host['stage']
     if _path(host['candidate']) != _path(os.path.join(directory, 'OlivOS.exe')):
         raise BooterError('Invalid Windows update staging path')
-    helper = os.path.join(directory, 'OlivOS.Update.exe')
+    # 协调器代替候选运行时，仍须在停机前拒绝无法识别的 Windows 程序。
+    kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+    kernel.GetBinaryTypeW.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(wintypes.DWORD)]
+    binary_type = wintypes.DWORD()
+    if not kernel.GetBinaryTypeW(host['candidate'], ctypes.byref(binary_type)) or binary_type.value not in (0, 6):
+        raise BooterError('Invalid Windows update executable')
     coordinator = _updater_path(host)
+    with open(host['target'], 'rb') as incoming, open(coordinator, 'xb') as outgoing:
+        shutil.copyfileobj(incoming, outgoing, 1024 * 1024)
+    if not host.get('elevate'):
+        return
+
+    # 只有提权助手需要管理员读取三个程序文件；普通协调器沿用私有暂存目录的权限。
+    import win32security as security
+    import pywintypes
+    helper = os.path.join(directory, 'OlivOS.Update.exe')
     bundled = os.path.join(sys._MEIPASS, 'OlivOS.Update.exe')
-    for source, destination in ((host['target'], coordinator), (bundled, helper)):
-        with open(source, 'rb') as incoming, open(destination, 'xb') as outgoing:
-            shutil.copyfileobj(incoming, outgoing, 1024 * 1024)
+    with open(bundled, 'rb') as incoming, open(helper, 'xb') as outgoing:
+        shutil.copyfileobj(incoming, outgoing, 1024 * 1024)
     try:
         admins = security.CreateWellKnownSid(security.WinBuiltinAdministratorsSid)
         for path in (helper, coordinator, host['candidate']):
@@ -880,11 +921,14 @@ def prepare_update(candidate, request_id=None, on_elevation=None, cancelled=None
                 raise BooterError('The core must report ready before preparing an update')
             if cancelled is not None and cancelled.is_set():
                 raise UpdateCancelled('Update stopped before preflight')
-            if _requires_elevation(context['manifest']['target']):
+            target = context['manifest']['target']
+            if _requires_elevation(target):
                 request['elevate'] = True
                 if on_elevation:
                     on_elevation()
             _check_candidate(root, nonce, context['manifest'], request)
+            if os.name == 'nt' and not request.get('elevate') and not _probe_windows_lock(target):
+                request['coordinator'] = True
             _write(root, marker_name, nonce, dict(marker, transaction_id=transaction))
             _write(root, 'core-request.json', nonce, request)
         except (BooterError, OSError):
@@ -1158,11 +1202,11 @@ def _serve_request(root, nonce, manifest, generation, pending, env, stopping=Fal
                     old_parent=manifest['parent'], old_outer=manifest['outer'],
                     core_launcher=_read(root, 'core-launch.json', nonce)['launcher'],
                     entry=manifest['entry'], argv=_args(manifest['argv'], restart=True), cwd=manifest['cwd'])
-        if host.get('elevate'):
-            if not _requires_elevation(host['target']):
-                host.pop('elevate')
-            else:
-                _stage_coordinator(host)
+        if host.get('elevate') and not _requires_elevation(host['target']):
+            host.pop('elevate')
+            host['coordinator'] = True
+        if host.get('elevate') or host.get('coordinator'):
+            _stage_coordinator(host)
         _tx_write(root, nonce, transaction, 'host.json', host)
         updater_env = _launch_env(env, temporary=True, independent=True, packager=manifest['packager'])
         updater = _updater_path(host)
@@ -1391,6 +1435,8 @@ def _temporary_update(transaction, executable):
             fd, probe = tempfile.mkstemp(prefix='.olivos-write-probe-', dir=os.path.dirname(host['target']))
             os.close(fd)
             try:
+                if os.name == 'nt':
+                    _private(probe)
                 _copy_permissions(host['target'], probe)
             finally:
                 os.unlink(probe)
