@@ -118,6 +118,7 @@ CONTROL_ACTION_CASES = {
     'update_check': '启动一次只检查更新的任务',
     'update_channel': '保存实例通道并重新检查',
     'update_install': '用户确认候选后启动安装准备',
+    'update_cancel': '停止指定的更新，不退出实例',
     'update_prepare_done': '更新准备结果原子推进停机或取消',
     'stop_type': '按 type 停止',
     'stop': '按名称停止',

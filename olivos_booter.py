@@ -53,7 +53,7 @@ class UpdatePermissionError(BooterError):
 
 
 class UpdateCancelled(BooterError):
-    """用户取消了本次 Windows 授权，不进入停机流程。"""
+    """用户主动停止更新或取消 Windows 授权，不进入停机流程。"""
 
 
 def _packager(compiled=False):
@@ -858,7 +858,7 @@ def _check_candidate(root, nonce, manifest, request):
     return directory
 
 
-def prepare_update(candidate, request_id=None, on_elevation=None):
+def prepare_update(candidate, request_id=None, on_elevation=None, cancelled=None):
     """预检及临时 updater 就绪后返回事务；预检失败时旧核心继续运行。"""
     context = _core_context(required=True)
     root, nonce = context['root'], context['nonce']
@@ -878,6 +878,8 @@ def prepare_update(candidate, request_id=None, on_elevation=None):
             status = _read(root, 'core-status.json', nonce)
             if not status.get('ready'):
                 raise BooterError('The core must report ready before preparing an update')
+            if cancelled is not None and cancelled.is_set():
+                raise UpdateCancelled('Update stopped before preflight')
             if _requires_elevation(context['manifest']['target']):
                 request['elevate'] = True
                 if on_elevation:
@@ -895,6 +897,10 @@ def prepare_update(candidate, request_id=None, on_elevation=None):
         with _API_LOCK:
             if context['pending'] != transaction:
                 raise BooterError('Update preparation was cancelled')
+            if cancelled is not None and cancelled.is_set():
+                # 只撤销当前事务；宿主负责让已启动的安装助手退出并回收暂存文件。
+                cancel_update()
+                raise UpdateCancelled('Update stopped during preflight')
         response = _read(root, 'core-response.json', nonce, optional=True)
         if response and response.get('transaction_id') == transaction:
             if response.get('state') == 'ready' and context['pending'] == transaction:

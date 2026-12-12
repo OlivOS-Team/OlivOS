@@ -501,6 +501,37 @@ def test_candidate_startup_precheck_error_keeps_core_alive(core, monkeypatch):
     assert not list(Path(core.root).glob('txn-*'))
 
 
+@pytest.mark.parametrize('before_start', [True, False])
+def test_stop_update_disposes_unstarted_or_pending_preflight(core, monkeypatch, before_start):
+    booter.mark_ready()
+    path = candidate()
+    stop = threading.Event()
+    if before_start:
+        stop.set()
+    else:
+        # 在宿主收到预检请求、但还没启动安装器时点停止。
+        write = booter._write
+
+        def stop_on_prepare(root, name, nonce, values):
+            write(root, name, nonce, values)
+            if name == 'core-request.json' and values['action'] == 'prepare':
+                stop.set()
+
+        monkeypatch.setattr(booter, '_write', stop_on_prepare)
+    with pytest.raises(booter.UpdateCancelled):
+        booter.prepare_update(path, cancelled=stop)
+    request = booter._read(core.root, 'core-request.json', core.nonce, optional=True)
+    if before_start:
+        assert request is None
+    else:
+        assert request['action'] == 'cancel' and request['candidate'] == str(path)
+        assert booter._serve_request(core.root, core.nonce, core.manifest, core.generation, None, os.environ) is None
+    assert booter._CONTEXT['pending'] is None and booter.runtime_info()['ready']
+    assert not path.parent.exists() and core.target.read_bytes() == b'old'
+    with pytest.raises(booter.BooterError, match='ready update'):
+        booter.exit_reason('update')
+
+
 def test_cancel_is_separate_command_and_update_exit_requires_ready(core):
     booter.mark_ready()
     transaction = 'b' * 32

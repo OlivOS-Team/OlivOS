@@ -295,14 +295,17 @@ class dock(OlivOS.API.Proc_templet):
                         lifecycle = rx_packet_data.key['data']['data']
                         if lifecycle['operation'] == 'update' and lifecycle.get('reason') != 'instance_busy':
                             if lifecycle['phase'] == 'preparing':
-                                self.UIData['update_request_id'] = lifecycle.get('request_id')
+                                self.UIData['update_attempt'] = lifecycle.get('request_id'), lifecycle.get('started_at')
                             else:
-                                self.UIData.pop('update_request_id', None)
+                                self.UIData.pop('update_attempt', None)
                                 if self.UIObject['root_shallow'] is not None:
-                                    self.UIObject['root_shallow'].UIObject['shallow_root'].title = 'OlivOS'
-                        if self.UIObject['root_shallow'] is not None:
+                                    icon = self.UIObject['root_shallow'].UIObject['shallow_root']
+                                    icon.title = (t('Stopping the OlivOS update…')
+                                                  if lifecycle['phase'] == 'cancelling' else 'OlivOS')
+                        if self.UIObject['root_shallow'] is not None and lifecycle['phase'] != 'cancelling':
                             if lifecycle['phase'] == 'cancelled':
-                                message = t('OlivOS operation cancelled; check the log for the reason')
+                                message = (t('OlivOS update stopped.') if lifecycle.get('reason') == 'user_cancelled'
+                                           else t('OlivOS operation cancelled; check the log for the reason'))
                             elif lifecycle['phase'] == 'preparing':
                                 message = t('Downloading and verifying the OlivOS update…')
                             else:
@@ -1678,7 +1681,7 @@ class dock(OlivOS.API.Proc_templet):
                 }), block=False)
 
     def showUpdateProgress(self, data):
-        if data.get('request_id') != self.UIData.get('update_request_id'):
+        if (data.get('request_id'), data.get('started_at')) != self.UIData.get('update_attempt'):
             return
         tray = self.UIObject['root_shallow']
         if tray is None:
@@ -1735,6 +1738,8 @@ class dock(OlivOS.API.Proc_templet):
             self.notifyUpdate(t('The running version is newer than this channel'))
         elif status == 'busy':
             self.notifyUpdate(t('OlivOS is already restarting or updating'))
+        elif status == 'unsupported':
+            self.notifyUpdate(t('This installation does not support automatic updates.'))
         else:
             self.notifyUpdate(result.get('error') or t('Unable to check for OlivOS updates'))
 

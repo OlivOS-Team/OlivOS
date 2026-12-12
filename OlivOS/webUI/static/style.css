@@ -1950,6 +1950,29 @@ header h1 {
 #update-channel-current {
   font-weight: 600;
 }
+/* 停止更新沿用检查更新的槽位，切换操作时不挤动工具栏。 */
+#update-split:has(> #update-stop:not([hidden])) > :is(.account-split-primary, .account-split-toggle) {
+  visibility: hidden;
+}
+#update-stop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding-inline: 8px;
+}
+#update-stop::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border-radius: 2px;
+  background: currentColor;
+}
 #update-channel-menu button {
   display: flex;
   align-items: center;

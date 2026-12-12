@@ -592,6 +592,46 @@ def test_update_source_is_a_server_side_hint_only(client, host, address, headers
     assert host.Proc_info.control_queue.get_nowait().key['source'] == ('webui_local' if local else 'webui_remote')
 
 
+@pytest.mark.parametrize('phase', ['preparing', 'saving'])
+def test_update_cancel_only_targets_accepted_install(client, host, phase):
+    endpoint = '/api/update/cancel'
+    job = {'request_id': 'tray-job', 'started_at': 12.5}
+    assert client.post(endpoint, json=job).status_code == 409
+    send(host, {'action': 'instance_lifecycle', 'data': dict(job, operation='update', phase=phase)})
+    assert host.app.test_client().post(endpoint, json=job).status_code == 401
+    for body in ([], {}, dict(job, started_at=True), dict(job, request_id=[])):
+        assert client.post(endpoint, json=body).status_code == 400
+    for stale in (dict(job, request_id='old'), dict(job, started_at=11)):
+        assert client.post(endpoint, json=stale).json['code'] == 'update_inactive'
+    assert client.post(endpoint, json=dict(job, operation='stop', source='tray')).status_code == 202
+    packet = host.Proc_info.control_queue.get_nowait()
+    assert packet.action == 'update_cancel' and packet.key == job
+    for operation, stage in (('update', 'stopping'), ('update', 'cancelled'), ('restart', 'saving')):
+        send(host, {'action': 'instance_lifecycle', 'data': dict(job, operation=operation, phase=stage)})
+        response = client.post(endpoint, json=job, headers={'X-OlivOS-Language': 'en-US'})
+        assert response.status_code == 409 and response.json['error'] == 'This update can no longer be stopped.'
+    assert host.Proc_info.control_queue.empty()
+
+
+def test_update_cancelling_survives_late_progress_and_refresh(client, host):
+    job = {'request_id': 'current', 'started_at': 12.5}
+
+    def lifecycle(phase, **fields):
+        send(host, {'action': 'instance_lifecycle', 'data': dict(job, operation='update', phase=phase, **fields)})
+
+    lifecycle('preparing', source='tray')
+    lifecycle('cancelling')
+    assert client.post('/api/update/cancel', json=job).status_code == 202
+    assert host.Proc_info.control_queue.empty()
+    send(host, dict(job, action='update_progress', status='downloading', attempt=1, downloaded=512, total=1024))
+    send(host, dict(job, action='update_install_result', status='installing'))
+    assert client.get('/api/status').json['instance']['update']['status'] == 'cancelling'
+    lifecycle('cancelled', reason='user_cancelled')
+    send(host, dict(job, action='update_progress', status='authorizing'))
+    final = client.get('/api/status').json['instance']['update']
+    assert (final['status'], final['reason'], final['source']) == ('cancelled', 'user_cancelled', 'tray')
+
+
 def test_update_snapshot_survives_history_eviction_and_rejects_stale_progress(client, host):
     job = {'request_id': 'current', 'started_at': 12.5}
 

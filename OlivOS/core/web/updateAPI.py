@@ -18,8 +18,10 @@ import os
 import platform
 import re
 import secrets
+import socket
 import stat
 import tempfile
+import threading
 from collections import namedtuple
 from contextlib import contextmanager, suppress
 from functools import partial
@@ -169,21 +171,67 @@ def select_artifact(metadata, channel, platform_key):
     return {'tag': tag, 'version': version, 'svn': svn, 'platform': platform_key, 'urls': urls}
 
 
+def _check_cancelled(cancelled):
+    if cancelled is not None and cancelled.is_set():
+        raise olivos_booter.UpdateCancelled('Update stopped')
+
+
 @contextmanager
-def update_response(url, deadline):
+def _interruptible_read(response, cancelled):
+    # A slow trickle can keep iter_content waiting for a full chunk indefinitely
+    # without hitting the socket's inactivity timeout. Wake that read on stop;
+    # the download worker still owns closing the response and deleting the stage.
+    sock = None
+    if cancelled is not None:
+        with suppress(AttributeError):
+            sock = response.raw.connection.sock
+        if sock is None:
+            # With Connection: close, only the HTTP response still owns the socket.
+            with suppress(AttributeError):
+                sock = response.raw._fp.fp.raw._sock
+    if not isinstance(sock, socket.socket):
+        yield
+        return
+    finished = threading.Event()
+
+    def interrupt():
+        while not finished.wait(0.1):
+            if cancelled.is_set():
+                with suppress(OSError):
+                    sock.shutdown(socket.SHUT_RDWR)
+                    if os.name == 'nt':
+                        # Winsock shutdown alone does not wake select(), and the
+                        # response's makefile keeps a normal socket.close() deferred.
+                        socket.close(sock.detach())
+                return
+
+    watcher = threading.Thread(target=interrupt, daemon=True)
+    watcher.start()
+    try:
+        yield
+    finally:
+        finished.set()
+        watcher.join()
+
+
+@contextmanager
+def update_response(url, deadline, cancelled=None):
     # Validate every redirect before sending a request; requests' default auto-follow is too late.
     for _ in range(5):
+        _check_cancelled(cancelled)
         validate_url(url)
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise TimeoutError('update download timed out')
         timeout = (min(5, remaining), min(10, remaining))
         with req.get(url, stream=True, allow_redirects=False, timeout=timeout) as response:
+            _check_cancelled(cancelled)
             if response.is_redirect:
                 url = urljoin(url, response.headers['Location'])
                 continue
             response.raise_for_status()
-            yield response
+            with _interruptible_read(response, cancelled):
+                yield response
             return
     raise ValueError('too many update redirects')
 
@@ -208,7 +256,8 @@ def _download_size(response, limit):
     return None
 
 
-def read_update(response, deadline, limit, write, progress=None, attempt=1):
+def read_update(response, deadline, limit, write, progress=None, attempt=1, cancelled=None):
+    _check_cancelled(cancelled)
     size = _download_size(response, limit) if progress is not None else None
     next_report = 0
     sample_at = None
@@ -216,6 +265,7 @@ def read_update(response, deadline, limit, write, progress=None, attempt=1):
     reported = 0
     total = 0
     for chunk in response.iter_content(min(limit, 64 * 1024)):
+        _check_cancelled(cancelled)
         total += len(chunk)
         if total > limit:
             raise ValueError('update response is too large')
@@ -233,20 +283,23 @@ def read_update(response, deadline, limit, write, progress=None, attempt=1):
             _report_progress(progress, 'downloading', attempt=attempt, downloaded=total, total=size, **speed)
             reported = total
             next_report = now + PROGRESS_INTERVAL
+        _check_cancelled(cancelled)
+    _check_cancelled(cancelled)
     if progress is not None and (total != reported or (size is not None and size != total)):
         _report_progress(progress, 'downloading', attempt=attempt, downloaded=total,
                          total=size if size == total else None, **speed)
 
 
-def fetch_artifact(channel, platform_key):
+def fetch_artifact(channel, platform_key, cancelled=None):
     deadline = time.monotonic() + CHECK_TIMEOUT
     for attempt in range(2):
         data = bytearray()
         try:
-            with update_response(UPDATE_URL + channel + '/', deadline) as response:
-                read_update(response, deadline, 128 * 1024, data.extend)
+            with update_response(UPDATE_URL + channel + '/', deadline, cancelled) as response:
+                read_update(response, deadline, 128 * 1024, data.extend, cancelled=cancelled)
             break
         except req.Timeout:
+            _check_cancelled(cancelled)
             if attempt or time.monotonic() >= deadline:
                 raise
     return select_artifact(json.loads(data), channel, platform_key)
@@ -256,7 +309,7 @@ class UpdateDownloadError(ValueError):
     """All download locations failed; contains no URL paths, query strings or response bodies."""
 
 
-def download_artifact(artifact, directory, progress=None):
+def download_artifact(artifact, directory, progress=None, cancelled=None):
     directory = Path(directory)
     archive_path = directory / 'download.zip'
     windows = artifact['platform'].startswith('windows-')
@@ -264,16 +317,20 @@ def download_artifact(artifact, directory, progress=None):
     expires = time.monotonic() + DOWNLOAD_BUDGET
     failures = []
     for attempt, url in enumerate(artifact['urls'], 1):
+        _check_cancelled(cancelled)
         deadline = min(expires, time.monotonic() + DOWNLOAD_TIMEOUT)
         _report_progress(progress, 'downloading', attempt=attempt, downloaded=0, total=None)
         candidate = None
         try:
-            with update_response(url, deadline) as response, archive_path.open('wb') as output:
-                read_update(response, deadline, MAX_UPDATE_SIZE, output.write, progress, attempt)
+            with update_response(url, deadline, cancelled) as response, archive_path.open('wb') as output:
+                read_update(response, deadline, MAX_UPDATE_SIZE, output.write, progress, attempt, cancelled)
+            _check_cancelled(cancelled)
             _report_progress(progress, 'extracting')
+            _check_cancelled(cancelled)
             with zipfile.ZipFile(archive_path) as archive:
                 members = []
                 for item in archive.infolist():
+                    _check_cancelled(cancelled)
                     path = PurePosixPath(item.filename)
                     if path.is_absolute() or '..' in path.parts or '\\' in item.filename or ':' in item.filename:
                         raise ValueError('unsafe path in update ZIP')
@@ -288,17 +345,24 @@ def download_artifact(artifact, directory, progress=None):
                     raise ValueError('update executable is not a regular file')
                 candidate = directory / ('OlivOS.exe' if windows else PurePosixPath(member.filename).name)
                 with archive.open(member) as source, candidate.open('xb') as output:
-                    shutil.copyfileobj(source, output)
+                    while True:
+                        _check_cancelled(cancelled)
+                        chunk = source.read(64 * 1024)
+                        if not chunk:
+                            break
+                        output.write(chunk)
+            _check_cancelled(cancelled)
             candidate.chmod(0o700)
             return str(candidate)
         except (OSError, ValueError, RuntimeError, zipfile.BadZipFile, zlib.error) as error:
+            if candidate is not None:
+                with suppress(FileNotFoundError):
+                    candidate.unlink()
+            _check_cancelled(cancelled)
             detail = type(error).__name__
             if isinstance(error, req.HTTPError) and error.response is not None:
                 detail = 'HTTP %d' % error.response.status_code
             failures.append('%s: %s' % (urlsplit(url).hostname, detail))
-            if candidate is not None:
-                with suppress(FileNotFoundError):
-                    candidate.unlink()
             if time.monotonic() >= expires:
                 break
         finally:
@@ -346,7 +410,10 @@ def check_update(request, control_queue):
                 _offer = None
         except (OSError, ValueError, RecursionError, req.RequestException):
             status = 'error'
-    OlivOS.bootAPI.logG(2, L10NAPI.t('OlivOS update check result: {0}', status))
+    if status == 'unsupported':
+        OlivOS.bootAPI.logG(3, L10NAPI.t('This installation does not support automatic updates.'))
+    else:
+        OlivOS.bootAPI.logG(2, L10NAPI.t('OlivOS update check result: {0}', status))
     publish_result(control_queue, 'update_check_result', request, status, **info)
 
 
@@ -355,6 +422,7 @@ def prepare_install(request, control_queue, cancelled=None):
     status = 'stale'
     info = {}
     try:
+        _check_cancelled(cancelled)
         settings = update_settings()
         if not settings['supported']:
             status = 'unsupported'
@@ -372,35 +440,39 @@ def prepare_install(request, control_queue, cancelled=None):
         progress = partial(publish_result, control_queue, 'update_progress', request,
                            install_tag=artifact['tag'], channel=channel)
         _report_progress(progress, 'checking')
-        if fetch_artifact(channel, current['platform']) != artifact:
+        _check_cancelled(cancelled)
+        if fetch_artifact(channel, current['platform'], cancelled) != artifact:
             return
-        if cancelled is not None and cancelled.is_set():
-            return
+        _check_cancelled(cancelled)
         directory = olivos_booter.new_update_directory()
         try:
-            candidate = download_artifact(artifact, directory, progress)
-        except (OSError, ValueError):
+            candidate = download_artifact(artifact, directory, progress, cancelled)
+            _check_cancelled(cancelled)
+            _report_progress(progress, 'preparing')
+            _check_cancelled(cancelled)
+        except (OSError, ValueError, RuntimeError):
             shutil.rmtree(directory)
             raise
-        if cancelled is not None and cancelled.is_set():
-            shutil.rmtree(directory)
-            return
-        _report_progress(progress, 'preparing')
-        olivos_booter.prepare_update(candidate, request_id=request.get('request_id'),
+        # The launcher owns the stage from preflight onwards, including cancellation.
+        olivos_booter.prepare_update(candidate, request_id=request.get('request_id'), cancelled=cancelled,
                                      on_elevation=lambda: _report_progress(progress, 'authorizing'))
         info['install_tag'] = artifact['tag']
         status = 'prepared'
-    except olivos_booter.UpdateCancelled:
-        status = 'uac_cancelled'
-        OlivOS.bootAPI.logG(2, L10NAPI.t('Windows authorization cancelled. OlivOS is still running.'))
-    except olivos_booter.UpdatePermissionError:
-        status = 'permission_denied'
-        OlivOS.bootAPI.logG(4, L10NAPI.t('Cannot replace OlivOS or its backup. Check the installation permissions.'))
-    except (OSError, ValueError, RuntimeError, RecursionError, req.RequestException) as error:
-        detail = str(error) if isinstance(error, (olivos_booter.BooterError, UpdateDownloadError)) \
-            else type(error).__name__
-        OlivOS.bootAPI.logG(4, L10NAPI.t('OlivOS update cancelled: {0}', detail))
-        status = 'download_failed' if isinstance(error, UpdateDownloadError) else 'error'
+    except (OSError, ValueError, RuntimeError, req.RequestException) as error:
+        if cancelled is not None and cancelled.is_set():
+            status = 'cancelled'
+        elif isinstance(error, olivos_booter.UpdateCancelled):
+            status = 'uac_cancelled'
+            OlivOS.bootAPI.logG(2, L10NAPI.t('Windows authorization cancelled. OlivOS is still running.'))
+        elif isinstance(error, olivos_booter.UpdatePermissionError):
+            status = 'permission_denied'
+            OlivOS.bootAPI.logG(4, L10NAPI.t(
+                'Cannot replace OlivOS or its backup. Check the installation permissions.'))
+        else:
+            detail = str(error) if isinstance(error, (olivos_booter.BooterError, UpdateDownloadError)) \
+                else type(error).__name__
+            OlivOS.bootAPI.logG(4, L10NAPI.t('OlivOS update cancelled: {0}', detail))
+            status = 'download_failed' if isinstance(error, UpdateDownloadError) else 'error'
     finally:
         control_queue.put(OlivOS.API.Control.packet('update_prepare_done', {
             'request': request, 'status': status, **info,

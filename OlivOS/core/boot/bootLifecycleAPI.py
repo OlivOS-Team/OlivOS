@@ -60,7 +60,9 @@ def publish(ctx, operation, phase, started_at=None, reason=None, *, request_id=N
                 'target': {'type': proc.Proc_type},
                 'data': {'action': 'instance_lifecycle', 'data': data},
             }), block=False)
-    if phase == 'cancelled':
+    if phase == 'cancelled' and reason == 'user_cancelled':
+        OlivOS.bootAPI.logG(2, OlivOS.L10NAPI.t('OlivOS update stopped.'))
+    elif phase == 'cancelled':
         OlivOS.bootAPI.logG(3, OlivOS.L10NAPI.t('OlivOS operation cancelled: {0}', reason))
 
 
@@ -74,7 +76,9 @@ def request(ctx, operation, started_at=None, *, request_id=None):
     if operation == 'stop' and getattr(ctx, 'update_preparing', None):
         install, cancelled = ctx.update_preparing
         request_id = install.get('request_id')
-        if not cancelled.is_set():
+        if cancelled is not None:
+            # 整实例停止会立即发布终态，只保留请求以便回收迟到的预检结果。
+            ctx.update_preparing = install, None
             cancelled.set()
             publish(ctx, 'update', 'cancelled', install.get('started_at'), 'stop_requested',
                     request_id=request_id)
@@ -103,7 +107,7 @@ def request(ctx, operation, started_at=None, *, request_id=None):
         else:
             plugins[name] = proc.schedule_generation
     budget = save_budget(ctx.config, (ctx.procs[name] for name in plugins))
-    pending = {'id': uuid.uuid4().hex, 'operation': operation, 'started_at': started_at,
+    pending = {'id': uuid.uuid4().hex, 'operation': operation, 'phase': 'saving', 'started_at': started_at,
                'request_id': request_id,
                'waiting': plugins, 'stopped': set(),
                'deadline': time.monotonic() + budget,
@@ -267,6 +271,7 @@ def tick(ctx):
 
 def finish(ctx, pending):
     try:
+        pending['phase'] = 'stopping'
         publish(ctx, pending['operation'], 'stopping', pending['started_at'], request_id=pending.get('request_id'))
         names = sorted(ctx.procs, key=lambda name: ctx.procs[name].Proc_type == 'logger')
         for name in names:

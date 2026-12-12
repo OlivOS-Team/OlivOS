@@ -1,6 +1,7 @@
 import io
 import json
 import queue
+import socket
 import stat
 import threading
 import zipfile
@@ -81,6 +82,20 @@ def test_manifest_timeout_retries_once_within_check_budget(monkeypatch):
     with pytest.raises(updateAPI.req.ReadTimeout):
         updateAPI.fetch_artifact('beta', 'windows-x64-cli')
     assert fetch.call_count == 2
+
+
+def test_cancel_during_manifest_timeout_prevents_retry(monkeypatch):
+    cancelled = threading.Event()
+
+    def timeout(*args, **kwargs):
+        cancelled.set()
+        raise updateAPI.req.ReadTimeout()
+
+    fetch = Mock(side_effect=timeout)
+    monkeypatch.setattr(updateAPI.req, 'get', fetch)
+    with pytest.raises(updateAPI.olivos_booter.UpdateCancelled):
+        updateAPI.fetch_artifact('beta', 'windows-x64-cli', cancelled)
+    assert fetch.call_count == 1
 
 
 def test_download_timeout_leaves_time_for_slow_mirror(tmp_path, monkeypatch):
@@ -217,6 +232,16 @@ def prepare(control, candidate, cancelled=None):
         packet = control.get_nowait()
     assert packet.action == 'update_prepare_done'
     return packet.key
+
+
+def test_unsupported_check_warns_without_contacting_update_server(monkeypatch, updater):
+    _, control = updater
+    log = Mock()
+    monkeypatch.setattr(updateAPI.olivos_booter, 'runtime_info', lambda: {'update_supported': False})
+    monkeypatch.setattr(updateAPI.OlivOS.bootAPI, 'logG', log)
+    monkeypatch.setattr(updateAPI.req, 'get', lambda *a, **kw: pytest.fail('contacted update server'))
+    assert check(control)['status'] == 'unsupported'
+    assert [call.args[0] for call in log.call_args_list] == [3]
 
 
 @pytest.mark.parametrize('drop_progress', [False, True])
@@ -403,7 +428,7 @@ def test_cancelled_windows_prompt_does_not_request_shutdown(tmp_path, monkeypatc
     monkeypatch.setattr(updateAPI.olivos_booter, 'new_update_directory', lambda: str(tmp_path))
     monkeypatch.setattr(updateAPI, 'download_artifact', lambda *args: 'candidate')
 
-    def cancel(candidate, request_id, on_elevation):
+    def cancel(candidate, request_id, on_elevation, cancelled):
         on_elevation()
         raise updateAPI.olivos_booter.UpdateCancelled('cancelled')
 
@@ -421,6 +446,66 @@ def test_install_reports_permission_denial_before_download(monkeypatch, updater)
     assert prepare(control, offer)['status'] == 'permission_denied'
 
 
+@pytest.mark.parametrize('phase', ['reading', 'extracting', 'authorizing'])
+def test_user_stop_interrupts_install_without_retry_or_error(tmp_path, monkeypatch, updater, phase):
+    current, control = updater
+    urls = ('https://primary.invalid/OlivOS-Linux.zip', 'https://mirror.invalid/OlivOS-Linux.zip')
+    artifact = dict(current, tag='1.0.9-beta.1', version='1.0.9', urls=urls)
+    monkeypatch.setattr(updateAPI, 'fetch_artifact', lambda *args: artifact)
+    offer = check(control)['candidate_id']
+    cancelled = threading.Event()
+    stage = tmp_path / 'stage'
+    stage.mkdir()
+    monkeypatch.setattr(updateAPI.olivos_booter, 'new_update_directory', lambda: str(stage))
+    log = Mock()
+    monkeypatch.setattr(updateAPI.OlivOS.bootAPI, 'logG', log)
+    reply = response(zip_bytes('OlivOS'))
+    fetch = Mock(return_value=reply)
+    monkeypatch.setattr(updateAPI.req, 'get', fetch)
+
+    def preflight(candidate, request_id, on_elevation, cancelled):
+        assert phase == 'authorizing'
+        on_elevation()
+        cancelled.set()
+        raise updateAPI.olivos_booter.UpdateCancelled('stopped')
+
+    monkeypatch.setattr(updateAPI.olivos_booter, 'prepare_update', preflight)
+    if phase == 'reading':
+        reader, writer = socket.socketpair()
+        with reader, writer, reader.makefile('rb') as stream:
+            reader.settimeout(2)
+            reply.raw.connection.sock = reader
+
+            def chunks():
+                yield b'partial'
+                cancelled.set()
+                try:
+                    stream.read(1)
+                except socket.timeout:
+                    pytest.fail('stop did not interrupt the pending read')
+                yield b'late chunk'
+                pytest.fail('read another chunk after cancellation')
+
+            reply.iter_content.return_value = chunks()
+            result = prepare(control, offer, cancelled)
+    else:
+        if phase == 'extracting':
+            read = zipfile.ZipExtFile.read
+
+            def interrupt(source, size):
+                assert not cancelled.is_set(), 'kept extracting after cancellation'
+                cancelled.set()
+                return read(source, size)
+
+            monkeypatch.setattr(zipfile.ZipExtFile, 'read', interrupt)
+        result = prepare(control, offer, cancelled)
+    assert result['status'] == 'cancelled' and cancelled.is_set()
+    assert fetch.call_count == 1
+    if phase != 'authorizing':
+        assert not stage.exists()
+    log.assert_not_called()
+
+
 def test_stop_after_download_discards_stage_without_executing_candidate(tmp_path, monkeypatch, updater):
     current, control = updater
     monkeypatch.setattr(updateAPI, 'fetch_artifact', lambda *args: dict(current, tag='1.0.8-beta.2', version='1.0.8'))
@@ -432,14 +517,14 @@ def test_stop_after_download_discards_stage_without_executing_candidate(tmp_path
     preflight = Mock(side_effect=AssertionError('started candidate'))
     monkeypatch.setattr(updateAPI.olivos_booter, 'prepare_update', preflight)
 
-    def download(artifact, directory, progress):
+    def download(artifact, directory, progress, cancelled):
         candidate = Path(directory) / 'OlivOS'
         candidate.write_bytes(b'candidate')
         cancelled.set()
         return str(candidate)
 
     monkeypatch.setattr(updateAPI, 'download_artifact', download)
-    assert prepare(control, offer, cancelled)['status'] != 'prepared'
+    assert prepare(control, offer, cancelled)['status'] == 'cancelled'
     preflight.assert_not_called()
     assert not stage.exists()
 

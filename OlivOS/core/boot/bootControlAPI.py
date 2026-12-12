@@ -331,18 +331,41 @@ def start_update_install(ctx, request):
         OlivOS.updateAPI.publish_result(queue, 'update_install_result', request, 'error')
 
 
+def _cancel_update(ctx, key):
+    if (not isinstance(key, dict) or not isinstance(key.get('request_id'), str) or not key['request_id']
+            or type(key.get('started_at')) not in (int, float)):
+        return
+    preparing = getattr(ctx, 'update_preparing', None)
+    active = preparing[0] if preparing else ctx.instance_lifecycle
+    if (not active or key['request_id'] != active.get('request_id')
+            or key['started_at'] != active.get('started_at')):
+        return
+    lifecycle = _boot().bootLifecycleAPI
+    if preparing:
+        cancelled = preparing[1]
+        if cancelled is not None and not cancelled.is_set():
+            cancelled.set()
+            lifecycle.publish(ctx, 'update', 'cancelling', key['started_at'], request_id=key['request_id'])
+    elif active['operation'] == 'update' and active['phase'] == 'saving':
+        lifecycle.cancel(ctx, 'user_cancelled')
+
+
 def finish_update_preparation(ctx, result):
     request, status = result['request'], result['status']
     pending = ctx.update_preparing
     if pending is None or pending[0] != request:
         return
     ctx.update_preparing = None
-    if pending[1].is_set():
-        if status == 'prepared':
-            OlivOS.updateAPI.cancel_prepared_update()
-        return
     lifecycle = _boot().bootLifecycleAPI
     started_at = request.get('started_at')
+    cancelled = pending[1]
+    if cancelled is None or cancelled.is_set():
+        if status == 'prepared':
+            OlivOS.updateAPI.cancel_prepared_update()
+        if cancelled is not None:
+            lifecycle.publish(ctx, 'update', 'cancelled', started_at, 'user_cancelled',
+                              request_id=request.get('request_id'))
+        return
     details = {}
     if status == 'prepared':
         if lifecycle.request(ctx, 'update', started_at, request_id=request.get('request_id')):
@@ -382,6 +405,9 @@ def dispatch(ctx, packet):
         if (getattr(proc, 'Proc_type', None) == 'plugin'
                 and proc.schedule_generation == request.get('generation')):
             ctx.initial_plugins_ready[request['name']] = request['generation']
+        return ControlResult.HANDLED
+    if action == 'update_cancel':
+        _cancel_update(ctx, packet.key)
         return ControlResult.HANDLED
     if action in ('update_check', 'update_channel', 'update_install', 'update_prepare_done'):
         if action == 'update_prepare_done':

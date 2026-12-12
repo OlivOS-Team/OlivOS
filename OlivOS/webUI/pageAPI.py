@@ -1265,6 +1265,26 @@ def register_routes(host):
         source = 'webui_local' if _local_update_viewer() else 'webui_remote'
         return queue_update('update_install', attempt_id=attempt_id, candidate_id=candidate_id, source=source)
 
+    @app.post('/api/update/cancel')
+    def cancel_update():
+        body = request.get_json(silent=True)
+        if (not isinstance(body, dict) or not isinstance(body.get('request_id'), str) or not body['request_id']
+                or type(body.get('started_at')) not in (int, float)):
+            raise ValueError(OlivOS.L10NAPI.t('Invalid update attempt'))
+        with host.lock:
+            # 只接受主控已确认的本次安装；同一个标签页重试也不能取消后续任务。
+            operation = host.instance_operation or {}
+            if (operation.get('operation') != 'update'
+                    or operation.get('phase') not in ('preparing', 'cancelling', 'saving')
+                    or operation.get('request_id') != body['request_id']
+                    or operation.get('started_at') != body['started_at']):
+                return jsonify(error=OlivOS.L10NAPI.t('This update can no longer be stopped.'),
+                               code='update_inactive'), 409
+            if operation['phase'] != 'cancelling':
+                host.send_control('update_cancel', {'request_id': operation['request_id'],
+                                                    'started_at': operation['started_at']})
+        return jsonify(ok=True), 202
+
     @app.post('/api/restart')
     def restart_total():
         with host.lock:
@@ -1275,7 +1295,8 @@ def register_routes(host):
             if not instance.get('ready'):
                 return jsonify(error=OlivOS.L10NAPI.t('OlivOS is initializing; try again shortly'),
                                code='instance_initializing'), 409
-            if (host.instance_operation or {}).get('phase') in ('pending', 'preparing', 'saving', 'stopping'):
+            phase = (host.instance_operation or {}).get('phase')
+            if phase in ('pending', 'preparing', 'cancelling', 'saving', 'stopping'):
                 return jsonify(error=OlivOS.L10NAPI.t('OlivOS is already restarting or updating'),
                                code='instance_busy'), 409
             started_at = time.time()

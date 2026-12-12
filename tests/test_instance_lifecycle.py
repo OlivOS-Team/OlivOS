@@ -281,7 +281,87 @@ def test_restart_queued_while_update_prepares_does_not_replace_update_state():
     assert ctx.procs['plugin'].Proc_info.rx_queue.empty()
 
 
-def test_stop_cancels_preparing_update_and_ignores_a_late_success(monkeypatch):
+@pytest.mark.parametrize('status', ['cancelled', 'prepared', 'download_failed'])
+def test_user_stop_waits_for_matching_update_worker_and_discards_late_result(monkeypatch, status):
+    from OlivOS.core.boot import bootControlAPI
+
+    ctx = context()
+    request = {'request_id': 'tray-install', 'source': 'tray', 'started_at': 123.5}
+    cancelled = threading.Event()
+    ctx.update_preparing = request, cancelled
+    web = SimpleNamespace(Proc_type='webUI', Proc_info=SimpleNamespace(rx_queue=queue.Queue()))
+    ctx.procs['web'] = web
+    discard = Mock()
+    monkeypatch.setattr(OlivOS.updateAPI, 'cancel_prepared_update', discard)
+    key = {'request_id': request['request_id'], 'started_at': request['started_at']}
+    for stale in (None, {}, dict(key, request_id='old'), dict(key, started_at=122)):
+        bootControlAPI.dispatch(ctx, ctx.control.packet('update_cancel', stale))
+    assert not cancelled.is_set() and web.Proc_info.rx_queue.empty()
+
+    for _ in range(2):
+        bootControlAPI.dispatch(ctx, ctx.control.packet('update_cancel', key))
+    assert cancelled.is_set() and ctx.update_preparing
+    assert web.Proc_info.rx_queue.get_nowait().key['data']['data'] == dict(
+        key, operation='update', phase='cancelling', reason=None)
+    done = ctx.control.packet('update_prepare_done', {'request': request, 'status': status})
+    bootControlAPI.dispatch(ctx, done)
+    bootControlAPI.dispatch(ctx, done)
+    assert discard.call_count == (1 if status == 'prepared' else 0)
+    assert ctx.update_preparing is ctx.instance_lifecycle is None
+    assert web.Proc_info.rx_queue.get_nowait().key['data']['data'] == dict(
+        key, operation='update', phase='cancelled', reason='user_cancelled')
+    assert web.Proc_info.rx_queue.empty() and ctx.control.control_queue.empty()
+    assert ctx.procs['plugin'].Proc_info.rx_queue.empty()
+
+
+@pytest.mark.parametrize('saved', [False, True])
+def test_user_stop_during_update_save_restores_plugins_exactly_once(monkeypatch, saved):
+    from OlivOS.core.boot import bootControlAPI
+
+    ctx = context()
+    ctx.procs['web'] = SimpleNamespace(Proc_type='webUI', Proc_info=SimpleNamespace(rx_queue=queue.Queue()))
+    monkeypatch.setattr(lifecycle.booter, 'runtime_info', lambda: {'update_supported': True})
+    discard = Mock()
+    monkeypatch.setattr(lifecycle.booter, 'cancel_update', discard)
+    key = {'request_id': 'install', 'started_at': 10}
+    assert lifecycle.request(ctx, 'update', **key)
+    pending = ctx.instance_lifecycle
+    complete = ctx.control.packet('plugin_lifecycle_complete', {
+        'name': 'plugin', 'generation': 'generation', 'operation': 'stop', 'instance_request': pending['id'],
+    })
+    if saved:
+        lifecycle.complete(ctx, complete)
+    bootControlAPI.dispatch(ctx, ctx.control.packet('update_cancel', dict(key, started_at=9)))
+    assert ctx.instance_lifecycle is pending
+    for _ in range(2):
+        bootControlAPI.dispatch(ctx, ctx.control.packet('update_cancel', key))
+    assert ctx.instance_lifecycle is None
+    expected = dict(key, operation='update', phase='cancelled', reason='user_cancelled')
+    assert ctx.procs['web'].instance_operation == expected
+    if not saved:
+        assert ctx.control.control_queue.empty()
+        lifecycle.complete(ctx, complete)
+    discard.assert_called_once_with()
+    init = ctx.control.control_queue.get_nowait()
+    assert (init.action, init.key) == ('init', 'plugin')
+    assert not ctx.cancelled_instance_requests and ctx.control.control_queue.empty()
+
+
+@pytest.mark.parametrize('operation,phase', [('stop', 'saving'), ('restart', 'saving'), ('update', 'stopping')])
+def test_update_cancel_cannot_interrupt_other_operations_or_final_handoff(monkeypatch, operation, phase):
+    from OlivOS.core.boot import bootControlAPI
+
+    ctx = context()
+    key = {'request_id': 'install', 'started_at': 10}
+    ctx.instance_lifecycle = dict(key, operation=operation, phase=phase)
+    cancel = Mock()
+    monkeypatch.setattr(lifecycle, 'cancel', cancel)
+    bootControlAPI.dispatch(ctx, ctx.control.packet('update_cancel', key))
+    cancel.assert_not_called()
+
+
+@pytest.mark.parametrize('user_stop', [False, True])
+def test_stop_cancels_preparing_update_and_ignores_a_late_success(monkeypatch, user_stop):
     from OlivOS.core.boot import bootControlAPI
 
     ctx = context()
@@ -293,15 +373,19 @@ def test_stop_cancels_preparing_update_and_ignores_a_late_success(monkeypatch):
     cancel_prepared_update = Mock()
     monkeypatch.setattr(OlivOS.updateAPI, 'cancel_prepared_update', cancel_prepared_update)
 
+    if user_stop:
+        bootControlAPI.dispatch(ctx, ctx.control.packet('update_cancel', request))
+        assert web.Proc_info.rx_queue.get_nowait().key['data']['data']['phase'] == 'cancelling'
     assert lifecycle.request(ctx, 'stop') and cancelled.is_set()
     event = web.Proc_info.rx_queue.get_nowait().key['data']['data']
     assert (event['operation'], event['phase'], event['started_at']) == ('update', 'cancelled', 123)
-    assert event['request_id'] == 'install'
+    assert event['request_id'] == 'install' and event['reason'] == 'stop_requested'
     assert web.instance_operation['operation'] == 'stop' and web.instance_operation['request_id'] == 'install'
     result = {'request': request, 'status': 'prepared', 'install_tag': '1.0.8'}
     bootControlAPI.dispatch(ctx, ctx.control.packet('update_prepare_done', result))
     cancel_prepared_update.assert_called_once_with()
     assert ctx.update_preparing is None and ctx.instance_lifecycle['operation'] == 'stop'
+    assert web.instance_operation['operation'] == 'stop'
     assert ctx.control.control_queue.empty()
 
 

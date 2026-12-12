@@ -335,6 +335,34 @@ def test_tray_shows_shared_update_without_repeated_notifications(language, autho
         OlivOS.L10NAPI.reset_request_language(token)
 
 
+@pytest.mark.parametrize('language,stopping,stopped', [
+    ('en-US', 'Stopping', 'OlivOS update stopped.'), ('zh-CN', '正在停止', '已停止 OlivOS 更新。'),
+])
+def test_tray_user_stop_ignores_late_authorization_and_notifies_once(language, stopping, stopped):
+    dock = nativeWinUIAPI.dock(rx_queue=queue.Queue())
+    messages = []
+    icon = SimpleNamespace(title='OlivOS', notify=messages.append)
+    dock.UIObject['root_shallow'] = SimpleNamespace(UIObject={'shallow_root': icon})
+    key = {'request_id': 'tray', 'started_at': 4}
+
+    def event(action, **fields):
+        dock.Proc_info.rx_queue.put(OlivOS.API.Control.packet('send', {'data': dict(action=action, **fields)}))
+        dock.mainrun()
+
+    token = OlivOS.L10NAPI.use_request_language(language)
+    try:
+        event('instance_lifecycle', data=dict(key, operation='update', phase='preparing'))
+        messages.clear()
+        event('update_progress', **dict(key, started_at=3), status='authorizing')
+        event('instance_lifecycle', data=dict(key, operation='update', phase='cancelling'))
+        event('update_progress', **key, status='authorizing')
+        assert stopping in icon.title and not messages
+        event('instance_lifecycle', data=dict(key, operation='update', phase='cancelled', reason='user_cancelled'))
+        assert icon.title == 'OlivOS' and messages == [stopped]
+    finally:
+        OlivOS.L10NAPI.reset_request_language(token)
+
+
 @pytest.mark.parametrize('status,language,expected', [
     ('permission_denied', 'en-US', 'permissions'), ('permission_denied', 'zh-CN', '权限'),
     ('uac_cancelled', 'en-US', 'still running'), ('uac_cancelled', 'zh-CN', '仍在运行'),

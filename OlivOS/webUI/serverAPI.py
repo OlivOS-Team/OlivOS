@@ -374,6 +374,8 @@ class server(OlivOS.API.Proc_templet):
             return
         elif event.get('started_at') is not None and event['started_at'] != current['started_at']:
             return
+        elif current['status'] == 'cancelling' and phase != 'cancelled':
+            return
         if phase:
             status = 'checking' if phase == 'preparing' else phase
         elif event['type'] == 'update_install_result':

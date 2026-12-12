@@ -8129,11 +8129,12 @@ function actionButtons(kind) {
   if (kind === 'restart') return ['dashboard-restart'];
   return ['reload-plugins', 'dashboard-reload-plugins', 'reload-plugin-files'];
 }
+const busyInstancePhases = ['pending', 'preparing', 'cancelling', 'saving', 'stopping'];
 function syncRestartButton() {
   const button = $('dashboard-restart');
   const phase = state.instance?.operation?.phase;
   button.disabled = !state.instance?.restart_supported || !state.instance?.ready || !!state.actions.restart ||
-    !!state.actions.update?.offer || ['pending', 'preparing', 'saving', 'stopping'].includes(phase);
+    !!state.actions.update?.offer || busyInstancePhases.includes(phase);
   button.title = !state.instance?.restart_supported ? t('请使用 --booter 启动源码实例后再重启。')
     : !state.instance?.ready ? t('OlivOS 正在初始化，请稍后重试。') : '';
 }
@@ -8249,6 +8250,7 @@ const updateSources = {
   tray: '托盘发起', webui_local: '本机 WebUI 发起', webui_remote: '远程 WebUI 发起', webui: 'WebUI 发起',
 };
 const updateCancellationReasons = {
+  user_cancelled: '更新已停止，OlivOS 仍在运行。', unsupported: updateUnsupported,
   timeout: '保存超时，更新已取消。', update_helper_unavailable: '更新程序已退出，更新已取消。',
   stop_requested: '实例正在停止，更新已取消。',
 };
@@ -8259,7 +8261,9 @@ const updateStages = {
   preparing: '正在准备安装更新…',
   authorizing: '需要管理员权限，请在这台电脑上确认 Windows 授权。',
   saving: '正在保存并重启 OlivOS…',
+  cancelling: '正在停止更新…',
 };
+const cancellingProgress = { stage: 'cancelling', key: updateStages.cancelling };
 const updateCheckMessages = {
   latest: '检查完成，当前已是最新版本。',
   ahead: '当前版本更新，等待所选渠道追上。',
@@ -8321,14 +8325,17 @@ function renderUpdateDownload(progress) {
   if (counts.textContent !== text) counts.textContent = text;
 }
 
+function matchesInstall(pending, item) {
+  return !!pending?.offer && item.request_id === pending.requestId &&
+    (!item.instance_id || item.instance_id === pending.instanceId) &&
+    (pending.startedAt == null || item.started_at == null || item.started_at === pending.startedAt);
+}
+
 function handleUpdateProgress(item) {
   const pending = state.actions.update;
-  if (!pending?.offer || item.request_id !== pending.requestId || item.instance_id !== pending.instanceId ||
-      item.sequence <= pending.progressSequence) return;
-  if (item.install_tag) pending.offer.install_tag = item.install_tag;
-  if (item.channel) pending.offer.channel = item.channel;
+  if (!matchesInstall(pending, item) || pending.stopRequested || item.sequence <= pending.progressSequence) return;
   const { stage, attempt = 0, downloaded = 0 } = pending.progress;
-  if (['authorizing', 'saving', 'reconnecting'].includes(stage)) return;
+  if (['authorizing', 'cancelling', 'saving', 'reconnecting'].includes(stage)) return;
   if (stage === 'preparing' && item.status !== 'authorizing') return;
   const next = item.status;
   if (next === 'downloading') {
@@ -8357,12 +8364,14 @@ function handleUpdateProgress(item) {
   } else {
     return;
   }
+  if (item.install_tag) pending.offer.install_tag = item.install_tag;
+  if (item.channel) pending.offer.channel = item.channel;
   pending.progressSequence = item.sequence;
   renderUpdateStatus();
 }
 
 function showUpdateSaving(pending) {
-  if (pending.authExpired || pending.progress.stage === 'saving') return;
+  if (pending.authExpired || ['saving', 'cancelling'].includes(pending.progress.stage)) return;
   pending.progress = { stage: 'saving', key: updateStages.saving };
   renderUpdateStatus();
 }
@@ -8372,22 +8381,29 @@ function renderUpdateStatus() {
   const channel = settings?.channel;
   const channelLabel = updateChannels[channel];
   const phase = state.instance?.operation?.phase;
-  const blocked = !!state.actions.update || ['pending', 'preparing', 'saving', 'stopping'].includes(phase);
+  const pending = state.actions.update;
+  const blocked = !!pending || busyInstancePhases.includes(phase);
   $('check-update').disabled = blocked;
   $('update-channel-toggle').disabled = blocked || !settings;
   if (blocked && activeSplitMenu === $('update-split')) closeSplitMenu();
+  const stop = $('update-stop');
+  stop.hidden = !pending?.offer || !Number.isFinite(pending.startedAt) || pending.authExpired || phase === 'stopping';
+  const stopping = pending?.stopRequested || pending?.progress.stage === 'cancelling';
+  stop.disabled = stop.hidden || stopping;
+  const stopText = t(stopping ? '正在停止…' : '停止更新');
+  if (stop.textContent !== stopText) stop.textContent = stopText;
   for (const button of $('update-channel-menu').children) {
     button.setAttribute('aria-checked', String(button.dataset.updateChannel === channel));
   }
   const channelText = channelLabel ? t('渠道：{0} · ', { 0: t(channelLabel) }) : '';
   if ($('update-channel-current').textContent !== channelText) $('update-channel-current').textContent = channelText;
   const scoped = !state.updateMessage?.channel || state.updateMessage.channel === channel ? state.updateMessage : null;
-  const { key, values, detail } = state.actions.update?.progress || scoped || (settings?.error
+  const progress = stopping ? cancellingProgress : pending?.progress;
+  const { key, values, detail } = progress || scoped || (settings?.error
     ? { key: '无法读取更新设置：{0}', values: { 0: settings.error } }
     : { key: state.updateAvailable ? '发现可用更新。' : settings?.supported === false
       ? updateUnsupported : '当前未收到新版本通知。' });
   const message = t(key, values) + (detail ? ` ${detail}` : '');
-  const pending = state.actions.update;
   const details = [];
   if (pending?.offer?.install_tag) details.push(t('目标版本：{0}', { 0: pending.offer.install_tag }));
   if (pending?.source) details.push(t(updateSources[pending.source] || updateSources.webui));
@@ -8396,7 +8412,7 @@ function renderUpdateStatus() {
   const description = details.join(' / ');
   if (meta.textContent !== description) meta.textContent = description;
   if ($('update-message').textContent !== message) $('update-message').textContent = message;
-  renderUpdateDownload(state.actions.update?.progress);
+  renderUpdateDownload(progress);
   $('update-install').disabled = blocked || !state.instance?.ready;
   $('update-initializing').hidden = !!state.instance?.ready;
   if (state.updateOffer) renderUpdateOffer(state.updateOffer);
@@ -8429,7 +8445,9 @@ async function refreshUpdateSettings() {
 function setUpdateMessage(key, { values, detail, rejected = false, page = state.page, channel = state.updateSettings?.channel } = {}) {
   state.updateMessage = { key, values, detail, channel };
   renderUpdateStatus();
-  if (rejected) notify(t(key, values) + (detail ? ` ${detail}` : ''), { kind: 'error', page });
+  if (rejected) notify(t(key, values) + (detail ? ` ${detail}` : ''), {
+    kind: key === updateUnsupported ? 'warning' : 'error', page,
+  });
 }
 
 function finishUpdate(result) {
@@ -8439,7 +8457,7 @@ function finishUpdate(result) {
     pending.earlyResults.set(result.request_id, result);
     return;
   }
-  if (result.request_id !== pending.requestId) return;
+  if (pending.offer ? !matchesInstall(pending, result) : result.request_id !== pending.requestId) return;
   if (result.status === 'installing') {
     pending.instanceId = result.instance_id;
     pending.deadline = performance.now() + (result.save_timeout + result.recovery_timeout) * 1000;
@@ -8456,7 +8474,7 @@ function finishUpdate(result) {
   const messages = pending.offer ? updateInstallMessages : updateCheckMessages;
   const key = messages[result.status] || messages.error;
   if (pending.offer) {
-    finishInstallFailure(pending, key);
+    finishInstall(pending, key);
   } else {
     clearAction('update');
     const readError = result.status === 'settings_error' && result.channel && result.error;
@@ -8481,7 +8499,7 @@ function trackUpdate(pending) {
 function followUpdate(item) {
   if (!item.request_id || !state.instance || (item.instance_id && item.instance_id !== state.instance.instance_id)) return;
   let pending = state.actions.update;
-  if (!pending?.offer || pending.requestId !== item.request_id) {
+  if (!matchesInstall(pending, item)) {
     if (pending) clearAction('update');
     if ($('update-dialog').open) $('update-dialog').close();
     state.updateOffer = null;
@@ -8491,6 +8509,8 @@ function followUpdate(item) {
     state.actions.update = pending;
     trackUpdate(pending);
   }
+  if (Number.isFinite(item.started_at)) pending.startedAt = item.started_at;
+  if (!pending.progress.stage) pending.progress.key = updateStages.checking;
   if (item.source) pending.source = item.source;
   if (item.install_tag) pending.offer.install_tag = item.install_tag;
   if (item.channel) pending.offer.channel = item.channel;
@@ -8503,15 +8523,16 @@ function restoreUpdate(snapshot) {
   state.updateSequence = snapshot.sequence;
   if (snapshot.status === 'cancelled') {
     const pending = state.actions.update;
-    if (pending?.requestId === snapshot.request_id && pending.offer) {
-      finishInstallFailure(pending, updateFailureMessage(snapshot));
+    if (matchesInstall(pending, snapshot)) {
+      finishInstall(pending, updateEndMessage(snapshot));
     } else if (!pending) {
-      state.updateMessage = { key: updateFailureMessage(snapshot), channel: snapshot.channel };
+      state.updateMessage = { key: updateEndMessage(snapshot), channel: snapshot.channel };
+      renderUpdateStatus();
     }
     return;
   }
   followUpdate(snapshot);
-  if (snapshot.status === 'saving' || snapshot.status === 'stopping') {
+  if (['cancelling', 'saving', 'stopping'].includes(snapshot.status)) {
     const pending = state.actions.update;
     if (snapshot.save_timeout != null && snapshot.recovery_timeout != null) {
       pending.deadline = performance.now() + (snapshot.save_timeout + snapshot.recovery_timeout) * 1000;
@@ -8522,17 +8543,25 @@ function restoreUpdate(snapshot) {
   }
 }
 
-function updateFailureMessage(item) {
-  return updateInstallMessages[item.install_status] || updateCancellationReasons[item.reason] ||
+function updateEndMessage(item) {
+  return updateCancellationReasons[item.reason] || updateInstallMessages[item.install_status] ||
     '更新已取消，请查看日志了解原因。';
 }
 
 function handleUpdateLifecycle(item) {
-  if (item.operation === 'update' && item.phase === 'preparing' && item.sequence) followUpdate(item);
+  if (item.operation === 'update' && item.sequence && (item.phase === 'preparing' ||
+      (['saving', 'cancelling'].includes(item.phase) && state.actions.update?.startedAt == null))) {
+    followUpdate(item);
+  }
   const pending = state.actions.update;
-  if (!pending?.offer || item.request_id !== pending.requestId) return;
+  if (!matchesInstall(pending, item)) return;
+  // 只推进已接管的生命周期。若漏收 preparing，进度或旁路拒绝不能挡住随后补到的安装快照。
+  if (item.operation === 'update' && item.sequence) state.updateSequence = item.sequence;
   if ((item.operation === 'update' && item.phase === 'cancelled') || item.operation === 'stop') {
-    finishInstallFailure(pending, updateFailureMessage(item));
+    finishInstall(pending, updateEndMessage(item));
+  } else if (item.operation === 'update' && item.phase === 'cancelling') {
+    pending.progress = cancellingProgress;
+    renderUpdateStatus();
   } else if (item.operation === 'update' && item.phase === 'stopping') {
     waitForUpdateAfterLogout();
   } else if (item.operation === 'update' && item.phase === 'saving') {
@@ -8540,10 +8569,34 @@ function handleUpdateLifecycle(item) {
   }
 }
 
-function finishInstallFailure(pending, key) {
+function finishInstall(pending, key) {
+  const stopped = key === updateCancellationReasons.user_cancelled;
   clearAction('update');
-  if (pending.authExpired) resetLogin(t(key));
-  else setUpdateMessage(key, { rejected: true, page: pending.page, channel: pending.offer.channel });
+  if (pending.authExpired) resetLogin(t(key), stopped ? 'info' : 'error');
+  else setUpdateMessage(key, { rejected: !stopped, page: pending.page, channel: pending.offer.channel });
+}
+
+async function stopUpdate() {
+  const pending = state.actions.update;
+  if (!pending?.offer || $('update-stop').disabled) return;
+  pending.stopRequested = true;
+  renderUpdateStatus();
+  try {
+    // 202 仅表示已入队，等主控确认后再结束跟踪。
+    await api('/api/update/cancel', {
+      method: 'POST', body: { request_id: pending.requestId, started_at: pending.startedAt },
+      signal: AbortSignal.timeout(10000),
+    });
+  } catch (error) {
+    if (state.actions.update !== pending || pending.authExpired) return;
+    const inactive = error.code === 'update_inactive';
+    if (inactive) await refreshStatus().catch(notifyError);
+    if (state.actions.update !== pending || pending.authExpired || pending.progress.stage === 'cancelling') return;
+    pending.stopRequested = false;
+    renderUpdateStatus();
+    if (inactive) notify(t('此更新已结束或已进入重启阶段，无法停止。'), { kind: 'warning' });
+    else notify(t('无法确认停止更新的请求：{0}', { 0: error.message }), { kind: 'error' });
+  }
 }
 
 async function requestUpdate(path, method, body, progress, offer = null) {
@@ -8581,7 +8634,7 @@ async function requestUpdate(path, method, body, progress, offer = null) {
     if (offer) {
       // 没有明确拒绝就继续查验：服务端可能已接收安装，只有响应在途中丢失。
       if (error.status >= 400 && error.status < 500 && error.status !== 408) {
-        finishInstallFailure(pending, error.message);
+        finishInstall(pending, error.message);
       } else if (pending.progress.key === progress) {
         pending.progress = { key: '未收到安装响应，正在确认更新结果…' };
         renderUpdateStatus();
@@ -8627,7 +8680,7 @@ async function watchUpdatedInstance(pending) {
     }
   }
   if (state.actions.update !== pending) return;
-  finishInstallFailure(pending, updateRecoveryFailure);
+  finishInstall(pending, updateRecoveryFailure);
 }
 async function onPluginsEvent(item) {
   // 纯优先级调整不重载插件，只刷新列表，保留已打开的插件页面。
@@ -8660,7 +8713,6 @@ async function handleEvent(item) {
   if ((item.type === 'instance_lifecycle' && item.operation === 'update') || item.type === 'update_progress' ||
       item.type === 'update_install_result') {
     if (item.sequence <= state.updateSequence) return;
-    state.updateSequence = item.sequence;
   }
   if (item.type === 'plugins') {
     const run = () => onPluginsEvent(item);
@@ -9327,6 +9379,7 @@ for (const id of ['reload-plugins', 'dashboard-reload-plugins']) {
   });
 }
 bind('check-update', () => requestUpdate('/api/update/check', 'POST', undefined, '正在检查更新…'));
+bind('update-stop', stopUpdate);
 for (const button of $('update-channel-menu').children) {
   button.addEventListener('click', () => {
     const channel = button.dataset.updateChannel;
@@ -9353,7 +9406,7 @@ bind('exit', async () => {
   if (confirm(t('确定停止 OlivOS？所有账号和插件都将停止运行。'))) {
     await api('/api/exit', { method: 'POST' });
     const pending = state.actions.update;
-    if (pending?.offer) finishInstallFailure(pending, '更新已取消，请查看日志了解原因。');
+    if (pending?.offer) finishInstall(pending, '更新已取消，请查看日志了解原因。');
     notify(t('正在停止 OlivOS…'));
   }
 });
