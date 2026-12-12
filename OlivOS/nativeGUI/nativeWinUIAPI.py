@@ -1686,8 +1686,6 @@ class dock(OlivOS.API.Proc_templet):
             channel = t('Beta channel') if result['channel'] == 'beta' else t('Stable channel')
             message = t('Install OlivOS {0} ({1})? The running version is {2}. OlivOS will restart.',
                         result['install_tag'], channel, result['current_tag'])
-            if result.get('beta_reinstall'):
-                message += '\n' + t('Beta rehearsal: installing the same build again.')
             if tkinter.messagebox.askyesno(t('Install OlivOS update'), message, parent=self.UIObject['main_tk']):
                 self.Proc_info.control_queue.put(OlivOS.API.Control.packet('update_install', {
                     'source': 'tray', 'started_at': time.time(), 'request_id': uuid.uuid4().hex,

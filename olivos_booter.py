@@ -40,7 +40,6 @@ _PREPARE_TIMEOUT = 120.0
 _RELEASE_TIMEOUT = 120.0
 _READY_TIMEOUT = 120.0
 _STOP_TIMEOUT = 30.0
-_RELEASE_MISMATCH = 'Candidate release identity does not match the selected update'
 _CONTEXT = None
 _API_LOCK = threading.RLock()
 
@@ -75,10 +74,6 @@ def release_channel():
     except ImportError:
         return None
     return CHANNEL
-
-
-def _matches_release_identity(expected, actual):
-    return expected is None or (isinstance(actual, dict) and type(actual.get('svn')) is int and actual == expected)
 
 
 def _psutil():
@@ -694,8 +689,8 @@ def _check_candidate(root, nonce, manifest, request):
     return directory
 
 
-def prepare_update(candidate, expected_identity=None, request_id=None):
-    """预检及临时 updater 就绪后返回事务；身份不匹配时旧核心继续运行。"""
+def prepare_update(candidate, request_id=None):
+    """预检及临时 updater 就绪后返回事务；预检失败时旧核心继续运行。"""
     context = _core_context(required=True)
     root, nonce = context['root'], context['nonce']
     with _API_LOCK:
@@ -709,14 +704,8 @@ def prepare_update(candidate, expected_identity=None, request_id=None):
         transaction = secrets.token_hex(16)
         request = {'action': 'prepare', 'transaction_id': transaction, 'generation': context['generation'],
                    'candidate': os.path.abspath(os.fspath(candidate)), 'core': context['process'],
-                   'expected_identity': expected_identity, 'request_id': request_id}
+                   'request_id': request_id}
         try:
-            if expected_identity is not None and not (
-                isinstance(expected_identity, dict) and len(expected_identity) == 3
-                and isinstance(expected_identity.get('tag'), str) and type(expected_identity.get('svn')) is int
-                and isinstance(expected_identity.get('platform'), str)
-            ):
-                raise BooterError('Invalid expected release identity')
             status = _read(root, 'core-status.json', nonce)
             if not status.get('ready'):
                 raise BooterError('The core must report ready before preparing an update')
@@ -993,7 +982,6 @@ def _serve_request(root, nonce, manifest, generation, pending, env, stopping=Fal
         _tx_write(root, nonce, transaction, 'temp-launch.json', {'launcher': launcher})
         return {'transaction_id': transaction, 'process': process, 'launcher': launcher, 'ready': False,
                 'stage': directory, 'candidate': request['candidate'],
-                'expected_identity': request.get('expected_identity'),
                 'deadline': time.monotonic() + _PREPARE_TIMEOUT}
     except (BooterError, OSError):
         if process is None:
@@ -1022,20 +1010,15 @@ def _poll_update(root, nonce, pending):
     # 先查询是否已退出，再读取状态，避免漏掉刚写入的预检失败原因。
     exited = pending['process'].poll() is not None
     status = _tx_read(root, nonce, transaction, 'temp-status.json', optional=True)
-    identity_mismatch = status and status.get('state') == 'identity_mismatch'
     if status and status.get('state') == 'ready':
         if not _belongs_to_launch(status.get('process'), pending['launcher']):
             status = {'state': 'error', 'error': 'Candidate preflight process exited'}
-        elif not _matches_release_identity(pending.get('expected_identity'), status.get('release_identity')):
-            identity_mismatch = True
         else:
             if not pending['ready']:
                 _write(root, 'core-response.json', nonce, {'transaction_id': transaction, 'state': 'ready'})
             pending['ready'] = True
             return pending
-    if identity_mismatch:
-        error = _RELEASE_MISMATCH
-    elif (status and status.get('state') == 'error') or exited:
+    if (status and status.get('state') == 'error') or exited:
         error = status.get('error', 'Candidate preflight process exited') if status else 'Candidate preflight exited'
     elif time.monotonic() >= pending['deadline']:
         error = 'Timed out waiting for candidate preflight'
@@ -1208,11 +1191,6 @@ def _temporary_update(transaction, executable):
         if not _alive(host['old_parent']) or not _alive(host['core']):
             raise BooterError('Old core exited before candidate preflight')
         _check_candidate(root, nonce, manifest, host)
-        expected = host.get('expected_identity')
-        actual = release_identity() if expected is not None else None
-        if not _matches_release_identity(expected, actual):
-            _tx_write(root, nonce, transaction, 'temp-status.json', dict(ownership, state='identity_mismatch'))
-            return 1
         # 真正尝试同目录创建，不能只依赖 os.access 的提示。
         fd, probe = tempfile.mkstemp(prefix='.olivos-write-probe-', dir=os.path.dirname(host['target']))
         os.close(fd)
@@ -1220,7 +1198,7 @@ def _temporary_update(transaction, executable):
             _copy_permissions(host['target'], probe)
         finally:
             os.unlink(probe)
-        _tx_write(root, nonce, transaction, 'temp-status.json', dict(ownership, state='ready', release_identity=actual))
+        _tx_write(root, nonce, transaction, 'temp-status.json', dict(ownership, state='ready'))
         while True:
             command = _tx_read(root, nonce, transaction, 'command.json', optional=True)
             if command and command.get('decision') == 'cancel':
@@ -1385,9 +1363,7 @@ def _supervise(entry, argv, compiled, instance_id=None, check_ready=False, updat
                         and not _read(root, 'cancel-' + pending['transaction_id'] + '.json', nonce, optional=True)
                         and _alive(pending['launcher'])):
                     temporary = _tx_read(root, nonce, pending['transaction_id'], 'temp-status.json')
-                    if (temporary.get('state') == 'ready' and _alive(temporary.get('process'))
-                            and _matches_release_identity(pending.get('expected_identity'),
-                                                          temporary.get('release_identity'))):
+                    if temporary.get('state') == 'ready' and _alive(temporary.get('process')):
                         _tx_write(root, nonce, pending['transaction_id'], 'command.json', {'decision': 'commit'})
                         handed_off = True
                         return 0

@@ -58,7 +58,7 @@ UPDATE_ASSETS = {
 }
 _VERSION = re.compile(r'(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)')
 _STAGE = {'ci': 0, 'beta': 1, 'latest': 2}
-_Offer = namedtuple('_Offer', 'id expires channel current artifact expected')
+_Offer = namedtuple('_Offer', 'id expires channel current artifact')
 # The core serializes checks, channel changes and install preparation.
 _offer = None
 
@@ -255,15 +255,6 @@ def download_artifact(artifact, directory):
     raise UpdateDownloadError('all update download locations failed (%s)' % '; '.join(failures))
 
 
-def expected_identity(current, channel, artifact):
-    expected = {key: artifact[key] for key in ('tag', 'svn', 'platform')}
-    if (channel == 'beta' and os.getenv('OLIVOS_BETA_UPDATE_REHEARSAL') == '1'
-            and (current['tag'], current['svn'], artifact['tag'], artifact['svn'])
-            == ('1.0.8-beta.1', 308, '1.0.9-beta.1', 308)):
-        expected['tag'] = current['tag']
-    return expected
-
-
 def check_update(request, control_queue):
     global _offer
     channel = request.get('channel')
@@ -290,16 +281,14 @@ def check_update(request, control_queue):
                                    olivos_booter.release_channel() or 'latest', artifact, channel)
             status = 'ahead' if order < 0 else 'latest'
             if order > 0:
-                expected = expected_identity(current, channel, artifact)
                 now = time.monotonic()
                 if (_offer is not None and now < _offer.expires
-                        and (current, artifact, expected) == (_offer.current, _offer.artifact, _offer.expected)):
+                        and (current, artifact) == (_offer.current, _offer.artifact)):
                     candidate_id = _offer.id
                 else:
                     candidate_id = secrets.token_urlsafe(24)
-                _offer = _Offer(candidate_id, now + OFFER_LIFETIME, channel, current, artifact, expected)
-                info.update(candidate_id=candidate_id, tag=artifact['tag'], install_tag=expected['tag'],
-                            beta_reinstall=expected['tag'] != artifact['tag'])
+                _offer = _Offer(candidate_id, now + OFFER_LIFETIME, channel, current, artifact)
+                info.update(candidate_id=candidate_id, tag=artifact['tag'], install_tag=artifact['tag'])
                 status = 'available'
             else:
                 _offer = None
@@ -323,7 +312,7 @@ def prepare_install(request, control_queue, cancelled=None):
             return
         if settings['error'] or _offer is None:
             return
-        candidate_id, expires, channel, current, artifact, expected = _offer
+        candidate_id, expires, channel, current, artifact = _offer
         if (request.get('candidate_id') != candidate_id or time.monotonic() >= expires
                 or settings['channel'] != channel or update_identity() != current):
             return
@@ -341,8 +330,8 @@ def prepare_install(request, control_queue, cancelled=None):
         if cancelled is not None and cancelled.is_set():
             shutil.rmtree(directory)
             return
-        olivos_booter.prepare_update(candidate, expected_identity=expected, request_id=request.get('request_id'))
-        info['install_tag'] = expected['tag']
+        olivos_booter.prepare_update(candidate, request_id=request.get('request_id'))
+        info['install_tag'] = artifact['tag']
         status = 'prepared'
     except (OSError, ValueError, RuntimeError, RecursionError, req.RequestException) as error:
         detail = str(error) if isinstance(error, (olivos_booter.BooterError, UpdateDownloadError)) \

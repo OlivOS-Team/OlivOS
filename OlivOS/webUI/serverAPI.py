@@ -590,7 +590,7 @@ class server(OlivOS.API.Proc_templet):
                 if status in ('available', 'latest', 'ahead', 'error', 'unsupported'):
                     self.update_available = status == 'available'
             fields = ('request_id', 'started_at', 'status', 'channel', 'current_tag',
-                      'candidate_id', 'tag', 'install_tag', 'beta_reinstall', 'error')
+                      'candidate_id', 'tag', 'install_tag', 'error')
             self.publish('events', {**{key: data[key] for key in fields
                                        if key in data and (key != 'request_id' or data[key] is not None)},
                                     'type': action})

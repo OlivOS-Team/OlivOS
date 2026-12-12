@@ -129,7 +129,6 @@ def test_invalid_archive_does_not_leave_an_executable(tmp_path, monkeypatch, fil
 def updater(monkeypatch):
     current = {'tag': '1.0.8-beta.1', 'svn': 308, 'platform': 'linux-x64-cli'}
     control = queue.Queue()
-    monkeypatch.delenv('OLIVOS_BETA_UPDATE_REHEARSAL', raising=False)
     monkeypatch.setattr(updateAPI, '_offer', None)
     monkeypatch.setattr(updateAPI.olivos_booter, 'release_identity', lambda: current)
     monkeypatch.setattr(updateAPI.olivos_booter, 'release_channel', lambda: 'beta')
@@ -332,28 +331,3 @@ def test_unpublished_update_reports_both_http_failures_and_keeps_old_core(tmp_pa
     assert 'private=fixture' not in detail
     preflight.assert_not_called()
     assert not stage.exists()
-
-
-@pytest.mark.parametrize('rehearsal', [False, True])
-def test_beta_rehearsal_only_allows_actual_build_when_explicit(monkeypatch, updater, tmp_path, rehearsal):
-    current, control = updater
-    source = dict(current, tag='1.0.9-beta.1', version='1.0.9')
-    monkeypatch.setattr(updateAPI, 'fetch_artifact', lambda *args: source)
-    if rehearsal:
-        monkeypatch.setenv('OLIVOS_BETA_UPDATE_REHEARSAL', '1')
-    monkeypatch.setattr(updateAPI.olivos_booter, 'new_update_directory', lambda: str(tmp_path))
-    monkeypatch.setattr(updateAPI, 'download_artifact', lambda artifact, directory: 'candidate')
-
-    def preflight(candidate, *, expected_identity, request_id):
-        assert request_id == 'fixture'
-        if expected_identity != current:
-            raise updateAPI.olivos_booter.BooterError('artifact identity mismatch')
-
-    monkeypatch.setattr(updateAPI.olivos_booter, 'prepare_update', preflight)
-    offer = check(control)
-    assert offer['tag'] == '1.0.9-beta.1' and offer['beta_reinstall'] == rehearsal
-    result = prepare(control, offer['candidate_id'])
-    assert result['status'] == ('prepared' if rehearsal else 'error')
-    if rehearsal:
-        assert result['install_tag'] == '1.0.8-beta.1'
-        assert check(control)['candidate_id'] != offer['candidate_id']  # same installed build after takeover

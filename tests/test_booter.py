@@ -779,13 +779,12 @@ if dist:
         b.mark_ready()
         directory = Path(b.new_update_directory())
         staged = directory / 'candidate.exe'
-        staged.write_bytes(os.environ['TEST_CANDIDATE_IDENTITY'].encode('utf-8')
-                           if 'TEST_CANDIDATE_IDENTITY' in os.environ else b'new')
+        staged.write_bytes(b'new')
         event('old_ready', stage=str(directory))
         try:
-            result = b.prepare_update(staged, expected_identity=NEW_IDENTITY, request_id=UPDATE_REQUEST_ID)
+            result = b.prepare_update(staged, request_id=UPDATE_REQUEST_ID)
         except b.BooterError as error:
-            if not any(key in os.environ for key in ('TEST_CANDIDATE_IDENTITY', 'TEST_PREPARE_ERROR')):
+            if not os.environ.get('TEST_PREPARE_ERROR'):
                 raise
             info = b.runtime_info()
             event('rejected', error=str(error), old_ready=info['ready'], receipt=info.get('update_request_id'),
@@ -848,7 +847,7 @@ def run_helper(tmp_path, env=None, frozen=False, argv=None):
     events_path = tmp_path / 'events.jsonl'
     events = [json.loads(line) for line in events_path.read_text().splitlines()] if events_path.exists() else []
     # updater/新宿主是独立进程，旧宿主退出后仅等待测试的完成事件；不启动真实发行物。
-    no_replacement = ('TEST_CANCEL', 'TEST_RAW_UPDATE', 'TEST_CANDIDATE_IDENTITY', 'TEST_PREPARE_ERROR')
+    no_replacement = ('TEST_CANCEL', 'TEST_RAW_UPDATE', 'TEST_PREPARE_ERROR')
     if frozen and not any(key in env for key in no_replacement):
         deadline = time.monotonic() + 15
         while not any(event['event'] == 'new_ready' or event['event'] == 'new_core'
@@ -899,25 +898,6 @@ def test_subprocess_update_handshake_no_mutual_wait_and_transaction_cleanup(tmp_
     assert ready['receipt'] == UPDATE_REQUEST_ID
     assert not Path(next(event['stage'] for event in events if event['event'] == 'old_ready')).exists()
     assert len(list(tmp_path.glob('*.bak'))) == 1
-
-
-@pytest.mark.parametrize('actual', [
-    pytest.param(dict(NEW_IDENTITY, tag='1.0.9-beta.9'), id='tag'),
-    pytest.param(dict(NEW_IDENTITY, svn=307), id='svn'),
-    pytest.param(dict(NEW_IDENTITY, platform='windows-x64-cli'), id='platform'),
-    pytest.param(None, id='unmarked'),
-])
-def test_subprocess_update_identity_mismatch_keeps_ready_old_core(tmp_path, actual):
-    result, events, target = run_helper(tmp_path, env={'TEST_CANDIDATE_IDENTITY': json.dumps(actual)}, frozen=True)
-    assert result.returncode == 0, result.stderr
-    assert target.read_bytes() == b'old'
-    assert not Path(str(target) + '.bak').exists()
-    rejected = next(event for event in events if event['event'] == 'rejected')
-    assert rejected['error'] == 'Candidate release identity does not match the selected update'
-    assert rejected['old_ready'] and rejected['staged_removed']
-    assert rejected['transactions_removed']
-    assert rejected['receipt'] is None
-    assert not any(event['event'] in ('prepared', 'new_core') for event in events)
 
 
 def test_subprocess_preflight_filesystem_error_cleans_stage_and_keeps_old_core(tmp_path):
@@ -1099,7 +1079,7 @@ def test_updater_ready_identity_must_belong_to_authorized_launcher(core, monkeyp
     assert not directory.exists() and not path.parent.exists()
 
 
-def test_legacy_updater_ready_without_release_identity_is_rejected(core, monkeypatch):
+def test_legacy_updater_ready_without_release_identity_is_accepted(core, monkeypatch):
     path = candidate()
     transaction = 'e' * 32
     directory = Path(core.root) / ('txn-' + transaction)
@@ -1109,23 +1089,14 @@ def test_legacy_updater_ready_without_release_identity_is_rejected(core, monkeyp
     booter._tx_write(core.root, core.nonce, transaction, 'temp-status.json',
                      {'state': 'ready', 'process': process})
     monkeypatch.setattr(booter, '_belongs_to_launch', lambda identity, launcher: identity == launcher)
-    monkeypatch.setattr(booter, '_wait_release', lambda *args, **kwargs: None)
-
-    def wait(timeout):
-        assert booter._tx_read(core.root, core.nonce, transaction, 'command.json')['decision'] == 'cancel'
-        assert path.exists()
-        return 0
 
     pending = {'transaction_id': transaction, 'launcher': process, 'ready': False,
-               'process': SimpleNamespace(poll=lambda: None, wait=wait), 'deadline': time.monotonic() + 5,
-               'stage': str(path.parent), 'candidate': str(path), 'expected_identity': NEW_IDENTITY}
-    assert booter._poll_update(core.root, core.nonce, pending) is None
+               'process': SimpleNamespace(poll=lambda: None), 'deadline': time.monotonic() + 5,
+               'stage': str(path.parent), 'candidate': str(path)}
+    assert booter._poll_update(core.root, core.nonce, pending) is pending
+    assert pending['ready'] is True
     response = booter._read(core.root, 'core-response.json', core.nonce)
-    assert response['state'] == 'error'
-    assert response['error'] == 'Candidate release identity does not match the selected update'
-    assert not path.parent.exists()
-    assert not directory.exists()
-    assert core.target.read_bytes() == b'old'
+    assert (response['transaction_id'], response['state']) == (transaction, 'ready')
 
 
 def test_transaction_cannot_redirect_installed_target(core, tmp_path):

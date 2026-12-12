@@ -8553,10 +8553,10 @@ def update_event(browser, action, **fields):
     browser.host.consume(OlivOS.API.Control.packet('send', {'data': dict(fields, action=action)}))
 
 
-def offer_beta_reinstall(browser, **request):
+def offer_update(browser, **request):
     update_event(browser, 'update_check_result', **request, status='available', channel='beta',
                  current_tag='1.0.8-beta.1', candidate_id='beta-offer', tag='1.0.9-beta.1',
-                 install_tag='1.0.8-beta.1', beta_reinstall=True)
+                 install_tag='1.0.9-beta.1')
 
 
 @pytest.mark.browser
@@ -8588,12 +8588,12 @@ def test_dashboard_update_channel_requires_install_confirmation(update_release, 
     assert change.pop('channel') == 'beta'
     assert 'Channel: Stable' in browser.text('#update-status')
     update_release.channel = 'beta'
-    offer_beta_reinstall(browser, **change)
+    offer_update(browser, **change)
     browser.wait.until(lambda _: browser.find('#update-dialog').is_displayed())
     assert 'Channel: Beta' in browser.text('#update-status')
-    assert browser.text('#update-from') == browser.text('#update-to') == '1.0.8-beta.1'
+    assert browser.text('#update-from') == '1.0.8-beta.1'
+    assert browser.text('#update-to') == '1.0.9-beta.1'
     assert browser.text('#update-dialog-channel') == 'Beta'
-    assert browser.text('#update-relabel') == 'The beta listing shows 1.0.9-beta.1; the package installs 1.0.8-beta.1.'
     assert browser.text('#update-install') == 'Install and restart'
     assert browser.host.test_update_requests.empty()
     update_release.ready = False
@@ -8609,12 +8609,12 @@ def test_dashboard_update_channel_requires_install_confirmation(update_release, 
     browser.click('#check-update')
     check = update_request(browser, 'update_check')
     assert browser.text('#update-message') == 'Checking for updates…'
-    offer_beta_reinstall(browser, request_id='another-tab', started_at=check['started_at'])
+    offer_update(browser, request_id='another-tab', started_at=check['started_at'])
     browser.wait.until(lambda driver: driver.execute_script(
         'return state.seenEvents.has(arguments[0])', browser.host.sequence))
     assert browser.text('#update-message') == 'Checking for updates…'
     assert not browser.find('#update-dialog').is_displayed()
-    offer_beta_reinstall(browser, **check)
+    offer_update(browser, **check)
     browser.click('#update-install')
     install = update_request(browser, 'update_install')
     assert install.pop('candidate_id') == 'beta-offer'
@@ -8651,10 +8651,10 @@ def test_dashboard_update_channel_switch_discards_only_completed_status(update_r
     browser.wait.until(lambda _: '等待所选渠道追上' in browser.text('#update-message'))
 
 
-def confirm_beta_reinstall(browser, release):
+def confirm_update(browser, release):
     release.channel = 'beta'
     browser.click('#check-update')
-    offer_beta_reinstall(browser, **update_request(browser, 'update_check'))
+    offer_update(browser, **update_request(browser, 'update_check'))
     browser.click('#update-install')
     install = update_request(browser, 'update_install')
     assert install.pop('candidate_id') == 'beta-offer'
@@ -8662,7 +8662,7 @@ def confirm_beta_reinstall(browser, release):
 
 
 @pytest.mark.browser
-def test_dashboard_update_recovery_checks_receipt_ready_instance_and_actual_tag(update_release, browser, monkeypatch):
+def test_dashboard_update_recovery_checks_receipt_and_instance(update_release, browser, monkeypatch):
     from aiohttp import web
 
     dispatch_http = browser.host._dispatch_http
@@ -8678,7 +8678,7 @@ def test_dashboard_update_recovery_checks_receipt_ready_instance_and_actual_tag(
 
     monkeypatch.setattr(browser.host, '_dispatch_http', lose_install_response)
     driver = browser.driver
-    install = confirm_beta_reinstall(browser, update_release)
+    install = confirm_update(browser, update_release)
 
     def assert_unchanged_after_health_probe(notice):
         since = driver.execute_script('return performance.now()')
@@ -8711,14 +8711,13 @@ def test_dashboard_update_recovery_checks_receipt_ready_instance_and_actual_tag(
     ''')
     assert_unchanged_after_health_probe(awaiting_ready)
 
-    # The manifest listing isn't the running version, and a matching tag isn't a transaction receipt.
-    update_release.tag = '1.0.9-beta.1'
+    # 只以新实例和事务回执确认恢复，不比对实际运行的 tag。
     update_release.ready = True
+    update_release.receipt = None
     assert_unchanged_after_health_probe(awaiting_ready)
     update_release.receipt = 'another-update'
-    update_release.tag = '1.0.8-beta.1'
     assert_unchanged_after_health_probe(awaiting_ready)
-
+    update_release.tag = '1.0.8-beta.1'
     update_release.receipt = install['request_id']
     save_timeout = pageAPI.instance_status(browser.host)['save_timeout']
     driver.execute_script('''
@@ -8757,7 +8756,7 @@ def test_dashboard_restart_rejection_keeps_in_progress_update(update_release, br
 
 @pytest.mark.browser
 def test_dashboard_update_reports_lifecycle_cancellation_and_recovery_timeout(update_release, browser):
-    install = confirm_beta_reinstall(browser, update_release)
+    install = confirm_update(browser, update_release)
     update_event(browser, 'update_install_result', **install, status='installing', install_tag=update_release.tag,
                  save_timeout=20, recovery_timeout=20)
     browser.wait.until(lambda _: browser.text('#update-message') == '正在保存并重启 OlivOS…')
@@ -8772,11 +8771,11 @@ def test_dashboard_update_reports_lifecycle_cancellation_and_recovery_timeout(up
     browser.wait.until(lambda _: browser.text('#update-message') == '更新已取消，请查看日志了解原因。')
     assert browser.find('#dashboard-restart').is_enabled()
 
-    install = confirm_beta_reinstall(browser, update_release)
+    install = confirm_update(browser, update_release)
     update_event(browser, 'update_install_result', **install, status='initializing')
     browser.wait.until(lambda _: browser.text('#update-message') == 'OlivOS 正在初始化，请稍后重试。')
 
-    install = confirm_beta_reinstall(browser, update_release)
+    install = confirm_update(browser, update_release)
     update_event(browser, 'update_install_result', **install, status='installing', install_tag=update_release.tag,
                  save_timeout=0.05, recovery_timeout=0.05)
     browser.wait.until(lambda _: '.bak' in browser.text('#update-message'))

@@ -80,7 +80,6 @@
       '安装 OlivOS 更新': 'Install OlivOS update',
       '当前版本': 'Current version',
       '安装版本': 'Version to install',
-      '测试版清单标记为 {0}，实际安装 {1}。': 'The beta listing shows {0}; the package installs {1}.',
       '安装时所有账号和插件将短暂停止，完成后需要重新登录。': 'All accounts and plugins will briefly stop during installation. Sign in again afterward.',
       '安装并重启': 'Install and restart',
       '正在下载并验证更新…': 'Downloading and verifying the update…',

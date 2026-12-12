@@ -8291,9 +8291,6 @@ function renderUpdateOffer(offer) {
   $('update-from').textContent = offer.current_tag;
   $('update-to').textContent = offer.install_tag;
   $('update-dialog-channel').textContent = t(updateChannels[offer.channel]);
-  $('update-relabel').hidden = !offer.beta_reinstall;
-  $('update-relabel').textContent = offer.beta_reinstall
-    ? t('测试版清单标记为 {0}，实际安装 {1}。', { 0: offer.tag, 1: offer.install_tag }) : '';
 }
 
 function applyUpdateSettings(settings) {
@@ -8440,8 +8437,9 @@ async function watchUpdatedInstance(pending) {
     if (state.actions.update !== pending) return;
     if (performance.now() >= pending.deadline) break;
     if (health?.ready && health.instance_id && pending.instanceId && health.instance_id !== pending.instanceId &&
-        health.release_tag === pending.offer.install_tag && health.update_request_id === pending.requestId) {
-      resetLogin(t('已更新至 {0}，请重新登录。', { 0: health.release_tag }), 'success');
+        health.update_request_id === pending.requestId) {
+      const installedTag = health.release_tag || pending.offer.install_tag;
+      resetLogin(t('已更新至 {0}，请重新登录。', { 0: installedTag }), 'success');
       loadPublicVersion();
       return;
     }
