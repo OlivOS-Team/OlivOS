@@ -737,23 +737,9 @@ def _requires_elevation(target):
     return False
 
 
-def _probe_windows_lock(target):
-    """在旧核心仍运行时验证新文件的继承权限，而不是用 EXE 自身的 ACL 推测。"""
-    fd, path = tempfile.mkstemp(prefix='.olivos-lock-probe-', dir=os.path.dirname(target))
-    os.close(fd)
-    try:
-        # 旧候选会无条件设置锁文件所有者；收紧 DACL 后再测会误判为具备 WRITE_OWNER。
-        can_set_owner = _windows_update_access(path, 0x00080000)
-        _private(path)
-        return can_set_owner
-    except BooterError as error:
-        raise BooterError('Cannot secure the Windows update lock: %s' % error) from None
-    finally:
-        os.unlink(path)
-
-
 def _updater_path(host):
-    if host.get('elevate') or host.get('coordinator'):
+    # Windows 的预检和安装始终由当前版本执行。候选只在替换后接管实例。
+    if os.name == 'nt':
         return os.path.join(os.path.dirname(host['candidate']), 'OlivOS.Coordinator.exe')
     return host['candidate']
 
@@ -927,8 +913,6 @@ def prepare_update(candidate, request_id=None, on_elevation=None, cancelled=None
                 if on_elevation:
                     on_elevation()
             _check_candidate(root, nonce, context['manifest'], request)
-            if os.name == 'nt' and not request.get('elevate') and not _probe_windows_lock(target):
-                request['coordinator'] = True
             _write(root, marker_name, nonce, dict(marker, transaction_id=transaction))
             _write(root, 'core-request.json', nonce, request)
         except (BooterError, OSError):
@@ -1202,10 +1186,9 @@ def _serve_request(root, nonce, manifest, generation, pending, env, stopping=Fal
                     old_parent=manifest['parent'], old_outer=manifest['outer'],
                     core_launcher=_read(root, 'core-launch.json', nonce)['launcher'],
                     entry=manifest['entry'], argv=_args(manifest['argv'], restart=True), cwd=manifest['cwd'])
-        if host.get('elevate') and not _requires_elevation(host['target']):
-            host.pop('elevate')
-            host['coordinator'] = True
-        if host.get('elevate') or host.get('coordinator'):
+        if os.name == 'nt':
+            if host.get('elevate') and not _requires_elevation(host['target']):
+                host.pop('elevate')
             _stage_coordinator(host)
         _tx_write(root, nonce, transaction, 'host.json', host)
         updater_env = _launch_env(env, temporary=True, independent=True, packager=manifest['packager'])
@@ -1223,11 +1206,11 @@ def _serve_request(root, nonce, manifest, generation, pending, env, stopping=Fal
             try:
                 if launcher is not None:
                     _cancel_preflight(root, nonce, {'transaction_id': transaction, 'process': process,
-                                      'launcher': launcher, 'candidate': request['candidate'], 'stage': directory})
+                                      'launcher': launcher, 'candidate': updater, 'stage': directory})
                 else:
                     # 启动者已退出且无法取得身份时，仅等待已有进程句柄和文件释放，不发信号。
                     process.wait(timeout=3)
-                    _wait_release([], target=request['candidate'], timeout=3)
+                    _wait_release([], target=updater, timeout=3)
                     _discard_preflight(root, nonce, directory, tx_dir)
             except (BooterError, OSError, subprocess.TimeoutExpired):
                 _report(root, nonce, 'Candidate launch authorization failed; private staging was retained')
@@ -1436,7 +1419,11 @@ def _temporary_update(transaction, executable):
             os.close(fd)
             try:
                 if os.name == 'nt':
-                    _private(probe)
+                    # 先以新建文件的原始继承权限模拟安装锁，再检查替换文件的权限复制。
+                    try:
+                        _private(probe)
+                    except BooterError as error:
+                        raise BooterError('Cannot secure the Windows update lock: %s' % error) from None
                 _copy_permissions(host['target'], probe)
             finally:
                 os.unlink(probe)
