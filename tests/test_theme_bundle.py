@@ -174,6 +174,22 @@ def test_avant_garde_account_select_all_matches_toolbar_buttons():
         r"box-shadow: var\(--button-glow\);",
         text,
     ), 'select-all control must use the shared button glow'
+    assert re.search(
+        r":root\[data-theme-id='olivos-avant-garde'\] \.account-select-all-control"
+        r":has\(input:not\(:disabled\)\):hover \{[^}]*background: #eaf9ff;",
+        text,
+    ), 'select-all hover must be scoped to enabled checkboxes'
+    assert re.search(
+        r":root\[data-theme-id='olivos-avant-garde'\] \.account-select-all-control"
+        r":has\(input:not\(:disabled\)\):active \{[^}]*transform: translate\(2px, 2px\);",
+        text,
+    ), 'select-all active must be scoped to enabled checkboxes'
+    assert re.search(
+        r":root\[data-theme-id='olivos-avant-garde'\] \.account-select-all-control"
+        r":has\(input:disabled\) \{[^}]*box-shadow: var\(--button-glow\);[^}]*"
+        r"cursor: not-allowed;",
+        text,
+    ), 'disabled select-all must keep the idle style and not-allowed cursor'
 
 
 def _css_rule_body(text, selector):

@@ -643,15 +643,24 @@ color: rgba(255, 255, 255, 0.72);
   box-shadow: var(--button-glow);
 }
 
-:root[data-theme-id='olivos-avant-garde'] .account-select-all-control:hover {
+:root[data-theme-id='olivos-avant-garde'] .account-select-all-control:has(input:not(:disabled)):hover {
   background: #eaf9ff;
   border-color: transparent;
   box-shadow: var(--button-glow-hover);
 }
 
-:root[data-theme-id='olivos-avant-garde'] .account-select-all-control:active {
+:root[data-theme-id='olivos-avant-garde'] .account-select-all-control:has(input:not(:disabled)):active {
   background: #d9f2ff;
   border-color: transparent;
   transform: translate(2px, 2px);
   box-shadow: var(--button-glow-active);
+}
+
+/* 复选框禁用时，全选控件不提供 hover/active 反馈，避免看起来仍可点。 */
+:root[data-theme-id='olivos-avant-garde'] .account-select-all-control:has(input:disabled) {
+  background: #ffffff;
+  border-color: transparent;
+  box-shadow: var(--button-glow);
+  transform: none;
+  cursor: not-allowed;
 }
