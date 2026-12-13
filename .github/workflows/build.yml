@@ -9,6 +9,11 @@ on:
     branches: [ main, dev ]
   merge_group:
 
+# 同一 PR 连推时取消旧运行；其他事件使用按运行隔离的组，避免 GitHub 只保留一个 pending run 而丢弃中间提交的验证。
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   lint:
     uses: ./.github/workflows/lint.yml
