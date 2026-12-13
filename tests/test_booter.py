@@ -345,7 +345,7 @@ def test_old_preparation_waiter_never_cancels_its_retry(core, monkeypatch, race)
     booter.mark_ready()
     context = booter._CONTEXT
     retry = 'd' * 32
-    contexts, clocks = [], []
+    contexts = []
 
     def current(required=False):
         contexts.append(required)
@@ -354,16 +354,14 @@ def test_old_preparation_waiter_never_cancels_its_retry(core, monkeypatch, race)
         return context
 
     def clock():
-        clocks.append(None)
-        if len(clocks) == 1:
-            return 0
+        # 不按调用次数返回时钟：macOS 内部多一次 monotonic 调用会打乱序列，
+        # 让 timeout 分支误入循环并走到取消路径。
         if race == 'timeout':
             context['pending'] = retry
-            return 2
-        return 0 if len(clocks) == 2 else 2
+        return 0
 
     monkeypatch.setattr(booter, '_core_context', current)
-    monkeypatch.setattr(booter, '_PREPARE_TIMEOUT', 1)
+    monkeypatch.setattr(booter, '_PREPARE_TIMEOUT', 0 if race == 'timeout' else 1)
     monkeypatch.setattr(booter.time, 'monotonic', clock)
     monkeypatch.setattr(booter.time, 'sleep', lambda delay: None)
     with pytest.raises(booter.BooterError, match='cancelled' if race == 'waiting' else 'Timed out'):
