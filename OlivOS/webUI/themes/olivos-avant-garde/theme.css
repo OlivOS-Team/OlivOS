@@ -48,7 +48,7 @@ box-shadow: none;
   --hover: #eaf9ff;
   --primary-bg: #00a0ea;
   --primary-hover: #18a9ef;
-  --primary-text: #002b3e;
+  --primary-text: #ffffff;
   color: var(--text);
 }
 
@@ -294,7 +294,7 @@ background: #eaf9ff;
 }
 
 :root[data-theme-id='olivos-avant-garde'] .switch:checked {
-  --switch-thumb: #003044;
+  --switch-thumb: #ffffff;
 }
 
 :root[data-theme-id='olivos-avant-garde'] .select-menu,
@@ -615,4 +615,52 @@ color: rgba(255, 255, 255, 0.72);
     color: #ffffff;
     border-color: rgba(255, 255, 255, 0.7);
   }
+}
+
+/* 仪表盘重启按钮：保留 warning 琥珀识别，表面与工具栏按钮同族。 */
+:root[data-theme-id='olivos-avant-garde'] #dashboard-restart {
+  background: #fff5dc;
+  border-color: transparent;
+  color: #8a5a00;
+}
+
+:root[data-theme-id='olivos-avant-garde'] #dashboard-restart:hover:not(:disabled) {
+  background: #ffedbf;
+  border-color: transparent;
+  color: #7a4f00;
+}
+
+:root[data-theme-id='olivos-avant-garde'] #dashboard-restart:active:not(:disabled) {
+  background: #ffe4a1;
+  border-color: transparent;
+  color: #7a4f00;
+}
+
+/* 账号页全选：表面与工具栏按钮一致，复选框自身边框保持可见。 */
+:root[data-theme-id='olivos-avant-garde'] .account-select-all-control {
+  background: #ffffff;
+  border-color: transparent;
+  box-shadow: var(--button-glow);
+}
+
+:root[data-theme-id='olivos-avant-garde'] .account-select-all-control:has(input:not(:disabled)):hover {
+  background: #eaf9ff;
+  border-color: transparent;
+  box-shadow: var(--button-glow-hover);
+}
+
+:root[data-theme-id='olivos-avant-garde'] .account-select-all-control:has(input:not(:disabled)):active {
+  background: #d9f2ff;
+  border-color: transparent;
+  transform: translate(2px, 2px);
+  box-shadow: var(--button-glow-active);
+}
+
+/* 复选框禁用时，全选控件不提供 hover/active 反馈，避免看起来仍可点。 */
+:root[data-theme-id='olivos-avant-garde'] .account-select-all-control:has(input:disabled) {
+  background: #ffffff;
+  border-color: transparent;
+  box-shadow: var(--button-glow);
+  transform: none;
+  cursor: not-allowed;
 }
