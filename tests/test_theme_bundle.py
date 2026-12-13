@@ -139,6 +139,13 @@ def test_avant_garde_primary_buttons_use_white_text():
     text = (THEMES / 'olivos-avant-garde' / 'theme.css').read_text(encoding='utf-8')
     assert '--primary-text: #ffffff;' in text
     assert '--primary-text: #002b3e;' not in text
+    # 白色令牌必须位于面板与 dialog 共用的作用域组内，避免移除 dialog 后仍通过。
+    token_index = text.index('--primary-text: #ffffff;')
+    block_start = text.rindex('{', 0, token_index)
+    selector_start = text.rindex('}', 0, block_start) + 1
+    selector = text[selector_start:block_start]
+    assert ":root[data-theme-id='olivos-avant-garde'] .panel," in selector
+    assert ":root[data-theme-id='olivos-avant-garde'] dialog," in selector
 
 
 def test_avant_garde_switch_thumb_is_white():
