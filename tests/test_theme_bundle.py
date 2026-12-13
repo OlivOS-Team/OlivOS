@@ -127,12 +127,20 @@ def test_host_contains_no_theme_specific_payload():
 
 def test_avant_garde_dashboard_action_buttons_are_themed():
     text = (THEMES / 'olivos-avant-garde' / 'theme.css').read_text(encoding='utf-8')
-    for selector in (
-        ":root[data-theme-id='olivos-avant-garde'] #dashboard-restart {",
-        ":root[data-theme-id='olivos-avant-garde'] #dashboard-restart:hover:not(:disabled) {",
-        ":root[data-theme-id='olivos-avant-garde'] #dashboard-restart:active:not(:disabled) {",
-    ):
-        assert selector in text
+    base = ":root[data-theme-id='olivos-avant-garde'] #dashboard-restart"
+    expected = {
+        base: ('background: #fff5dc;', 'border-color: transparent;', 'color: #8a5a00;'),
+        f'{base}:hover:not(:disabled)': (
+            'background: #ffedbf;', 'border-color: transparent;', 'color: #7a4f00;',
+        ),
+        f'{base}:active:not(:disabled)': (
+            'background: #ffe4a1;', 'border-color: transparent;', 'color: #7a4f00;',
+        ),
+    }
+    for selector, declarations in expected.items():
+        body = _css_rule_body(text, selector)
+        for declaration in declarations:
+            assert declaration in body, (selector, declaration, body)
 
 
 def test_avant_garde_primary_buttons_use_white_text():
@@ -166,6 +174,12 @@ def test_avant_garde_account_select_all_matches_toolbar_buttons():
         r"box-shadow: var\(--button-glow\);",
         text,
     ), 'select-all control must use the shared button glow'
+
+
+def _css_rule_body(text, selector):
+    match = re.search(re.escape(selector) + r'\s*\{([^}]*)\}', text)
+    assert match, selector
+    return match.group(1)
 
 
 def _selectors(text):
