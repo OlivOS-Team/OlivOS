@@ -71,6 +71,11 @@ class QQBindRemote:
         return response
 
 
+COVERAGE_COMMAND_TIMEOUT = 30
+WINDOW_PROBE_TIMEOUT = 10
+QUIT_TIMEOUT = 10
+
+
 class ChromeSession:
     """每个测试模块复用一个 Chrome，避免 CI 连续启动浏览器产生随机初始化失败。"""
 
@@ -85,6 +90,8 @@ class ChromeSession:
         self.coverage_outcome = 'unknown'
         self.coverage_start_error = None
         self.coverage_errors = []
+        self.coverage_incomplete = None
+        self.coverage_pending = None
 
     def set_coverage_context(self, nodeid, outcome='unknown'):
         self.coverage_nodeid = nodeid
@@ -107,9 +114,50 @@ class ChromeSession:
         self.coverage_open = True
         return True
 
-    def _select_primary_window(self):
+    def _set_command_timeout(self, timeout):
+        executor = getattr(self.driver, 'command_executor', None)
+        setter = getattr(executor, 'set_timeout', None)
+        if not callable(setter):
+            return None
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore', DeprecationWarning)
+            try:
+                setter(timeout)
+            except Exception:
+                return False
+        return True
+
+    def _quit_driver(self, driver):
+        executor = getattr(driver, 'command_executor', None)
+        setter = getattr(executor, 'set_timeout', None)
+        if callable(setter):
+            with warnings.catch_warnings():
+                warnings.simplefilter('ignore', DeprecationWarning)
+                try:
+                    setter(QUIT_TIMEOUT)
+                except Exception:
+                    pass
+        try:
+            driver.quit()
+        except Exception as exc:
+            service = getattr(driver, 'service', None)
+            if service is not None:
+                try:
+                    service.stop()
+                    return
+                except Exception:
+                    pass
+            self.coverage_errors.append(f'quit: {exc}')
+
+    def _select_primary_window(self, bounded=False):
         if self.driver is None:
             return False
+        restore = False
+        if bounded:
+            applied = self._set_command_timeout(WINDOW_PROBE_TIMEOUT)
+            if applied is False:
+                return False
+            restore = applied is True
         try:
             handles = self.driver.window_handles
             if handles:
@@ -117,7 +165,36 @@ class ChromeSession:
                 return True
         except Exception:
             return False
+        finally:
+            if restore:
+                self._set_command_timeout(120)
         return False
+
+    def _take_cdp_coverage(self):
+        if not self.coverage_open:
+            return [], 0, self.coverage_start_error or 'Chrome DevTools 覆盖率未启动'
+        applied = self._set_command_timeout(COVERAGE_COMMAND_TIMEOUT)
+        if applied is False:
+            self.coverage_errors.append('take: unable to bound coverage command')
+            return [], 0, 'take: unable to bound coverage command'
+        try:
+            data = self.driver.execute_cdp_cmd('Profiler.takePreciseCoverage', {})
+        except Exception as exc:
+            self.coverage_open = False
+            self.coverage_errors.append(f'take: {exc}')
+            return [], 0, str(exc)
+        finally:
+            if applied:
+                self._set_command_timeout(120)
+        if not isinstance(data, dict):
+            self.coverage_errors.append('take: malformed coverage response')
+            return [], 0, 'take: malformed coverage response'
+        try:
+            scripts, ignored = filter_coverage_scripts(data.get('result', []))
+        except Exception as exc:
+            self.coverage_errors.append(f'take: {exc}')
+            return [], 0, str(exc)
+        return scripts, ignored, None
 
     def _write_incomplete_coverage(self, nodeid, error, ignored_script_count=0):
         """记录没有有效脚本的采集，避免报告把缺失数据当成完整覆盖。"""
@@ -135,42 +212,93 @@ class ChromeSession:
             self.coverage_errors.append(f'write: {write_exc}')
             return None
 
+    def _flush_pending_coverage(self):
+        if self.coverage_pending is None:
+            return True
+        nodeid, outcome, reason, scripts, ignored = self.coverage_pending
+        current = self.coverage_outcome
+        self.coverage_outcome = outcome
+        try:
+            if scripts:
+                marker = self._write_incomplete_coverage(nodeid, reason)
+                if marker is None:
+                    return False
+                try:
+                    write_coverage_payload(
+                        self.coverage_directory,
+                        nodeid=nodeid,
+                        outcome=outcome,
+                        scripts=scripts,
+                        ignored_script_count=ignored,
+                    )
+                except OSError as exc:
+                    self.coverage_errors.append(f'write: {exc}')
+                    return False
+            else:
+                path = self._write_incomplete_coverage(
+                    nodeid, reason, ignored_script_count=ignored)
+                if path is None:
+                    return False
+        finally:
+            self.coverage_outcome = current
+        self.coverage_pending = None
+        return True
+
     def take_coverage(self):
-        if not self.coverage_enabled or self.driver is None:
+        if not self.coverage_enabled:
+            self.coverage_incomplete = None
+            self.coverage_pending = None
+            return None
+        if not self._flush_pending_coverage():
             return None
         nodeid = self.coverage_nodeid
         if not nodeid:
+            self.coverage_incomplete = None
             return None
-        if not self.coverage_open:
-            error = self.coverage_start_error or 'Chrome DevTools 覆盖率未启动'
-            return self._write_incomplete_coverage(nodeid, error)
-        if not self._select_primary_window():
-            self.coverage_errors.append('take: no active browser window')
+        reason = self.coverage_incomplete
+        if self.driver is None:
+            self.coverage_incomplete = None
+            if reason:
+                path = self._write_incomplete_coverage(nodeid, reason)
+                if path is None:
+                    self.coverage_pending = (nodeid, self.coverage_outcome, reason, [], 0)
+                return path
             return None
-        try:
-            data = self.driver.execute_cdp_cmd('Profiler.takePreciseCoverage', {})
-        except Exception as exc:
-            self.coverage_open = False
-            self.coverage_errors.append(f'take: {exc}')
-            return self._write_incomplete_coverage(nodeid, str(exc))
-        scripts, ignored = filter_coverage_scripts(data.get('result', []))
-        if not scripts:
-            return self._write_incomplete_coverage(
-                nodeid,
-                '未采集到 WebUI 脚本；请确认 Profiler 已在首次导航前启动',
-                ignored_script_count=ignored,
-            )
-        try:
-            return write_coverage_payload(
-                self.coverage_directory,
-                nodeid=nodeid,
-                outcome=self.coverage_outcome,
-                scripts=scripts,
-                ignored_script_count=ignored,
-            )
-        except OSError as exc:
-            self.coverage_errors.append(f'write: {exc}')
-            return None
+        if self._select_primary_window(bounded=True):
+            scripts, ignored, error = self._take_cdp_coverage()
+        else:
+            scripts, ignored, error = [], 0, 'take: no active browser window'
+            self.coverage_errors.append(error)
+        reason = '; '.join(part for part in (reason, error) if part) or None
+        self.coverage_incomplete = None
+        if scripts:
+            if reason:
+                marker = self._write_incomplete_coverage(nodeid, reason)
+                if marker is None:
+                    self.coverage_pending = (nodeid, self.coverage_outcome, reason, scripts, ignored)
+                    return None
+            try:
+                return write_coverage_payload(
+                    self.coverage_directory,
+                    nodeid=nodeid,
+                    outcome=self.coverage_outcome,
+                    scripts=scripts,
+                    ignored_script_count=ignored,
+                )
+            except OSError as exc:
+                self.coverage_errors.append(f'write: {exc}')
+                if reason:
+                    self.coverage_pending = (nodeid, self.coverage_outcome, reason, scripts, ignored)
+                return None
+        message = reason or '未采集到 WebUI 脚本；请确认 Profiler 已在首次导航前启动'
+        path = self._write_incomplete_coverage(
+            nodeid,
+            message,
+            ignored_script_count=ignored,
+        )
+        if path is None:
+            self.coverage_pending = (nodeid, self.coverage_outcome, message, [], ignored)
+        return path
 
     def open(self):
         from selenium import webdriver
@@ -213,8 +341,10 @@ class ChromeSession:
         try:
             handles = self.driver.window_handles
         except WebDriverException:
+            self.close(take_coverage=False)
             return self.open()
         if not handles:
+            self.close(take_coverage=False)
             return self.open()
         primary = handles[0]
         for handle in handles[1:]:
@@ -240,18 +370,19 @@ class ChromeSession:
         })
         return driver
 
-    def close(self):
+    def close(self, *, take_coverage=True):
         driver = self.driver
         if driver is None:
             return
-        self.take_coverage()
-        self.coverage_open = False
-        self.driver = None
         try:
-            driver.quit()
-        except Exception:
-            # 浏览器可能已被用例主动关闭，模块清理只需尽力释放残留进程。
-            pass
+            if take_coverage and self.coverage_enabled:
+                self.take_coverage()
+        except Exception as exc:
+            self.coverage_errors.append(f'close: {exc}')
+        finally:
+            self.coverage_open = False
+            self.driver = None
+            self._quit_driver(driver)
 
 
 def make_host(*args, password=FIXTURE_PASSWORD, **kwargs):

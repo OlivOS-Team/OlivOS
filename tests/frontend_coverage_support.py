@@ -18,6 +18,7 @@ import gzip
 import hashlib
 import json
 import os
+import secrets
 import shutil
 import subprocess
 import time
@@ -128,7 +129,9 @@ def write_coverage_payload(directory, *, nodeid, outcome, scripts, ignored_scrip
         'scripts': scripts,
     }
     encoded = json.dumps(payload, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
-    unique = f'{nodeid}\0{outcome}\0{collected_at}\0{time.time_ns()}'.encode('utf-8')
+    # 同一测试可能连续写入正常负载与 incomplete 标记；Windows 时钟分辨率下
+    # time_ns 可能相同，必须加随机后缀避免两个文件重名互相覆盖。
+    unique = f'{nodeid}\0{outcome}\0{collected_at}\0{time.time_ns()}\0{secrets.token_hex(8)}'.encode('utf-8')
     digest = hashlib.sha256(unique).hexdigest()[:20]
     path = raw_directory / f'{digest}.json.gz'
     path.write_bytes(gzip.compress(encoded, compresslevel=6))

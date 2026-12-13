@@ -296,6 +296,12 @@ def browser_auth(host, chrome_session):
         ui.driver = chrome_session.open()
         ui.wait = WebDriverWait(ui.driver, 10)
 
+    def reopen():
+        # 重开前的覆盖片段不再合并；把该测试明确标记为 incomplete，避免报告当成完整覆盖。
+        chrome_session.coverage_incomplete = '浏览器重开；重开前的覆盖片段未合并'
+        chrome_session.close(take_coverage=False)
+        open_browser()
+
     def find(selector):
         return ui.driver.find_element(By.CSS_SELECTOR, selector)
 
@@ -311,6 +317,7 @@ def browser_auth(host, chrome_session):
         assert not ui.driver.find_elements('css selector', '#toast-stack .toast')
 
     ui.find, ui.login, ui.logged_out, ui.restart, ui.open_browser = find, login, logged_out, restart, open_browser
+    ui.reopen = reopen
     try:
         host.config.update(host='127.0.0.1', port=0)
         ui.url = start(host)
@@ -333,8 +340,9 @@ def test_browser_cache_survives_refresh_or_reopening(browser_auth, reopen):
     assert ui.driver.execute_script(
         "return localStorage.getItem('olivos.webui.token') !== arguments[0]", ui.host.test_password)
     if reopen:
-        ui.driver.quit()
-        ui.open_browser()
+        previous = ui.driver
+        ui.reopen()
+        assert ui.driver is not previous
         ui.driver.get(ui.url)
     else:
         ui.driver.refresh()
