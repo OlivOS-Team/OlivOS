@@ -87,9 +87,8 @@ def test_generated_theme_assets_are_not_tracked():
 def test_theme_css_is_scoped_to_its_theme():
     for theme_id in EXPECTED_IDS:
         text = (THEMES / theme_id / 'theme.css').read_text(encoding='utf-8')
-        for selector in _selectors(text):
+        for selector in _theme_selectors(text):
             assert (f"data-theme-id='{theme_id}'" in selector or
-                    f'data-theme-preview="{theme_id}"' in selector or
                     f"data-theme-preview='{theme_id}'" in selector), (theme_id, selector)
 
 
@@ -98,8 +97,7 @@ def test_theme_css_does_not_paint_other_theme_previews():
     preview_class = re.compile(r'(?<![\w-])\.theme-preview(?:[\w-]*)')
     for theme_id in EXPECTED_IDS:
         text = (THEMES / theme_id / 'theme.css').read_text(encoding='utf-8')
-        text = re.sub(r'/\*.*?\*/', '', text, flags=re.S)
-        for selector in _selectors(text):
+        for selector in _theme_selectors(text):
             if not preview_class.search(selector):
                 continue
             assert 'data-theme-id=' not in selector, (theme_id, selector)
@@ -202,8 +200,28 @@ def test_avant_garde_account_select_all_matches_toolbar_buttons():
     assert disabled.get('cursor') == 'not-allowed'
 
 
+_CONDITIONAL_AT_RULES = {'media', 'supports', 'container', 'layer', 'scope'}
+
+
 def _canonical_selector(selector):
     return ' '.join(selector.replace('"', "'").split())
+
+
+def _rule_selectors(rule):
+    selectors = []
+    current = []
+    for token in rule.prelude:
+        if token.type == 'literal' and token.value == ',':
+            selector = tinycss2.serialize(current).strip()
+            if selector:
+                selectors.append(_canonical_selector(selector))
+            current = []
+        else:
+            current.append(token)
+    selector = tinycss2.serialize(current).strip()
+    if selector:
+        selectors.append(_canonical_selector(selector))
+    return selectors
 
 
 def _theme_rules(text):
@@ -211,26 +229,29 @@ def _theme_rules(text):
     for rule in tinycss2.parse_stylesheet(text, skip_comments=True, skip_whitespace=True):
         if rule.type != 'qualified-rule':
             continue
-        selectors = []
-        current = []
-        for token in rule.prelude:
-            if token.type == 'literal' and token.value == ',':
-                selector = tinycss2.serialize(current).strip()
-                if selector:
-                    selectors.append(_canonical_selector(selector))
-                current = []
-            else:
-                current.append(token)
-        selector = tinycss2.serialize(current).strip()
-        if selector:
-            selectors.append(_canonical_selector(selector))
         declarations = {}
         for item in tinycss2.parse_declaration_list(
                 rule.content, skip_comments=True, skip_whitespace=True):
             if item.type == 'declaration':
                 declarations[item.name.lower()] = tinycss2.serialize(item.value).strip()
-        rules.append((selectors, declarations))
+        rules.append((_rule_selectors(rule), declarations))
     return rules
+
+
+def _theme_selectors(text):
+    selectors = []
+
+    def walk(rules):
+        for rule in rules:
+            if rule.type == 'qualified-rule':
+                selectors.extend(_rule_selectors(rule))
+            elif rule.type == 'at-rule' and rule.lower_at_keyword in _CONDITIONAL_AT_RULES:
+                if rule.content is not None:
+                    walk(tinycss2.parse_rule_list(
+                        rule.content, skip_comments=True, skip_whitespace=True))
+
+    walk(tinycss2.parse_stylesheet(text, skip_comments=True, skip_whitespace=True))
+    return selectors
 
 
 def _theme_rule(text, selector):
@@ -243,34 +264,3 @@ def _theme_rule(text, selector):
     if merged is None:
         raise AssertionError(f'active theme rule not found: {selector}')
     return merged
-
-
-def _selectors(text):
-    selectors = []
-    for block in text.split('}'):
-        if '{' not in block:
-            continue
-        selector = block.rsplit('{', 1)[0].strip()
-        if selector.startswith('@'):
-            continue
-        selectors.extend(_split_selector(selector))
-    return selectors
-
-
-def _split_selector(selector):
-    parts, depth, quote, start = [], 0, None, 0
-    for index, char in enumerate(selector):
-        if quote:
-            if char == quote and selector[index - 1] != '\\':
-                quote = None
-        elif char in ('"', "'"):
-            quote = char
-        elif char in '([':
-            depth += 1
-        elif char in ')]':
-            depth -= 1
-        elif char == ',' and depth == 0:
-            parts.append(selector[start:index].strip())
-            start = index + 1
-    parts.append(selector[start:].strip())
-    return [part for part in parts if part]
