@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 from types import SimpleNamespace
 
+import psutil
 import pytest
 
 REPO = Path(__file__).resolve().parents[1]
@@ -985,11 +986,19 @@ else:
     counter = base / 'counter'
     count = int(counter.read_text()) if counter.exists() else 0
     counter.write_text(str(count + 1))
-    event('core', argv=argv, optimized=sys.flags.optimize, cwd=os.getcwd(), secret=os.environ['TEST_SECRET'])
+    event('core', pid=os.getpid(), argv=argv, optimized=sys.flags.optimize, cwd=os.getcwd(),
+          secret=os.environ['TEST_SECRET'])
     if '--stop-test' in argv:
         import signal
         signal.signal(signal.SIGTERM, lambda *args: None)
+        if os.environ.get('TEST_STOP_NEVER'):
+            while True:
+                time.sleep(1)
+        deadline = time.monotonic() + 45
         while not b.stop_requested():
+            if time.monotonic() >= deadline:
+                event('stop_timeout')
+                raise SystemExit(128 + signal.SIGTERM)
             time.sleep(.01)
         event('stopped')
         raise SystemExit(75)
@@ -1006,7 +1015,19 @@ def helper_program(tmp_path):
     return path
 
 
-def run_helper(tmp_path, env=None, frozen=False, argv=None):
+def _read_events(path):
+    if not path.exists():
+        return []
+    events = []
+    for line in path.read_text(encoding='utf-8', errors='replace').splitlines():
+        try:
+            events.append(json.loads(line))
+        except ValueError:
+            pass
+    return events
+
+
+def run_helper(tmp_path, env=None, frozen=False, argv=None, timeout=60):
     path = helper_program(tmp_path)
     command = [sys.executable, str(path)]
     target = tmp_path / 'formal.exe'
@@ -1017,7 +1038,42 @@ def run_helper(tmp_path, env=None, frozen=False, argv=None):
     environment = dict(os.environ, TEST_BASE=str(tmp_path), TEST_SECRET='sentinel-not-for-logging')
     env = env or {}
     environment.update(env)
-    result = subprocess.run(command, cwd=str(tmp_path), env=environment, capture_output=True, text=True, timeout=60)
+    output_path = tmp_path / 'helper-output.log'
+    with output_path.open('w', encoding='utf-8') as output:
+        process = subprocess.Popen(command, cwd=str(tmp_path), env=environment,
+                                   stdout=output, stderr=subprocess.STDOUT)
+        try:
+            returncode = process.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            events_path = tmp_path / 'events.jsonl'
+            events = _read_events(events_path)
+            try:
+                children = psutil.Process(process.pid).children(recursive=True)
+            except psutil.Error:
+                children = []
+            for child in children:
+                try:
+                    child.kill()
+                except psutil.Error:
+                    pass
+            try:
+                process.kill()
+            except OSError:
+                pass
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                pass
+            output.flush()
+            try:
+                detail = output_path.read_text(encoding='utf-8', errors='replace')[-2000:]
+            except OSError:
+                detail = '<output unavailable>'
+            pytest.fail('fake booter helper timed out: events=%r output=%s' % (
+                [event.get('event') for event in events[-8:]], detail))
+    result = subprocess.CompletedProcess(command, returncode)
+    output_text = output_path.read_text(encoding='utf-8', errors='replace')
+    result.stderr = output_text
     events_path = tmp_path / 'events.jsonl'
     events = [json.loads(line) for line in events_path.read_text().splitlines()] if events_path.exists() else []
     # updater/新宿主是独立进程，旧宿主退出后仅等待测试的完成事件；不启动真实发行物。
@@ -1130,6 +1186,25 @@ def test_subprocess_external_term_is_cooperative_and_blocks_restart(tmp_path):
     assert result.returncode == 128 + signal.SIGTERM, result.stderr
     assert any(event['event'] == 'stopped' for event in events)
     assert len([event for event in events if event['event'] == 'core']) == 1
+
+
+def test_subprocess_helper_timeout_fails_fast_and_reaps_core(tmp_path):
+    # core 永不响应 stop 时，run_helper 必须快速失败并清理它，不能等 CI 取消。
+    with pytest.raises(pytest.fail.Exception, match='fake booter helper timed out'):
+        run_helper(tmp_path, env={'TEST_STOP_NEVER': '1'}, argv=['--stop-test'], timeout=5)
+    events = _read_events(tmp_path / 'events.jsonl')
+    pid = next(event['pid'] for event in events if event['event'] == 'core')
+    deadline = time.monotonic() + 2
+    while time.monotonic() < deadline:
+        try:
+            process = psutil.Process(pid)
+        except psutil.Error:
+            break
+        if process.status() == getattr(psutil, 'STATUS_ZOMBIE', 'zombie'):
+            break
+        time.sleep(.05)
+    else:
+        pytest.fail('fake core {0} is still running after helper timeout'.format(pid))
 
 
 def test_real_subprocess_bootloader_release_is_waited_without_kill(tmp_path):
