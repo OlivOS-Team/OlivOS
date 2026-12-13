@@ -136,6 +136,23 @@ def test_write_coverage_payload_uses_gzip_and_preserves_metadata(tmp_path):
     assert path.parent.name == 'raw' and path.suffix == '.gz'
 
 
+def test_write_coverage_payload_keeps_same_timestamp_chunks(tmp_path, monkeypatch):
+    # 同一 nodeid/outcome/时间戳连续写入正常负载与 incomplete 标记时不能互相覆盖。
+    import frontend_coverage_support
+
+    monkeypatch.setattr(frontend_coverage_support.time, 'time_ns', lambda: 123)
+    first = write_coverage_payload(
+        tmp_path, nodeid='tests/test_example.py::test_case', outcome='passed',
+        scripts=[], collected_at='2026-11-25T00:00:00+00:00',
+    )
+    second = write_coverage_payload(
+        tmp_path, nodeid='tests/test_example.py::test_case', outcome='passed',
+        scripts=[], collected_at='2026-11-25T00:00:00+00:00',
+    )
+    assert first != second
+    assert len(list((tmp_path / 'raw').glob('*.gz'))) == 2
+
+
 def test_chrome_session_starts_precise_coverage_before_navigation(tmp_path, monkeypatch):
     # 必须实际走浏览器打开流程：Profiler 在首次导航前启动，否则首页脚本会缺失。
     from selenium import webdriver
@@ -179,8 +196,8 @@ def test_chrome_session_filters_and_writes_taken_coverage(tmp_path):
     assert [item['name'] for item in payload['scripts']] == ['app.js']
 
 
-def test_chrome_session_skips_coverage_when_browser_is_closed(tmp_path):
-    # 用例主动关闭浏览器后，清理阶段不应再生成重复的错误 raw 节点。
+def test_chrome_session_writes_incomplete_when_browser_is_closed(tmp_path):
+    # 浏览器已关闭时仍写 incomplete 标记，避免报告把缺失片段当成完整。
     class ClosedDriver(FakeDriver):
         @property
         def window_handles(self):
@@ -192,9 +209,343 @@ def test_chrome_session_skips_coverage_when_browser_is_closed(tmp_path):
     session.coverage_directory = tmp_path / 'coverage'
     session.coverage_open = True
     session.set_coverage_context('tests/test_example.py::test_case', 'passed')
+    path = session.take_coverage()
+    payload = json.loads(gzip.decompress(path.read_bytes()))
+    assert payload['scripts'] == []
+    assert 'no active browser window' in payload['error']
+    assert session.coverage_errors == [
+        'take: no active browser window',
+        'incomplete: take: no active browser window',
+    ]
+
+
+def test_chrome_session_open_discards_stale_driver_without_coverage_or_double_quit(tmp_path, monkeypatch):
+    # 旧 driver 已失效时跳过覆盖率采集，但仍 quit 一次以释放残留浏览器进程。
+    from selenium import webdriver
+    from selenium.common.exceptions import WebDriverException
+
+    class StaleDriver(FakeDriver):
+        def __init__(self):
+            super().__init__()
+            self.quit_calls = 0
+
+        @property
+        def window_handles(self):
+            raise WebDriverException('fixture stale session')
+
+        def quit(self):
+            self.quit_calls += 1
+
+    replacement = FakeDriver()
+    replacement.set_page_load_timeout = lambda value: None
+    replacement.set_script_timeout = lambda value: None
+    monkeypatch.delenv('OLIVOS_CHROMEDRIVER', raising=False)
+    monkeypatch.delenv('OLIVOS_CHROME_BINARY', raising=False)
+    monkeypatch.setattr(webdriver, 'Chrome', lambda service=None, options=None: replacement)
+    stale = StaleDriver()
+    session = ChromeSession(tmp_path)
+    session.coverage_enabled = True
+    session.coverage_open = True
+    session.set_coverage_context('tests/test_example.py::test_case', 'passed')
+    session.driver = stale
+    assert session.open() is replacement
+    assert stale.commands == []
+    assert stale.quit_calls == 1
+    assert session.driver is replacement
+
+
+def test_chrome_session_close_can_skip_intermediate_coverage(tmp_path, monkeypatch):
+    # 跳过覆盖率时应连存活探测一起跳过，避免无响应的 driver 拖住重开。
+    calls = []
+
+    class UnresponsiveDriver(FakeDriver):
+        @property
+        def window_handles(self):
+            raise RuntimeError('probe should be skipped')
+
+        def quit(self):
+            calls.append('quit')
+
+    session = ChromeSession(tmp_path)
+    session.driver = UnresponsiveDriver()
+    session.coverage_enabled = True
+    session.coverage_open = True
+    monkeypatch.setattr(session, 'take_coverage', lambda: calls.append('coverage'))
+    session.close(take_coverage=False)
+    assert calls == ['quit']
+    assert session.driver is None
+    assert session.coverage_open is False
+
+
+def test_chrome_session_close_quits_after_probe_error(tmp_path):
+    # 存活探测抛出任意异常时仍要清空 driver 并 quit，避免 open() 无法替换失效会话。
+    calls = []
+
+    class BrokenDriver(FakeDriver):
+        @property
+        def window_handles(self):
+            raise RuntimeError('probe failed')
+
+        def quit(self):
+            calls.append('quit')
+
+    session = ChromeSession(tmp_path)
+    session.driver = BrokenDriver()
+    session.coverage_enabled = True
+    session.coverage_open = True
+    session.set_coverage_context('tests/test_example.py::test_case', 'passed')
+    session.close()
+    assert calls == ['quit']
+    assert session.driver is None
+    assert session.coverage_open is False
+    assert 'take: no active browser window' in session.coverage_errors
+
+
+def test_chrome_session_close_skips_probe_when_coverage_disabled(tmp_path):
+    # 覆盖率关闭时 teardown 不应再发 window_handles 探测。
+    calls = []
+    probes = []
+
+    class UnresponsiveDriver(FakeDriver):
+        @property
+        def window_handles(self):
+            probes.append(True)
+            raise RuntimeError('probe should be skipped')
+
+        def quit(self):
+            calls.append('quit')
+
+    session = ChromeSession(tmp_path)
+    session.driver = UnresponsiveDriver()
+    session.coverage_enabled = False
+    session.coverage_open = True
+    session.close()
+    assert calls == ['quit']
+    assert probes == []
+    assert session.coverage_errors == []
+
+
+def test_chrome_session_quit_is_bounded_and_stops_service(tmp_path):
+    # quit 无响应时使用更短的命令超时，并停止 ChromeDriver 服务。
+    class Executor:
+        def __init__(self):
+            self.timeouts = []
+
+        def set_timeout(self, value):
+            self.timeouts.append(value)
+
+    class Service:
+        def __init__(self):
+            self.stopped = False
+
+        def stop(self):
+            self.stopped = True
+
+    class Driver:
+        def __init__(self):
+            self.command_executor = Executor()
+            self.service = Service()
+            self.quit_saw_timeout = False
+
+        def quit(self):
+            self.quit_saw_timeout = self.command_executor.timeouts == [10]
+            raise RuntimeError('unresponsive')
+
+    session = ChromeSession(tmp_path)
+    driver = Driver()
+    session._quit_driver(driver)
+    assert driver.command_executor.timeouts == [10]
+    assert driver.quit_saw_timeout is True
+    assert driver.service.stopped is True
+
+
+def test_chrome_session_close_cleans_up_after_malformed_coverage_response(tmp_path):
+    # 覆盖率响应格式异常时 close 仍要清空 driver 并 quit。
+    calls = []
+
+    class MalformedDriver(FakeDriver):
+        def execute_cdp_cmd(self, command, params):
+            if command == 'Profiler.takePreciseCoverage':
+                self.commands.append((command, params))
+                return []
+            return super().execute_cdp_cmd(command, params)
+
+        def quit(self):
+            calls.append('quit')
+
+    session = ChromeSession(tmp_path)
+    session.driver = MalformedDriver()
+    session.coverage_enabled = True
+    session.coverage_directory = tmp_path / 'coverage'
+    session.coverage_open = True
+    session.set_coverage_context('tests/test_example.py::test_case', 'passed')
+    session.close()
+    assert calls == ['quit']
+    assert session.driver is None
+    assert any('malformed' in error for error in session.coverage_errors)
+
+
+def test_chrome_session_marker_failure_does_not_persist_complete_payload(tmp_path, monkeypatch):
+    # incomplete 标记写失败时不能只留下脚本负载，否则报告会当成完整覆盖。
+    script = {
+        'url': 'http://127.0.0.1/static/app.js', 'scriptId': '1',
+        'functions': [{'functionName': 'app', 'ranges': [{'startOffset': 0, 'endOffset': 1, 'count': 1}],
+                       'isBlockCoverage': False}],
+    }
+    session = ChromeSession(tmp_path)
+    session.driver = FakeDriver({'result': [script]})
+    session.coverage_enabled = True
+    session.coverage_directory = tmp_path / 'coverage'
+    session.coverage_open = True
+    session.coverage_incomplete = 'old failure'
+    session.set_coverage_context('tests/test_example.py::test_case', 'passed')
+    monkeypatch.setattr(session, '_write_incomplete_coverage', lambda *args, **kwargs: None)
     assert session.take_coverage() is None
     assert not (tmp_path / 'coverage' / 'raw').exists()
-    assert session.coverage_errors == ['take: no active browser window']
+    pending = session.coverage_pending
+    assert pending[:3] == ('tests/test_example.py::test_case', 'passed', 'old failure')
+    assert pending[3] and pending[4] == 0
+
+
+def test_chrome_session_writes_incomplete_when_driver_gone_after_reopen(tmp_path):
+    # 旧浏览器采集失败且新浏览器不可用时，仍要留下 incomplete 标记。
+    session = ChromeSession(tmp_path)
+    session.coverage_enabled = True
+    session.coverage_directory = tmp_path / 'coverage'
+    session.coverage_nodeid = 'tests/test_example.py::test_case'
+    session.coverage_incomplete = 'old failure'
+    session.driver = None
+    path = session.take_coverage()
+    payload = json.loads(gzip.decompress(path.read_bytes()))
+    assert payload['scripts'] == []
+    assert 'old failure' in payload['error']
+
+
+def test_chrome_session_reopen_marks_coverage_incomplete(tmp_path):
+    # 重开浏览器后保留新浏览器覆盖率，同时明确写入 incomplete 标记。
+    script = {
+        'url': 'http://127.0.0.1/static/app.js', 'scriptId': '1',
+        'functions': [{'functionName': 'app', 'ranges': [{'startOffset': 0, 'endOffset': 1, 'count': 1}],
+                       'isBlockCoverage': False}],
+    }
+    session = ChromeSession(tmp_path)
+    session.driver = FakeDriver({'result': [script]})
+    session.coverage_enabled = True
+    session.coverage_directory = tmp_path / 'coverage'
+    session.coverage_open = True
+    session.set_coverage_context('tests/test_example.py::test_case', 'passed')
+    session.coverage_incomplete = 'browser reopened; pre-reopen segment not merged'
+    session.take_coverage()
+    payloads = [json.loads(gzip.decompress(path.read_bytes()))
+                for path in (tmp_path / 'coverage' / 'raw').glob('*.gz')]
+    normal = [payload for payload in payloads if payload['scripts'] and not payload['error']]
+    marker = [payload for payload in payloads if payload['error']]
+    assert normal and marker
+    assert 'reopened' in marker[0]['error']
+
+
+def test_chrome_session_reopen_marker_keeps_ignored_count(tmp_path):
+    # 没有匹配脚本时，incomplete 标记仍要保留被忽略脚本数量。
+    session = ChromeSession(tmp_path)
+    session.driver = FakeDriver({'result': [
+        {'url': 'chrome-extension://demo/inject.js', 'scriptId': '2', 'functions': []},
+    ]})
+    session.coverage_enabled = True
+    session.coverage_directory = tmp_path / 'coverage'
+    session.coverage_open = True
+    session.set_coverage_context('tests/test_example.py::test_case', 'passed')
+    session.coverage_incomplete = 'browser reopened; pre-reopen segment not merged'
+    path = session.take_coverage()
+    payload = json.loads(gzip.decompress(path.read_bytes()))
+    assert payload['scripts'] == []
+    assert payload['ignored_script_count'] == 1
+    assert 'reopened' in payload['error']
+
+
+def test_chrome_session_flushes_pending_marker_under_original_nodeid(tmp_path):
+    # 标记写失败后重试时，必须回到原始 nodeid，不能归到下一个测试。
+    script = {
+        'url': 'http://127.0.0.1/static/app.js', 'scriptId': '1',
+        'functions': [{'functionName': 'app', 'ranges': [{'startOffset': 0, 'endOffset': 1, 'count': 1}],
+                       'isBlockCoverage': False}],
+    }
+    session = ChromeSession(tmp_path)
+    session.driver = FakeDriver({'result': [script]})
+    session.coverage_enabled = True
+    session.coverage_directory = tmp_path / 'coverage'
+    session.coverage_open = True
+    session.coverage_pending = ('tests/test_example.py::test_old', 'failed', 'old failure', [], 0)
+    session.set_coverage_context('tests/test_example.py::test_new', 'passed')
+    session.take_coverage()
+    payloads = [json.loads(gzip.decompress(path.read_bytes()))
+                for path in (tmp_path / 'coverage' / 'raw').glob('*.gz')]
+    by_node = {payload['nodeid']: payload for payload in payloads}
+    assert by_node['tests/test_example.py::test_old']['error'] == 'old failure'
+    assert by_node['tests/test_example.py::test_old']['outcome'] == 'failed'
+    assert by_node['tests/test_example.py::test_new']['scripts'][0]['name'] == 'app.js'
+
+
+def test_chrome_session_flushes_pending_scripts_under_original_nodeid(tmp_path):
+    # 标记失败时已采集的脚本和 ignored 计数随 pending 保存，重试仍写回原测试。
+    script = {
+        'name': 'app.js', 'url': 'http://127.0.0.1/static/app.js', 'scriptId': '1',
+        'functions': [{'functionName': 'app', 'ranges': [{'startOffset': 0, 'endOffset': 1, 'count': 1}],
+                       'isBlockCoverage': False}],
+    }
+    session = ChromeSession(tmp_path)
+    session.driver = FakeDriver({'result': [script]})
+    session.coverage_enabled = True
+    session.coverage_directory = tmp_path / 'coverage'
+    session.coverage_open = True
+    session.coverage_pending = (
+        'tests/test_example.py::test_old', 'failed', 'old failure', [script], 1)
+    session.set_coverage_context('tests/test_example.py::test_new', 'passed')
+    session.take_coverage()
+    payloads = [json.loads(gzip.decompress(path.read_bytes()))
+                for path in (tmp_path / 'coverage' / 'raw').glob('*.gz')]
+    old = [payload for payload in payloads if payload['nodeid'].endswith('test_old')]
+    new = [payload for payload in payloads if payload['nodeid'].endswith('test_new')]
+    assert any(payload['scripts'] and payload['ignored_script_count'] == 1 for payload in old)
+    assert any(payload['error'] == 'old failure' and payload['ignored_script_count'] == 0 for payload in old)
+    assert new[0]['scripts'][0]['name'] == 'app.js'
+
+
+def test_chrome_session_incomplete_marker_does_not_duplicate_ignored_count(tmp_path):
+    # ignored 计数只写在脚本负载里，incomplete 标记不能重复计数。
+    session = ChromeSession(tmp_path)
+    session.driver = FakeDriver({'result': [
+        {'url': 'http://127.0.0.1/static/app.js', 'scriptId': '1',
+         'functions': [{'functionName': 'app', 'ranges': [{'startOffset': 0, 'endOffset': 1, 'count': 1}],
+                        'isBlockCoverage': False}]},
+        {'url': 'chrome-extension://demo/inject.js', 'scriptId': '2', 'functions': []},
+    ]})
+    session.coverage_enabled = True
+    session.coverage_directory = tmp_path / 'coverage'
+    session.coverage_open = True
+    session.coverage_incomplete = 'browser reopened'
+    session.set_coverage_context('tests/test_example.py::test_case', 'passed')
+    session.take_coverage()
+    payloads = [json.loads(gzip.decompress(path.read_bytes()))
+                for path in (tmp_path / 'coverage' / 'raw').glob('*.gz')]
+    normal = next(payload for payload in payloads if payload['scripts'])
+    marker = next(payload for payload in payloads if payload['error'])
+    assert normal['ignored_script_count'] == 1
+    assert marker['ignored_script_count'] == 0
+
+
+def test_chrome_session_reopen_reason_keeps_new_collection_error(tmp_path):
+    # 重开提示不能掩盖替换浏览器自己的采集错误。
+    session = ChromeSession(tmp_path)
+    session.driver = FakeDriver()
+    session.coverage_enabled = True
+    session.coverage_directory = tmp_path / 'coverage'
+    session.coverage_open = False
+    session.coverage_incomplete = 'browser reopened'
+    session.set_coverage_context('tests/test_example.py::test_case', 'passed')
+    path = session.take_coverage()
+    payload = json.loads(gzip.decompress(path.read_bytes()))
+    assert 'browser reopened' in payload['error']
+    assert 'Chrome DevTools' in payload['error']
 
 
 def test_chrome_session_writes_incomplete_payload_when_profiler_start_fails(tmp_path):

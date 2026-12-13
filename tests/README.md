@@ -26,6 +26,7 @@ PowerShell 使用 `$env:OLIVOS_WEBUI_BROWSER='1'` 后运行同一 pytest 命令�
 已有浏览器/驱动可通过 `OLIVOS_CHROME_BINARY`、`OLIVOS_CHROMEDRIVER` 指定路径。
 浏览器 fixture 在每个测试模块内复用同一个 Chrome 进程，并在用例开始前关闭遗留标签页；
 这样既保持不同端口的页面隔离，也避免 Windows CI 连续启动浏览器造成随机超时。
+唯一例外是 `browser_auth` 的重开用例：它需要通过 `ChromeSession` 显式重启一次 Chrome 来验证缓存恢复，不按每测试重复启动。
 实例夹具在 `/api/health` 可用后还会等待 `/api/status` 的 `instance.ready`（上限与 booter 的
 `_READY_TIMEOUT` 一致），确保浏览器交互开始前 core 已完成初始化。
 浏览器登录统一走 `webui_test_support.login_ui`：登录初始化卡住时会刷新重试一次，
