@@ -1022,12 +1022,13 @@ def test_toast_stacks_limits_and_auto_dismisses(browser):
     driver.execute_script("localStorage.removeItem('olivos.webui.notifications')")
     driver.refresh()
     browser.wait.until(lambda _: browser.find('#shell').is_displayed())
-    for index in range(5):
-        driver.execute_script("notify(arguments[0])", f'通知 {index}')
+    driver.execute_script("state.toastDurations = {info: 1000, error: 1000}")
+    driver.execute_script("for (let index = 0; index < 5; index += 1) notify(`通知 ${index}`)")
     browser.wait.until(lambda _: driver.execute_script(
         "return document.querySelectorAll('#toast-stack .toast').length === 4"))
     assert driver.execute_script('return state.notifications.length') == 5
-    browser.wait.until(lambda _: driver.execute_script(
+    from selenium.webdriver.support.ui import WebDriverWait
+    WebDriverWait(driver, 2).until(lambda _: driver.execute_script(
         "return document.querySelectorAll('#toast-stack .toast').length === 0"))
 
 
@@ -1340,16 +1341,21 @@ def test_notification_kind_and_source_can_be_overridden(browser):
 @pytest.mark.browser
 def test_toast_stays_visible_when_focus_leaves_while_hovered(browser):
     driver = browser.driver
-    driver.execute_script("notify('悬停中的通知')")
-    browser.wait.until(lambda _: driver.execute_script(
-        "return document.querySelectorAll('#toast-stack .toast').length === 1"))
+    driver.execute_script("state.toastDurations = {info: 1000}")
+    driver.execute_script("notify('对照通知')")
+    from selenium.webdriver.support.ui import WebDriverWait
+    WebDriverWait(driver, 2).until(lambda _: driver.execute_script(
+        "return document.querySelectorAll('#toast-stack .toast').length === 0"))
     driver.execute_script("""
-        const toast = document.querySelector('#toast-stack .toast');
+        notify('悬停中的通知');
+        const toast = document.querySelector('#toast-stack .toast:last-child');
         toast.dispatchEvent(new MouseEvent('mouseenter'));
         toast.querySelector('.toast-close').focus();
         document.activeElement.blur();
     """)
-    time.sleep(5.2)
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.querySelectorAll('#toast-stack .toast').length === 1"))
+    time.sleep(1.2)
     assert driver.execute_script(
         "return document.querySelectorAll('#toast-stack .toast').length") == 1
     browser.click('#toast-stack .toast:last-child .toast-close')

@@ -405,7 +405,8 @@ function showToast(item, { reveal = false } = {}) {
   });
   toast.append(close);
   stack.append(toast);
-  const duration = reveal ? 10000 : item.kind === 'error' ? 8000 : 5000;
+  const duration = state.toastDurations?.[reveal ? 'reveal' : item.kind] ??
+    (reveal ? 10000 : item.kind === 'error' ? 8000 : 5000);
   let timer = 0;
   let hovered = false;
   let focused = false;
