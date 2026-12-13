@@ -6,6 +6,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import tinycss2
+
 ROOT = Path(__file__).resolve().parents[1]
 THEMES = ROOT / 'OlivOS/webUI/themes'
 STATIC = ROOT / 'OlivOS/webUI/static'
@@ -129,73 +131,118 @@ def test_avant_garde_dashboard_action_buttons_are_themed():
     text = (THEMES / 'olivos-avant-garde' / 'theme.css').read_text(encoding='utf-8')
     base = ":root[data-theme-id='olivos-avant-garde'] #dashboard-restart"
     expected = {
-        base: ('background: #fff5dc;', 'border-color: transparent;', 'color: #8a5a00;'),
-        f'{base}:hover:not(:disabled)': (
-            'background: #ffedbf;', 'border-color: transparent;', 'color: #7a4f00;',
-        ),
-        f'{base}:active:not(:disabled)': (
-            'background: #ffe4a1;', 'border-color: transparent;', 'color: #7a4f00;',
-        ),
+        base: {
+            'background': '#fff5dc',
+            'border-color': 'transparent',
+            'color': '#8a5a00',
+        },
+        f'{base}:hover:not(:disabled)': {
+            'background': '#ffedbf',
+            'border-color': 'transparent',
+            'color': '#7a4f00',
+        },
+        f'{base}:active:not(:disabled)': {
+            'background': '#ffe4a1',
+            'border-color': 'transparent',
+            'color': '#7a4f00',
+        },
     }
     for selector, declarations in expected.items():
-        body = _css_rule_body(text, selector)
-        for declaration in declarations:
-            assert declaration in body, (selector, declaration, body)
+        actual = _theme_rule(text, selector)
+        for name, value in declarations.items():
+            assert actual.get(name) == value, (selector, name, actual)
 
 
 def test_avant_garde_primary_buttons_use_white_text():
     text = (THEMES / 'olivos-avant-garde' / 'theme.css').read_text(encoding='utf-8')
-    assert '--primary-text: #ffffff;' in text
-    assert '--primary-text: #002b3e;' not in text
-    # 白色令牌必须位于面板与 dialog 共用的作用域组内，避免移除 dialog 后仍通过。
-    token_index = text.index('--primary-text: #ffffff;')
-    block_start = text.rindex('{', 0, token_index)
-    selector_start = text.rindex('}', 0, block_start) + 1
-    selector = text[selector_start:block_start]
-    assert ":root[data-theme-id='olivos-avant-garde'] .panel," in selector
-    assert ":root[data-theme-id='olivos-avant-garde'] dialog," in selector
+    panel = ":root[data-theme-id='olivos-avant-garde'] .panel"
+    dialog = ":root[data-theme-id='olivos-avant-garde'] dialog"
+    found = False
+    for selectors, declarations in _theme_rules(text):
+        if declarations.get('--primary-text') == '#ffffff':
+            found = True
+            assert panel in selectors, selectors
+            assert dialog in selectors, selectors
+        assert declarations.get('--primary-text') != '#002b3e'
+    assert found, 'white primary text token not found'
 
 
 def test_avant_garde_switch_thumb_is_white():
     text = (THEMES / 'olivos-avant-garde' / 'theme.css').read_text(encoding='utf-8')
-    assert '--switch-thumb: #003044;' not in text
-    assert re.search(
-        r":root\[data-theme-id='olivos-avant-garde'\] \.switch:checked \{[^}]*"
-        r"--switch-thumb: #ffffff;",
-        text,
-    ), 'checked switch thumb must be white'
+    switch = ":root[data-theme-id='olivos-avant-garde'] .switch:checked"
+    assert _theme_rule(text, switch).get('--switch-thumb') == '#ffffff'
+    for _, declarations in _theme_rules(text):
+        assert declarations.get('--switch-thumb') != '#003044'
 
 
 def test_avant_garde_account_select_all_matches_toolbar_buttons():
     text = (THEMES / 'olivos-avant-garde' / 'theme.css').read_text(encoding='utf-8')
-    assert ":root[data-theme-id='olivos-avant-garde'] .account-select-all-control {" in text
-    assert re.search(
-        r":root\[data-theme-id='olivos-avant-garde'\] \.account-select-all-control \{[^}]*"
-        r"box-shadow: var\(--button-glow\);",
-        text,
-    ), 'select-all control must use the shared button glow'
-    assert re.search(
-        r":root\[data-theme-id='olivos-avant-garde'\] \.account-select-all-control"
-        r":has\(input:not\(:disabled\)\):hover \{[^}]*background: #eaf9ff;",
-        text,
-    ), 'select-all hover must be scoped to enabled checkboxes'
-    assert re.search(
-        r":root\[data-theme-id='olivos-avant-garde'\] \.account-select-all-control"
-        r":has\(input:not\(:disabled\)\):active \{[^}]*transform: translate\(2px, 2px\);",
-        text,
-    ), 'select-all active must be scoped to enabled checkboxes'
-    assert re.search(
-        r":root\[data-theme-id='olivos-avant-garde'\] \.account-select-all-control"
-        r":has\(input:disabled\) \{[^}]*box-shadow: var\(--button-glow\);[^}]*"
-        r"cursor: not-allowed;",
-        text,
-    ), 'disabled select-all must keep the idle style and not-allowed cursor'
+    base = ":root[data-theme-id='olivos-avant-garde'] .account-select-all-control"
+    normal = _theme_rule(text, base)
+    assert normal.get('background') == '#ffffff'
+    assert normal.get('border-color') == 'transparent'
+    assert normal.get('box-shadow') == 'var(--button-glow)'
+
+    hover = _theme_rule(text, f'{base}:has(input:not(:disabled)):hover')
+    assert hover.get('background') == '#eaf9ff'
+    assert hover.get('border-color') == 'transparent'
+    assert hover.get('box-shadow') == 'var(--button-glow-hover)'
+
+    active = _theme_rule(text, f'{base}:has(input:not(:disabled)):active')
+    assert active.get('background') == '#d9f2ff'
+    assert active.get('border-color') == 'transparent'
+    assert active.get('transform') == 'translate(2px, 2px)'
+    assert active.get('box-shadow') == 'var(--button-glow-active)'
+
+    disabled = _theme_rule(text, f'{base}:has(input:disabled)')
+    assert disabled.get('background') == '#ffffff'
+    assert disabled.get('border-color') == 'transparent'
+    assert disabled.get('box-shadow') == 'var(--button-glow)'
+    assert disabled.get('transform') == 'none'
+    assert disabled.get('cursor') == 'not-allowed'
 
 
-def _css_rule_body(text, selector):
-    match = re.search(re.escape(selector) + r'\s*\{([^}]*)\}', text)
-    assert match, selector
-    return match.group(1)
+def _canonical_selector(selector):
+    return ' '.join(selector.replace('"', "'").split())
+
+
+def _theme_rules(text):
+    rules = []
+    for rule in tinycss2.parse_stylesheet(text, skip_comments=True, skip_whitespace=True):
+        if rule.type != 'qualified-rule':
+            continue
+        selectors = []
+        current = []
+        for token in rule.prelude:
+            if token.type == 'literal' and token.value == ',':
+                selector = tinycss2.serialize(current).strip()
+                if selector:
+                    selectors.append(_canonical_selector(selector))
+                current = []
+            else:
+                current.append(token)
+        selector = tinycss2.serialize(current).strip()
+        if selector:
+            selectors.append(_canonical_selector(selector))
+        declarations = {}
+        for item in tinycss2.parse_declaration_list(
+                rule.content, skip_comments=True, skip_whitespace=True):
+            if item.type == 'declaration':
+                declarations[item.name.lower()] = tinycss2.serialize(item.value).strip()
+        rules.append((selectors, declarations))
+    return rules
+
+
+def _theme_rule(text, selector):
+    merged = None
+    for selectors, declarations in _theme_rules(text):
+        if selector in selectors:
+            if merged is None:
+                merged = {}
+            merged.update(declarations)
+    if merged is None:
+        raise AssertionError(f'active theme rule not found: {selector}')
+    return merged
 
 
 def _selectors(text):

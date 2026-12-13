@@ -131,6 +131,7 @@ extend = [
 # 开发工具
 dev = [
     "pytest",
+    "tinycss2>=1.1,<2",
     "black",
     "flake8",
     "ruff"
@@ -141,6 +142,7 @@ test = [
     "pytest>=7.4,<9",
     "pytest-cov>=5,<7",
     "selenium>=4.20,<5",
+    "tinycss2>=1.1,<2",
 ]
 
 [project.urls]
