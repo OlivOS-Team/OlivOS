@@ -142,3 +142,28 @@ def test_retry_uses_cgroup_oom_counter_when_output_is_silent(monkeypatch):
     cmd = ['nuitka', '--jobs=2', 'main.py']
     assert nuitka_build.run_build_with_retry(cmd, {}, 2) == 0
     assert '--jobs=1' in cmd
+
+
+@pytest.mark.parametrize('platform', ['darwin', 'linux', 'win32'])
+def test_onefile_native_gui_exclusions_are_macos_only(monkeypatch, platform):
+    monkeypatch.setattr(nuitka_build.sys, 'platform', platform)
+    plan = nuitka_build.BuildPlan(1, False, 'test', None, None)
+    pyobjc = {
+        'Foundation', 'AppKit', 'Cocoa', 'CoreFoundation', 'objc', 'PyObjCTools',
+        'JavaScriptCore', 'WebKit', 'Quartz', 'Security', 'UniformTypeIdentifiers',
+    }
+    runtime = {'OlivOS', 'flask', 'certifi', 'tkinter', 'tzdata', 'openai'}
+
+    command = nuitka_build.build_command(plan, sorted(pyobjc | runtime | {'webview', 'pystray'}))
+    includes = {arg.split('=', 1)[1] for arg in command if arg.startswith('--include-package=')}
+    excludes = {arg.split('=', 1)[1] for arg in command if arg.startswith('--nofollow-import-to=')}
+
+    if platform == 'darwin':
+        assert (pyobjc | {'webview', 'pystray'}) <= excludes
+        assert includes == runtime
+        assert not (runtime & excludes)
+        assert {'--onefile', '--output-dir=./dist', '--output-filename=OlivOS'} <= set(command)
+        assert '--mode=app' not in command
+    else:
+        assert includes == pyobjc | runtime | {'pystray'}
+        assert not excludes

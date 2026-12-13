@@ -521,44 +521,8 @@ def handle_dodobot_ea_tx(ctx, model_conf, mode):
 
 
 def handle_update_check(ctx, model_conf, mode):
-    ctx.start_auxiliary_task(
-        model_conf['name'],
-        OlivOS.updateAPI.OlivOSUpdateGet,
-        kwargs={
-            'logger_proc': ctx.procs[model_conf['logger_proc']],
-            'flagChackOnly': True,
-            'control_queue': ctx.control.control_queue,
-        },
-    )
-    return ModelResult.HANDLED
-
-
-def handle_update_get(ctx, model_conf, mode):
-    from . import bootAPI
-    if getattr(ctx, 'instance_lifecycle', None) is not None or getattr(ctx, 'update_preparing', False):
-        return ModelResult.SKIP
-    ctx.update_preparing = True
-    bootAPI.bootLifecycleAPI.publish(ctx, 'update', 'preparing')
-    try:
-        ctx.start_auxiliary_task(
-            model_conf['name'],
-            bootAPI.update_get_func,
-            args=(ctx.procs, model_conf, ctx.control.control_queue),
-        )
-    except RuntimeError:
-        ctx.update_preparing = False
-        bootAPI.bootLifecycleAPI.publish(ctx, 'update', 'cancelled', reason='update_worker_unavailable')
-        return ModelResult.SKIP
-    return ModelResult.HANDLED
-
-
-def handle_update_replace(ctx, model_conf, mode):
-    from . import bootAPI
-    if not OlivOS.updateAPI.OlivOSUpdateReplace(ctx.procs[model_conf['logger_proc']]):
-        return ModelResult.SKIP
-    ctx.update_preparing = False
-    bootAPI.bootLifecycleAPI.request(ctx, 'update')
-    return ModelResult.HANDLED
+    from . import bootControlAPI
+    return ModelResult.HANDLED if bootControlAPI.start_update_check(ctx, {}) else ModelResult.SKIP
 
 
 def handle_multi_login_ui(ctx, model_conf, mode):
@@ -712,8 +676,6 @@ MODEL_HANDLERS = {
     'dodobot_ea': handle_dodobot_ea,
     'dodobot_ea_tx': handle_dodobot_ea_tx,
     'update_check': handle_update_check,
-    'update_get': handle_update_get,
-    'update_replace': handle_update_replace,
     'multiLoginUI': handle_multi_login_ui,
     'multiLoginUI_asayc': handle_multi_login_ui_asayc,
     'nativeWinUI': handle_native_win_ui,

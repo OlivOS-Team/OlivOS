@@ -119,6 +119,28 @@ def test_tray_password_eyes_match_next_action(dock, monkeypatch, password_dialog
 
 
 @pytest.mark.native_gui
+def test_password_dialog_stays_above_a_regular_window(password_dialog_owner):
+    import tkinter
+
+    owner = password_dialog_owner
+    other = tkinter.Toplevel(owner)
+    window = None
+    try:
+        nativeWinUIAPI.show_password_dialog(owner, 'topmost-fixture')
+        window = nativeWinUIAPI.gPasswordDialogWindows[-1]
+        owner.update()
+        other.lift()
+        owner.update()
+        assert window.winfo_viewable()
+        assert window.attributes('-topmost') == 1
+        assert window.tk.call('wm', 'stackorder', window._w, 'isabove', other._w) == 1
+    finally:
+        if window is not None:
+            window.destroy()
+        other.destroy()
+
+
+@pytest.mark.native_gui
 @pytest.mark.parametrize('copy_fails', [False, True])
 def test_password_dialog_has_click_to_copy_and_selectable_password(
         monkeypatch, capsys, copy_fails, password_dialog_owner):

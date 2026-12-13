@@ -306,3 +306,106 @@ def test_tray_open_forum_skips_webui_sandbox_forwarding(monkeypatch):
     dock.sendOpenForum()
     assert errors == [('webbrowser.Error', 'https://forum.olivos.run/')]
     assert control_queue.empty()
+
+
+@pytest.mark.parametrize('language,authorization', [('en-US', 'Windows prompt'), ('zh-CN', 'Windows 授权')])
+def test_tray_shows_shared_update_without_repeated_notifications(language, authorization):
+    dock = nativeWinUIAPI.dock(rx_queue=queue.Queue())
+    messages = []
+    icon = SimpleNamespace(title='OlivOS', notify=messages.append)
+    dock.UIObject['root_shallow'] = SimpleNamespace(UIObject={'shallow_root': icon})
+
+    def event(action, **fields):
+        dock.Proc_info.rx_queue.put(OlivOS.API.Control.packet('send', {'data': dict(action=action, **fields)}))
+        dock.mainrun()
+
+    token = OlivOS.L10NAPI.use_request_language(language)
+    try:
+        lifecycle = dict(operation='update', phase='preparing', request_id='web')
+        event('instance_lifecycle', data=lifecycle)
+        event('update_progress', request_id='web', status='downloading', downloaded=32, total=128)
+        assert '25%' in icon.title
+        event('update_progress', request_id='other', status='downloading', downloaded=96, total=128)
+        assert '25%' in icon.title and len(messages) == 1
+        event('update_progress', request_id='web', status='authorizing')
+        assert authorization in icon.title and messages[-1] == icon.title
+        event('instance_lifecycle', data=dict(lifecycle, phase='cancelled'))
+        assert icon.title == 'OlivOS'
+    finally:
+        OlivOS.L10NAPI.reset_request_language(token)
+
+
+@pytest.mark.parametrize('language,stopping,stopped', [
+    ('en-US', 'Stopping', 'OlivOS update stopped.'), ('zh-CN', '正在停止', '已停止 OlivOS 更新。'),
+])
+def test_tray_user_stop_ignores_late_authorization_and_notifies_once(language, stopping, stopped):
+    dock = nativeWinUIAPI.dock(rx_queue=queue.Queue())
+    messages = []
+    icon = SimpleNamespace(title='OlivOS', notify=messages.append)
+    dock.UIObject['root_shallow'] = SimpleNamespace(UIObject={'shallow_root': icon})
+    key = {'request_id': 'tray', 'started_at': 4}
+
+    def event(action, **fields):
+        dock.Proc_info.rx_queue.put(OlivOS.API.Control.packet('send', {'data': dict(action=action, **fields)}))
+        dock.mainrun()
+
+    token = OlivOS.L10NAPI.use_request_language(language)
+    try:
+        event('instance_lifecycle', data=dict(key, operation='update', phase='preparing'))
+        messages.clear()
+        event('update_progress', **dict(key, started_at=3), status='authorizing')
+        event('instance_lifecycle', data=dict(key, operation='update', phase='cancelling'))
+        event('update_progress', **key, status='authorizing')
+        assert stopping in icon.title and not messages
+        event('instance_lifecycle', data=dict(key, operation='update', phase='cancelled', reason='user_cancelled'))
+        assert icon.title == 'OlivOS' and messages == [stopped]
+    finally:
+        OlivOS.L10NAPI.reset_request_language(token)
+
+
+@pytest.mark.parametrize('status,language,expected', [
+    ('permission_denied', 'en-US', 'permissions'), ('permission_denied', 'zh-CN', '权限'),
+    ('uac_cancelled', 'en-US', 'still running'), ('uac_cancelled', 'zh-CN', '仍在运行'),
+])
+def test_tray_reports_update_permission_denial(monkeypatch, status, language, expected):
+    dock = nativeWinUIAPI.dock(rx_queue=queue.Queue())
+    notices = []
+    monkeypatch.setattr(dock, 'notifyUpdate', notices.append)
+    dock.Proc_info.rx_queue.put(OlivOS.API.Control.packet('send', {'data': {
+        'action': 'update_install_result', 'interactive_tray': True, 'status': status,
+    }}))
+    token = OlivOS.L10NAPI.use_request_language(language)
+    try:
+        dock.mainrun()
+    finally:
+        OlivOS.L10NAPI.reset_request_language(token)
+    assert expected in notices[0]
+
+
+@pytest.mark.parametrize('accept,language,channel_label', [(False, 'en-US', 'Beta channel'), (True, 'zh-CN', '测试版')])
+def test_tray_update_needs_confirmation_on_selected_channel(monkeypatch, accept, language, channel_label):
+    control = queue.Queue()
+    dock = nativeWinUIAPI.dock(control_queue=control)
+    dock.UIObject['main_tk'] = None
+    monkeypatch.setattr(dock, 'updateShallowMenuList', lambda: None)
+    prompts = []
+    monkeypatch.setattr(nativeWinUIAPI.tkinter.messagebox, 'askyesno',
+                        lambda title, message, **kwargs: prompts.append(message) or accept)
+    dock.sendOlivOSUpdateGet()
+    start = control.get_nowait()
+    assert start.action == 'update_check'
+    assert 'channel' not in start.key  # uses the instance's saved channel
+    offer = {'status': 'available', 'channel': 'beta', 'current_tag': '1.0.8-beta.1',
+             'install_tag': '1.0.8-beta.2', 'candidate_id': 'offer'}
+    dock.handleUpdateCheckResult(dict(offer, interactive_tray=False))
+    assert dock.UIObject['flag_have_update'] and not prompts and control.empty()
+    language_token = OlivOS.L10NAPI.use_request_language(language)
+    try:
+        dock.handleUpdateCheckResult(dict(offer, interactive_tray=True))
+    finally:
+        OlivOS.L10NAPI.reset_request_language(language_token)
+    assert channel_label in prompts[0] and '1.0.8-beta.2' in prompts[0]
+    if accept:
+        install = control.get_nowait()
+        assert install.action == 'update_install' and install.key['candidate_id'] == 'offer'
+    assert control.empty()
