@@ -624,3 +624,63 @@ def test_evict_and_reconcile_rollback_preserves_db_and_import_changes(store):
         store._import_changes = None
         db.execute('DROP TRIGGER fail_member_del')
         db.commit()
+
+
+def test_legacy_schema_migrates_20261211_group_columns_and_persists(store, tmp_path):
+    legacy_path = tmp_path / 'legacy_20261211.sqlite3'
+    raw = sqlite3.connect(legacy_path)
+    try:
+        raw.executescript('''
+            CREATE TABLE groups(
+                bot_hash TEXT NOT NULL, group_openid TEXT NOT NULL,
+                joined_at TEXT, member_role TEXT, allow_proactive_msg INTEGER,
+                recv_msg_setting TEXT, last_seen_at INTEGER NOT NULL,
+                state TEXT NOT NULL, members_state TEXT NOT NULL,
+                updated_at INTEGER NOT NULL, verified_at INTEGER,
+                PRIMARY KEY(bot_hash, group_openid));
+            CREATE TABLE members(
+                bot_hash TEXT NOT NULL, group_openid TEXT NOT NULL,
+                member_openid TEXT NOT NULL, username TEXT, member_role TEXT,
+                bot INTEGER, joined_at TEXT, union_openid TEXT,
+                updated_at INTEGER NOT NULL, source TEXT,
+                PRIMARY KEY(bot_hash, group_openid, member_openid));
+            CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+        ''')
+        raw.commit()
+    finally:
+        raw.close()
+
+    upgraded = store.open_db(legacy_path)
+    cols = {row[1] for row in upgraded.execute('PRAGMA table_info(groups)')}
+    for expected_col in (
+        'union_group_openid', 'admin_permissions', 'bot_state_updated_at',
+        'proactive_msg_updated_at', 'group_name', 'group_finger_memo',
+        'group_class_text', 'group_tags', 'group_member_num',
+        'owner_openid', 'owner_union_openid', 'info_updated_at',
+    ):
+        assert expected_col in cols
+
+    store.touch_group(
+        _BOT,
+        'g_migrated',
+        allow_proactive_msg=False,
+        proactive_msg_updated_at=1796119332,
+        admin_permissions='{"remove_member": true}',
+        bot_state_updated_at=1796119332,
+        group_name='读书分享会',
+        group_member_num=256,
+        owner_openid='owner-1',
+        owner_union_openid='u-owner-1',
+        info_updated_at=1796119333,
+    )
+    store.close_db()
+    store.open_db(legacy_path)
+    row = store.get_group(_BOT, 'g_migrated')
+    assert row['allow_proactive_msg'] == 0
+    assert row['proactive_msg_updated_at'] == 1796119332
+    assert row['admin_permissions'] == '{"remove_member": true}'
+    assert row['group_name'] == '读书分享会'
+    assert row['group_member_num'] == 256
+    assert row['owner_openid'] == 'owner-1'
+    assert row['owner_union_openid'] == 'u-owner-1'
+    assert row['info_updated_at'] == 1796119333

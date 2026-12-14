@@ -271,8 +271,15 @@ def _handle_qq_bot_membership(target_event, plugin_event_bot_hash):
     event_data = target_event.sdk_event.payload.data.d
     operator_openid = str(event_data.get('op_member_openid', ''))
     flag_increase = target_event.sdk_event.payload.data.t == 'GROUP_ADD_ROBOT'
+    union_group_openid = event_data.get('union_group_openid', None)
+    union_group_clean = (
+        union_group_openid.strip()
+        if isinstance(union_group_openid, str) and union_group_openid.strip() != ''
+        else None
+    )
     if flag_increase and event_data.get('group_openid'):
-        _common.qqStore.touch_group(plugin_event_bot_hash, str(event_data['group_openid']))
+        group_fields = {'union_group_openid': union_group_clean} if union_group_clean is not None else {}
+        _common.qqStore.touch_group(plugin_event_bot_hash, str(event_data['group_openid']), **group_fields)
         _common._clear_qq_group_suspect_state(plugin_event_bot_hash, event_data['group_openid'])
         _common._clear_qq_group_backoff_for_group(plugin_event_bot_hash, event_data['group_openid'])
     if not flag_increase:
@@ -289,6 +296,8 @@ def _handle_qq_bot_membership(target_event, plugin_event_bot_hash):
         target_event.base_info['self_id'],
         'invite' if flag_increase else 'kick_me'
     )
+    if union_group_clean is not None:
+        target_event.data.extend['union_group_openid'] = union_group_clean
     return event_data
 
 
@@ -297,6 +306,18 @@ def _handle_qq_member_change(target_event, plugin_event_bot_hash):
     member_openid = str(event_data.get('member_openid', ''))
     flag_increase = target_event.sdk_event.payload.data.t == 'GROUP_MEMBER_ADD'
     tmp_group_openid = event_data.get('group_openid', None)
+    union_group_openid = event_data.get('union_group_openid', None)
+    union_group_clean = (
+        union_group_openid.strip()
+        if isinstance(union_group_openid, str) and union_group_openid.strip() != ''
+        else None
+    )
+    if tmp_group_openid is not None and str(tmp_group_openid) != '' and union_group_clean is not None:
+        _common.qqStore.touch_group(
+            plugin_event_bot_hash,
+            str(tmp_group_openid),
+            union_group_openid=union_group_clean
+        )
     if flag_increase:
         # Tier 1(1 QPM):入群事件只带 member_openid,先占位登记
         # (username=None 标记待补全),再后台调单成员接口补全。
@@ -333,7 +354,277 @@ def _handle_qq_member_change(target_event, plugin_event_bot_hash):
         member_openid,
         'approve' if flag_increase else 'leave'
     )
+    if union_group_clean is not None:
+        target_event.data.extend['union_group_openid'] = union_group_clean
     return event_data
+
+
+@_common._restore_qqguildv2_metadata
+def _handle_qq_member_role_change(target_event, event_data, plugin_event_bot_hash):
+    """处理 2026-12-11 GROUP_MEMBER_ROLE_CHANGE：同步角色/权限/被动档位并投递 group_admin。"""
+    if not isinstance(event_data, dict):
+        return event_data
+    group_openid = event_data.get('group_openid', None)
+    member_openid = event_data.get('member_openid', None)
+    member_role = event_data.get('member_role', None)
+    if (
+        group_openid is None or str(group_openid) == ''
+        or member_openid is None or str(member_openid) == ''
+        or member_role not in ('member', 'admin', 'owner')
+    ):
+        return event_data
+    gid = str(group_openid)
+    mid = str(member_openid)
+    op_raw = event_data.get('op_member_openid', None)
+    operator_id = None if op_raw is None or str(op_raw) == '' else str(op_raw)
+    bot_hash_str = str(plugin_event_bot_hash)
+    parsed_perms = _common._normalize_qq_admin_permissions(event_data.get('admin_permissions', None))
+    with _common.sdkSubSelfOpenInfoLock:
+        self_openid = _common.sdkSubSelfOpenInfo.get(bot_hash_str, None)
+    if self_openid is not None and str(self_openid) != '':
+        is_self = (mid == str(self_openid))
+    elif parsed_perms:
+        # 仅机器人自身角色变更携带非空管理员权限快照，顺带零请求记住自身 openid。
+        is_self = True
+        _common._record_qq_bot_self_open_id(
+            bot_hash_str,
+            mid,
+            appid=target_event.sdk_event.base_info['self_id'],
+            group_openid=gid,
+            source='event',
+        )
+    else:
+        is_self = None
+    _common._register_qq_user_info(
+        bot_hash_str,
+        {'member_openid': mid, 'member_role': member_role},
+        role=member_role,
+        chat_type='qq_group',
+        chat_id=gid,
+        source='event',
+    )
+    observed_at = _common._parse_qq_message_timestamp(event_data.get('timestamp', None), default=0) or None
+    if is_self is True:
+        _common._sync_qq_group_bot_state(
+            bot_hash_str,
+            gid,
+            member_role=member_role,
+            admin_permissions=event_data.get('admin_permissions', None) if parsed_perms else None,
+            observed_at=observed_at,
+            update_passive_limit=True,
+            allow_empty_permissions=(member_role == 'member'),
+        )
+    elif is_self is None:
+        # 未知是否为自身时先作废 6 小时被动档位缓存，避免沿用旧档位。
+        with _common.sdkGroupPassiveLimitLock:
+            _common.sdkGroupPassiveLimitInfo.pop((bot_hash_str, gid), None)
+    target_event.active = True
+    target_event.plugin_info['func_type'] = 'group_admin'
+    target_event.data = target_event.group_admin(gid, mid)
+    target_event.data.action = 'set' if member_role in ('admin', 'owner') else 'unset'
+    target_event.data.operator_id = operator_id
+    target_event.data.extend = {
+        'flag_from_qq': True,
+        'flag_from_direct': False,
+        'group_id': gid,
+        'operator_id': operator_id,
+        'timestamp': event_data.get('timestamp', None),
+        'member_role': member_role,
+        'previous_member_role': event_data.get('previous_member_role', None),
+        'admin_permissions': (
+            parsed_perms
+            if parsed_perms is not None and (len(parsed_perms) > 0 or member_role == 'member')
+            else ({} if member_role == 'member' else None)
+        ),
+        'raw_admin_permissions': _common.copy.deepcopy(event_data.get('admin_permissions', None)),
+        'is_self': is_self,
+    }
+    return event_data
+
+
+@_common._restore_qqguildv2_metadata
+def _resolve_qq_interaction_scene(event_data, resolved=None):
+    scene = event_data.get('scene', None)
+    if scene not in ['group', 'c2c', 'guild']:
+        chat_type = event_data.get('chat_type', None)
+        if chat_type == 1:
+            scene = 'group'
+        elif chat_type == 2:
+            scene = 'c2c'
+        elif chat_type == 0 or event_data.get('channel_id', None):
+            scene = 'guild'
+        elif event_data.get('group_openid', None):
+            scene = 'group'
+        elif event_data.get('user_openid', None):
+            scene = 'c2c'
+    user_id, group_id, host_id, chat_type, chat_id = None, None, None, None, None
+    if scene == 'group':
+        user_id = event_data.get('group_member_openid', None)
+        group_id = event_data.get('group_openid', None)
+        chat_type, chat_id = 'qq_group', group_id
+    elif scene == 'c2c':
+        user_id = event_data.get('user_openid', None)
+        chat_type, chat_id = 'qq_private', user_id
+    elif scene == 'guild':
+        if isinstance(resolved, dict):
+            user_id = resolved.get('user_id', None)
+        group_id = event_data.get('channel_id', None)
+        host_id = event_data.get('guild_id', None)
+        chat_type, chat_id = 'guild_channel', group_id
+    return scene, user_id, group_id, host_id, chat_type, chat_id
+
+
+@_common._restore_qqguildv2_metadata
+def _set_qq_platform_event(target_event, event_type, event_data, extra_extend=None):
+    """将无专属 OlivOS 标准事件映射的平台事件统一推送为 platform_event。"""
+    data_dict = event_data if isinstance(event_data, dict) else {}
+
+    def _clean_id(value):
+        if value is None:
+            return None
+        text = str(value).strip()
+        return text if text != '' else None
+
+    def _first_id(*values):
+        for val in values:
+            cleaned = _clean_id(val)
+            if cleaned is not None:
+                return cleaned
+        return None
+
+    group_id = None
+    host_id = None
+    user_id = None
+    operator_id = None
+    flag_from_qq = False
+    flag_from_direct = False
+
+    if event_type in (
+        'GROUP_BOT_PROACTIVE_MSG_CHANGE',
+        'GROUP_BOT_RECV_SCOPE_CHANGE',
+        'GROUP_BOT_PERMISSION_CHANGE',
+    ):
+        group_id = _clean_id(data_dict.get('group_openid', None))
+        user_id = _clean_id(data_dict.get('bot_openid', None))
+        operator_id = _clean_id(data_dict.get('op_member_openid', None))
+        flag_from_qq = True
+    elif event_type in ('GROUP_MSG_RECEIVE', 'GROUP_MSG_REJECT'):
+        group_id = _clean_id(data_dict.get('group_openid', None))
+        operator_id = _clean_id(data_dict.get('op_member_openid', None))
+        user_id = operator_id
+        flag_from_qq = True
+    elif event_type in ('C2C_MSG_RECEIVE', 'C2C_MSG_REJECT', 'FRIEND_DEL'):
+        user_id = _first_id(data_dict.get('openid', None), data_dict.get('user_openid', None))
+        flag_from_qq = True
+        flag_from_direct = True
+    elif event_type == 'INTERACTION_CREATE':
+        _, _, resolved = _common._get_qq_interaction_info(data_dict)
+        scene, u_id, g_id, h_id, _, _ = _common._resolve_qq_interaction_scene(data_dict, resolved=resolved)
+        user_id = _clean_id(u_id)
+        group_id = _clean_id(g_id)
+        host_id = _clean_id(h_id)
+        flag_from_qq = scene in ('group', 'c2c')
+        flag_from_direct = scene == 'c2c'
+    elif event_type in ('GUILD_CREATE', 'GUILD_UPDATE', 'GUILD_DELETE'):
+        host_id = _first_id(data_dict.get('id', None), data_dict.get('guild_id', None))
+        user_id = _clean_id(data_dict.get('owner_id', None))
+        operator_id = _clean_id(data_dict.get('op_user_id', None))
+    elif event_type in ('CHANNEL_CREATE', 'CHANNEL_UPDATE', 'CHANNEL_DELETE'):
+        host_id = _clean_id(data_dict.get('guild_id', None))
+        group_id = _first_id(data_dict.get('id', None), data_dict.get('channel_id', None))
+        user_id = _clean_id(data_dict.get('owner_id', None))
+        operator_id = _clean_id(data_dict.get('op_user_id', None))
+    else:
+        host_id = _clean_id(data_dict.get('guild_id', None))
+        group_id = _first_id(data_dict.get('group_openid', None), data_dict.get('channel_id', None))
+        user_obj = data_dict.get('user', None)
+        author_obj = data_dict.get('author', None)
+        user_id = _first_id(
+            data_dict.get('user_id', None),
+            data_dict.get('openid', None),
+            data_dict.get('user_openid', None),
+            data_dict.get('member_openid', None),
+            data_dict.get('author_id', None),
+            user_obj.get('id', None) if isinstance(user_obj, dict) else None,
+            author_obj.get('id', None) if isinstance(author_obj, dict) else None,
+        )
+        operator_id = _first_id(
+            data_dict.get('op_member_openid', None),
+            data_dict.get('op_user_id', None),
+        )
+        flag_from_qq = _clean_id(data_dict.get('group_openid', None)) is not None
+
+    target_event.active = True
+    target_event.plugin_info['func_type'] = 'platform_event'
+    target_event.data = target_event.platform_event(
+        str(event_type),
+        raw_data=_common.copy.deepcopy(data_dict),
+        group_id=group_id,
+        host_id=host_id,
+        user_id=user_id,
+        operator_id=operator_id,
+    )
+    extend = {
+        'flag_from_qq': flag_from_qq,
+        'flag_from_direct': flag_from_direct,
+        'qq_event_type': str(event_type),
+    }
+    if group_id is not None:
+        extend['group_id'] = group_id
+    if host_id is not None:
+        extend['host_group_id'] = host_id
+    if operator_id is not None:
+        extend['operator_id'] = operator_id
+    if isinstance(extra_extend, dict):
+        extend.update(extra_extend)
+    target_event.data.extend = extend
+
+
+@_common._restore_qqguildv2_metadata
+def _handle_qq_bot_state_change_event(target_event, event_type, event_data, plugin_event_bot_hash):
+    """处理 2026-12-11 的 3 类机器人状态/权限变更事件：同步本地缓存并推送 platform_event。"""
+    _common._record_unhandled_qq_event(
+        plugin_event_bot_hash,
+        event_type,
+        target_event.sdk_event.payload.data.id,
+        event_data
+    )
+    data_dict = event_data if isinstance(event_data, dict) else {}
+    group_openid = data_dict.get('group_openid', None)
+    observed_at = _common._parse_qq_message_timestamp(data_dict.get('timestamp', None), default=0) or None
+    extra_extend = {
+        'bot_openid': data_dict.get('bot_openid', None),
+        'timestamp': data_dict.get('timestamp', None),
+    }
+    if event_type == 'GROUP_BOT_PROACTIVE_MSG_CHANGE':
+        extra_extend['allow_proactive_msg'] = data_dict.get('allow_proactive_msg', None)
+        extra_extend['previous_allow_proactive_msg'] = data_dict.get('previous_allow_proactive_msg', None)
+    elif event_type == 'GROUP_BOT_RECV_SCOPE_CHANGE':
+        recv_setting = data_dict.get('recv_msg_setting', None)
+        if group_openid is not None and str(group_openid) != '':
+            _common._sync_qq_group_bot_state(
+                plugin_event_bot_hash,
+                group_openid,
+                recv_msg_setting=recv_setting,
+                observed_at=observed_at,
+                update_passive_limit=False,
+            )
+        extra_extend['recv_msg_setting'] = recv_setting
+        extra_extend['previous_recv_msg_setting'] = data_dict.get('previous_recv_msg_setting', None)
+    elif event_type == 'GROUP_BOT_PERMISSION_CHANGE':
+        raw_changes = data_dict.get('changes', None)
+        parsed_delta = _common._normalize_qq_admin_permissions(raw_changes)
+        if group_openid is not None and str(group_openid) != '':
+            _common._sync_qq_group_bot_state(
+                plugin_event_bot_hash,
+                group_openid,
+                admin_permission_changes=raw_changes,
+                observed_at=observed_at,
+                update_passive_limit=False,
+            )
+        extra_extend['changes'] = _common.copy.deepcopy(raw_changes)
+        extra_extend['admin_permissions_delta'] = parsed_delta
+    _common._set_qq_platform_event(target_event, event_type, data_dict, extra_extend=extra_extend)
 
 
 def _handle_qq_join_request(target_event, event_data, plugin_event_bot_hash):
@@ -917,32 +1208,10 @@ def _handle_guild_private_recall(target_event, event_data):
 
 def _handle_interaction_button(target_event, event_data, interaction_id, resolved, ack_scheduled, observation):
     # 回调按钮走独立通知,不把 button_data 当成普通消息或指令解析。
-    scene = event_data.get('scene', None)
-    if scene not in ['group', 'c2c', 'guild']:
-        chat_type = event_data.get('chat_type', None)
-        if chat_type == 1:
-            scene = 'group'
-        elif chat_type == 2:
-            scene = 'c2c'
-        elif chat_type == 0 or event_data.get('channel_id', None):
-            scene = 'guild'
-        elif event_data.get('group_openid', None):
-            scene = 'group'
-        elif event_data.get('user_openid', None):
-            scene = 'c2c'
-    user_id, group_id, host_id, chat_type, chat_id = None, None, None, None, None
-    if scene == 'group':
-        user_id = event_data.get('group_member_openid', None)
-        group_id = event_data.get('group_openid', None)
-        chat_type, chat_id = 'qq_group', group_id
-    elif scene == 'c2c':
-        user_id = event_data.get('user_openid', None)
-        chat_type, chat_id = 'qq_private', user_id
-    elif scene == 'guild':
-        user_id = resolved.get('user_id', None)
-        group_id = event_data.get('channel_id', None)
-        host_id = event_data.get('guild_id', None)
-        chat_type, chat_id = 'guild_channel', group_id
+    scene, user_id, group_id, host_id, chat_type, chat_id = _common._resolve_qq_interaction_scene(
+        event_data,
+        resolved=resolved,
+    )
     target_event.active = True
     target_event.plugin_info['func_type'] = 'button_click'
     target_event.data = target_event.button_click(
@@ -1017,9 +1286,24 @@ def get_Event_from_SDK(target_event):
                     ),
                     [(_common.modelName, 'default')]
                 )
+    if isinstance(event_data, dict):
+        bot_openid = event_data.get('bot_openid', None)
+        if isinstance(bot_openid, str) and bot_openid.strip() != '':
+            _common._record_qq_bot_self_open_id(
+                plugin_event_bot_hash,
+                bot_openid,
+                appid=target_event.sdk_event.base_info['self_id'],
+                group_openid=event_data.get('group_openid', None),
+                source='event',
+            )
     if (isinstance(event_data, dict) and event_data.get('group_openid')
-            and event_type not in ('GROUP_AT_MESSAGE_CREATE', 'GROUP_MESSAGE_CREATE',
-                                   'GROUP_DEL_ROBOT', 'INTERACTION_CREATE')):
+            and event_type not in (
+                'GROUP_AT_MESSAGE_CREATE', 'GROUP_MESSAGE_CREATE',
+                'GROUP_DEL_ROBOT', 'INTERACTION_CREATE',
+                'GROUP_BOT_PROACTIVE_MSG_CHANGE',
+                'GROUP_BOT_RECV_SCOPE_CHANGE',
+                'GROUP_BOT_PERMISSION_CHANGE',
+            )):
         _common._get_qq_group_self_open_id(
             plugin_event_bot_hash, event_data['group_openid'],
             _common.bot_info_T(
@@ -1028,6 +1312,14 @@ def get_Event_from_SDK(target_event):
                 model=target_event.platform.get('model', 'default')
             )
         )
+    if (
+        event_type == 'READY'
+        and isinstance(event_data, dict)
+        and isinstance(event_data.get('user', None), dict)
+        and 'id' in event_data['user']
+        and 'username' in event_data['user']
+    ):
+        _common.sdkSelfInfo[plugin_event_bot_hash] = event_data['user']
     if plugin_event_bot_hash not in _common.sdkSelfInfo:
         tmp_bot_info = _common.bot_info_T(
             target_event.sdk_event.base_info['self_id'],
@@ -1053,13 +1345,27 @@ def get_Event_from_SDK(target_event):
     ):
         _common.sdkSubSelfInfo[plugin_event_bot_hash] = str(_common.sdkSelfInfo[plugin_event_bot_hash]['id'])
     if target_event.sdk_event.payload.data.t == 'READY':
-        target_event.active = False
-        if (
-            type(target_event.sdk_event.payload.data.d) is dict
-            and 'user' in target_event.sdk_event.payload.data.d
-            and type(target_event.sdk_event.payload.data.d['user']) is dict
-        ):
-            _common.sdkSelfInfo[plugin_event_bot_hash] = target_event.sdk_event.payload.data.d['user']
+        ready_data = event_data if isinstance(event_data, dict) else {}
+        target_event.active = True
+        target_event.plugin_info['func_type'] = 'lifecycle'
+        target_event.data = target_event.lifecycle(action='connect')
+        target_event.data.extend = {
+            'flag_from_qq': False,
+            'flag_from_direct': False,
+            'session_id': ready_data.get('session_id', None),
+            'user': _common.copy.deepcopy(ready_data.get('user', None)),
+            'shard': _common.copy.deepcopy(ready_data.get('shard', None)),
+            'version': ready_data.get('version', None),
+        }
+    elif target_event.sdk_event.payload.data.t == 'RESUMED':
+        target_event.active = True
+        target_event.plugin_info['func_type'] = 'lifecycle'
+        target_event.data = target_event.lifecycle(action='resume')
+        target_event.data.extend = {
+            'flag_from_qq': False,
+            'flag_from_direct': False,
+            'raw_data': _common.copy.deepcopy(event_data),
+        }
     elif target_event.sdk_event.payload.data.t in [
         'GROUP_ADD_ROBOT',
         'GROUP_DEL_ROBOT'
@@ -1070,6 +1376,8 @@ def get_Event_from_SDK(target_event):
         'GROUP_MEMBER_REMOVE'
     ]:
         event_data = _common._handle_qq_member_change(target_event, plugin_event_bot_hash)
+    elif target_event.sdk_event.payload.data.t == 'GROUP_MEMBER_ROLE_CHANGE':
+        event_data = _common._handle_qq_member_role_change(target_event, event_data, plugin_event_bot_hash)
     elif target_event.sdk_event.payload.data.t == 'GROUP_JOIN_REQUEST':
         _common._handle_qq_join_request(target_event, event_data, plugin_event_bot_hash)
     elif target_event.sdk_event.payload.data.t == 'FRIEND_ADD':
@@ -1113,15 +1421,50 @@ def get_Event_from_SDK(target_event):
                 target_event.sdk_event.payload.data.id,
                 event_data
             )
+            if (
+                isinstance(event_data, dict)
+                and interaction_id is not None
+                and interaction_type is not None
+                and interaction_type != 11
+            ):
+                scene, _, _, _, chat_type, chat_id = _common._resolve_qq_interaction_scene(
+                    event_data,
+                    resolved=resolved,
+                )
+                _common._set_qq_platform_event(
+                    target_event,
+                    'INTERACTION_CREATE',
+                    event_data,
+                    extra_extend={
+                        'scene': scene,
+                        'chat_type': chat_type,
+                        'chat_id': chat_id,
+                        'interaction_id': interaction_id,
+                        'interaction_type': interaction_type,
+                        'event_id': (payload_id or None) if scene in ('group', 'c2c') else interaction_id,
+                        'qq_auto_ack': ack_scheduled,
+                    },
+                )
+    elif target_event.sdk_event.payload.data.t in (
+        'GROUP_BOT_PROACTIVE_MSG_CHANGE',
+        'GROUP_BOT_RECV_SCOPE_CHANGE',
+        'GROUP_BOT_PERMISSION_CHANGE',
+    ):
+        _common._handle_qq_bot_state_change_event(
+            target_event,
+            event_type,
+            event_data,
+            plugin_event_bot_hash
+        )
     elif target_event.sdk_event.payload.data.t in _common.qqInternalEventTypes:
-        # 其余对不上 OlivOS 标准事件的平台事件:解析后留在 SDK 层环形缓存
-        target_event.active = False
+        # 其余平台事件：保留 SDK 层环形缓存的同时，以 platform_event 推送给外部插件。
         _common._record_unhandled_qq_event(
             plugin_event_bot_hash,
             target_event.sdk_event.payload.data.t,
             target_event.sdk_event.payload.data.id,
             event_data
         )
+        _common._set_qq_platform_event(target_event, event_type, event_data)
 
     event_id = target_event.sdk_event.payload.data.id
     if (

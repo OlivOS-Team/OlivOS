@@ -522,6 +522,13 @@ class Event(object):
                     ['namespace', self.data.namespace],
                     ['event', self.data.event]
                 ])
+            elif self.plugin_info['func_type'] == 'platform_event':
+                tmp_globalMetaTableTemp_patch = OlivOS.metadataAPI.getPairMapping([
+                    ['event_type', self.data.event_type],
+                    ['host_id', self.data.host_id],
+                    ['group_id', self.data.group_id],
+                    ['user_id', self.data.user_id]
+                ])
             if self.plugin_info['func_type'] in OlivOS.metadataAPI.eventLogMetaTable:
                 tmp_log_level = OlivOS.metadataAPI.eventLogMetaTable[self.plugin_info['func_type']]['level']
                 tmp_log_message = OlivOS.metadataAPI.getTextByMetaTableFormat(
@@ -634,6 +641,8 @@ class Event(object):
             self.group_id = group_id
             self.user_id = user_id
             self.action = 'unset'
+            self.operator_id = None
+            self.extend = {}
 
     class group_member_decrease(object):
         def __init__(self, group_id, operator_id, user_id, host_id=None, action='leave', flag_lazy=True):
@@ -729,10 +738,30 @@ class Event(object):
     class lifecycle(object):
         def __init__(self, action=None, flag_lazy=True):
             self.action = action
+            self.extend = {}
 
     class heartbeat(object):
         def __init__(self, interval, flag_lazy=True):
             self.interval = interval
+
+    class platform_event(object):
+        def __init__(
+            self,
+            event_type,
+            raw_data=None,
+            group_id=None,
+            host_id=None,
+            user_id=None,
+            operator_id=None,
+            flag_lazy=True
+        ):
+            self.event_type = event_type
+            self.raw_data = {} if raw_data is None else raw_data
+            self.group_id = group_id
+            self.host_id = host_id
+            self.user_id = user_id
+            self.operator_id = operator_id
+            self.extend = {}
 
     def getBotIDStr(self):
         tmp_self_data = self.platform['platform']
@@ -2037,6 +2066,15 @@ class Event(object):
         elif self.platform['sdk'] == 'milky':
             if self.platform['model'] in OlivOS.milkyAutoServerAPI.gCheckList:
                 res_data = OlivOS.milkySDK.event_action.get_group_notice(self, group_id)
+        elif self.platform['sdk'] == 'qqGuildv2_link':
+            tmp_host_id = getattr(self.data, 'host_id', None)
+            extend = getattr(self.data, 'extend', None)
+            flag_from_qq = bool(extend.get('flag_from_qq', False)) if isinstance(extend, dict) else False
+            if (
+                tmp_host_id is None
+                and (flag_from_qq or self.plugin_info.get('func_type') == 'fake_event')
+            ):
+                res_data = OlivOS.qqGuildv2SDK.event_action.get_qq_group_notice_standard(self, group_id)
         return res_data
 
     def get_group_notice(self, group_id: 'str|int', flag_log: bool = True, remote: bool = False):
@@ -2909,11 +2947,14 @@ class Event(object):
             # get_group_info 获取的是频道详情，使用 group_id（channel_id）
             res_data = OlivOS.kaiheilaSDK.event_action.get_group_info(self, group_id)
         elif self.platform['sdk'] == 'qqGuildv2_link':
-            # QQ 频道中 group_id 是子频道 ID，只有频道消息能可靠提供所属 guild_id。
+            # QQ 频道中 group_id 是子频道 ID，只有频道消息能可靠提供所属 guild_id；
+            # QQ 群无 host_id，走 GET /v2/groups/{group_openid}/info。
             tmp_host_id = host_id
             if tmp_host_id is None and hasattr(self.data, 'host_id'):
                 tmp_host_id = self.data.host_id
-            event_type = getattr(self.data, 'extend', {}).get('qq_event_type')
+            extend = getattr(self.data, 'extend', None)
+            event_type = extend.get('qq_event_type') if isinstance(extend, dict) else None
+            flag_from_qq = bool(extend.get('flag_from_qq', False)) if isinstance(extend, dict) else False
             if event_type in ['GUILD_MEMBER_ADD', 'GUILD_MEMBER_REMOVE']:
                 res_data = OlivOS.qqGuildv2SDK.event_action.get_guild_info_standard(self, group_id)
             elif (
@@ -2921,6 +2962,13 @@ class Event(object):
                 and tmp_host_id is not None
             ):
                 res_data = OlivOS.qqGuildv2SDK.event_action.get_channel_info_standard(self, group_id)
+            elif (
+                tmp_host_id is None
+                and (flag_from_qq or self.plugin_info.get('func_type') == 'fake_event')
+            ):
+                res_data = OlivOS.qqGuildv2SDK.event_action.get_qq_group_info_standard(
+                    self, group_id, no_cache=no_cache
+                )
         elif self.platform['sdk'] == 'telegram_poll':
             res_data = OlivOS.telegramSDK.event_action.get_group_info(self, group_id)
         elif self.platform['sdk'] == 'milky':

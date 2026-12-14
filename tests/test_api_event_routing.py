@@ -410,3 +410,28 @@ def test_unsupported_platform_does_not_cross_dispatch_management_actions(case_na
     event.set_group_kick(7, 42)
     event.set_group_card(7, 42, 'card')
     assert called_stubs(action_stubs) == []
+
+
+@pytest.mark.parametrize('method,expected_action', [
+    ('get_group_info', 'get_qq_group_info_standard'),
+    ('get_group_notice', 'get_qq_group_notice_standard'),
+])
+@pytest.mark.parametrize('event_data,expected_hit', [
+    ({'host_id': None, 'extend': {'flag_from_qq': True, 'qq_event_type': 'GROUP_AT_MESSAGE_CREATE'}}, True),
+    ({'host_id': None, 'extend': {}}, True),
+    ({'host_id': 9, 'extend': {'flag_from_qq': False, 'qq_event_type': 'MESSAGE_CREATE'}}, False),
+])
+def test_qqguildv2_qq_group_info_and_notice_routing(
+    method, expected_action, event_data, expected_hit, action_stubs, monkeypatch
+):
+    '''QQ 群上下文和 fake_event 应命中 QQ 群资料/群公告标准接口，频道消息不误路由。'''
+
+    event = make_event(PLATFORM_CASE_MAP['qqGuildv2'], monkeypatch=monkeypatch, data=event_data)
+    getattr(event, method)(7)
+    calls = called_stubs(action_stubs)
+    if expected_hit:
+        assert calls == [('qqGuildv2SDK', expected_action)]
+    elif method == 'get_group_info':
+        assert calls == [('qqGuildv2SDK', 'get_channel_info_standard')]
+    else:
+        assert calls == []

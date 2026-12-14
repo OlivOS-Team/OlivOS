@@ -245,3 +245,86 @@ def test_msgid_cache_survives_more_than_five_minutes(bot):
         item['created_at'] = time.monotonic() - 601.0
         item['updated_at'] = item['created_at']
     assert common.get_msgid(key, max_seq=5) == 2
+
+
+def test_member_role_change_updates_passive_limit_immediately(bot, monkeypatch):
+    monkeypatch.setattr(common, 'sdkSubSelfOpenInfo', {str(bot.hash): 'bot-self'})
+    common.sdkGroupPassiveLimitInfo[(str(bot.hash), 'group')] = {
+        'limit': 5, 'member_role': 'member', 'cached_at': time.monotonic()
+    }
+    promoted = message_event(bot, 'GROUP_MEMBER_ROLE_CHANGE', {
+        'group_openid': 'group',
+        'member_openid': 'bot-self',
+        'op_member_openid': 'owner-1',
+        'member_role': 'admin',
+        'previous_member_role': 'member',
+        'admin_permissions': [{'permission': 'remove_member', 'group_authorized': True}],
+    })
+    assert promoted.active and promoted.plugin_info['func_type'] == 'group_admin'
+    assert promoted.data.action == 'set'
+    assert common._get_qq_group_passive_limit(bot.hash, 'group', bot) == 50
+
+    # 其他成员角色变更不影响机器人自身档位。
+    other = message_event(bot, 'GROUP_MEMBER_ROLE_CHANGE', {
+        'group_openid': 'group',
+        'member_openid': 'other-member',
+        'op_member_openid': 'owner-1',
+        'member_role': 'member',
+        'previous_member_role': 'admin',
+    })
+    assert other.active and other.data.extend['is_self'] is False
+    assert common._get_qq_group_passive_limit(bot.hash, 'group', bot) == 50
+
+    # 机器人自身被取消管理员：立刻回落到 5 次。
+    demoted = message_event(bot, 'GROUP_MEMBER_ROLE_CHANGE', {
+        'group_openid': 'group',
+        'member_openid': 'bot-self',
+        'op_member_openid': 'owner-1',
+        'member_role': 'member',
+        'previous_member_role': 'admin',
+    })
+    assert demoted.active and demoted.data.action == 'unset'
+    assert common._get_qq_group_passive_limit(bot.hash, 'group', bot) == 5
+
+
+def test_passive_limit_hydrates_from_fresh_sqlite_role_without_http(bot, monkeypatch):
+    now = int(time.time())
+    common._sync_qq_group_bot_state(
+        bot.hash, 'group-sqlite', member_role='admin', observed_at=now, update_passive_limit=False
+    )
+    common.sdkGroupPassiveLimitInfo.clear()
+    forbidden = Mock(side_effect=AssertionError('fresh sqlite role must not call bot_state'))
+    monkeypatch.setattr(common, '_do_qq_group_api_request', forbidden)
+    assert common._get_qq_group_passive_limit(bot.hash, 'group-sqlite', bot) == 50
+    forbidden.assert_not_called()
+
+    # 超过 6 小时 TTL 后必须重新请求 bot_state。
+    common.sdkGroupPassiveLimitInfo.clear()
+    common.qqStore.upsert_group(
+        str(bot.hash), 'group-sqlite',
+        bot_state_updated_at=now - int(_policy.sdkGroupPassiveLimitTTL) - 10
+    )
+    calls = []
+
+    def fake_request(bot_info, api_obj, req_type, op_key, wait=False):
+        calls.append(op_key)
+        return {'active': True, 'response': {'member_role': 'member'}, 'denied': False}
+
+    monkeypatch.setattr(common, '_do_qq_group_api_request', fake_request)
+    assert common._get_qq_group_passive_limit(bot.hash, 'group-sqlite', bot) == 5
+    assert calls == ['group_bot_state']
+
+
+def test_group_del_robot_clears_passive_pool_and_limit_cache(bot):
+    now = time.monotonic()
+    common._qq_passive_pool.add(str(bot.hash), 'qq_group', 'group', 'm-del', 'u1', now + 3600, now)
+    common.sdkGroupPassiveLimitInfo[(str(bot.hash), 'group')] = {
+        'limit': 50, 'member_role': 'admin', 'cached_at': now
+    }
+    event = message_event(bot, 'GROUP_DEL_ROBOT', {
+        'group_openid': 'group',
+        'op_member_openid': 'owner-1',
+    })
+    assert event.active
+    assert common._qq_passive_pool.origin(str(bot.hash), 'm-del', now) is None
+    assert (str(bot.hash), 'group') not in common.sdkGroupPassiveLimitInfo

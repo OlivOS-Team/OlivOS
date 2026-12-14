@@ -177,8 +177,9 @@ qqRecallEventTypes = {
     'PUBLIC_MESSAGE_DELETE',
     'DIRECT_MESSAGE_DELETE'
 }
-# 对不上 OlivOS 标准事件的平台事件:在 SDK 层解析并记录
-# (event_action.get_unhandled_events 可查); INTERACTION_CREATE 的按钮另行投递。
+# 对不上 OlivOS 标准事件的平台事件:在 SDK 层记录环形缓存
+# (event_action.get_unhandled_events 可查)，同时推送为 platform_event 供插件获取；
+# INTERACTION_CREATE 的按钮另行投递为 button_click。
 qqInternalEventTypes = {
     'GUILD_CREATE', 'GUILD_UPDATE', 'GUILD_DELETE',
     'CHANNEL_CREATE', 'CHANNEL_UPDATE', 'CHANNEL_DELETE',
@@ -188,6 +189,9 @@ qqInternalEventTypes = {
     'INTERACTION_CREATE',
     'FRIEND_DEL', 'C2C_MSG_REJECT', 'C2C_MSG_RECEIVE',
     'GROUP_MSG_REJECT', 'GROUP_MSG_RECEIVE',
+    'GROUP_BOT_PROACTIVE_MSG_CHANGE',
+    'GROUP_BOT_RECV_SCOPE_CHANGE',
+    'GROUP_BOT_PERMISSION_CHANGE',
     'SUBSCRIBE_MESSAGE_STATUS',
     'FORUM_THREAD_CREATE', 'FORUM_THREAD_UPDATE', 'FORUM_THREAD_DELETE',
     'FORUM_POST_CREATE', 'FORUM_POST_DELETE',
@@ -210,8 +214,10 @@ qqDispatchEventTypes = (
         'GROUP_DEL_ROBOT',
         'GROUP_MEMBER_ADD',
         'GROUP_MEMBER_REMOVE',
+        'GROUP_MEMBER_ROLE_CHANGE',
         'GROUP_JOIN_REQUEST',
-        'READY'
+        'READY',
+        'RESUMED'
     }
 )
 qqEventReplyTypes = {
@@ -1074,6 +1080,8 @@ class _QQPassiveRoute:
 
     def _get_candidates(self):
         if self.candidates is None:
+            if not self.allow_ungranted_pool:
+                _hydrate_qq_pool_permission(self.bot_hash, self.chat_type, self.chat_id)
             with sdkMsgidinfoLock:
                 if self.chat_type == 'qq_private' and not _qq_friend_events.get(
                     (self.bot_hash, self.chat_id), (0, True)
@@ -1762,6 +1770,92 @@ class inde_interface(OlivOS.API.inde_interface_T):
             flag_log=flag_log
         )
 
+    def get_qq_group_info(
+        self,
+        group_openid,
+        flag_log=True,
+        remote=False
+    ):
+        return self._call_qq_group_api(
+            'get_qq_group_info',
+            (group_openid,),
+            flag_log=flag_log,
+            remote=remote
+        )
+
+    def get_qq_group_announces(
+        self,
+        group_openid,
+        cursor=None,
+        limit=None,
+        flag_log=True,
+        remote=False
+    ):
+        return self._call_qq_group_api(
+            'get_qq_group_announces',
+            (group_openid,),
+            {'cursor': cursor, 'limit': limit},
+            flag_log=flag_log,
+            remote=remote
+        )
+
+    def get_qq_group_bot_state(
+        self,
+        group_openid,
+        flag_log=True,
+        remote=False
+    ):
+        return self._call_qq_group_api(
+            'get_qq_group_bot_state',
+            (group_openid,),
+            flag_log=flag_log,
+            remote=remote
+        )
+
+    def get_qq_group_bot_state_cache(
+        self,
+        group_openid,
+        flag_log=False,
+        remote=False
+    ):
+        """只读本地群机器人状态缓存（角色、主动推送开关、接收范围、管理员权限项），不发起网络请求。"""
+        return self._call_qq_group_api(
+            'get_qq_group_bot_state_cache',
+            (group_openid,),
+            flag_log=flag_log,
+            remote=remote
+        )
+
+    def has_qq_group_admin_permission(
+        self,
+        group_openid,
+        permission,
+        remote=False
+    ):
+        """从本地缓存检查指定管理员权限是否已获群主授权；未知返回 None，不发起网络请求。"""
+        if remote:
+            return None
+        return OlivOS.qqGuildv2SDK.event_action.has_qq_group_admin_permission(
+            self.event,
+            group_openid,
+            permission
+        )
+
+    def get_unhandled_events(
+        self,
+        limit=_policy.UNHANDLED_EVENT_QUERY_LIMIT,
+        flag_clear=False,
+        flag_log=False,
+        remote=False
+    ):
+        """查询当前 Bot 的未映射平台事件环形缓存（与 platform_event 推送并存）。"""
+        return self._call_qq_group_api(
+            'get_unhandled_events',
+            action_kwargs={'limit': limit, 'flag_clear': flag_clear},
+            flag_log=flag_log,
+            remote=remote
+        )
+
     def get_qq_group_join_request_list(
         self,
         group_openid,
@@ -2443,6 +2537,7 @@ _get_qq_author_name_cached = _user._get_qq_author_name_cached
 _read_qq_bot_self = _user._read_qq_bot_self
 _write_qq_bot_self = _user._write_qq_bot_self
 _set_qq_bot_self_open_id = _user._set_qq_bot_self_open_id
+_record_qq_bot_self_open_id = _user._record_qq_bot_self_open_id
 _get_qq_group_self_open_id = _user._get_qq_group_self_open_id
 init_qq_bot_self = _user.init_qq_bot_self
 _qq_nickname_usable = _user._qq_nickname_usable
@@ -2464,6 +2559,9 @@ _qq_group_member_cache_record = _groupsync._qq_group_member_cache_record
 _qq_group_member_cache_record_members = _groupsync._qq_group_member_cache_record_members
 _qq_group_member_cache_remove_member = _groupsync._qq_group_member_cache_remove_member
 _qq_group_member_cache_clear_group = _groupsync._qq_group_member_cache_clear_group
+_normalize_qq_admin_permissions = _groupsync._normalize_qq_admin_permissions
+_sync_qq_group_bot_state = _groupsync._sync_qq_group_bot_state
+_sync_qq_group_info = _groupsync._sync_qq_group_info
 _get_qq_group_member_cache_members = _groupsync._get_qq_group_member_cache_members
 _build_qq_group_member_list_result = _groupsync._build_qq_group_member_list_result
 _acquire_qq_group_api_rate = _groupsync._acquire_qq_group_api_rate
@@ -2519,6 +2617,10 @@ _ensure_qq_group_tier1_thread = _groupsync._ensure_qq_group_tier1_thread
 from . import qqGuildv2SDKEvents as _events  # noqa: E402
 _handle_qq_bot_membership = _events._handle_qq_bot_membership
 _handle_qq_member_change = _events._handle_qq_member_change
+_handle_qq_member_role_change = _events._handle_qq_member_role_change
+_resolve_qq_interaction_scene = _events._resolve_qq_interaction_scene
+_set_qq_platform_event = _events._set_qq_platform_event
+_handle_qq_bot_state_change_event = _events._handle_qq_bot_state_change_event
 _handle_qq_join_request = _events._handle_qq_join_request
 _handle_qq_friend_add = _events._handle_qq_friend_add
 _handle_qq_group_message = _events._handle_qq_group_message
@@ -2548,7 +2650,10 @@ from . import qqGuildv2SDKSend as _send  # noqa: E402
 _finish_qq_active_result = _send._finish_qq_active_result
 _qq_standard_group_fields = _send._qq_standard_group_fields
 _record_qq_pool_permission = _send._record_qq_pool_permission
+_hydrate_qq_pool_permission = _send._hydrate_qq_pool_permission
 _track_qq_pool_permission_event = _send._track_qq_pool_permission_event
+_classify_qq_recall_result = _send._classify_qq_recall_result
+_mark_qq_message_recalled = _send._mark_qq_message_recalled
 _register_qq_passive_origin = _send._register_qq_passive_origin
 _get_qq_passive_origin = _send._get_qq_passive_origin
 prune_qq_passive_pool = _send.prune_qq_passive_pool

@@ -257,6 +257,42 @@ def _set_qq_bot_self_open_id(bot_hash, openid):
 
 
 @_common._restore_qqguildv2_metadata
+def _record_qq_bot_self_open_id(bot_hash, openid, appid=None, group_openid=None, source='event'):
+    """记录事件或接口直接携带的机器人自身群 openid，避免额外发起 bot_state 探测。"""
+    if openid is None or str(openid).strip() == '':
+        return None
+    bot_hash = str(bot_hash)
+    openid = str(openid).strip()
+    with _common.sdkSubSelfOpenInfoLock:
+        already_cached = _common.sdkSubSelfOpenInfo.get(bot_hash) == openid
+        _common._set_qq_bot_self_open_id(bot_hash, openid)
+        if already_cached:
+            return openid
+    seeds = _common.qqStore.list_seed_groups(bot_hash)
+    if group_openid is not None and str(group_openid) != '':
+        gid = str(group_openid)
+        if gid not in seeds and len(seeds) < _common._policy.SELF_OPENID_SEED_LIMIT:
+            seeds.append(gid)
+    with _common.sdkSubSelfOpenInfoLock:
+        data = _common._read_qq_bot_self()
+        existing = data.get(bot_hash)
+        if not (isinstance(existing, dict) and existing.get('openid') == openid):
+            data[bot_hash] = {
+                'openid': openid,
+                'source': str(source),
+                'appid': '' if appid is None else str(appid),
+                'seed_groups': seeds,
+                'updated_at': int(_common.time.time())
+            }
+            try:
+                _common._write_qq_bot_self(data)
+            except OSError:
+                _common.traceback.print_exc()
+        _common._set_qq_bot_self_open_id(bot_hash, openid)
+    return openid
+
+
+@_common._restore_qqguildv2_metadata
 def _get_qq_group_self_open_id(bot_hash, group_openid, bot_info, now=None):
     bot_hash = str(bot_hash)
     api_bot_hash = None
@@ -768,8 +804,23 @@ class event_action_common(object):
         card = None
         if not no_cache and group_id is not None and str(group_id) != '':
             member_row = _common.qqStore.get_member(bot_hash, group_id, user_id)
-            if isinstance(member_row, dict) and _common._qq_nickname_usable(member_row.get('member_nickname', None)):
-                card = member_row.get('member_nickname').strip()
+            if isinstance(member_row, dict):
+                if _common._qq_nickname_usable(member_row.get('member_nickname', None)):
+                    card = member_row.get('member_nickname').strip()
+                if (
+                    res_data['data'].get('role', None) is None
+                    and member_row.get('member_role', None) in ('member', 'admin', 'owner')
+                ):
+                    res_data['active'] = True
+                    res_data['data']['role'] = member_row['member_role']
+                    res_data['data']['id'] = str(user_id)
+                    res_data['data']['user_id'] = str(user_id)
+                    res_data['data']['group_id'] = str(group_id)
+                if (
+                    res_data['data'].get('union_openid', None) is None
+                    and member_row.get('union_openid', None)
+                ):
+                    res_data['data']['union_openid'] = member_row['union_openid']
         if not _common._qq_nickname_usable(card):
             card = res_data['data'].get('name', None)
         if _common._qq_nickname_usable(card):

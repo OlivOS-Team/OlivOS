@@ -546,6 +546,163 @@ def test_delete_message_exposes_short_code_and_err_code(
     assert result['data']['error_code'] == expected_error_code
 
 
+@pytest.mark.parametrize(
+    'status,body,expected_active,expected_status,expected_already,'
+    'expected_by,expected_retry,expected_log_level',
+    [
+        (200, '', True, 'ok', False, 'self', False, None),
+        (
+            400,
+            '{"message":"操作失败，消息已被本机器人撤回，无法重复操作","code":40064010,"err_code":40064010}',
+            False,
+            'recalled_by_self',
+            True,
+            'self',
+            False,
+            1
+        ),
+        (
+            400,
+            '{"message":"操作失败，消息已被其他成员撤回","code":40064009,"err_code":40064009}',
+            False,
+            'recalled_by_other',
+            True,
+            'other',
+            False,
+            1
+        ),
+        (
+            400,
+            '{"message":"已超出消息撤回时限","code":40064004,"err_code":40064004}',
+            False,
+            'expired',
+            False,
+            None,
+            False,
+            3
+        ),
+        (
+            403,
+            '{"message":"无操作权限","code":40062003,"err_code":40062003}',
+            False,
+            'no_permission',
+            False,
+            None,
+            False,
+            3
+        ),
+        (
+            400,
+            '{"message":"请求参数无效","code":40061001,"err_code":40061001}',
+            False,
+            'invalid_param',
+            False,
+            None,
+            False,
+            3
+        ),
+        (
+            500,
+            '{"message":"消息撤回失败，请稍后重试","code":50065001,"err_code":50065001}',
+            False,
+            'retryable_error',
+            False,
+            None,
+            True,
+            3
+        ),
+        (
+            400,
+            '{"message":"未知错误","code":40099999,"err_code":40099999}',
+            False,
+            'failed',
+            False,
+            None,
+            False,
+            3
+        ),
+    ],
+)
+def test_delete_message_classifies_recall_error_codes_and_log_level(
+    monkeypatch,
+    status,
+    body,
+    expected_active,
+    expected_status,
+    expected_already,
+    expected_by,
+    expected_retry,
+    expected_log_level
+):
+    '''2026-11-27 撤回错误码应映射结构化状态，并对已撤回场景降级日志等级。'''
+
+    logs = []
+    event = make_event()
+    event.getBotIDStr = lambda: 'qqGuild|10001'
+    event.log_func = lambda level, msg, tags: logs.append((level, msg, tags))
+    monkeypatch.setattr(common, '_acquire_delete_rate', lambda bot_hash: True)
+    fake_api = FakeAPI(body, status)
+    monkeypatch.setattr(common.API, 'deleteQQMessage', lambda bot_info: fake_api)
+    monkeypatch.setattr(common, 'get_SDK_bot_info_from_Event', lambda target: None)
+    result = ACTION.delete_message(event, 'qq_group', 'group-1', 'm1')
+    assert result['active'] is expected_active
+    assert result['data']['recall_status'] == expected_status
+    assert result['data']['already_recalled'] is expected_already
+    assert result['data']['recalled_by'] == expected_by
+    assert result['data']['retryable'] is expected_retry
+    if expected_log_level is None:
+        assert logs == []
+    else:
+        assert len(logs) == 1
+        assert logs[0][0] == expected_log_level
+
+
+@pytest.mark.parametrize('status,body,expected_by', [
+    (200, '', 'self'),
+    (400, '{"code":40064010,"err_code":40064010}', 'self'),
+    (400, '{"code":40064009,"err_code":40064009}', 'other'),
+])
+def test_delete_message_invalidates_passive_pool_and_preserves_rx_message_content(
+    monkeypatch,
+    status,
+    body,
+    expected_by
+):
+    '''确认撤回（含 40064009/40064010）后应移出被动候选池并作废 seq，但保留正文缓存。'''
+
+    now = common.time.monotonic()
+    pool = common._new_qq_passive_pool(common.sdkMsgidinfoLock)
+    pool.add('bot-hash', 'qq_group', 'group-1', 'm-recalled', 'sender-1', now + 3600, now)
+    seq_key = 'bot-hash|qq_group|group-1|m-recalled'
+    monkeypatch.setattr(common, '_qq_passive_pool', pool)
+    monkeypatch.setattr(common, 'sdkMsgidinfo', {seq_key: {'seq': 1, 'created_at': now, 'updated_at': now}})
+    monkeypatch.setattr(common, '_qq_seq_origins', {('bot-hash', 'm-recalled'): seq_key})
+    monkeypatch.setattr(common, 'sdkRxMessageInfo', {})
+    monkeypatch.setattr(common, 'sdkRxMessageInfoLastCleanup', now)
+    common._register_qq_rx_message(
+        'bot-hash', 'qq_group', 'group-1', 'm-recalled',
+        content='original text', raw_content='original text', sender_id='sender-1', timestamp=1000
+    )
+    monkeypatch.setattr(common, '_acquire_delete_rate', lambda bot_hash: True)
+    fake_api = FakeAPI(body, status)
+    monkeypatch.setattr(common.API, 'deleteQQMessage', lambda bot_info: fake_api)
+    monkeypatch.setattr(common, 'get_SDK_bot_info_from_Event', lambda target: None)
+
+    event = make_event()
+    result = ACTION.delete_message(event, 'qq_group', 'group-1', 'm-recalled')
+    assert result['active'] or result['data']['already_recalled']
+    assert pool.origin('bot-hash', 'm-recalled', now) is None
+    assert common.sdkMsgidinfo[seq_key]['invalid'] is True
+    rx = common._get_qq_rx_message('bot-hash', 'm-recalled')
+    assert rx is not None
+    assert rx['message'] == 'original text'
+    assert rx['recalled'] is True
+    assert rx['recalled_by'] == expected_by
+    msg_res = ACTION.get_msg(event, 'm-recalled')
+    assert msg_res['active'] is True
+    assert msg_res['data']['message'] == 'original text'
+
+
 @pytest.mark.parametrize('extend,expected', [
     ({'flag_from_qq': True}, ('qq_group', 'channel-1')),
     ({'flag_from_qq': True, 'flag_from_direct': True}, ('qq_private', 'user-1')),

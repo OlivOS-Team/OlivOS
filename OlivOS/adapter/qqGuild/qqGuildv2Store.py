@@ -55,9 +55,28 @@ _pending_meta = {}
 _import_changes = None
 _log = logging.getLogger(__name__)
 
-_GROUP_FIELDS = ('joined_at', 'member_role', 'allow_proactive_msg', 'recv_msg_setting',
-                 'last_seen_at', 'state', 'members_state', 'updated_at', 'verified_at',
-                 'union_group_openid')
+_GROUP_FIELDS = (
+    'joined_at', 'member_role', 'allow_proactive_msg', 'recv_msg_setting',
+    'admin_permissions', 'bot_state_updated_at', 'proactive_msg_updated_at',
+    'group_name', 'group_finger_memo', 'group_class_text', 'group_tags',
+    'group_member_num', 'owner_openid', 'owner_union_openid', 'info_updated_at',
+    'last_seen_at', 'state', 'members_state', 'updated_at', 'verified_at',
+    'union_group_openid',
+)
+_GROUP_MIGRATIONS = (
+    ('union_group_openid', 'TEXT'),
+    ('admin_permissions', 'TEXT'),
+    ('bot_state_updated_at', 'INTEGER'),
+    ('proactive_msg_updated_at', 'INTEGER'),
+    ('group_name', 'TEXT'),
+    ('group_finger_memo', 'TEXT'),
+    ('group_class_text', 'TEXT'),
+    ('group_tags', 'TEXT'),
+    ('group_member_num', 'INTEGER'),
+    ('owner_openid', 'TEXT'),
+    ('owner_union_openid', 'TEXT'),
+    ('info_updated_at', 'INTEGER'),
+)
 _MEMBER_FIELDS = ('username', 'member_role', 'bot', 'joined_at', 'union_openid',
                   'member_nickname', 'updated_at', 'source')
 
@@ -76,7 +95,12 @@ def _connect(path, default_path):
             CREATE TABLE IF NOT EXISTS groups(
                 bot_hash TEXT NOT NULL, group_openid TEXT NOT NULL,
                 joined_at TEXT, member_role TEXT, allow_proactive_msg INTEGER,
-                recv_msg_setting TEXT, last_seen_at INTEGER NOT NULL,
+                recv_msg_setting TEXT, admin_permissions TEXT,
+                bot_state_updated_at INTEGER, proactive_msg_updated_at INTEGER,
+                group_name TEXT, group_finger_memo TEXT, group_class_text TEXT,
+                group_tags TEXT, group_member_num INTEGER,
+                owner_openid TEXT, owner_union_openid TEXT, info_updated_at INTEGER,
+                last_seen_at INTEGER NOT NULL,
                 state TEXT NOT NULL, members_state TEXT NOT NULL,
                 updated_at INTEGER NOT NULL, verified_at INTEGER,
                 union_group_openid TEXT,
@@ -94,8 +118,9 @@ def _connect(path, default_path):
             CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
         ''')
         group_cols = {row[1] for row in db.execute('PRAGMA table_info(groups)')}
-        if 'union_group_openid' not in group_cols:
-            db.execute('ALTER TABLE groups ADD COLUMN union_group_openid TEXT')
+        for col_name, col_type in _GROUP_MIGRATIONS:
+            if col_name not in group_cols:
+                db.execute('ALTER TABLE groups ADD COLUMN %s %s' % (col_name, col_type))
         member_cols = {row[1] for row in db.execute('PRAGMA table_info(members)')}
         if 'member_nickname' not in member_cols:
             db.execute('ALTER TABLE members ADD COLUMN member_nickname TEXT')
@@ -246,6 +271,8 @@ def _upsert(table, keys, fields, allowed, defaults):
 def upsert_group(bot_hash, group_openid, **fields):
     now = int(time.time())
     key = (str(bot_hash), str(group_openid))
+    if isinstance(fields.get('allow_proactive_msg'), bool):
+        fields['allow_proactive_msg'] = int(fields['allow_proactive_msg'])
     with _LOCK:
         old = get_group(*key)
         defaults = {'last_seen_at': now, 'state': 'active', 'members_state': 'active', 'updated_at': now}

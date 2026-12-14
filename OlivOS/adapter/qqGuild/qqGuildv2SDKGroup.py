@@ -25,14 +25,19 @@ from .qqGuildv2SDKCommon import (
     _check_qq_group_api_denied,
     _do_qq_group_api_request,
     _enqueue_qq_group_warm,
+    _extract_qq_api_codes,
     _get_qq_group_member_cache_members,
     _get_qq_join_request_comment,
     _make_qq_join_request_flag,
+    _normalize_qq_admin_permissions,
+    _parse_qq_api_code_value,
     _parse_qq_join_request_flag,
     _parse_qq_message_timestamp,
     _qq_group_fetch_member_pages,
     _qq_group_member_cache_remove_member,
     _register_qq_group_for_calibration,
+    _register_qq_user_info,
+    _sync_qq_group_bot_state,
 )
 
 event_action = None
@@ -64,7 +69,7 @@ class event_action_group(object):
                 image_message_buffer.copy()
             )
             # 2026-10-26 起群聊文本/markdown 消息也支持 <qqbot-at-everyone />：
-            # 群聊放行、私聊保持关闭；平台侧要求机器人为该群管理员，且每群每天 1 次。
+            # 群聊放行、私聊保持关闭；平台侧要求机器人为该群管理员且获群主授权 at_all_members（每群每天 1 次）。
             message_chunks.extend(event_action._get_message_send_chunks(
                 image_message,
                 [OlivOS.messageAPI.PARA.image],
@@ -690,6 +695,20 @@ class event_action_group(object):
                 flag_all_ok = False
                 last_error = page_res['data'].get('error', None)
                 last_error_code = page_res['data'].get('error_code', None)
+                _, err_codes = _extract_qq_api_codes(page_res['data'].get('response', None))
+                parsed_err = _parse_qq_api_code_value(last_error_code)
+                if parsed_err is not None:
+                    err_codes.add(parsed_err)
+                if _policy.QQ_GROUP_REMOVE_NO_ADMIN_CODE in err_codes:
+                    res_data['data']['permission_denied_reason'] = 'bot_not_admin'
+                elif _policy.QQ_GROUP_REMOVE_NO_AUTH_CODE in err_codes:
+                    res_data['data']['permission_denied_reason'] = 'remove_member_not_authorized'
+                    _sync_qq_group_bot_state(
+                        bot_hash,
+                        group_openid,
+                        admin_permission_changes={'remove_member': False},
+                        update_passive_limit=False,
+                    )
         res_data['active'] = flag_all_ok
         res_data['data']['error'] = last_error
         res_data['data']['error_code'] = last_error_code
@@ -807,6 +826,348 @@ class event_action_group(object):
             'get_qq_group_bot_state',
             group_openid=group_openid
         )
+
+    def get_qq_group_bot_state_cache(target_event, group_openid):
+        """只读本地群机器人状态缓存（含管理员权限项），不发起网络请求。"""
+        res_data = OlivOS.contentAPI.api_result_data_template.universal_result()
+        gid = None if group_openid is None else str(group_openid)
+        res_data['data'].update({
+            'chat_type': 'qq_group',
+            'chat_id': gid,
+            'operation': 'get_qq_group_bot_state_cache',
+            'cached': False,
+            'joined_at': None,
+            'member_role': None,
+            'allow_proactive_msg': None,
+            'recv_msg_setting': None,
+            'admin_permissions': None,
+            'bot_state_updated_at': None,
+            'proactive_msg_updated_at': None,
+        })
+        bot_hash = getattr(getattr(target_event, 'bot_info', None), 'hash', None)
+        if bot_hash is None or str(bot_hash) == '' or gid is None or gid == '':
+            return res_data
+        row = qqStore.get_group(str(bot_hash), gid)
+        if not isinstance(row, dict):
+            return res_data
+        has_state = any(
+            row.get(key) is not None
+            for key in (
+                'joined_at', 'member_role', 'allow_proactive_msg',
+                'recv_msg_setting', 'admin_permissions',
+                'bot_state_updated_at', 'proactive_msg_updated_at',
+            )
+        )
+        if not has_state:
+            return res_data
+        raw_allow = row.get('allow_proactive_msg', None)
+        res_data['active'] = True
+        res_data['data'].update({
+            'cached': True,
+            'joined_at': row.get('joined_at', None),
+            'member_role': row.get('member_role', None),
+            'allow_proactive_msg': None if raw_allow is None else bool(raw_allow),
+            'recv_msg_setting': row.get('recv_msg_setting', None),
+            'admin_permissions': _normalize_qq_admin_permissions(row.get('admin_permissions', None)),
+            'bot_state_updated_at': row.get('bot_state_updated_at', None),
+            'proactive_msg_updated_at': row.get('proactive_msg_updated_at', None),
+        })
+        return res_data
+
+    def has_qq_group_admin_permission(target_event, group_openid, permission):
+        """从本地缓存判断机器人是否获群主授权某管理员权限项；未知返回 None，不阻断调用。"""
+        if not isinstance(permission, str) or permission.strip() == '':
+            return None
+        cache_res = event_action.get_qq_group_bot_state_cache(target_event, group_openid)
+        if not cache_res.get('active', False):
+            return None
+        data = cache_res.get('data', {})
+        if data.get('member_role') == 'member':
+            return False
+        perms = data.get('admin_permissions', None)
+        if isinstance(perms, dict) and permission.strip() in perms:
+            return bool(perms[permission.strip()])
+        return None
+
+    def _clamp_qq_announces_limit(limit, default):
+        if isinstance(limit, bool):
+            return default
+        try:
+            return min(_policy.GROUP_ANNOUNCES_PAGE_MAX, max(1, int(limit)))
+        except (TypeError, ValueError):
+            return default
+
+    def _fill_qq_group_info_standard(res_data, gid, payload, source, extra_meta=None):
+        member_num = payload.get('group_member_num', None)
+        member_count = (
+            member_num
+            if isinstance(member_num, int) and not isinstance(member_num, bool)
+            else 0
+        )
+        res_data['active'] = True
+        res_data['data']['id'] = str(payload.get('group_openid') or gid)
+        res_data['data']['name'] = payload.get('group_name', None)
+        res_data['data']['memo'] = payload.get('group_finger_memo', None)
+        res_data['data']['member_count'] = member_count
+        res_data['data']['max_member_count'] = 0
+        res_data['data']['extra'] = copy.deepcopy(payload)
+        meta = {'source': source}
+        if isinstance(extra_meta, dict):
+            meta.update(extra_meta)
+        res_data['extra'] = meta
+        return res_data
+
+    def get_qq_group_info(target_event, group_openid):
+        """获取 QQ 群基本信息(SDK 级, GET /v2/groups/{group_openid}/info, 30 QPS)。"""
+        if group_openid is None or str(group_openid).strip() == '':
+            return event_action._make_local_result(
+                'qq_group',
+                group_openid,
+                'get_qq_group_info',
+                'group_openid is required'
+            )
+        gid = str(group_openid).strip()
+        bot_info = get_SDK_bot_info_from_Event(target_event)
+        this_msg = API.getQQGroupInfo(bot_info)
+        this_msg.metadata.group_openid = gid
+        api_res = _do_qq_group_api_request(
+            bot_info,
+            this_msg,
+            'GET',
+            'group_info',
+            wait=False
+        )
+        return event_action._wrap_qq_group_api_result(
+            api_res,
+            'get_qq_group_info',
+            group_openid=gid
+        )
+
+    def get_qq_group_info_standard(target_event, group_openid, no_cache=False):
+        """获取 QQ 群基本信息(统一层 get_group_info 映射, 默认 5 分钟本地缓存)。"""
+        res_data = OlivOS.contentAPI.api_result_data_template.get_group_info()
+        if group_openid is None or str(group_openid).strip() == '':
+            return res_data
+        gid = str(group_openid).strip()
+        bot_hash = str(getattr(getattr(target_event, 'bot_info', None), 'hash', '') or '')
+        if not no_cache and bot_hash != '':
+            row = qqStore.get_group(bot_hash, gid)
+            info_updated_at = row.get('info_updated_at', None) if isinstance(row, dict) else None
+            if (
+                isinstance(info_updated_at, (int, float))
+                and info_updated_at > 0
+                and max(0.0, time.time() - info_updated_at) < _policy.GROUP_INFO_CACHE_TTL
+            ):
+                tags = []
+                raw_tags = row.get('group_tags', None)
+                if isinstance(raw_tags, str) and raw_tags != '':
+                    try:
+                        parsed_tags = json.loads(raw_tags)
+                        if isinstance(parsed_tags, list):
+                            tags = [item for item in parsed_tags if isinstance(item, str)]
+                    except (TypeError, ValueError):
+                        tags = []
+                cached_payload = {
+                    'group_openid': gid,
+                    'group_name': row.get('group_name', None),
+                    'group_finger_memo': row.get('group_finger_memo', None),
+                    'group_class_text': row.get('group_class_text', None),
+                    'group_tags': tags,
+                    'group_member_num': row.get('group_member_num', None),
+                    'union_group_openid': row.get('union_group_openid', None),
+                    'owner_openid': row.get('owner_openid', None),
+                    'owner_union_openid': row.get('owner_union_openid', None),
+                    'info_updated_at': info_updated_at,
+                }
+                return event_action._fill_qq_group_info_standard(
+                    res_data,
+                    gid,
+                    cached_payload,
+                    'cache',
+                    extra_meta={'info_updated_at': info_updated_at},
+                )
+        raw_result = event_action.get_qq_group_info(target_event, gid)
+        response = event_action._raw_response(raw_result)
+        if (
+            not isinstance(raw_result, dict)
+            or not raw_result.get('active', False)
+            or not isinstance(response, dict)
+        ):
+            return res_data
+        payload = response
+        if (
+            'group_name' not in payload
+            and 'owner_openid' not in payload
+            and isinstance(payload.get('data'), dict)
+        ):
+            payload = payload['data']
+        return event_action._fill_qq_group_info_standard(res_data, gid, payload, 'api')
+
+    def get_qq_group_announces(
+        target_event,
+        group_openid,
+        cursor=None,
+        limit=None,
+        wait=False
+    ):
+        """查询 QQ 群公告列表单页(SDK 级, GET /v2/groups/{group_openid}/announces, 30 QPS)。"""
+        if group_openid is None or str(group_openid).strip() == '':
+            return event_action._make_local_result(
+                'qq_group',
+                group_openid,
+                'get_qq_group_announces',
+                'group_openid is required'
+            )
+        gid = str(group_openid).strip()
+        bot_info = get_SDK_bot_info_from_Event(target_event)
+        this_msg = API.getQQGroupAnnounces(bot_info)
+        this_msg.metadata.group_openid = gid
+        query = {}
+        if cursor is not None and str(cursor) != '':
+            query['cursor'] = str(cursor)
+        if limit is not None:
+            query['limit'] = event_action._clamp_qq_announces_limit(
+                limit,
+                _policy.GROUP_ANNOUNCES_PAGE_DEFAULT,
+            )
+        this_msg.query = query if query else None
+        api_res = _do_qq_group_api_request(
+            bot_info,
+            this_msg,
+            'GET',
+            'group_announces',
+            wait=wait
+        )
+        return event_action._wrap_qq_group_api_result(
+            api_res,
+            'get_qq_group_announces',
+            group_openid=gid
+        )
+
+    def get_qq_group_notice_standard(target_event, group_openid, limit=None):
+        """获取 QQ 群全部公告与入群须知(统一层 get_group_notice 映射, 自动翻页全量获取)。"""
+        res_data = OlivOS.contentAPI.api_result_data_template.get_group_notice()
+        if group_openid is None or str(group_openid).strip() == '':
+            return res_data
+        gid = str(group_openid).strip()
+        bot_hash = str(getattr(getattr(target_event, 'bot_info', None), 'hash', '') or '')
+        page_limit = (
+            _policy.GROUP_ANNOUNCES_PAGE_MAX
+            if limit is None
+            else event_action._clamp_qq_announces_limit(limit, _policy.GROUP_ANNOUNCES_PAGE_MAX)
+        )
+        cursor = ''
+        seen_cursors = set()
+        pages = 0
+        truncated = False
+        while pages < _policy.GROUP_ANNOUNCES_MAX_PAGES:
+            page_res = event_action.get_qq_group_announces(
+                target_event,
+                gid,
+                cursor=cursor if cursor != '' else None,
+                limit=page_limit,
+                wait=(pages > 0)
+            )
+            pages += 1
+            response = event_action._raw_response(page_res)
+            if (
+                not isinstance(page_res, dict)
+                or not page_res.get('active', False)
+                or not isinstance(response, dict)
+            ):
+                page_data = page_res.get('data', {}) if isinstance(page_res, dict) else {}
+                res_data['extra'] = {
+                    'pages': pages,
+                    'truncated': pages > 1,
+                    'next_cursor': cursor,
+                    'error': page_data.get('error', None),
+                    'error_code': page_data.get('error_code', None),
+                }
+                return res_data
+            payload = (
+                response['data']
+                if 'announces' not in response and isinstance(response.get('data'), dict)
+                else response
+            )
+            announces = payload.get('announces', None)
+            if isinstance(announces, list):
+                for raw_item in announces:
+                    if not isinstance(raw_item, dict):
+                        continue
+                    raw_content = raw_item.get('content', '')
+                    content = '' if raw_content is None else str(raw_content)
+                    publish_time = _parse_qq_message_timestamp(
+                        raw_item.get('publish_time', None),
+                        default=0
+                    )
+                    pinned = bool(raw_item.get('pinned', False))
+                    raw_publisher = raw_item.get('publisher_openid', None)
+                    publisher_openid = (
+                        str(raw_publisher).strip()
+                        if raw_publisher is not None and str(raw_publisher).strip() != ''
+                        else None
+                    )
+                    publisher_name = raw_item.get('publisher_name', None)
+                    raw_read_count = raw_item.get('read_count', 0)
+                    read_count = (
+                        raw_read_count
+                        if isinstance(raw_read_count, int) and not isinstance(raw_read_count, bool)
+                        else 0
+                    )
+                    raw_images = raw_item.get('images', None)
+                    images = (
+                        [img for img in raw_images if isinstance(img, str) and img != '']
+                        if isinstance(raw_images, list)
+                        else []
+                    )
+                    announce_type = raw_item.get('type', None) or 'announcement'
+                    if bot_hash != '' and publisher_openid is not None:
+                        _register_qq_user_info(
+                            bot_hash,
+                            {
+                                'member_openid': publisher_openid,
+                                'username': publisher_name,
+                            },
+                            chat_type='qq_group',
+                            chat_id=gid,
+                            source='group_announce',
+                        )
+                    res_data['data'].append({
+                        'sender_id': publisher_openid,
+                        'publish_time': publish_time,
+                        'message': {
+                            'text': content,
+                            'image': list(images),
+                        },
+                        'notice_id': None,
+                        'extra': {
+                            'type': announce_type,
+                            'pinned': pinned,
+                            'publisher_name': publisher_name,
+                            'read_count': read_count,
+                            'images': list(images),
+                            'raw': copy.deepcopy(raw_item),
+                        }
+                    })
+            next_cursor = payload.get('next_cursor', '')
+            if not isinstance(next_cursor, str) or next_cursor == '':
+                cursor = ''
+                break
+            if next_cursor in seen_cursors:
+                truncated = True
+                cursor = next_cursor
+                break
+            seen_cursors.add(next_cursor)
+            cursor = next_cursor
+        else:
+            truncated = True
+        res_data['active'] = True
+        res_data['extra'] = {
+            'pages': pages,
+            'truncated': truncated,
+            'next_cursor': cursor,
+        }
+        return res_data
 
     def get_qq_group_restrict_chat_setting(target_event, group_openid):
         this_msg = API.getQQGroupRestrictChatSetting(
@@ -1191,6 +1552,34 @@ class API_group(object):
             self.metadata = self.metadata_T()
             self.host = sdkAPIHost['default']
             self.route = sdkAPIRoute['qq_groups'] + '/{group_openid}/bot_state'
+
+        class metadata_T(object):
+            def __init__(self):
+                self.group_openid = '-1'
+
+    # GET /v2/groups/{group_openid}/info 获取群基本信息(内邀,30 QPS)
+    class getQQGroupInfo(api_templet):
+        def __init__(self, bot_info=None):
+            api_templet.__init__(self)
+            self.bot_info = bot_info
+            self.data = None
+            self.metadata = self.metadata_T()
+            self.host = sdkAPIHost['default']
+            self.route = sdkAPIRoute['qq_groups'] + '/{group_openid}/info'
+
+        class metadata_T(object):
+            def __init__(self):
+                self.group_openid = '-1'
+
+    # GET /v2/groups/{group_openid}/announces 查询群公告列表(内邀,30 QPS,query: cursor/limit)
+    class getQQGroupAnnounces(api_templet):
+        def __init__(self, bot_info=None):
+            api_templet.__init__(self)
+            self.bot_info = bot_info
+            self.data = None
+            self.metadata = self.metadata_T()
+            self.host = sdkAPIHost['default']
+            self.route = sdkAPIRoute['qq_groups'] + '/{group_openid}/announces'
 
         class metadata_T(object):
             def __init__(self):
