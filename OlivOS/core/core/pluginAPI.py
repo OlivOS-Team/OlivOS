@@ -827,6 +827,8 @@ class shallow(API.Proc_templet):
                     plugin_model.main.Event.heartbeat(plugin_event=plugin_event, Proc=self)
                 elif plugin_event.plugin_info['func_type'] == 'menu':
                     plugin_model.main.Event.menu(plugin_event=plugin_event, Proc=self)
+                elif plugin_event.plugin_info['func_type'] == 'platform_event':
+                    plugin_model.main.Event.platform_event(plugin_event=plugin_event, Proc=self)
             except Exception as e:
                 # traceback.print_exc()
                 self.log(4, OlivOS.L10NAPI.t(

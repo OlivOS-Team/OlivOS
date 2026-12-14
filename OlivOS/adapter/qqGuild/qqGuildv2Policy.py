@@ -52,15 +52,36 @@ QQ_PASSIVE_LENGTH_MAX_PARTS = {'qq_group': 3, 'qq_private': 2}  # 长度降级�
 # 相关 API 的独立窗口，不计入主动或被动消息额度。
 QQ_DELETE_RATE_WINDOW = 1.0
 QQ_DELETE_RATE_LIMIT = 10  # 每个 Bot 每秒最多尝试撤回 10 条。
-qqGroupApiRateWindow = 60.0  # 同一 Bot 的每种群管理 API 单独计数。
-qqGroupApiRateDefault = 30  # 未单列的群管理 API 每分钟最多 30 次。
+# 2026-11-27 群消息撤回错误码语义分类。
+QQ_RECALL_INVALID_PARAM_CODES = {40061001}
+QQ_RECALL_NO_PERMISSION_CODES = {40062003}
+QQ_RECALL_EXPIRED_CODES = {40064004}
+QQ_RECALL_BY_OTHER_CODES = {40064009}
+QQ_RECALL_BY_SELF_CODES = {40064010}
+QQ_RECALL_ALREADY_RECALLED_CODES = QQ_RECALL_BY_OTHER_CODES | QQ_RECALL_BY_SELF_CODES
+QQ_RECALL_RETRYABLE_CODES = {50065001}
+QQ_GROUP_REMOVE_NO_ADMIN_CODE = 40103011  # 批量移除成员：机器人非群管理员。
+QQ_GROUP_REMOVE_NO_AUTH_CODE = 40103012  # 批量移除成员：未获群主授权 remove_member。
+QQ_GROUP_ADMIN_PERMISSIONS = (
+    'remove_member',
+    'recall_others_message',
+    'at_all_members',
+)
+qqGroupApiRateWindow = 60.0  # 同一 Bot 的每种群管理 API 默认滑动窗口。
+qqGroupApiRateDefault = 30  # 未单列的群管理 API 默认每窗口最多 30 次。
+qqGroupApiRateWindowMap = {
+    'group_info': 1.0,  # 2026-12-11 起获取群基本信息调整为 30 次/秒。
+    'group_announces': 1.0,  # 2026-12-11 新增群公告列表查询：30 次/秒。
+}
 qqGroupApiRateLimitMap = {
     'group_member_list': 60,
     'group_member_info': 30,
     'group_batch_remove_members': 30,
     'group_member_blacklist_get': 30,
     'group_member_blacklist_set': 60,
-    'group_bot_state': 30  # 群角色查询，供被动回复档位判断。
+    'group_bot_state': 30,  # 群角色与管理员权限查询，供被动回复档位与状态缓存。
+    'group_info': 30,  # 群基本信息查询（30 QPS，窗口见 qqGroupApiRateWindowMap）。
+    'group_announces': 30,  # 群公告列表查询（30 QPS，窗口见 qqGroupApiRateWindowMap）。
 }
 qqUserInfoRateWindow = 60.0
 qqUserInfoRateLimit = 10  # 本进程的用户基本信息查询：10 次/分钟。
@@ -190,6 +211,10 @@ GROUP_REMOVE_MEMBER_BATCH_SIZE = 20  # 平台每次批量移除允许的成员�
 GROUP_MUTE_DEFAULT_DURATION = 1800  # 未指定禁言时长时的默认值。
 GROUP_JOIN_REQUEST_DEFAULT_COUNT = 50  # 通用入群申请查询默认返回条数。
 GROUP_JOIN_REQUEST_MAX_COUNT = 100  # 平台单次入群申请查询条数上限。
+GROUP_INFO_CACHE_TTL = 300.0  # 群基本信息本地缓存时长（5 分钟，no_cache=False 时复用）。
+GROUP_ANNOUNCES_PAGE_DEFAULT = 10  # 平台群公告查询默认每页条数。
+GROUP_ANNOUNCES_PAGE_MAX = 50  # 平台群公告查询单页条数上限。
+GROUP_ANNOUNCES_MAX_PAGES = 500  # 群公告全量翻页时的最大页数护栏。
 
 # ============ 入站事件与用户资料缓存 ============
 sdkUnhandledEventMaxSize = 200  # 每个 Bot 未映射事件的缓存条数。

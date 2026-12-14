@@ -269,3 +269,77 @@ def test_expired_known_msg_releases_last_sequence_slot(chat, monkeypatch):
     common.prune_qq_passive_pool()
     assert send(chat_type, CHAT_ID, 'two', reply_msg_id='current')['active']
     assert [(p['msg_id'], p['msg_seq']) for p in _post_bodies(request, chat.path)] == [('expiring', 1), ('current', 1)]
+
+
+def test_proactive_msg_change_updates_pool_permission_and_hydrates_after_restart(monkeypatch, tmp_path):
+    from OlivOS.adapter.qqGuild import qqGuildv2Store as store
+
+    monkeypatch.chdir(tmp_path)
+    store.close_db()
+    try:
+        bot = OlivOS.API.bot_info_T(
+            id=10001, platform_sdk='qqGuildv2_link', platform_platform='qqGuild', platform_model='public'
+        )
+        monkeypatch.setattr(common, 'sdkSelfInfo', {bot.hash: {'id': 'bot', 'username': 'bot'}})
+        for name in (
+            'qqEventDedupeCache', 'sdkUserInfo', 'sdkSubSelfInfo', 'sdkRxMessageInfo', 'sdkMsgidinfo',
+            'sdkEventidinfo', '_qq_seq_origins',
+        ):
+            monkeypatch.setattr(common, name, {})
+        monkeypatch.setattr(common, '_qq_passive_pool', common._new_qq_passive_pool(common.sdkMsgidinfoLock))
+        monkeypatch.setattr(common, '_qq_pool_permissions', OrderedDict())
+        monkeypatch.setattr(common, '_qq_seq_deadlines', [])
+        monkeypatch.setattr(common, '_qq_friend_events', OrderedDict())
+        monkeypatch.setattr(common, '_qq_pool_permission_floor', 0)
+        monkeypatch.setattr(common, '_register_qq_group_bot_for_calibration', Mock())
+        monkeypatch.setattr(common, '_get_qq_group_self_open_id', lambda *args: 'bot')
+        monkeypatch.setattr(common, 'getTokenNow', lambda _: 'test-token')
+        now = int(time.time())
+
+        def make_event(event_type, data):
+            payload = SDK.PAYLOAD.rxPacket({'op': 0, 's': 1, 't': event_type, 'd': data})
+            ev = OlivOS.API.Event(SDK.event(payload, bot))
+            ev.bot_info = bot
+            return ev
+
+        msg_ev = make_event('GROUP_MESSAGE_CREATE', {
+            'id': 'pool-msg-1',
+            'group_openid': 'g-proactive',
+            'content': 'hello',
+            'timestamp': datetime.fromtimestamp(now - 5, timezone.utc).isoformat(),
+            'author': {'member_openid': 'member-1'},
+        })
+        assert msg_ev.active
+
+        # 收到开启主动消息事件 -> 内存和 SQLite 同步允许借池。
+        on_ev = make_event('GROUP_BOT_PROACTIVE_MSG_CHANGE', {
+            'timestamp': now,
+            'group_openid': 'g-proactive',
+            'bot_openid': 'bot-self-open',
+            'op_member_openid': 'owner-1',
+            'allow_proactive_msg': True,
+            'previous_allow_proactive_msg': False,
+        })
+        assert on_ev.active and on_ev.plugin_info['func_type'] == 'platform_event'
+
+        # 模拟进程重启后内存权限表为空 -> 从 SQLite 回填并成功借用被动候选池。
+        common._qq_pool_permissions.clear()
+        request = _record_requests(monkeypatch, (200, {'id': 'sent-1'}))
+        assert msg_ev.send('group', 'g-proactive', 'after-restart')['active']
+        assert _post_bodies(request, '/v2/groups/g-proactive/messages')[0]['msg_id'] == 'pool-msg-1'
+
+        # 收到关闭主动消息事件 -> 不再借池，改走主动发送。
+        off_ev = make_event('GROUP_BOT_PROACTIVE_MSG_CHANGE', {
+            'timestamp': now + 1,
+            'group_openid': 'g-proactive',
+            'bot_openid': 'bot-self-open',
+            'op_member_openid': 'owner-1',
+            'allow_proactive_msg': False,
+            'previous_allow_proactive_msg': True,
+        })
+        assert off_ev.active
+        request = _record_requests(monkeypatch, (200, {'id': 'sent-2'}))
+        assert msg_ev.send('group', 'g-proactive', 'after-close')['active']
+        assert 'msg_id' not in _post_bodies(request, '/v2/groups/g-proactive/messages')[0]
+    finally:
+        store.close_db()

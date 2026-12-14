@@ -30,10 +30,11 @@ from . import qqGuildv2Policy as _policy
 
 __all__ = [
     'open_db', 'close_db', 'upsert_group', 'touch_group', 'remove_group', 'get_group',
+    'invalidate_group_bot_state',
     'mark_group_suspect', 'restore_group_active_if_suspect', 'remove_group_if_suspect',
     'mark_group_warming', 'reset_group_warming',
-    'upsert_member', 'remove_member', 'get_member', 'get_members', 'list_seed_groups',
-    'list_groups_for_calibration', 'reconcile_group_members',
+    'upsert_member', 'remove_member', 'clear_member_role', 'get_member', 'get_members',
+    'list_seed_groups', 'list_groups_for_calibration', 'reconcile_group_members',
     'evict_members_by_age', 'evict_groups_by_age', 'evict_suspect_groups',
     'evict_member_placeholders',
     'import_legacy', 'get_meta', 'set_meta',
@@ -55,9 +56,31 @@ _pending_meta = {}
 _import_changes = None
 _log = logging.getLogger(__name__)
 
-_GROUP_FIELDS = ('joined_at', 'member_role', 'allow_proactive_msg', 'recv_msg_setting',
-                 'last_seen_at', 'state', 'members_state', 'updated_at', 'verified_at',
-                 'union_group_openid')
+_GROUP_FIELDS = (
+    'joined_at', 'member_role', 'allow_proactive_msg', 'recv_msg_setting',
+    'admin_permissions', 'bot_state_updated_at', 'proactive_msg_updated_at',
+    'recv_scope_updated_at', 'admin_permissions_updated_at',
+    'group_name', 'group_finger_memo', 'group_class_text', 'group_tags',
+    'group_member_num', 'owner_openid', 'owner_union_openid', 'info_updated_at',
+    'last_seen_at', 'state', 'members_state', 'updated_at', 'verified_at',
+    'union_group_openid',
+)
+_GROUP_MIGRATIONS = (
+    ('union_group_openid', 'ALTER TABLE groups ADD COLUMN union_group_openid TEXT'),
+    ('admin_permissions', 'ALTER TABLE groups ADD COLUMN admin_permissions TEXT'),
+    ('bot_state_updated_at', 'ALTER TABLE groups ADD COLUMN bot_state_updated_at INTEGER'),
+    ('proactive_msg_updated_at', 'ALTER TABLE groups ADD COLUMN proactive_msg_updated_at INTEGER'),
+    ('recv_scope_updated_at', 'ALTER TABLE groups ADD COLUMN recv_scope_updated_at INTEGER'),
+    ('admin_permissions_updated_at', 'ALTER TABLE groups ADD COLUMN admin_permissions_updated_at INTEGER'),
+    ('group_name', 'ALTER TABLE groups ADD COLUMN group_name TEXT'),
+    ('group_finger_memo', 'ALTER TABLE groups ADD COLUMN group_finger_memo TEXT'),
+    ('group_class_text', 'ALTER TABLE groups ADD COLUMN group_class_text TEXT'),
+    ('group_tags', 'ALTER TABLE groups ADD COLUMN group_tags TEXT'),
+    ('group_member_num', 'ALTER TABLE groups ADD COLUMN group_member_num INTEGER'),
+    ('owner_openid', 'ALTER TABLE groups ADD COLUMN owner_openid TEXT'),
+    ('owner_union_openid', 'ALTER TABLE groups ADD COLUMN owner_union_openid TEXT'),
+    ('info_updated_at', 'ALTER TABLE groups ADD COLUMN info_updated_at INTEGER'),
+)
 _MEMBER_FIELDS = ('username', 'member_role', 'bot', 'joined_at', 'union_openid',
                   'member_nickname', 'updated_at', 'source')
 
@@ -76,7 +99,13 @@ def _connect(path, default_path):
             CREATE TABLE IF NOT EXISTS groups(
                 bot_hash TEXT NOT NULL, group_openid TEXT NOT NULL,
                 joined_at TEXT, member_role TEXT, allow_proactive_msg INTEGER,
-                recv_msg_setting TEXT, last_seen_at INTEGER NOT NULL,
+                recv_msg_setting TEXT, admin_permissions TEXT,
+                bot_state_updated_at INTEGER, proactive_msg_updated_at INTEGER,
+                recv_scope_updated_at INTEGER, admin_permissions_updated_at INTEGER,
+                group_name TEXT, group_finger_memo TEXT, group_class_text TEXT,
+                group_tags TEXT, group_member_num INTEGER,
+                owner_openid TEXT, owner_union_openid TEXT, info_updated_at INTEGER,
+                last_seen_at INTEGER NOT NULL,
                 state TEXT NOT NULL, members_state TEXT NOT NULL,
                 updated_at INTEGER NOT NULL, verified_at INTEGER,
                 union_group_openid TEXT,
@@ -94,8 +123,9 @@ def _connect(path, default_path):
             CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
         ''')
         group_cols = {row[1] for row in db.execute('PRAGMA table_info(groups)')}
-        if 'union_group_openid' not in group_cols:
-            db.execute('ALTER TABLE groups ADD COLUMN union_group_openid TEXT')
+        for col_name, ddl in _GROUP_MIGRATIONS:
+            if col_name not in group_cols:
+                db.execute(ddl)
         member_cols = {row[1] for row in db.execute('PRAGMA table_info(members)')}
         if 'member_nickname' not in member_cols:
             db.execute('ALTER TABLE members ADD COLUMN member_nickname TEXT')
@@ -246,6 +276,8 @@ def _upsert(table, keys, fields, allowed, defaults):
 def upsert_group(bot_hash, group_openid, **fields):
     now = int(time.time())
     key = (str(bot_hash), str(group_openid))
+    if isinstance(fields.get('allow_proactive_msg'), bool):
+        fields['allow_proactive_msg'] = int(fields['allow_proactive_msg'])
     with _LOCK:
         old = get_group(*key)
         defaults = {'last_seen_at': now, 'state': 'active', 'members_state': 'active', 'updated_at': now}
@@ -354,11 +386,57 @@ def get_group(bot_hash, group_openid):
         return dict(row) if row is not None else None
 
 
+def invalidate_group_bot_state(bot_hash, group_openid, observed_at=None):
+    """原子作废已存群的机器人角色与管理员权限快照，并推进观测时间戳防旧快照回填。"""
+    key = (str(bot_hash), str(group_openid))
+    with _LOCK:
+        old = get_group(*key)
+        if old is None:
+            return False
+        now = int(time.time())
+        stamp = now if observed_at is None or int(observed_at) <= 0 else int(observed_at)
+        row = dict(old)
+        changed = False
+        old_role_ts = row.get('bot_state_updated_at')
+        if not isinstance(old_role_ts, (int, float)) or stamp >= old_role_ts:
+            row['member_role'] = None
+            row['bot_state_updated_at'] = stamp
+            changed = True
+        old_perm_ts = row.get('admin_permissions_updated_at')
+        if old_perm_ts is None and row.get('admin_permissions') is not None:
+            old_perm_ts = old_role_ts
+        if not isinstance(old_perm_ts, (int, float)) or stamp >= old_perm_ts:
+            row['admin_permissions'] = None
+            row['admin_permissions_updated_at'] = stamp
+            changed = True
+        if not changed:
+            return False
+        row['updated_at'] = now
+        _pending_groups[key] = row
+        return True
+
+
 def upsert_member(bot_hash, group_openid, member_openid, **fields):
     key = (str(bot_hash), str(group_openid), str(member_openid))
     with _LOCK:
         _upsert('members', dict(zip(('bot_hash', 'group_openid', 'member_openid'), key)),
                 fields, _MEMBER_FIELDS, {'updated_at': int(time.time())})
+
+
+def clear_member_role(bot_hash, group_openid, member_openid, expected_role=None):
+    """原子清空指定群成员已缓存的角色（如群主转移时清理前任群主角色）。"""
+    key = (str(bot_hash), str(group_openid), str(member_openid))
+    with _LOCK:
+        old = get_member(*key)
+        if old is None:
+            return False
+        if expected_role is not None and old.get('member_role') != expected_role:
+            return False
+        row = dict(old)
+        row['member_role'] = None
+        row['updated_at'] = int(time.time())
+        _pending_members[key] = row
+        return True
 
 
 def remove_member(bot_hash, group_openid, member_openid):

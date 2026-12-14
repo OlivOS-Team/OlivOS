@@ -285,7 +285,10 @@ def test_other_interactions_stay_in_cache_and_only_menu_is_acknowledged(bot, ack
     body = button_body()
     body['type'] = body['data']['type'] = interaction_type
     event = OlivOS.API.Event(interaction(bot, body))
-    assert not event.active
+    assert event.active
+    assert event.plugin_info['func_type'] == 'platform_event'
+    assert event.data.event_type == 'INTERACTION_CREATE'
+    assert event.data.extend['interaction_type'] == interaction_type
     assert common.sdkUnhandledEventInfo[bot.hash][-1]['data'] == body
     if interaction_type == 12:
         assert ack[1].wait(1)

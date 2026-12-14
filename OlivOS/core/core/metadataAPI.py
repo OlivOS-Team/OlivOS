@@ -62,7 +62,8 @@ globalMetaTableTemp = {
     'comment': 'N/A',
     'interval': 'N/A',
     'namespace': 'N/A',
-    'event': 'N/A'
+    'event': 'N/A',
+    'event_type': 'N/A'
 }
 
 globalMetaTable = {
@@ -96,7 +97,8 @@ globalMetaTable = {
     'event_group_invite_request_log': 'Group({group_id}) User({user_id}) Flag({flag}) : {comment}',
     'event_lifecycle_log': 'Action({action})',
     'event_heartbeat_log': 'Interval({interval})',
-    'event_menu_log': 'Namespace({namespace}) Event({event})'
+    'event_menu_log': 'Namespace({namespace}) Event({event})',
+    'event_platform_event_log': 'Event({event_type}) Host({host_id}) Group({group_id}) User({user_id})'
 }
 
 eventLogMetaTable = {
@@ -191,5 +193,9 @@ eventLogMetaTable = {
     'menu': {
         'level': 1,
         'message_key': 'event_menu_log'
+    },
+    'platform_event': {
+        'level': 1,
+        'message_key': 'event_platform_event_log'
     }
 }

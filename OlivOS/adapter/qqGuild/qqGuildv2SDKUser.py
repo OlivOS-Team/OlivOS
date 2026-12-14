@@ -142,6 +142,28 @@ def _register_qq_user_info(
 
 
 @_common._restore_qqguildv2_metadata
+def _clear_qq_user_role_in_cache(bot_hash, user_id, group_openid=None, expected_role=None):
+    """清空内存用户缓存中已失效的角色（如群主转移时清理前任群主的 owner 角色）。"""
+    if user_id is None or str(user_id) == '':
+        return False
+    bot_hash_str = str(bot_hash)
+    user_id_str = str(user_id)
+    gid = None if group_openid is None or str(group_openid) == '' else str(group_openid)
+    with _common.sdkUserInfoLock:
+        record = _common.sdkUserInfo.get((bot_hash_str, user_id_str), None)
+        if record is None:
+            return False
+        if gid is not None:
+            rec_chat_id = record.get('chat_id', None)
+            if rec_chat_id is not None and str(rec_chat_id) != gid:
+                return False
+        if expected_role is not None and record.get('role', None) != str(expected_role):
+            return False
+        record['role'] = None
+        return True
+
+
+@_common._restore_qqguildv2_metadata
 def _register_qq_user_info_from_mentions(
     bot_hash,
     mentions,
@@ -254,6 +276,42 @@ def _set_qq_bot_self_open_id(bot_hash, openid):
     proc = getattr(_common.OlivOS.pluginAPI, 'gProc', None)
     if proc is not None:
         proc.Proc_data.setdefault('qqGuildv2_self_openid', {})[bot_hash] = openid
+
+
+@_common._restore_qqguildv2_metadata
+def _record_qq_bot_self_open_id(bot_hash, openid, appid=None, group_openid=None, source='event'):
+    """记录事件或接口直接携带的机器人自身群 openid，避免额外发起 bot_state 探测。"""
+    if openid is None or str(openid).strip() == '':
+        return None
+    bot_hash = str(bot_hash)
+    openid = str(openid).strip()
+    with _common.sdkSubSelfOpenInfoLock:
+        already_cached = _common.sdkSubSelfOpenInfo.get(bot_hash) == openid
+        _common._set_qq_bot_self_open_id(bot_hash, openid)
+        if already_cached:
+            return openid
+    seeds = _common.qqStore.list_seed_groups(bot_hash)
+    if group_openid is not None and str(group_openid) != '':
+        gid = str(group_openid)
+        if gid not in seeds and len(seeds) < _common._policy.SELF_OPENID_SEED_LIMIT:
+            seeds.append(gid)
+    with _common.sdkSubSelfOpenInfoLock:
+        data = _common._read_qq_bot_self()
+        existing = data.get(bot_hash)
+        if not (isinstance(existing, dict) and existing.get('openid') == openid):
+            data[bot_hash] = {
+                'openid': openid,
+                'source': str(source),
+                'appid': '' if appid is None else str(appid),
+                'seed_groups': seeds,
+                'updated_at': int(_common.time.time())
+            }
+            try:
+                _common._write_qq_bot_self(data)
+            except OSError:
+                _common.traceback.print_exc()
+        _common._set_qq_bot_self_open_id(bot_hash, openid)
+    return openid
 
 
 @_common._restore_qqguildv2_metadata
@@ -768,8 +826,23 @@ class event_action_common(object):
         card = None
         if not no_cache and group_id is not None and str(group_id) != '':
             member_row = _common.qqStore.get_member(bot_hash, group_id, user_id)
-            if isinstance(member_row, dict) and _common._qq_nickname_usable(member_row.get('member_nickname', None)):
-                card = member_row.get('member_nickname').strip()
+            if isinstance(member_row, dict):
+                if _common._qq_nickname_usable(member_row.get('member_nickname', None)):
+                    card = member_row.get('member_nickname').strip()
+                if (
+                    res_data['data'].get('role', None) is None
+                    and member_row.get('member_role', None) in ('member', 'admin', 'owner')
+                ):
+                    res_data['active'] = True
+                    res_data['data']['role'] = member_row['member_role']
+                    res_data['data']['id'] = str(user_id)
+                    res_data['data']['user_id'] = str(user_id)
+                    res_data['data']['group_id'] = str(group_id)
+                if (
+                    res_data['data'].get('union_openid', None) is None
+                    and member_row.get('union_openid', None)
+                ):
+                    res_data['data']['union_openid'] = member_row['union_openid']
         if not _common._qq_nickname_usable(card):
             card = res_data['data'].get('name', None)
         if _common._qq_nickname_usable(card):

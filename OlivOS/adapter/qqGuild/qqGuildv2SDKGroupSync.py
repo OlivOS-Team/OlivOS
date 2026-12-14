@@ -88,30 +88,480 @@ def _qq_group_member_cache_record_members(bot_hash, group_openid, member_list):
 
 
 @_common._restore_qqguildv2_metadata
-def _qq_group_member_cache_remove_member(bot_hash, group_openid, member_openid):
+def _qq_group_member_cache_remove_member(bot_hash, group_openid, member_openid, removed_at=None):
     if group_openid is None or member_openid is None:
         return
-    _common.qqStore.touch_group(str(bot_hash), str(group_openid))
-    _common._clear_qq_group_suspect_state(bot_hash, group_openid)
-    _common.qqStore.remove_member(str(bot_hash), str(group_openid), str(member_openid))
+    bot_hash_str = str(bot_hash)
+    gid = str(group_openid)
+    mid = str(member_openid)
+    with _common.sdkQQGroupStateLock:
+        if removed_at is not None:
+            _common._record_qq_member_event_order(bot_hash_str, gid, mid, removed_at, 'remove')
+        _common.qqStore.touch_group(bot_hash_str, gid)
+        _common._clear_qq_group_suspect_state(bot_hash_str, gid)
+        _common.qqStore.remove_member(bot_hash_str, gid, mid)
 
 
 @_common._restore_qqguildv2_metadata
-def _qq_group_member_cache_clear_group(bot_hash, group_openid):
+def _validate_qq_group_openid(group_openid):
+    """校验群 openid 为单个安全路径段，防止路径穿越、查询注入或控制字符篡改请求路由。"""
+    if group_openid is None:
+        return None, 'group_openid is required'
+    raw = str(group_openid)
+    gid = raw.strip()
+    if gid == '':
+        return None, 'group_openid is required'
+    if (
+        gid in ('.', '..')
+        or any(ord(ch) < 0x20 or ord(ch) == 0x7f for ch in raw)
+        or any(ch in '/\\?#%' or ch.isspace() for ch in gid)
+    ):
+        return None, 'invalid group_openid'
+    return gid, None
+
+
+@_common._restore_qqguildv2_metadata
+def _get_qq_group_removal_generation(bot_hash, group_openid):
+    if group_openid is None or str(group_openid) == '':
+        return 0
+    with _common.sdkQQGroupStateLock:
+        return _common.sdkQQGroupRemovalGeneration.get((str(bot_hash), str(group_openid)), 0)
+
+
+@_common._restore_qqguildv2_metadata
+def _record_qq_group_removed(bot_hash, group_openid, removed_at=None):
+    if group_openid is None or str(group_openid) == '':
+        return 0
+    key = (str(bot_hash), str(group_openid))
+    stamp = (
+        int(_common.time.time())
+        if removed_at is None or int(removed_at) <= 0
+        else int(removed_at)
+    )
+    with _common.sdkQQGroupStateLock:
+        gen = _common.sdkQQGroupRemovalGeneration.get(key, 0) + 1
+        _common.sdkQQGroupRemovalGeneration[key] = gen
+        _common.sdkQQGroupRemovalGeneration.move_to_end(key)
+        if len(_common.sdkQQGroupRemovalGeneration) > _common._policy.sdkQQGroupApiBackoffMaxSize:
+            _common.sdkQQGroupRemovalGeneration.popitem(last=False)
+        prev_removed = _common.sdkQQGroupRemovedAt.get(key, 0)
+        if stamp >= prev_removed:
+            _common.sdkQQGroupRemovedAt[key] = stamp
+            _common.sdkQQGroupRemovedAt.move_to_end(key)
+            if len(_common.sdkQQGroupRemovedAt) > _common._policy.sdkQQGroupApiBackoffMaxSize:
+                _common.sdkQQGroupRemovedAt.popitem(last=False)
+        return gen
+
+
+@_common._restore_qqguildv2_metadata
+def _clear_qq_group_removed_state(bot_hash, group_openid, joined_at=None):
+    if group_openid is None or str(group_openid) == '':
+        return
+    key = (str(bot_hash), str(group_openid))
+    join_ts = 0 if joined_at is None else int(joined_at)
+    with _common.sdkQQGroupStateLock:
+        prev_removed = _common.sdkQQGroupRemovedAt.get(key, 0)
+        if prev_removed and (join_ts <= 0 or join_ts >= prev_removed):
+            _common.sdkQQGroupRemovedAt.pop(key, None)
+
+
+@_common._restore_qqguildv2_metadata
+def _is_qq_group_sync_superseded(bot_hash, group_openid, stamp, expected_removal_gen=None):
+    key = (str(bot_hash), str(group_openid))
+    with _common.sdkQQGroupStateLock:
+        if expected_removal_gen is not None:
+            if _common.sdkQQGroupRemovalGeneration.get(key, 0) != expected_removal_gen:
+                return True
+        removed_at = _common.sdkQQGroupRemovedAt.get(key, 0)
+        if removed_at > 0 and int(stamp) <= removed_at:
+            return True
+        return False
+
+
+@_common._restore_qqguildv2_metadata
+def _record_qq_member_event_order(bot_hash, group_openid, member_openid, timestamp, kind):
+    if (
+        group_openid is None or str(group_openid) == ''
+        or member_openid is None or str(member_openid) == ''
+    ):
+        return
+    stamp = (
+        int(_common.time.time())
+        if timestamp is None or int(timestamp) <= 0
+        else int(timestamp)
+    )
+    key = (str(bot_hash), str(group_openid), str(member_openid))
+    with _common.sdkQQGroupStateLock:
+        prev = _common.sdkQQMemberEventOrder.get(key, None)
+        if (
+            prev is None
+            or stamp > prev[0]
+            or (stamp == prev[0] and (kind == 'remove' or prev[1] != 'remove'))
+        ):
+            _common.sdkQQMemberEventOrder[key] = (stamp, str(kind))
+            _common.sdkQQMemberEventOrder.move_to_end(key)
+            if len(_common.sdkQQMemberEventOrder) > _common._policy.sdkUserInfoMaxSize:
+                _common.sdkQQMemberEventOrder.popitem(last=False)
+
+
+@_common._restore_qqguildv2_metadata
+def _apply_qq_member_role_cache_update(bot_hash, group_openid, member_openid, member_role, timestamp=None):
+    """原子校验成员事件顺序，防止过期角色事件覆写新角色或复活已移出成员/已退群记录。"""
+    if (
+        group_openid is None or str(group_openid) == ''
+        or member_openid is None or str(member_openid) == ''
+        or member_role not in ('member', 'admin', 'owner')
+    ):
+        return False
+    bot_hash_str = str(bot_hash)
+    gid = str(group_openid)
+    mid = str(member_openid)
+    stamp = (
+        int(_common.time.time())
+        if timestamp is None or int(timestamp) <= 0
+        else int(timestamp)
+    )
+    key = (bot_hash_str, gid, mid)
+    with _common.sdkQQGroupStateLock:
+        if _common._is_qq_group_sync_superseded(bot_hash_str, gid, stamp):
+            return False
+        prev = _common.sdkQQMemberEventOrder.get(key, None)
+        if prev is not None:
+            prev_ts, prev_kind = prev
+            if prev_kind == 'remove' and stamp <= prev_ts:
+                return False
+            if prev_kind in ('role', 'add') and stamp < prev_ts:
+                return False
+        _common.sdkQQMemberEventOrder[key] = (stamp, 'role')
+        _common.sdkQQMemberEventOrder.move_to_end(key)
+        if len(_common.sdkQQMemberEventOrder) > _common._policy.sdkUserInfoMaxSize:
+            _common.sdkQQMemberEventOrder.popitem(last=False)
+        _common._register_qq_user_info(
+            bot_hash_str,
+            {'member_openid': mid, 'member_role': member_role},
+            role=member_role,
+            chat_type='qq_group',
+            chat_id=gid,
+            source='event',
+        )
+        return True
+
+
+@_common._restore_qqguildv2_metadata
+def _invalidate_qq_group_bot_state(bot_hash, group_openid, observed_at=None):
+    """作废本地持久化与内存中的群机器人角色/权限快照（用于无法确认事件目标是否为自身时）。"""
+    if group_openid is None or str(group_openid) == '':
+        return False
+    bot_hash_str = str(bot_hash)
+    gid = str(group_openid)
+    stamp = (
+        int(_common.time.time())
+        if observed_at is None or int(observed_at) <= 0
+        else int(observed_at)
+    )
+    with _common.sdkQQGroupStateLock:
+        existing = _common.qqStore.get_group(bot_hash_str, gid)
+        old_role_ts = existing.get('bot_state_updated_at') if isinstance(existing, dict) else None
+        stale_for_role = (
+            isinstance(old_role_ts, (int, float))
+            and old_role_ts > 0
+            and stamp < old_role_ts
+        )
+        invalidated = False
+        if existing is not None:
+            invalidated = _common.qqStore.invalidate_group_bot_state(
+                bot_hash_str,
+                gid,
+                observed_at=stamp,
+            )
+        if not stale_for_role:
+            with _common.sdkGroupPassiveLimitLock:
+                _common.sdkGroupPassiveLimitInfo.pop((bot_hash_str, gid), None)
+        return invalidated or (not stale_for_role)
+
+
+@_common._restore_qqguildv2_metadata
+def _qq_group_member_cache_clear_group(bot_hash, group_openid, removed_at=None):
     if group_openid is None or str(group_openid) == '':
         return
     bot_hash_str = str(bot_hash)
     gid = str(group_openid)
-    _common.qqStore.remove_group(bot_hash_str, gid)
-    _common._clear_qq_group_suspect_state(bot_hash_str, gid)
-    _common._clear_qq_group_backoff_for_group(bot_hash_str, gid)
-    _common._clear_qq_group_warm_for_group(bot_hash_str, gid)
-    with _common.sdkQQGroupCalibrationLock:
-        groups_map = _common.sdkQQGroupCalibrationGroups.get(bot_hash_str, None)
-        if isinstance(groups_map, dict):
-            groups_map.pop(gid, None)
-            if not groups_map:
-                _common.sdkQQGroupCalibrationGroups.pop(bot_hash_str, None)
+    with _common.sdkQQGroupStateLock:
+        _common._record_qq_group_removed(bot_hash_str, gid, removed_at=removed_at)
+        _common.qqStore.remove_group(bot_hash_str, gid)
+        _common._clear_qq_group_suspect_state(bot_hash_str, gid)
+        _common._clear_qq_group_backoff_for_group(bot_hash_str, gid)
+        _common._clear_qq_group_warm_for_group(bot_hash_str, gid)
+        with _common.sdkGroupPassiveLimitLock:
+            _common.sdkGroupPassiveLimitInfo.pop((bot_hash_str, gid), None)
+        _common._qq_passive_pool.discard_chat(bot_hash_str, 'qq_group', gid)
+        with _common.sdkQQGroupCalibrationLock:
+            groups_map = _common.sdkQQGroupCalibrationGroups.get(bot_hash_str, None)
+            if isinstance(groups_map, dict):
+                groups_map.pop(gid, None)
+                if not groups_map:
+                    _common.sdkQQGroupCalibrationGroups.pop(bot_hash_str, None)
+
+
+@_common._restore_qqguildv2_metadata
+def _normalize_qq_admin_permissions(raw):
+    """将管理员权限项（列表、变更项、字典或 JSON 串）规范为 {permission: bool}。"""
+    if raw is None:
+        return None
+    if isinstance(raw, str):
+        text = raw.strip()
+        if text == '':
+            return None
+        try:
+            raw = _common.json.loads(text)
+        except (TypeError, ValueError):
+            return None
+    if isinstance(raw, dict):
+        result = {}
+        for perm, enabled in raw.items():
+            if isinstance(perm, str) and perm.strip() != '' and type(enabled) is bool:
+                result[perm.strip()] = enabled
+        return result
+    if isinstance(raw, list):
+        result = {}
+        for item in raw:
+            if not isinstance(item, dict):
+                continue
+            perm = item.get('permission', None)
+            if not isinstance(perm, str) or perm.strip() == '':
+                continue
+            if type(item.get('group_authorized', None)) is bool:
+                result[perm.strip()] = item['group_authorized']
+            elif type(item.get('enabled', None)) is bool:
+                result[perm.strip()] = item['enabled']
+        return result
+    return None
+
+
+@_common._restore_qqguildv2_metadata
+def _sync_qq_group_bot_state(
+    bot_hash,
+    group_openid,
+    joined_at=None,
+    member_role=None,
+    allow_proactive_msg=None,
+    recv_msg_setting=None,
+    admin_permissions=None,
+    admin_permission_changes=None,
+    observed_at=None,
+    update_passive_limit=True,
+    allow_empty_permissions=False,
+    expected_removal_gen=None,
+):
+    """同步机器人在指定群的状态快照或增量变更到 SQLite、权限表和被动回复档位。"""
+    if group_openid is None or str(group_openid) == '':
+        return None
+    bot_hash_str = str(bot_hash)
+    gid = str(group_openid)
+    stamp = int(_common.time.time()) if observed_at is None else int(observed_at)
+    if stamp <= 0:
+        stamp = int(_common.time.time())
+    with _common.sdkQQGroupStateLock:
+        if _common._is_qq_group_sync_superseded(
+            bot_hash_str,
+            gid,
+            stamp,
+            expected_removal_gen=expected_removal_gen,
+        ):
+            return None
+        existing = _common.qqStore.get_group(bot_hash_str, gid) or {}
+        fields = {}
+        old_role_ts = existing.get('bot_state_updated_at')
+        is_stale_role_snapshot = (
+            isinstance(old_role_ts, (int, float))
+            and old_role_ts > 0
+            and stamp < old_role_ts
+        )
+        if (
+            isinstance(joined_at, str)
+            and joined_at.strip() != ''
+            and (not is_stale_role_snapshot or not existing.get('joined_at'))
+        ):
+            fields['joined_at'] = joined_at.strip()
+        if member_role in ('member', 'admin', 'owner') and not is_stale_role_snapshot:
+            fields['member_role'] = member_role
+            fields['bot_state_updated_at'] = stamp
+        old_recv_ts = existing.get('recv_scope_updated_at')
+        if old_recv_ts is None and existing.get('recv_msg_setting') is not None:
+            if isinstance(old_role_ts, (int, float)) and old_role_ts > 0:
+                old_recv_ts = int(old_role_ts)
+        is_stale_recv = (
+            isinstance(old_recv_ts, (int, float))
+            and old_recv_ts > 0
+            and stamp < old_recv_ts
+        )
+        if isinstance(recv_msg_setting, str) and recv_msg_setting.strip() != '' and not is_stale_recv:
+            fields['recv_msg_setting'] = recv_msg_setting.strip()
+            fields['recv_scope_updated_at'] = stamp
+        if type(allow_proactive_msg) is bool:
+            old_pro_ts = existing.get('proactive_msg_updated_at')
+            old_pro_val = existing.get('allow_proactive_msg')
+            if old_pro_ts is None and old_pro_val is not None:
+                if isinstance(old_role_ts, (int, float)) and old_role_ts > 0:
+                    old_pro_ts = int(old_role_ts)
+            should_update_pro = (
+                old_pro_ts is None
+                or stamp > old_pro_ts
+                or (
+                    stamp == old_pro_ts
+                    and (old_pro_val is None or (bool(old_pro_val) and not allow_proactive_msg))
+                )
+            )
+            if should_update_pro:
+                fields['allow_proactive_msg'] = 1 if allow_proactive_msg else 0
+                fields['proactive_msg_updated_at'] = stamp
+                _common._record_qq_pool_permission(
+                    bot_hash_str, 'qq_group', gid, allow_proactive_msg, stamp
+                )
+            elif old_pro_val is not None and isinstance(old_pro_ts, (int, float)) and old_pro_ts > 0:
+                _common._record_qq_pool_permission(
+                    bot_hash_str, 'qq_group', gid, bool(old_pro_val), int(old_pro_ts)
+                )
+        old_perm_ts = existing.get('admin_permissions_updated_at')
+        if old_perm_ts is None and existing.get('admin_permissions') is not None:
+            if isinstance(old_role_ts, (int, float)) and old_role_ts > 0:
+                old_perm_ts = int(old_role_ts)
+        is_stale_perm = (
+            isinstance(old_perm_ts, (int, float))
+            and old_perm_ts > 0
+            and stamp < old_perm_ts
+        )
+        merged_perms = None
+        if not is_stale_role_snapshot and not is_stale_perm:
+            if admin_permissions is not None:
+                parsed_perms = _common._normalize_qq_admin_permissions(admin_permissions)
+                if parsed_perms is not None and (len(parsed_perms) > 0 or allow_empty_permissions):
+                    merged_perms = dict(parsed_perms)
+            elif fields.get('member_role') == 'member':
+                # 角色降回普通成员后，旧的管理员权限项全部失效。
+                merged_perms = {}
+        if admin_permission_changes is not None and not is_stale_perm:
+            delta = _common._normalize_qq_admin_permissions(admin_permission_changes)
+            if delta:
+                base_perms = (
+                    merged_perms
+                    if merged_perms is not None
+                    else (_common._normalize_qq_admin_permissions(existing.get('admin_permissions')) or {})
+                )
+                merged_perms = dict(base_perms)
+                merged_perms.update(delta)
+        if merged_perms is not None:
+            fields['admin_permissions'] = _common.json.dumps(merged_perms, ensure_ascii=False, sort_keys=True)
+            fields['admin_permissions_updated_at'] = stamp
+        if fields:
+            _common.qqStore.touch_group(bot_hash_str, gid, **fields)
+            _common._clear_qq_group_suspect_state(bot_hash_str, gid)
+        if update_passive_limit and fields.get('member_role') in ('member', 'admin', 'owner'):
+            limit = (
+                _common._policy.qqGroupPassiveLimitManager
+                if fields['member_role'] in _common._policy.qqGroupPassiveLimitRelation
+                else _common._policy.qqGroupPassiveLimitStandard
+            )
+            with _common.sdkGroupPassiveLimitLock:
+                _common.sdkGroupPassiveLimitInfo[(bot_hash_str, gid)] = {
+                    'limit': limit,
+                    'member_role': fields['member_role'],
+                    'cached_at': _common.time.monotonic()
+                }
+        return fields
+
+
+@_common._restore_qqguildv2_metadata
+def _sync_qq_group_info(bot_hash, group_openid, info_obj, observed_at=None, expected_removal_gen=None):
+    """同步 /v2/groups/{group_openid}/info 返回的群资料与群主信息到本地缓存。"""
+    if not isinstance(info_obj, dict):
+        return None
+    payload = info_obj
+    if (
+        'group_name' not in payload
+        and 'owner_openid' not in payload
+        and isinstance(payload.get('data'), dict)
+    ):
+        payload = payload['data']
+    gid = group_openid if group_openid is not None and str(group_openid) != '' else payload.get('group_openid')
+    if gid is None or str(gid) == '':
+        return None
+    bot_hash_str = str(bot_hash)
+    gid = str(gid)
+    stamp = int(_common.time.time()) if observed_at is None else int(observed_at)
+    if stamp <= 0:
+        stamp = int(_common.time.time())
+    with _common.sdkQQGroupStateLock:
+        if _common._is_qq_group_sync_superseded(
+            bot_hash_str,
+            gid,
+            stamp,
+            expected_removal_gen=expected_removal_gen,
+        ):
+            return None
+        existing = _common.qqStore.get_group(bot_hash_str, gid) or {}
+        old_info_ts = existing.get('info_updated_at')
+        if isinstance(old_info_ts, (int, float)) and old_info_ts > 0 and stamp < old_info_ts:
+            return None
+        fields = {'info_updated_at': stamp}
+        for key in (
+            'group_name', 'group_finger_memo', 'group_class_text',
+            'union_group_openid', 'owner_openid', 'owner_union_openid'
+        ):
+            val = payload.get(key, None)
+            if isinstance(val, str) and val != '':
+                fields[key] = val
+        raw_tags = payload.get('group_tags', None)
+        if isinstance(raw_tags, list):
+            tags = [item for item in raw_tags if isinstance(item, str)]
+            fields['group_tags'] = _common.json.dumps(tags, ensure_ascii=False)
+        member_num = payload.get('group_member_num', None)
+        if isinstance(member_num, int) and not isinstance(member_num, bool):
+            fields['group_member_num'] = member_num
+        _common.qqStore.touch_group(bot_hash_str, gid, **fields)
+        _common._clear_qq_group_suspect_state(bot_hash_str, gid)
+        owner_openid = fields.get('owner_openid', None)
+        if owner_openid is not None:
+            former_owners = set()
+            prev_owner = existing.get('owner_openid', None)
+            if isinstance(prev_owner, str) and prev_owner != '' and prev_owner != owner_openid:
+                former_owners.add(prev_owner)
+            cached_members = _common.qqStore.get_members(bot_hash_str, gid)
+            for cached_mid, member_row in cached_members.items():
+                if (
+                    isinstance(member_row, dict)
+                    and member_row.get('member_role') == 'owner'
+                    and str(cached_mid) != owner_openid
+                ):
+                    former_owners.add(str(cached_mid))
+            for former_owner in former_owners:
+                _common.qqStore.clear_member_role(
+                    bot_hash_str,
+                    gid,
+                    former_owner,
+                    expected_role='owner',
+                )
+                _common._clear_qq_user_role_in_cache(
+                    bot_hash_str,
+                    former_owner,
+                    group_openid=gid,
+                    expected_role='owner',
+                )
+            owner_user = {
+                'member_openid': owner_openid,
+                'member_role': 'owner',
+            }
+            if 'owner_union_openid' in fields:
+                owner_user['union_openid'] = fields['owner_union_openid']
+            _common._register_qq_user_info(
+                bot_hash_str,
+                owner_user,
+                role='owner',
+                chat_type='qq_group',
+                chat_id=gid,
+                source='group_info',
+            )
+        return fields
 
 
 @_common._restore_qqguildv2_metadata
@@ -181,8 +631,12 @@ def _build_qq_group_member_list_result(bot_hash, group_openid, members=None):
 @_common._restore_qqguildv2_metadata
 def _acquire_qq_group_api_rate(bot_hash, op_key, wait=False, wait_timeout=_common._policy.GROUP_API_WAIT_TIMEOUT):
     # 每个 bot 的每个接口独立滑动窗口;wait=True 时短暂阻塞等额(全量翻页场景),超时放弃。
-    limit = _common._policy.qqGroupApiRateLimitMap.get(op_key, _common._policy.qqGroupApiRateDefault)
-    window = _common._policy.qqGroupApiRateWindow
+    raw_limit = _common._policy.qqGroupApiRateLimitMap.get(op_key, _common._policy.qqGroupApiRateDefault)
+    if isinstance(raw_limit, tuple) and len(raw_limit) == 2:
+        window, limit = float(raw_limit[0]), int(raw_limit[1])
+    else:
+        limit = int(raw_limit)
+        window = float(_common._policy.qqGroupApiRateWindowMap.get(op_key, _common._policy.qqGroupApiRateWindow))
     rate_key = (str(bot_hash), str(op_key))
     deadline = _common.time.monotonic() + wait_timeout
     while True:
@@ -601,7 +1055,27 @@ def _qq_api_result_has_code(api_res, target_codes):
 @_common._restore_qqguildv2_metadata
 def _do_qq_group_api_request(bot_info, api_obj, req_type, op_key, wait=False):
     # 统一请求入口:按 bot 隔离的权限禁用、群级退避与接口滑动窗口。
-    group_openid = getattr(getattr(api_obj, 'metadata', None), 'group_openid', None)
+    raw_group_openid = getattr(api_obj, '_qq_group_openid', None)
+    meta_group_openid = getattr(getattr(api_obj, 'metadata', None), 'group_openid', None)
+    group_openid = raw_group_openid if raw_group_openid is not None else meta_group_openid
+    if group_openid is not None:
+        cleaned_gid, gid_err = _common._validate_qq_group_openid(group_openid)
+        if gid_err is not None:
+            return {
+                'active': False,
+                'http_status': None,
+                'error_code': None,
+                'code': None,
+                'error': gid_err,
+                'response': None,
+                'raw_response': None,
+                'denied': False,
+                'rate_limited': False,
+                'backed_off': False
+            }
+        group_openid = cleaned_gid
+        if getattr(api_obj, 'metadata', None) is not None:
+            api_obj.metadata.group_openid = _common.parse.quote(cleaned_gid, safe='')
     bot_hash = str(_common.OlivOS.API.getBotHash(
         bot_id=bot_info.id, platform_sdk='qqGuildv2_link', platform_platform='qqGuild',
         platform_model=bot_info.model
@@ -647,7 +1121,21 @@ def _do_qq_group_api_request(bot_info, api_obj, req_type, op_key, wait=False):
             'rate_limited': True,
             'backed_off': False
         }
-    observed_at = int(_common.time.time()) if op_key == 'group_bot_state' else None
+    start_removal_gen = (
+        _common._get_qq_group_removal_generation(bot_hash, group_openid)
+        if group_openid is not None and op_key in ('group_bot_state', 'group_info')
+        else None
+    )
+    req_observed_at = getattr(api_obj, '_qq_observed_at', None)
+    observed_at = (
+        (
+            int(req_observed_at)
+            if isinstance(req_observed_at, (int, float)) and req_observed_at > 0
+            else int(_common.time.time())
+        )
+        if op_key in ('group_bot_state', 'group_info')
+        else None
+    )
     api_obj.do_api(req_type)
     raw_obj = None
     if api_obj.res is not None:
@@ -669,10 +1157,40 @@ def _do_qq_group_api_request(bot_info, api_obj, req_type, op_key, wait=False):
         and all(code_val == 0 for code_val in api_codes)
     )
     if flag_success and observed_at is not None and isinstance(raw_obj, dict):
-        allowed = raw_obj.get('allow_proactive_msg')
-        if type(allowed) is not bool and isinstance(raw_obj.get('data'), dict):
-            allowed = raw_obj['data'].get('allow_proactive_msg')
-        _common._record_qq_pool_permission(bot_hash, 'qq_group', group_openid, allowed, observed_at)
+        if op_key == 'group_bot_state':
+            state_obj = raw_obj
+            if (
+                not any(
+                    k in state_obj for k in (
+                        'member_openid', 'member_role', 'allow_proactive_msg',
+                        'recv_msg_setting', 'admin_permissions', 'joined_at'
+                    )
+                )
+                and isinstance(state_obj.get('data'), dict)
+            ):
+                state_obj = state_obj['data']
+            role_val = state_obj.get('member_role', None)
+            _common._sync_qq_group_bot_state(
+                bot_hash,
+                group_openid,
+                joined_at=state_obj.get('joined_at', None),
+                member_role=role_val,
+                allow_proactive_msg=state_obj.get('allow_proactive_msg', None),
+                recv_msg_setting=state_obj.get('recv_msg_setting', None),
+                admin_permissions=state_obj.get('admin_permissions', None),
+                observed_at=observed_at,
+                update_passive_limit=True,
+                allow_empty_permissions=(role_val == 'member'),
+                expected_removal_gen=start_removal_gen,
+            )
+        elif op_key == 'group_info':
+            _common._sync_qq_group_info(
+                bot_hash,
+                group_openid,
+                raw_obj,
+                observed_at=observed_at,
+                expected_removal_gen=start_removal_gen,
+            )
     is_denied = bool(api_codes & _common.qqGroupApiDeniedCodes)
     if is_denied:
         _common._mark_qq_group_api_denied(bot_hash, op_key)
@@ -710,9 +1228,10 @@ def _get_qq_group_passive_limit(bot_hash, group_openid, bot_info, no_cache=False
     同一个 msg_id 的次数上限。群内角色变化很少，结果按 (bot, group) 缓存 6 小时，
     接口不可用（11253 / 频控 / 退避）时按普通成员保守处理。
     """
-    group_openid = None if group_openid is None else str(group_openid)
-    if group_openid is None or group_openid == '':
+    cleaned_gid, gid_err = _common._validate_qq_group_openid(group_openid)
+    if gid_err is not None:
         return _common._policy.qqGroupPassiveLimitStandard
+    group_openid = cleaned_gid
     bot_hash = str(bot_hash)
     cache_key = (bot_hash, group_openid)
     now = _common.time.monotonic() if now is None else now
@@ -724,9 +1243,36 @@ def _get_qq_group_passive_limit(bot_hash, group_openid, bot_info, no_cache=False
                 and now - cache_data.get('cached_at', 0.0) < _common._policy.sdkGroupPassiveLimitTTL
             ):
                 return cache_data['limit']
+        group_row = _common.qqStore.get_group(bot_hash, group_openid)
+        if isinstance(group_row, dict):
+            stored_role = group_row.get('member_role', None)
+            stored_at = group_row.get('bot_state_updated_at', None)
+            if (
+                stored_role in ('member', 'admin', 'owner')
+                and isinstance(stored_at, (int, float))
+                and stored_at > 0
+            ):
+                age = max(0.0, _common.time.time() - stored_at)
+                if age < _common._policy.sdkGroupPassiveLimitTTL:
+                    limit = (
+                        _common._policy.qqGroupPassiveLimitManager
+                        if stored_role in _common._policy.qqGroupPassiveLimitRelation
+                        else _common._policy.qqGroupPassiveLimitStandard
+                    )
+                    with _common.sdkGroupPassiveLimitLock:
+                        _common.sdkGroupPassiveLimitInfo[cache_key] = {
+                            'limit': limit,
+                            'member_role': stored_role,
+                            'cached_at': now - age
+                        }
+                    return limit
+    req_started_at = int(_common.time.time())
+    start_removal_gen = _common._get_qq_group_removal_generation(bot_hash, group_openid)
     try:
         api_obj = _common.API.getQQGroupBotState(bot_info)
-        api_obj.metadata.group_openid = group_openid
+        api_obj.metadata.group_openid = _common.parse.quote(group_openid, safe='')
+        api_obj._qq_group_openid = group_openid
+        api_obj._qq_observed_at = req_started_at
         api_result = _common._do_qq_group_api_request(
             bot_info, api_obj, 'GET', 'group_bot_state'
         )
@@ -740,18 +1286,34 @@ def _get_qq_group_passive_limit(bot_hash, group_openid, bot_info, no_cache=False
             member_role = response.get('member_role', None)
     # 11253 也缓存：本进程已永久停用该接口，别每条消息都去撞一次。
     if api_result.get('active', False) or api_result.get('denied', False):
-        limit = (
-            _common._policy.qqGroupPassiveLimitManager
-            if member_role in _common._policy.qqGroupPassiveLimitRelation
-            else _common._policy.qqGroupPassiveLimitStandard
-        )
-        with _common.sdkGroupPassiveLimitLock:
-            _common.sdkGroupPassiveLimitInfo[cache_key] = {
-                'limit': limit,
-                'member_role': member_role,
-                'cached_at': now
-            }
-        return limit
+        with _common.sdkQQGroupStateLock:
+            if _common._get_qq_group_removal_generation(bot_hash, group_openid) != start_removal_gen:
+                return _common._policy.qqGroupPassiveLimitStandard
+            if api_result.get('active', False):
+                current_row = _common.qqStore.get_group(bot_hash, group_openid)
+                if isinstance(current_row, dict):
+                    cur_ts = current_row.get('bot_state_updated_at')
+                    if isinstance(cur_ts, (int, float)) and cur_ts > req_started_at:
+                        cur_role = current_row.get('member_role')
+                        if cur_role in ('member', 'admin', 'owner'):
+                            return (
+                                _common._policy.qqGroupPassiveLimitManager
+                                if cur_role in _common._policy.qqGroupPassiveLimitRelation
+                                else _common._policy.qqGroupPassiveLimitStandard
+                            )
+                        return _common._policy.qqGroupPassiveLimitStandard
+            limit = (
+                _common._policy.qqGroupPassiveLimitManager
+                if member_role in _common._policy.qqGroupPassiveLimitRelation
+                else _common._policy.qqGroupPassiveLimitStandard
+            )
+            with _common.sdkGroupPassiveLimitLock:
+                _common.sdkGroupPassiveLimitInfo[cache_key] = {
+                    'limit': limit,
+                    'member_role': member_role,
+                    'cached_at': now
+                }
+            return limit
     return _common._policy.qqGroupPassiveLimitStandard
 
 

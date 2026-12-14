@@ -62,8 +62,47 @@ def _record_qq_pool_permission(bot_hash, chat_type, chat_id, allowed, timestamp)
 
 
 @_common._restore_qqguildv2_metadata
+def _hydrate_qq_pool_permission(bot_hash, chat_type, chat_id):
+    """冷启动时若内存权限表未命中，从 SQLite 群状态表回填主动推送开关。"""
+    if chat_type != 'qq_group' or not isinstance(chat_id, str) or not chat_id:
+        return
+    key = (str(bot_hash), chat_type, chat_id)
+    with _common.sdkMsgidinfoLock:
+        if key in _common._qq_pool_permissions:
+            return
+    row = _common.qqStore.get_group(str(bot_hash), chat_id)
+    if not isinstance(row, dict):
+        return
+    raw_allowed = row.get('allow_proactive_msg', None)
+    if raw_allowed is None:
+        return
+    stamp = row.get('proactive_msg_updated_at', None) or row.get('bot_state_updated_at', None) or 0
+    if isinstance(stamp, (int, float)) and stamp > 0:
+        _common._record_qq_pool_permission(bot_hash, chat_type, chat_id, bool(raw_allowed), int(stamp))
+
+
+@_common._restore_qqguildv2_metadata
 def _track_qq_pool_permission_event(bot_hash, event_type, data):
     if not isinstance(data, dict):
+        return
+    if event_type == 'GROUP_BOT_PROACTIVE_MSG_CHANGE':
+        chat_id = data.get('group_openid')
+        allowed = data.get('allow_proactive_msg')
+        stamp = _common._parse_qq_message_timestamp(data.get('timestamp'), default=0)
+        if isinstance(chat_id, str) and chat_id and type(allowed) is bool and stamp > 0:
+            _common._sync_qq_group_bot_state(
+                bot_hash,
+                chat_id,
+                allow_proactive_msg=allowed,
+                observed_at=stamp,
+                update_passive_limit=False,
+            )
+        return
+    if event_type == 'GROUP_ADD_ROBOT':
+        chat_id = data.get('group_openid')
+        stamp = _common._parse_qq_message_timestamp(data.get('timestamp'), default=0)
+        if isinstance(chat_id, str) and chat_id:
+            _common._clear_qq_group_removed_state(bot_hash, chat_id, joined_at=stamp)
         return
     if event_type in ('GROUP_MSG_RECEIVE', 'GROUP_MSG_REJECT', 'GROUP_DEL_ROBOT'):
         chat_type, chat_id = 'qq_group', data.get('group_openid')
@@ -72,6 +111,23 @@ def _track_qq_pool_permission_event(bot_hash, event_type, data):
     else:
         return
     stamp = _common._parse_qq_message_timestamp(data.get('timestamp'), default=0)
+    if chat_type == 'qq_group' and event_type == 'GROUP_DEL_ROBOT':
+        del_stamp = stamp if stamp > 0 else int(_common.time.time())
+        if isinstance(chat_id, str) and chat_id:
+            _common._record_qq_group_removed(bot_hash, chat_id, removed_at=del_stamp)
+            _common._qq_passive_pool.discard_chat(str(bot_hash), chat_type, chat_id)
+        _common._record_qq_pool_permission(bot_hash, chat_type, chat_id, False, del_stamp)
+        return
+    if chat_type == 'qq_group' and event_type in ('GROUP_MSG_RECEIVE', 'GROUP_MSG_REJECT'):
+        if isinstance(chat_id, str) and chat_id and stamp > 0:
+            _common._sync_qq_group_bot_state(
+                bot_hash,
+                chat_id,
+                allow_proactive_msg=(event_type == 'GROUP_MSG_RECEIVE'),
+                observed_at=stamp,
+                update_passive_limit=False,
+            )
+        return
     if chat_type == 'qq_private' and event_type in ('FRIEND_ADD', 'FRIEND_DEL') and isinstance(chat_id, str) and stamp:
         key = (str(bot_hash), chat_id)
         with _common.sdkMsgidinfoLock:
@@ -87,6 +143,55 @@ def _track_qq_pool_permission_event(bot_hash, event_type, data):
         if available:
             return
     _common._record_qq_pool_permission(bot_hash, chat_type, chat_id, event_type.endswith('_RECEIVE'), stamp)
+
+
+@_common._restore_qqguildv2_metadata
+def _classify_qq_recall_result(res_data):
+    """按 2026-11-27 群消息撤回错误码规范提取结构化撤回状态。"""
+    if res_data.get('active', False):
+        return 'ok', False, 'self', False
+    data = res_data.get('data', {}) if isinstance(res_data, dict) else {}
+    _, all_codes = _common._extract_qq_api_codes(data.get('response', None))
+    for field_name in ('error_code', 'code'):
+        parsed = _common._parse_qq_api_code_value(data.get(field_name, None))
+        if parsed is not None:
+            all_codes.add(parsed)
+    if all_codes & _common._policy.QQ_RECALL_BY_SELF_CODES:
+        return 'recalled_by_self', True, 'self', False
+    if all_codes & _common._policy.QQ_RECALL_BY_OTHER_CODES:
+        return 'recalled_by_other', True, 'other', False
+    if all_codes & _common._policy.QQ_RECALL_EXPIRED_CODES:
+        return 'expired', False, None, False
+    if all_codes & _common._policy.QQ_RECALL_NO_PERMISSION_CODES:
+        return 'no_permission', False, None, False
+    if all_codes & _common._policy.QQ_RECALL_INVALID_PARAM_CODES:
+        return 'invalid_param', False, None, False
+    if all_codes & _common._policy.QQ_RECALL_RETRYABLE_CODES:
+        return 'retryable_error', False, None, True
+    return 'failed', False, None, False
+
+
+@_common._restore_qqguildv2_metadata
+def _mark_qq_message_recalled(bot_hash, chat_type, chat_id, message_id, recalled_by=None):
+    """消息确认已撤回后：剔除被动回复候选池并作废 seq，但保留正文缓存供防撤回读取。"""
+    if message_id is None or str(message_id) == '':
+        return
+    bot_hash_str = str(bot_hash)
+    msg_id_str = str(message_id)
+    key = (bot_hash_str, msg_id_str)
+    fallback_seq_key = '|'.join([bot_hash_str, str(chat_type), str(chat_id), msg_id_str])
+    with _common.sdkMsgidinfoLock:
+        _common._qq_passive_pool.discard(bot_hash_str, msg_id_str)
+        seq_key = _common._qq_seq_origins.get(key, fallback_seq_key)
+        record = _common.sdkMsgidinfo.get(seq_key, None)
+        if isinstance(record, dict):
+            record['invalid'] = True
+    with _common.sdkRxMessageInfoLock:
+        rx_item = _common.sdkRxMessageInfo.get(key, None)
+        if isinstance(rx_item, dict):
+            rx_item['recalled'] = True
+            if recalled_by is not None:
+                rx_item['recalled_by'] = recalled_by
 
 
 @_common._restore_qqguildv2_metadata
@@ -378,6 +483,8 @@ class event_action_common(object):
                 target_event, scope_chat_type, scope_chat_id, msg_id
             )
             max_seq = _common._get_qq_passive_max_seq(scope_chat_type)
+            if require_permission:
+                _common._hydrate_qq_pool_permission(bot_hash, chat_type, chat_id)
 
             @_common._restore_qqguildv2_metadata
             def reserve(limit, confirmed):
@@ -1314,10 +1421,28 @@ class event_action_common(object):
             'delete',
             fallback_message_id=message_id
         )
+        already_recalled = False
+        if chat_type in ['qq_group', 'qq_private']:
+            recall_status, already_recalled, recalled_by, retryable = (
+                _common._classify_qq_recall_result(res_data)
+            )
+            res_data['data']['recall_status'] = recall_status
+            res_data['data']['already_recalled'] = already_recalled
+            res_data['data']['recalled_by'] = recalled_by
+            res_data['data']['retryable'] = retryable
+            if res_data['active'] or already_recalled:
+                _common._mark_qq_message_recalled(
+                    target_event.bot_info.hash,
+                    chat_type,
+                    chat_id,
+                    message_id,
+                    recalled_by=recalled_by,
+                )
         if not res_data['active'] and target_event.log_func is not None:
             try:
+                log_level = 1 if already_recalled else 3
                 target_event.log_func(
-                    3,
+                    log_level,
                     'OlivOS qqGuildv2SDK delete message response: HTTP %s %s' % (
                         str(this_msg.res_code),
                         str(this_msg.res)
