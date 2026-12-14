@@ -98,6 +98,12 @@ def _track_qq_pool_permission_event(bot_hash, event_type, data):
                 update_passive_limit=False,
             )
         return
+    if event_type == 'GROUP_ADD_ROBOT':
+        chat_id = data.get('group_openid')
+        stamp = _common._parse_qq_message_timestamp(data.get('timestamp'), default=0)
+        if isinstance(chat_id, str) and chat_id:
+            _common._clear_qq_group_removed_state(bot_hash, chat_id, joined_at=stamp)
+        return
     if event_type in ('GROUP_MSG_RECEIVE', 'GROUP_MSG_REJECT', 'GROUP_DEL_ROBOT'):
         chat_type, chat_id = 'qq_group', data.get('group_openid')
     elif event_type in ('C2C_MSG_RECEIVE', 'C2C_MSG_REJECT', 'FRIEND_DEL', 'FRIEND_ADD'):
@@ -106,9 +112,10 @@ def _track_qq_pool_permission_event(bot_hash, event_type, data):
         return
     stamp = _common._parse_qq_message_timestamp(data.get('timestamp'), default=0)
     if chat_type == 'qq_group' and event_type == 'GROUP_DEL_ROBOT':
-        if isinstance(chat_id, str) and chat_id:
-            _common._qq_passive_pool.discard_chat(str(bot_hash), chat_type, chat_id)
         del_stamp = stamp if stamp > 0 else int(_common.time.time())
+        if isinstance(chat_id, str) and chat_id:
+            _common._record_qq_group_removed(bot_hash, chat_id, removed_at=del_stamp)
+            _common._qq_passive_pool.discard_chat(str(bot_hash), chat_type, chat_id)
         _common._record_qq_pool_permission(bot_hash, chat_type, chat_id, False, del_stamp)
         return
     if chat_type == 'qq_group' and event_type in ('GROUP_MSG_RECEIVE', 'GROUP_MSG_REJECT'):

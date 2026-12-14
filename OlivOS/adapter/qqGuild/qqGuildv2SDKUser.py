@@ -142,6 +142,28 @@ def _register_qq_user_info(
 
 
 @_common._restore_qqguildv2_metadata
+def _clear_qq_user_role_in_cache(bot_hash, user_id, group_openid=None, expected_role=None):
+    """清空内存用户缓存中已失效的角色（如群主转移时清理前任群主的 owner 角色）。"""
+    if user_id is None or str(user_id) == '':
+        return False
+    bot_hash_str = str(bot_hash)
+    user_id_str = str(user_id)
+    gid = None if group_openid is None or str(group_openid) == '' else str(group_openid)
+    with _common.sdkUserInfoLock:
+        record = _common.sdkUserInfo.get((bot_hash_str, user_id_str), None)
+        if record is None:
+            return False
+        if gid is not None:
+            rec_chat_id = record.get('chat_id', None)
+            if rec_chat_id is not None and str(rec_chat_id) != gid:
+                return False
+        if expected_role is not None and record.get('role', None) != str(expected_role):
+            return False
+        record['role'] = None
+        return True
+
+
+@_common._restore_qqguildv2_metadata
 def _register_qq_user_info_from_mentions(
     bot_hash,
     mentions,

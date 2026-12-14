@@ -277,16 +277,21 @@ def _handle_qq_bot_membership(target_event, plugin_event_bot_hash):
         if isinstance(union_group_openid, str) and union_group_openid.strip() != ''
         else None
     )
+    event_stamp = _common._parse_qq_message_timestamp(event_data.get('timestamp', None), default=0)
     if flag_increase and event_data.get('group_openid'):
-        group_fields = {'union_group_openid': union_group_clean} if union_group_clean is not None else {}
-        _common.qqStore.touch_group(plugin_event_bot_hash, str(event_data['group_openid']), **group_fields)
-        _common._clear_qq_group_suspect_state(plugin_event_bot_hash, event_data['group_openid'])
-        _common._clear_qq_group_backoff_for_group(plugin_event_bot_hash, event_data['group_openid'])
+        gid = str(event_data['group_openid'])
+        _common._clear_qq_group_removed_state(plugin_event_bot_hash, gid, joined_at=event_stamp)
+        if event_stamp <= 0 or not _common._is_qq_group_sync_superseded(plugin_event_bot_hash, gid, event_stamp):
+            group_fields = {'union_group_openid': union_group_clean} if union_group_clean is not None else {}
+            _common.qqStore.touch_group(plugin_event_bot_hash, gid, **group_fields)
+            _common._clear_qq_group_suspect_state(plugin_event_bot_hash, gid)
+            _common._clear_qq_group_backoff_for_group(plugin_event_bot_hash, gid)
     if not flag_increase:
         # 机器人退群/被移出群:清掉整个群的成员缓存(零成本)。
         _common._qq_group_member_cache_clear_group(
             plugin_event_bot_hash,
-            event_data.get('group_openid', None)
+            event_data.get('group_openid', None),
+            removed_at=event_stamp or None
         )
     _common._set_qq_group_member_event(
         target_event,
@@ -318,9 +323,17 @@ def _handle_qq_member_change(target_event, plugin_event_bot_hash):
             str(tmp_group_openid),
             union_group_openid=union_group_clean
         )
+    member_stamp = _common._parse_qq_message_timestamp(event_data.get('timestamp', None), default=0)
     if flag_increase:
         # Tier 1(1 QPM):入群事件只带 member_openid,先占位登记
         # (username=None 标记待补全),再后台调单成员接口补全。
+        _common._record_qq_member_event_order(
+            plugin_event_bot_hash,
+            tmp_group_openid,
+            member_openid,
+            member_stamp,
+            'add'
+        )
         _common._qq_group_member_cache_record(
             plugin_event_bot_hash,
             tmp_group_openid,
@@ -344,7 +357,8 @@ def _handle_qq_member_change(target_event, plugin_event_bot_hash):
         _common._qq_group_member_cache_remove_member(
             plugin_event_bot_hash,
             tmp_group_openid,
-            member_openid
+            member_openid,
+            removed_at=member_stamp or int(_common.time.time())
         )
     _common._set_qq_group_member_event(
         target_event,
@@ -395,15 +409,14 @@ def _handle_qq_member_role_change(target_event, event_data, plugin_event_bot_has
         )
     else:
         is_self = None
-    _common._register_qq_user_info(
-        bot_hash_str,
-        {'member_openid': mid, 'member_role': member_role},
-        role=member_role,
-        chat_type='qq_group',
-        chat_id=gid,
-        source='event',
-    )
     observed_at = _common._parse_qq_message_timestamp(event_data.get('timestamp', None), default=0) or None
+    _common._apply_qq_member_role_cache_update(
+        bot_hash_str,
+        gid,
+        mid,
+        member_role,
+        timestamp=observed_at,
+    )
     if is_self is True:
         _common._sync_qq_group_bot_state(
             bot_hash_str,
@@ -415,9 +428,8 @@ def _handle_qq_member_role_change(target_event, event_data, plugin_event_bot_has
             allow_empty_permissions=(member_role == 'member'),
         )
     elif is_self is None:
-        # 未知是否为自身时先作废 6 小时被动档位缓存，避免沿用旧档位。
-        with _common.sdkGroupPassiveLimitLock:
-            _common.sdkGroupPassiveLimitInfo.pop((bot_hash_str, gid), None)
+        # 未知是否为自身时同时作废持久化与内存中的角色/权限快照，避免读回旧权限或旧档位。
+        _common._invalidate_qq_group_bot_state(bot_hash_str, gid, observed_at=observed_at)
     target_event.active = True
     target_event.plugin_info['func_type'] = 'group_admin'
     target_event.data = target_event.group_admin(gid, mid)

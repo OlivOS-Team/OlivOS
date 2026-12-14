@@ -13,6 +13,7 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 '''
 
 import json
+import threading
 import time
 from collections import OrderedDict
 from types import SimpleNamespace
@@ -56,6 +57,9 @@ def qq_env(monkeypatch, tmp_path):
     monkeypatch.setattr(common, '_qq_passive_pool', common._new_qq_passive_pool(common.sdkMsgidinfoLock))
     monkeypatch.setattr(common, '_qq_pool_permissions', OrderedDict())
     monkeypatch.setattr(common, '_qq_friend_events', OrderedDict())
+    monkeypatch.setattr(common, 'sdkQQGroupRemovalGeneration', OrderedDict())
+    monkeypatch.setattr(common, 'sdkQQGroupRemovedAt', OrderedDict())
+    monkeypatch.setattr(common, 'sdkQQMemberEventOrder', OrderedDict())
     monkeypatch.setattr(common, '_qq_seq_deadlines', [])
     monkeypatch.setattr(common, '_qq_pool_permission_floor', 0)
     monkeypatch.setattr(common, '_register_qq_group_bot_for_calibration', Mock())
@@ -730,3 +734,380 @@ def test_platform_event_falls_through_empty_id_keys(qq_env):
     assert ev.data.group_id == 'chan-fallback'
     assert ev.data.user_id == 'u-fallback'
     assert ev.data.extend['flag_from_qq'] is False
+
+
+def test_role_change_with_unknown_self_invalidates_sqlite_role_and_permissions(qq_env, monkeypatch):
+    '''自身 openid 未知时，角色变更必须同步作废 SQLite 角色与管理员权限，防止读回旧 50 档与旧授权。'''
+
+    monkeypatch.setattr(common, '_get_qq_group_self_open_id', lambda *args: None)
+    now = int(time.time())
+    common._sync_qq_group_bot_state(
+        qq_env.bot.hash,
+        'g-unknown-self',
+        member_role='admin',
+        admin_permissions={'remove_member': True},
+        observed_at=now,
+    )
+    ev = qq_env.dispatch_event('GROUP_MEMBER_ROLE_CHANGE', {
+        'timestamp': now + 5,
+        'group_openid': 'g-unknown-self',
+        'member_openid': 'maybe-bot-openid',
+        'op_member_openid': 'owner-1',
+        'member_role': 'member',
+        'previous_member_role': 'admin',
+        'admin_permissions': [],
+    }, payload_id='evt-unknown-self')
+    assert ev.active is True
+    assert ev.data.extend['is_self'] is None
+    assert (str(qq_env.bot.hash), 'g-unknown-self') not in common.sdkGroupPassiveLimitInfo
+    assert qq_env.fake_event().indeAPI.has_qq_group_admin_permission('g-unknown-self', 'remove_member') is None
+
+    # 后续查被动档位不能从 SQLite 读回旧 50，必须重新向平台拉取最新 bot_state。
+    calls = _mock_http(monkeypatch, [(200, {'member_role': 'member', 'admin_permissions': []})])
+    bot_info = SDK.get_SDK_bot_info_from_Event(qq_env.fake_event())
+    assert common._get_qq_group_passive_limit(qq_env.bot.hash, 'g-unknown-self', bot_info) == 5
+    assert len(calls) == 1
+
+
+def test_stale_proactive_enable_event_after_restart_does_not_reenable_memory_pool(qq_env):
+    '''重启后内存权限表为空时，延迟到达的旧开启事件不得覆盖 SQLite 中更新的关闭状态。'''
+
+    now = int(time.time())
+    common._sync_qq_group_bot_state(
+        qq_env.bot.hash,
+        'g-pro-order',
+        allow_proactive_msg=False,
+        observed_at=now + 100,
+        update_passive_limit=False,
+    )
+    # 模拟进程重启清空内存主动权限表。
+    common._qq_pool_permissions.clear()
+
+    ev = qq_env.dispatch_event('GROUP_BOT_PROACTIVE_MSG_CHANGE', {
+        'timestamp': now,
+        'group_openid': 'g-pro-order',
+        'bot_openid': 'bot-open',
+        'op_member_openid': 'owner-1',
+        'allow_proactive_msg': True,
+        'previous_allow_proactive_msg': False,
+    }, payload_id='evt-stale-pro')
+    assert ev.active is True
+    key = (str(qq_env.bot.hash), 'qq_group', 'g-pro-order')
+    assert common._qq_pool_permissions[key] == (now + 100, False)
+    assert store.get_group(qq_env.bot.hash, 'g-pro-order')['allow_proactive_msg'] == 0
+
+
+@pytest.mark.parametrize('malformed_group', [
+    '../users/@me',
+    'a/b',
+    'a\\b',
+    'g?foo=1',
+    'g#frag',
+    'g%2f1',
+    '.',
+    '..',
+    'g bad',
+    'g\nbad',
+])
+def test_group_endpoints_reject_malformed_group_openid_before_network(qq_env, malformed_group):
+    '''包含路径分隔符、相对段、查询片段或控制字符的 group_openid 必须在发请求前拒绝。'''
+
+    ev = qq_env.fake_event()
+    info_res = ev.indeAPI.get_qq_group_info(malformed_group)
+    ann_res = ev.indeAPI.get_qq_group_announces(malformed_group)
+    state_res = ev.indeAPI.get_qq_group_bot_state(malformed_group)
+    std_info = ev.get_group_info(malformed_group)
+    std_notice = ev.get_group_notice(malformed_group)
+    assert info_res['active'] is False and info_res['data']['error'] == 'invalid group_openid'
+    assert ann_res['active'] is False and ann_res['data']['error'] == 'invalid group_openid'
+    assert state_res['active'] is False and state_res['data']['error'] == 'invalid group_openid'
+    assert std_info['active'] is False
+    assert std_notice['active'] is False
+
+
+def test_group_endpoints_url_encode_route_segment_and_keep_canonical_store_key(qq_env, monkeypatch):
+    '''合法但含保留字符的 group_openid 在请求 URL 中应百分号编码，落库仍保持原始 ID。'''
+
+    calls = _mock_http(monkeypatch, [(200, {'group_openid': 'g:1', 'group_name': '编码测试群'})])
+    res = qq_env.fake_event().indeAPI.get_qq_group_info('g:1')
+    assert res['active'] is True
+    assert calls[0][1].endswith('/v2/groups/g%3A1/info')
+    assert store.get_group(qq_env.bot.hash, 'g:1')['group_name'] == '编码测试群'
+
+
+def test_stale_recv_scope_and_permission_updates_do_not_overwrite_newer_state(qq_env):
+    '''旧时间戳的接收范围、权限增量或在途 bot_state 快照不得覆盖更新的群状态。'''
+
+    now = int(time.time())
+    common._sync_qq_group_bot_state(
+        qq_env.bot.hash,
+        'g-mono',
+        member_role='admin',
+        recv_msg_setting='all',
+        admin_permissions={'remove_member': False, 'at_all_members': True},
+        observed_at=now + 50,
+    )
+    # 乱序晚到的旧接收范围变更和旧权限增量。
+    common._sync_qq_group_bot_state(
+        qq_env.bot.hash,
+        'g-mono',
+        recv_msg_setting='only_mention',
+        admin_permission_changes=[{'permission': 'remove_member', 'enabled': True}],
+        observed_at=now + 10,
+        update_passive_limit=False,
+    )
+    # 乱序晚到的旧 bot_state 全量快照（即便仅角色时间戳更旧或权限时间戳更旧）。
+    common._sync_qq_group_bot_state(
+        qq_env.bot.hash,
+        'g-mono',
+        member_role='admin',
+        recv_msg_setting='only_mention',
+        admin_permissions={'remove_member': True, 'at_all_members': False},
+        observed_at=now + 20,
+    )
+    cached = qq_env.fake_event().indeAPI.get_qq_group_bot_state_cache('g-mono')['data']
+    assert cached['recv_msg_setting'] == 'all'
+    assert cached['admin_permissions'] == {'remove_member': False, 'at_all_members': True}
+
+
+def test_stale_member_role_change_does_not_overwrite_newer_role_or_revive_removed_member(qq_env, monkeypatch):
+    '''过期的 GROUP_MEMBER_ROLE_CHANGE 不得覆盖更新的成员角色，也不得复活已移出群成员。'''
+
+    monkeypatch.setattr(common, '_get_qq_group_self_open_id', lambda *args: 'bot-open')
+    monkeypatch.setattr(common, 'sdkSubSelfOpenInfo', {str(qq_env.bot.hash): 'bot-open'})
+    now = int(time.time())
+
+    # 1. 新角色为 member(t+20)，乱序晚到的旧事件 admin(t+10) 不应覆盖。
+    qq_env.dispatch_event('GROUP_MEMBER_ROLE_CHANGE', {
+        'timestamp': now + 20,
+        'group_openid': 'g-mem-order',
+        'member_openid': 'u-role',
+        'member_role': 'member',
+    }, payload_id='evt-mrole-new')
+    qq_env.dispatch_event('GROUP_MEMBER_ROLE_CHANGE', {
+        'timestamp': now + 10,
+        'group_openid': 'g-mem-order',
+        'member_openid': 'u-role',
+        'member_role': 'admin',
+    }, payload_id='evt-mrole-old')
+    assert store.get_member(qq_env.bot.hash, 'g-mem-order', 'u-role')['member_role'] == 'member'
+    assert common._get_qq_user_info(qq_env.bot.hash, 'u-role')['role'] == 'member'
+
+    # 2. 成员已在 t+30 退群，乱序晚到的 t+25 角色变更不得把该成员重新写回群成员表。
+    store.upsert_member(qq_env.bot.hash, 'g-mem-order', 'u-gone', username='离群成员', member_role='admin')
+    qq_env.dispatch_event('GROUP_MEMBER_REMOVE', {
+        'timestamp': now + 30,
+        'group_openid': 'g-mem-order',
+        'member_openid': 'u-gone',
+    }, payload_id='evt-mrem')
+    assert store.get_member(qq_env.bot.hash, 'g-mem-order', 'u-gone') is None
+
+    qq_env.dispatch_event('GROUP_MEMBER_ROLE_CHANGE', {
+        'timestamp': now + 25,
+        'group_openid': 'g-mem-order',
+        'member_openid': 'u-gone',
+        'member_role': 'admin',
+    }, payload_id='evt-mrole-after-rem')
+    assert store.get_member(qq_env.bot.hash, 'g-mem-order', 'u-gone') is None
+
+
+def test_group_info_ownership_transfer_clears_former_owner_role(qq_env):
+    '''/info 反映群主转让时，必须清理前任群主在 SQLite 与内存中的 owner 角色，且不影响他群。'''
+
+    now = int(time.time())
+    common._sync_qq_group_info(
+        qq_env.bot.hash,
+        'g-transfer',
+        {'group_name': '原群', 'owner_openid': 'owner-old'},
+        observed_at=now,
+    )
+    common._sync_qq_group_info(
+        qq_env.bot.hash,
+        'g-other',
+        {'group_name': '他群', 'owner_openid': 'owner-other'},
+        observed_at=now,
+    )
+    assert store.get_member(qq_env.bot.hash, 'g-transfer', 'owner-old')['member_role'] == 'owner'
+    assert common._get_qq_user_info(qq_env.bot.hash, 'owner-old')['role'] == 'owner'
+
+    common._sync_qq_group_info(
+        qq_env.bot.hash,
+        'g-transfer',
+        {'group_name': '新群', 'owner_openid': 'owner-new'},
+        observed_at=now + 10,
+    )
+    assert store.get_member(qq_env.bot.hash, 'g-transfer', 'owner-old')['member_role'] is None
+    assert common._get_qq_user_info(qq_env.bot.hash, 'owner-old')['role'] is None
+    assert store.get_member(qq_env.bot.hash, 'g-transfer', 'owner-new')['member_role'] == 'owner'
+    assert common._get_qq_user_info(qq_env.bot.hash, 'owner-new')['role'] == 'owner'
+    assert store.get_member(qq_env.bot.hash, 'g-other', 'owner-other')['member_role'] == 'owner'
+
+
+def test_concurrent_permission_changes_preserve_all_deltas(qq_env):
+    '''同群并发处理多条权限变更事件时不得互相覆盖，所有权限增量均须保留。'''
+
+    now = int(time.time())
+    common._sync_qq_group_bot_state(
+        qq_env.bot.hash,
+        'g-race',
+        member_role='admin',
+        admin_permissions={
+            'remove_member': False,
+            'recall_others_message': False,
+            'at_all_members': False,
+        },
+        observed_at=now,
+    )
+    barrier = threading.Barrier(3)
+    errors = []
+
+    def worker(perm):
+        try:
+            barrier.wait(timeout=5.0)
+            common._sync_qq_group_bot_state(
+                qq_env.bot.hash,
+                'g-race',
+                admin_permission_changes=[{'permission': perm, 'enabled': True}],
+                observed_at=now + 1,
+                update_passive_limit=False,
+            )
+        except Exception as exc:
+            errors.append(exc)
+
+    threads = [
+        threading.Thread(target=worker, args=(perm,))
+        for perm in ('remove_member', 'recall_others_message', 'at_all_members')
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=5.0)
+    assert errors == []
+    cached = qq_env.fake_event().indeAPI.get_qq_group_bot_state_cache('g-race')['data']
+    assert cached['admin_permissions'] == {
+        'remove_member': True,
+        'recall_others_message': True,
+        'at_all_members': True,
+    }
+
+
+def test_stale_group_info_does_not_overwrite_newer_cached_info(qq_env):
+    '''更旧 observed_at 的 /info 响应不得覆盖更新的群资料与群主缓存。'''
+
+    now = int(time.time())
+    common._sync_qq_group_info(
+        qq_env.bot.hash,
+        'g-info-mono',
+        {'group_name': '最新群名', 'group_member_num': 88, 'owner_openid': 'owner-new'},
+        observed_at=now + 50,
+    )
+    res = common._sync_qq_group_info(
+        qq_env.bot.hash,
+        'g-info-mono',
+        {'group_name': '过期群名', 'group_member_num': 10, 'owner_openid': 'owner-old'},
+        observed_at=now + 10,
+    )
+    assert res is None
+    row = store.get_group(qq_env.bot.hash, 'g-info-mono')
+    assert row['group_name'] == '最新群名'
+    assert row['group_member_num'] == 88
+    assert row['owner_openid'] == 'owner-new'
+
+
+def test_inflight_bot_state_and_group_info_do_not_revive_group_after_del_robot(qq_env, monkeypatch):
+    '''GROUP_DEL_ROBOT 期间在途的 bot_state 与 group_info 响应返回后不得复活已退群记录，重进后恢复正常。'''
+
+    now = int(time.time())
+    common._sync_qq_group_bot_state(
+        qq_env.bot.hash,
+        'g-depart',
+        member_role='admin',
+        allow_proactive_msg=True,
+        observed_at=now - 10,
+    )
+    req_started = threading.Event()
+    allow_finish = threading.Event()
+
+    def slow_request(method, url, **kwargs):
+        req_started.set()
+        assert allow_finish.wait(timeout=5.0)
+        if url.endswith('/bot_state'):
+            return SimpleNamespace(status_code=200, text=json.dumps({
+                'member_role': 'admin',
+                'allow_proactive_msg': True,
+                'admin_permissions': [{'permission': 'remove_member', 'group_authorized': True}],
+            }))
+        return SimpleNamespace(status_code=200, text=json.dumps({
+            'group_openid': 'g-depart',
+            'group_name': '已退群',
+            'owner_openid': 'owner-1',
+        }))
+
+    monkeypatch.setattr(common.req, 'request', slow_request)
+    ev = qq_env.fake_event()
+    bot_info = SDK.get_SDK_bot_info_from_Event(ev)
+    results = []
+
+    def call_passive():
+        results.append(common._get_qq_group_passive_limit(qq_env.bot.hash, 'g-depart', bot_info, no_cache=True))
+
+    worker = threading.Thread(target=call_passive)
+    worker.start()
+    assert req_started.wait(timeout=5.0)
+
+    # 请求在途时收到退群事件。
+    del_ev = qq_env.dispatch_event('GROUP_DEL_ROBOT', {
+        'timestamp': now,
+        'group_openid': 'g-depart',
+        'op_member_openid': 'owner-1',
+    }, payload_id='evt-del-inflight')
+    assert del_ev.active is True
+    assert store.get_group(qq_env.bot.hash, 'g-depart') is None
+
+    allow_finish.set()
+    worker.join(timeout=5.0)
+
+    # 在途 bot_state 返回后不得复活群行、不得恢复被动 50 档、不得恢复主动权限。
+    assert results == [5]
+    assert store.get_group(qq_env.bot.hash, 'g-depart') is None
+    assert (str(qq_env.bot.hash), 'g-depart') not in common.sdkGroupPassiveLimitInfo
+    assert common._qq_pool_permissions[(str(qq_env.bot.hash), 'qq_group', 'g-depart')][1] is False
+
+    # 同样验证退群前快照代数的 group_info 在途返回也不复活群。
+    req_started.clear()
+    allow_finish.clear()
+    info_results = []
+    # 模拟重进 -> 在途请求 -> 再退群 -> 请求完成。
+    monkeypatch.setattr(common, '_get_qq_group_self_open_id', lambda *args: 'bot-open')
+    qq_env.dispatch_event('GROUP_ADD_ROBOT', {
+        'timestamp': now + 5,
+        'group_openid': 'g-depart',
+        'op_member_openid': 'owner-1',
+    }, payload_id='evt-rejoin-1')
+
+    def call_info():
+        info_results.append(ev.indeAPI.get_qq_group_info('g-depart'))
+
+    info_worker = threading.Thread(target=call_info)
+    info_worker.start()
+    assert req_started.wait(timeout=5.0)
+    qq_env.dispatch_event('GROUP_DEL_ROBOT', {
+        'timestamp': now + 6,
+        'group_openid': 'g-depart',
+        'op_member_openid': 'owner-1',
+    }, payload_id='evt-del-inflight-2')
+    allow_finish.set()
+    info_worker.join(timeout=5.0)
+    assert len(info_results) == 1
+    assert store.get_group(qq_env.bot.hash, 'g-depart') is None
+
+    # 再次重进后，新发起的 group_info 可以正常同步落库。
+    qq_env.dispatch_event('GROUP_ADD_ROBOT', {
+        'timestamp': now + 10,
+        'group_openid': 'g-depart',
+        'op_member_openid': 'owner-1',
+    }, payload_id='evt-rejoin-2')
+    _mock_http(monkeypatch, [(200, {'group_openid': 'g-depart', 'group_name': '重进群', 'owner_openid': 'owner-2'})])
+    rejoin_info = ev.indeAPI.get_qq_group_info('g-depart')
+    assert rejoin_info['active'] is True
+    assert store.get_group(qq_env.bot.hash, 'g-depart')['group_name'] == '重进群'

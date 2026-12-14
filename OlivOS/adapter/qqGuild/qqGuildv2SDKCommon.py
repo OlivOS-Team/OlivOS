@@ -303,6 +303,11 @@ sdkQQUserInfoMinorLogLock = threading.Lock()
 # 11253 按 (bot_hash, op_key) 在本进程永久禁用；其他权限/频控错误按群退避。
 sdkQQGroupApiDenied = set()
 sdkQQGroupApiBackoff = {}
+# 群状态/资料/成员顺序的原子写锁与退群代数表，防止乱序事件和在途请求回写陈旧状态。
+sdkQQGroupStateLock = threading.RLock()
+sdkQQGroupRemovalGeneration = OrderedDict()
+sdkQQGroupRemovedAt = OrderedDict()
+sdkQQMemberEventOrder = OrderedDict()
 qqGroupApiDeniedCode = 11253
 # QQ OpenAPI V2 常见同时返回旧 code(11253) 与新版 8 位 err_code(40012010)。
 qqGroupApiDeniedCodes = {11253, 40012010}
@@ -2530,6 +2535,7 @@ _get_qq_forward_message = _message._get_qq_forward_message
 
 from . import qqGuildv2SDKUser as _user  # noqa: E402
 _register_qq_user_info = _user._register_qq_user_info
+_clear_qq_user_role_in_cache = _user._clear_qq_user_role_in_cache
 _register_qq_user_info_from_mentions = _user._register_qq_user_info_from_mentions
 _get_qq_user_info = _user._get_qq_user_info
 _get_qq_user_name_from_cache = _user._get_qq_user_name_from_cache
@@ -2559,6 +2565,14 @@ _qq_group_member_cache_record = _groupsync._qq_group_member_cache_record
 _qq_group_member_cache_record_members = _groupsync._qq_group_member_cache_record_members
 _qq_group_member_cache_remove_member = _groupsync._qq_group_member_cache_remove_member
 _qq_group_member_cache_clear_group = _groupsync._qq_group_member_cache_clear_group
+_validate_qq_group_openid = _groupsync._validate_qq_group_openid
+_get_qq_group_removal_generation = _groupsync._get_qq_group_removal_generation
+_record_qq_group_removed = _groupsync._record_qq_group_removed
+_clear_qq_group_removed_state = _groupsync._clear_qq_group_removed_state
+_is_qq_group_sync_superseded = _groupsync._is_qq_group_sync_superseded
+_record_qq_member_event_order = _groupsync._record_qq_member_event_order
+_apply_qq_member_role_cache_update = _groupsync._apply_qq_member_role_cache_update
+_invalidate_qq_group_bot_state = _groupsync._invalidate_qq_group_bot_state
 _normalize_qq_admin_permissions = _groupsync._normalize_qq_admin_permissions
 _sync_qq_group_bot_state = _groupsync._sync_qq_group_bot_state
 _sync_qq_group_info = _groupsync._sync_qq_group_info

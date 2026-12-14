@@ -38,6 +38,7 @@ from .qqGuildv2SDKCommon import (
     _register_qq_group_for_calibration,
     _register_qq_user_info,
     _sync_qq_group_bot_state,
+    _validate_qq_group_openid,
 )
 
 event_action = None
@@ -679,8 +680,11 @@ class event_action_group(object):
             res_data['data']['results'].append(copy.deepcopy(page_res))
             if page_res.get('active', False):
                 # 移除成功即同步删本地缓存(GROUP_MEMBER_REMOVE 事件之外的一致性兜底)。
+                removed_at = int(time.time())
                 for member_id in batch_ids:
-                    _qq_group_member_cache_remove_member(bot_hash, group_openid, member_id)
+                    _qq_group_member_cache_remove_member(
+                        bot_hash, group_openid, member_id, removed_at=removed_at
+                    )
                 res_data['data']['removed_openids'].extend(batch_ids)
                 response = event_action._raw_response(page_res)
                 fail_list = (
@@ -811,9 +815,18 @@ class event_action_group(object):
         return _build_qq_group_member_list_result(bot_hash, group_id, members=members)
 
     def get_qq_group_bot_state(target_event, group_openid):
+        gid, err = _validate_qq_group_openid(group_openid)
+        if err is not None:
+            return event_action._make_local_result(
+                'qq_group',
+                group_openid,
+                'get_qq_group_bot_state',
+                err
+            )
         bot_info = get_SDK_bot_info_from_Event(target_event)
         this_msg = API.getQQGroupBotState(bot_info)
-        this_msg.metadata.group_openid = str(group_openid)
+        this_msg.metadata.group_openid = parse.quote(gid, safe='')
+        this_msg._qq_group_openid = gid
         api_res = _do_qq_group_api_request(
             bot_info,
             this_msg,
@@ -824,7 +837,7 @@ class event_action_group(object):
         return event_action._wrap_qq_group_api_result(
             api_res,
             'get_qq_group_bot_state',
-            group_openid=group_openid
+            group_openid=gid
         )
 
     def get_qq_group_bot_state_cache(target_event, group_openid):
@@ -919,17 +932,18 @@ class event_action_group(object):
 
     def get_qq_group_info(target_event, group_openid):
         """获取 QQ 群基本信息(SDK 级, GET /v2/groups/{group_openid}/info, 30 QPS)。"""
-        if group_openid is None or str(group_openid).strip() == '':
+        gid, err = _validate_qq_group_openid(group_openid)
+        if err is not None:
             return event_action._make_local_result(
                 'qq_group',
                 group_openid,
                 'get_qq_group_info',
-                'group_openid is required'
+                err
             )
-        gid = str(group_openid).strip()
         bot_info = get_SDK_bot_info_from_Event(target_event)
         this_msg = API.getQQGroupInfo(bot_info)
-        this_msg.metadata.group_openid = gid
+        this_msg.metadata.group_openid = parse.quote(gid, safe='')
+        this_msg._qq_group_openid = gid
         api_res = _do_qq_group_api_request(
             bot_info,
             this_msg,
@@ -946,9 +960,9 @@ class event_action_group(object):
     def get_qq_group_info_standard(target_event, group_openid, no_cache=False):
         """获取 QQ 群基本信息(统一层 get_group_info 映射, 默认 5 分钟本地缓存)。"""
         res_data = OlivOS.contentAPI.api_result_data_template.get_group_info()
-        if group_openid is None or str(group_openid).strip() == '':
+        gid, err = _validate_qq_group_openid(group_openid)
+        if err is not None:
             return res_data
-        gid = str(group_openid).strip()
         bot_hash = str(getattr(getattr(target_event, 'bot_info', None), 'hash', '') or '')
         if not no_cache and bot_hash != '':
             row = qqStore.get_group(bot_hash, gid)
@@ -1011,17 +1025,18 @@ class event_action_group(object):
         wait=False
     ):
         """查询 QQ 群公告列表单页(SDK 级, GET /v2/groups/{group_openid}/announces, 30 QPS)。"""
-        if group_openid is None or str(group_openid).strip() == '':
+        gid, err = _validate_qq_group_openid(group_openid)
+        if err is not None:
             return event_action._make_local_result(
                 'qq_group',
                 group_openid,
                 'get_qq_group_announces',
-                'group_openid is required'
+                err
             )
-        gid = str(group_openid).strip()
         bot_info = get_SDK_bot_info_from_Event(target_event)
         this_msg = API.getQQGroupAnnounces(bot_info)
-        this_msg.metadata.group_openid = gid
+        this_msg.metadata.group_openid = parse.quote(gid, safe='')
+        this_msg._qq_group_openid = gid
         query = {}
         if cursor is not None and str(cursor) != '':
             query['cursor'] = str(cursor)
@@ -1047,9 +1062,9 @@ class event_action_group(object):
     def get_qq_group_notice_standard(target_event, group_openid, limit=None):
         """获取 QQ 群全部公告与入群须知(统一层 get_group_notice 映射, 自动翻页全量获取)。"""
         res_data = OlivOS.contentAPI.api_result_data_template.get_group_notice()
-        if group_openid is None or str(group_openid).strip() == '':
+        gid, err = _validate_qq_group_openid(group_openid)
+        if err is not None:
             return res_data
-        gid = str(group_openid).strip()
         bot_hash = str(getattr(getattr(target_event, 'bot_info', None), 'hash', '') or '')
         page_limit = (
             _policy.GROUP_ANNOUNCES_PAGE_MAX

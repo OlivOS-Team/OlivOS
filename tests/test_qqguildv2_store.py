@@ -654,7 +654,8 @@ def test_legacy_schema_migrates_20261211_group_columns_and_persists(store, tmp_p
     cols = {row[1] for row in upgraded.execute('PRAGMA table_info(groups)')}
     for expected_col in (
         'union_group_openid', 'admin_permissions', 'bot_state_updated_at',
-        'proactive_msg_updated_at', 'group_name', 'group_finger_memo',
+        'proactive_msg_updated_at', 'recv_scope_updated_at',
+        'admin_permissions_updated_at', 'group_name', 'group_finger_memo',
         'group_class_text', 'group_tags', 'group_member_num',
         'owner_openid', 'owner_union_openid', 'info_updated_at',
     ):
@@ -665,7 +666,10 @@ def test_legacy_schema_migrates_20261211_group_columns_and_persists(store, tmp_p
         'g_migrated',
         allow_proactive_msg=False,
         proactive_msg_updated_at=1796119332,
+        recv_msg_setting='all',
+        recv_scope_updated_at=1796119334,
         admin_permissions='{"remove_member": true}',
+        admin_permissions_updated_at=1796119335,
         bot_state_updated_at=1796119332,
         group_name='读书分享会',
         group_member_num=256,
@@ -678,9 +682,50 @@ def test_legacy_schema_migrates_20261211_group_columns_and_persists(store, tmp_p
     row = store.get_group(_BOT, 'g_migrated')
     assert row['allow_proactive_msg'] == 0
     assert row['proactive_msg_updated_at'] == 1796119332
+    assert row['recv_msg_setting'] == 'all'
+    assert row['recv_scope_updated_at'] == 1796119334
     assert row['admin_permissions'] == '{"remove_member": true}'
+    assert row['admin_permissions_updated_at'] == 1796119335
     assert row['group_name'] == '读书分享会'
     assert row['group_member_num'] == 256
     assert row['owner_openid'] == 'owner-1'
     assert row['owner_union_openid'] == 'u-owner-1'
     assert row['info_updated_at'] == 1796119333
+
+
+def test_invalidate_group_bot_state_and_clear_member_role_persist(store, tmp_path):
+    db_path = tmp_path / 'invalidate_clear.sqlite3'
+    store.open_db(db_path)
+    store.touch_group(
+        _BOT,
+        'g_inv',
+        member_role='admin',
+        admin_permissions='{"remove_member": true}',
+        bot_state_updated_at=2000,
+        admin_permissions_updated_at=2000,
+    )
+    store.upsert_member(_BOT, 'g_inv', 'owner-old', username='旧群主', member_role='owner')
+    store.upsert_member(_BOT, 'g_inv', 'admin-keep', username='管理', member_role='admin')
+
+    # 更旧的时间戳不应作废新快照。
+    assert store.invalidate_group_bot_state(_BOT, 'g_inv', observed_at=1500) is False
+    assert store.get_group(_BOT, 'g_inv')['member_role'] == 'admin'
+
+    # 等于或更新的时间戳应原子清空角色与管理员权限并推进时间戳。
+    assert store.invalidate_group_bot_state(_BOT, 'g_inv', observed_at=2100) is True
+    assert store.invalidate_group_bot_state(_BOT, 'g_missing', observed_at=2100) is False
+
+    # clear_member_role 仅清空匹配 expected_role 的成员，不影响其他角色。
+    assert store.clear_member_role(_BOT, 'g_inv', 'admin-keep', expected_role='owner') is False
+    assert store.clear_member_role(_BOT, 'g_inv', 'owner-old', expected_role='owner') is True
+    assert store.clear_member_role(_BOT, 'g_inv', 'missing', expected_role='owner') is False
+
+    store.close_db()
+    store.open_db(db_path)
+    row = store.get_group(_BOT, 'g_inv')
+    assert row['member_role'] is None
+    assert row['admin_permissions'] is None
+    assert row['bot_state_updated_at'] == 2100
+    assert row['admin_permissions_updated_at'] == 2100
+    assert store.get_member(_BOT, 'g_inv', 'owner-old')['member_role'] is None
+    assert store.get_member(_BOT, 'g_inv', 'admin-keep')['member_role'] == 'admin'
