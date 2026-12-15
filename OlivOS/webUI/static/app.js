@@ -535,22 +535,7 @@ function renderThemes() {
   const modeHost = $('theme-mode-switch');
   if (!list || !modeHost || !window.OlivOSThemes) return;
   const current = window.OlivOSThemes.current();
-  const schemeLabel = current.scheme === 'dark' ? t('深色') : t('浅色');
-  if (current.darkOnly) {
-    $('theme-current').textContent = t('当前主题：{0} · {1}（深色专用）', {
-      0: current.name,
-      1: schemeLabel,
-    });
-  } else if (current.lightOnly) {
-    $('theme-current').textContent = t('当前主题：{0} · {1}（浅色专用）', {
-      0: current.name,
-      1: schemeLabel,
-    });
-  } else {
-    $('theme-current').textContent = current.mode === 'system'
-      ? t('当前主题：{0} · {1}（跟随系统）', { 0: current.name, 1: schemeLabel })
-      : t('当前主题：{0} · {1}', { 0: current.name, 1: schemeLabel });
-  }
+  $('theme-current').textContent = t('当前主题：{0}', { 0: current.name });
 
   modeHost.replaceChildren();
   const forcedScheme = Boolean(current.darkOnly || current.lightOnly);
@@ -624,11 +609,6 @@ function renderThemes() {
     card.append(preview);
     const head = element('span', null, { class: 'theme-card-head' });
     head.append(rawElement('span', theme.name, { class: 'theme-card-name' }));
-    if (theme.darkOnly) {
-      head.append(rawElement('span', t('深色专用'), { class: 'theme-card-badge' }));
-    } else if (theme.lightOnly) {
-      head.append(rawElement('span', t('浅色专用'), { class: 'theme-card-badge' }));
-    }
     if (theme.id === current.id) {
       head.append(rawElement('span', '✓', { class: 'theme-card-check' }));
     }

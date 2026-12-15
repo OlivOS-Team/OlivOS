@@ -1474,8 +1474,8 @@ def test_theme_page_switches_builtin_themes_and_modes(browser):
     assert styles['scheme'] == 'dark', styles
     assert styles['disabledModes'] == 3, styles
     assert styles['toggleDisabled'] is True, styles
-    assert styles['badge'] == '深色专用', styles
-    assert '深色专用' in styles['current'], styles
+    assert styles['badge'] == '', styles
+    assert styles['current'] == '当前主题：终端', styles
 
     driver.execute_script("document.querySelector('#theme-mode-switch button:nth-child(2)').click()")
     assert driver.execute_script("return document.documentElement.dataset.theme") == 'dark'
@@ -1548,7 +1548,7 @@ def test_theme_previews_are_not_repainted_by_active_theme(browser):
 
 
 @pytest.mark.browser
-def test_theme_dark_only_badge_follows_name_and_check_stays_right(browser):
+def test_theme_forced_card_has_no_badge_and_check_stays_right(browser):
     driver = browser.driver
     driver.execute_script("""
         localStorage.removeItem('olivos.webui.theme');
@@ -1564,22 +1564,20 @@ def test_theme_dark_only_badge_follows_name_and_check_stays_right(browser):
     values = driver.execute_script("""
         const card = document.querySelector('#theme-list .theme-card[data-theme-id="console"]');
         const name = card.querySelector('.theme-card-name');
-        const badge = card.querySelector('.theme-card-badge');
         const check = card.querySelector('.theme-card-check');
         const cardRect = card.getBoundingClientRect();
         const nameRect = name.getBoundingClientRect();
-        const badgeRect = badge.getBoundingClientRect();
         const checkRect = check.getBoundingClientRect();
         return {
           justify: getComputedStyle(card.querySelector('.theme-card-head')).justifyContent,
-          badgeGap: badgeRect.left - nameRect.right,
-          checkGap: checkRect.left - badgeRect.right,
+          hasBadge: Boolean(card.querySelector('.theme-card-badge')),
+          nameCheckGap: checkRect.left - nameRect.right,
           checkInset: cardRect.right - checkRect.right,
         };
     """)
+    assert values['hasBadge'] is False, values
     assert values['justify'] != 'space-between', values
-    assert 0 <= values['badgeGap'] <= 10, values
-    assert values['checkGap'] >= 0, values
+    assert values['nameCheckGap'] >= 0, values
     assert 0 <= values['checkInset'] <= 16, values
 
 
@@ -2338,14 +2336,11 @@ def test_neo_brutalism_theme_is_light_only(browser):
     browser.wait.until(lambda _: driver.execute_script(
         "return document.documentElement.dataset.themeId === 'olivos-neo-brutalism'"))
     browser.wait.until(lambda _: driver.execute_script(
-        "return document.getElementById('theme-current').textContent.includes('浅色专用')"))
+        "return document.getElementById('theme-current').textContent.includes('青果新粗野派')"))
     values = driver.execute_script("""
         const card = document.querySelector(
           '#theme-list .theme-card[data-theme-id="olivos-neo-brutalism"]');
         const name = card.querySelector('.theme-card-name');
-        const badge = card.querySelector('.theme-card-badge');
-        const nameRect = name.getBoundingClientRect();
-        const badgeRect = badge.getBoundingClientRect();
         const current = OlivOSThemes.current();
         return {
           scheme: document.documentElement.dataset.theme,
@@ -2354,13 +2349,12 @@ def test_neo_brutalism_theme_is_light_only(browser):
           darkOnly: current.darkOnly,
           darkAttr: card.dataset.darkOnly,
           lightAttr: card.dataset.lightOnly,
-          badge: badge.textContent,
+          hasBadge: Boolean(card.querySelector('.theme-card-badge')),
           name: name.textContent,
           currentText: document.getElementById('theme-current').textContent,
           disabledModes: document.querySelectorAll('#theme-mode-switch button:disabled').length,
           toggleDisabled: document.querySelector('#sidebar [data-theme-toggle]').disabled,
           previewScheme: card.querySelector('.theme-preview').dataset.previewScheme,
-          noNameOverlap: nameRect.right <= badgeRect.left + 0.5,
           noCardOverflow: card.scrollWidth <= card.clientWidth + 1,
         };
     """)
@@ -2368,11 +2362,12 @@ def test_neo_brutalism_theme_is_light_only(browser):
     assert values['mode'] == 'dark', values
     assert values['lightOnly'] is True and values['darkOnly'] is False, values
     assert values['darkAttr'] == 'false' and values['lightAttr'] == 'true', values
-    assert values['badge'] == '浅色专用', values
+    assert values['hasBadge'] is False, values
     assert values['name'] == '青果新粗野派', values
+    assert values['currentText'] == '当前主题：青果新粗野派', values
     assert values['disabledModes'] == 3 and values['toggleDisabled'] is True, values
     assert values['previewScheme'] == 'light', values
-    assert values['noNameOverlap'] is True and values['noCardOverflow'] is True, values
+    assert values['noCardOverflow'] is True, values
 
     browser.click('#theme-list .theme-card[data-theme-id="classic"]')
     browser.wait.until(lambda _: driver.execute_script(
@@ -2445,7 +2440,7 @@ def test_avant_garde_theme_uses_white_cards_and_offset_glow(browser):
           scheme: document.documentElement.dataset.theme,
           lightOnly: current.lightOnly,
           darkOnly: current.darkOnly,
-          badge: card.querySelector('.theme-card-badge').textContent,
+          badge: (card.querySelector('.theme-card-badge')?.textContent) || '',
           name: card.querySelector('.theme-card-name').textContent,
           previewScheme: card.querySelector('.theme-preview').dataset.previewScheme,
           bodyBg: getComputedStyle(document.body).backgroundColor,
@@ -2483,7 +2478,7 @@ def test_avant_garde_theme_uses_white_cards_and_offset_glow(browser):
     """)
     assert values['scheme'] == 'light', values
     assert values['lightOnly'] is True and values['darkOnly'] is False, values
-    assert values['badge'] == '浅色专用', values
+    assert values['badge'] == '', values
     assert values['name'] == '青果先锋', values
     assert values['previewScheme'] == 'light', values
     assert values['bodyBg'] == 'rgb(0, 160, 234)', values
@@ -2722,7 +2717,7 @@ def test_dense_ai_theme_uses_spatial_glass_and_gradients(browser):
           lightOnly: current.lightOnly,
           name: current.name,
           description: current.description,
-          badge: card.querySelector('.theme-card-badge').textContent,
+          badge: (card.querySelector('.theme-card-badge')?.textContent) || '',
           previewScheme: card.querySelector('.theme-preview').dataset.previewScheme,
           previewBg: preview.backgroundColor,
           cardBorder: cardStyle.borderTopColor,
@@ -2744,7 +2739,7 @@ def test_dense_ai_theme_uses_spatial_glass_and_gradients(browser):
     assert values['darkOnly'] is True and values['lightOnly'] is False, values
     assert values['name'] == '浓郁智能', values
     assert values['description'] == '我去，一眼AI！', values
-    assert values['badge'] == '深色专用', values
+    assert values['badge'] == '', values
     assert values['previewScheme'] == 'dark', values
     assert values['previewBg'] == 'rgb(5, 6, 15)', values
     assert '139, 92, 246' in values['cardBorder'], values
