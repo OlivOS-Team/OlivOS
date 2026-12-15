@@ -831,10 +831,10 @@
       '插件包可从 OlivOS 官方论坛或可信作者处获取': 'packages can be obtained from the official OlivOS forum or trusted authors',
       '点击上方「上传插件 (.opk)」选择并校验文件，确认后提交写入': 'Click "Upload plugin (.opk)" above to select, validate, and commit files',
       '在「已加载」标签页点击「重载插件」使新插件立即生效': 'Click "Reload plugins" on the Loaded tab to activate new plugins',
-      // 按账号启用插件（账号开关）
+      // 按账号配置插件开关（账号开关）
       '保存': 'Save',
       '账号开关': 'Account switches',
-      '按账号启用插件': 'Enable plugins by account',
+      '按账号配置插件开关': 'Configure plugin switches by account',
       '各账号启用情况': 'Per-account status',
       '{0}：账号开关': '{0}: Account switches',
       '有 {0} 个账号停用': '{0} accounts disabled',
