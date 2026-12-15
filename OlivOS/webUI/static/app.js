@@ -7769,8 +7769,8 @@ function syncPluginAccountsDialogMeta(filtered = filteredPluginAccounts(
   const namespace = dlg.namespace;
   const plugin = state.plugins[namespace];
   const pluginName = plugin?.[0] || namespace;
-  $('plugin-accounts-title').textContent = t('{0}：插件开关', { 0: pluginName });
-  $('plugin-accounts-namespace').textContent = namespace;
+  $('plugin-accounts-title').textContent = t('插件开关');
+  $('plugin-accounts-namespace').textContent = `${pluginName}(${namespace})`;
 
   const showAllBtn = $('plugin-accounts-show-all');
   showAllBtn.setAttribute('aria-pressed', String(dlg.showAll));

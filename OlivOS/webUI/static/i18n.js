@@ -836,7 +836,6 @@
       '插件开关': 'Plugin switches',
       '按账号配置插件开关': 'Configure plugin switches by account',
       '各账号启用情况': 'Per-account status',
-      '{0}：插件开关': '{0}: Plugin switches',
       '有 {0} 个账号停用': '{0} accounts disabled',
       '所有账号均已启用': 'Enabled for all accounts',
       '已对 {0} / {1} 个账号启用': 'Enabled on {0} / {1} accounts',
