@@ -657,6 +657,10 @@ async function api(path, options = {}, discardObsolete = null) {
     response = await fetch(path, { ...requestOptions, headers });
   } catch (error) {
     if (generation !== state.authGeneration) error.authObsolete = true;
+    else if (error?.name !== 'AbortError' && path !== '/api/login' && path !== '/api/restart' &&
+        waitForRestartOnUnavailable(generation)) {
+      error.authHandled = true;
+    }
     throw error;
   }
   const data = await response.json().catch(() => ({ error: t('请求失败 ({0})', { 0: response.status }) }));
@@ -666,6 +670,16 @@ async function api(path, options = {}, discardObsolete = null) {
     throw Object.assign(new Error(t('登录状态已改变')), { authObsolete: true });
   }
   if (!response.ok) {
+    // 重启停机期间反代可能先于 health 轮询返回 502/503/504/52x，立即退回登录页并静音本次错误。
+    if ((response.status === 502 || response.status === 503 || response.status === 504 || response.status >= 520) &&
+        path !== '/api/login' && path !== '/api/restart' && waitForRestartOnUnavailable(generation)) {
+      const error = new Error();
+      error.status = response.status;
+      error.code = data.code;
+      error.data = data;
+      error.authHandled = true;
+      throw error;
+    }
     const authHandled = response.status === 401 || response.status === 403;
     let message = data.error || t('请求失败 ({0})', { 0: response.status });
     if (authHandled) {
@@ -684,9 +698,18 @@ async function api(path, options = {}, discardObsolete = null) {
       if (path !== '/api/login' && restart?.instanceId && restart.authGeneration === generation) {
         try {
           const health = await readInstanceHealth();
-          recovered = state.actions.restart === restart && !restart.cancelled &&
+          const replaced = state.actions.restart === restart && !restart.cancelled &&
             !!health?.instance_id && health.instance_id !== restart.instanceId;
-        } catch {
+          if (replaced && health.ready === false && restart.startedAt != null) {
+            if (generation !== state.authGeneration) {
+              throw Object.assign(new Error(t('登录状态已改变')), { authObsolete: true });
+            }
+            waitForRestartAfterLogout(restart);
+            throw Object.assign(new Error(), { authHandled: true });
+          }
+          recovered = replaced && health.ready !== false;
+        } catch (error) {
+          if (error?.authHandled || error?.authObsolete) throw error;
           // 断网或同一实例认证失效仍按普通登录错误处理。
         }
         if (generation !== state.authGeneration) {
@@ -1208,7 +1231,7 @@ function stream(name, path, onBatch, onStatus = () => {}) {
 
 async function login(ev, token = null, ticket = null) {
   ev?.preventDefault();
-  if (state.actions.update?.authExpired) return;
+  if (state.actions.update?.authExpired || state.actions.restart?.authExpired) return;
   const generation = ++state.authGeneration;
   state.sessionRefresh = null;
   $('login-error').textContent = '';
@@ -1296,7 +1319,9 @@ async function logout() {
   resetLogin();
   await pending;
 }
-function resetLogin(message = '', kind = 'error', { keepUpdate = false } = {}) {
+function resetLogin(message = '', kind = 'error', { keepUpdate = false, keepAction = null } = {}) {
+  const keptAction = keepAction || (keepUpdate ? 'update' : null);
+  const lockLogin = Boolean(keptAction);
   closeQRCode();
   closeSplitMenu();
   state.pendingAccountsReload = false;
@@ -1372,8 +1397,8 @@ function resetLogin(message = '', kind = 'error', { keepUpdate = false } = {}) {
   state.updateOffer = null;
   state.updateMessage = null;
   state.updateSequence = 0;
-  for (const kind of Object.keys(state.actions)) {
-    if (!keepUpdate || kind !== 'update') clearAction(kind);
+  for (const actionKind of Object.keys(state.actions)) {
+    if (actionKind !== keptAction) clearAction(actionKind);
   }
   destroyFrames();
   $('loading').hidden = true;
@@ -1385,17 +1410,17 @@ function resetLogin(message = '', kind = 'error', { keepUpdate = false } = {}) {
   $('account-rows').replaceChildren();
   $('toast-stack').replaceChildren();
   $('token').value = '';
-  $('token').disabled = keepUpdate;
+  $('token').disabled = lockLogin;
   $('login-error').dataset.kind = kind;
   $('login-error').setAttribute('role', kind === 'error' ? 'alert' : 'status');
   $('login-error').textContent = message;
-  $('login-form').querySelector('button[type=submit]').disabled = keepUpdate;
+  $('login-form').querySelector('button[type=submit]').disabled = lockLogin;
 }
 function checkCachedLogin() {
   if (!state.token || !state.cachedLogin) return;
   try {
     if (localStorage.getItem(tokenStorageKey) !== state.token) {
-      if (!waitForUpdateAfterLogout()) resetLogin();
+      if (!waitForUpdateAfterLogout() && !waitForRestartAfterLogout()) resetLogin();
     }
   } catch {
     // 存储暂不可用不等同于凭据失效。
@@ -3518,7 +3543,10 @@ async function refreshStatus() {
   state.instance = status.instance || null;
   restoreUpdate(state.instance?.update);
   syncRestartButton();
-  if (state.instance?.operation) handleUpdateLifecycle(state.instance.operation);
+  if (state.instance?.operation) {
+    handleUpdateLifecycle(state.instance.operation);
+    handleRestartLifecycle(state.instance.operation);
+  }
   if (!state.token) return;
   if (Number.isInteger(status.plugin_page_cache)) {
     state.frameCacheLimit = Math.max(1, status.plugin_page_cache);
@@ -9056,14 +9084,19 @@ function finishAction(kind, result) {
   if (pending.startedAt === null || pending.result.started_at < pending.startedAt) return;
   const { message, rejected } = pending.result;
   if (kind === 'restart' && rejected) pending.cancelled = true;
+  const authExpired = kind === 'restart' && pending.authExpired;
   clearAction(kind);
   if (rejected && kind === 'reload' && state.pluginReload) restorePluginsAfterReload(false).catch(notifyError);
+  if (authExpired) {
+    resetLogin(message, rejected ? 'error' : 'info');
+    return;
+  }
   showActionResult(kind, message, { page: pending.page, rejected });
 }
 async function runAction(kind, path, progress) {
   if (state.actions[kind]) return;
   const pending = { startedAt: null, result: null, timer: null, page: state.page,
-    instanceId: state.instance?.instance_id, cancelled: false, authGeneration: state.authGeneration };
+    instanceId: state.instance?.instance_id, cancelled: false, authExpired: false, authGeneration: state.authGeneration };
   state.actions[kind] = pending;
   for (const id of actionButtons(kind)) $(id).disabled = true;
   notify(progress);
@@ -9086,10 +9119,20 @@ async function runAction(kind, path, progress) {
     if (kind === 'restart') {
       pending.saveTimeout = result.save_timeout * 1000;
       pending.recoveryTimeout = result.recovery_timeout * 1000;
-      watchInstanceRestart(pending).catch(notifyError);
       const resultBeforeResponse = pending.earlyResults?.get(pending.startedAt);
       delete pending.earlyResults;
-      if (resultBeforeResponse) finishAction('restart', resultBeforeResponse);
+      const stoppingBeforeResponse = pending.earlyStopping?.has(pending.startedAt);
+      delete pending.earlyStopping;
+      if (resultBeforeResponse) {
+        finishAction('restart', resultBeforeResponse);
+      } else {
+        watchInstanceRestart(pending).catch(notifyError);
+        if (stoppingBeforeResponse || (state.instance?.operation?.operation === 'restart' &&
+            state.instance.operation.phase === 'stopping' &&
+            state.instance.operation.started_at === pending.startedAt)) {
+          waitForRestartAfterLogout(pending);
+        }
+      }
     }
     if (pending.result) finishAction(kind, pending.result);
   } catch (error) {
@@ -9098,28 +9141,69 @@ async function runAction(kind, path, progress) {
     if (state.token) showActionResult(kind, error.message || String(error));
   }
 }
+function waitForRestartAfterLogout(pending = state.actions.restart) {
+  if (!pending || pending.cancelled || pending.startedAt === null || state.actions.restart !== pending) return false;
+  if (pending.authExpired) return true;
+  // 旧实例开始停机或不可达时退回登录页并停掉轮询与流，保留本次重启跟踪直到 health 确认服务恢复。
+  pending.authExpired = true;
+  resetLogin(t(updateReconnect), 'info', { keepAction: 'restart' });
+  pending.authGeneration = state.authGeneration;
+  return true;
+}
+function waitForRestartOnUnavailable(generation) {
+  const pending = state.actions.restart;
+  if (!pending || pending.cancelled || pending.startedAt === null || pending.authGeneration !== generation) {
+    return false;
+  }
+  return waitForRestartAfterLogout(pending);
+}
+function handleRestartLifecycle(item) {
+  const pending = state.actions.restart;
+  if (!pending || pending.cancelled || item.operation !== 'restart') return;
+  if (item.phase !== 'stopping') return;
+  if (pending.startedAt === null) {
+    if (Number.isFinite(item.started_at)) (pending.earlyStopping ||= new Set()).add(item.started_at);
+    return;
+  }
+  if (Number.isFinite(item.started_at) && item.started_at !== pending.startedAt) return;
+  waitForRestartAfterLogout(pending);
+}
 async function watchInstanceRestart(pending) {
-  let deadline = performance.now() + pending.saveTimeout + pending.recoveryTimeout;
+  const maxDeadline = performance.now() + pending.saveTimeout + pending.recoveryTimeout;
+  let deadline = maxDeadline;
   while (!pending.cancelled && state.actions.restart === pending &&
          pending.authGeneration === state.authGeneration && performance.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, 1000));
     if (pending.cancelled || state.actions.restart !== pending || pending.authGeneration !== state.authGeneration) return;
+    let health = null;
     try {
-      const health = await readInstanceHealth();
-      if (pending.cancelled || state.actions.restart !== pending || pending.authGeneration !== state.authGeneration) return;
-      if (health?.instance_id && pending.instanceId && health.instance_id !== pending.instanceId) {
-        clearAction('restart');
-        resetLogin(t('OlivOS 已恢复，请重新登录。'), 'success');
-        return;
-      }
-      if (health?.instance_id === pending.instanceId) deadline = performance.now() + pending.recoveryTimeout;
+      health = await readInstanceHealth();
     } catch {
-      // The listener is temporarily unavailable while the old core is stopping.
+      // 旧进程停机与新监听器启动之间暂时无法访问。
+    }
+    if (pending.cancelled || state.actions.restart !== pending || pending.authGeneration !== state.authGeneration) return;
+    const replaced = !!(health?.instance_id && pending.instanceId && health.instance_id !== pending.instanceId);
+    if (replaced && health.ready !== false) {
+      clearAction('restart');
+      resetLogin(t('OlivOS 已恢复，请重新登录。'), 'success');
+      return;
+    }
+    if (replaced || !health) {
+      waitForRestartAfterLogout(pending);
+      if (pending.cancelled || state.actions.restart !== pending || pending.authGeneration !== state.authGeneration) return;
+    } else if (health.instance_id === pending.instanceId) {
+      deadline = Math.min(maxDeadline, performance.now() + pending.recoveryTimeout);
     }
   }
   if (state.actions.restart === pending && pending.authGeneration === state.authGeneration && !pending.cancelled) {
+    const authExpired = pending.authExpired;
     clearAction('restart');
-    showActionResult('restart', t('等待操作完成超时，请查看日志确认结果。'), { page: pending.page, rejected: true });
+    const timeoutMessage = t('等待操作完成超时，请查看日志确认结果。');
+    if (authExpired) {
+      resetLogin(timeoutMessage, 'error');
+    } else {
+      showActionResult('restart', timeoutMessage, { page: pending.page, rejected: true });
+    }
   }
 }
 
@@ -9609,6 +9693,7 @@ async function handleEvent(item) {
       syncRestartButton();
       renderUpdateStatus();
       handleUpdateLifecycle(item);
+      handleRestartLifecycle(item);
     }
     if (item.operation === 'restart' && item.phase === 'cancelled') {
       finishAction('restart', { started_at: item.started_at,
@@ -9719,7 +9804,9 @@ function redrawLocalizedUi() {
   updateSidebarToggle();
   setPageTitle(localizedPageTitle());
   renderUpdateStatus();
-  if (state.actions.update?.authExpired) $('login-error').textContent = t(updateReconnect);
+  if (state.actions.update?.authExpired || state.actions.restart?.authExpired) {
+    $('login-error').textContent = t(updateReconnect);
+  }
   if (state.connectionStatus) $('connection').textContent = t(state.connectionStatus);
   updateLogFilter();
   updateLogViewControl();

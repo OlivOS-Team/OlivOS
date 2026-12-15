@@ -1366,3 +1366,549 @@ console.log(JSON.stringify({
         'accountSwitchKeepsFocus': True,
         'pluginToggleKeepsFocus': True,
     }
+
+
+def test_frontend_restart_logs_out_stops_polling_and_recovers():
+    """重启停机或不可达时退回登录页并停止仪表盘轮询、不产生 502 通知，新实例就绪后恢复登录表单。"""
+    result = run_frontend_scenario(r"""
+function installFakeClock(ctx) {
+  let now = 1000;
+  let nextId = 1;
+  const timeouts = new Map();
+  const intervals = new Map();
+  ctx.performance = { now: () => now };
+  ctx.setTimeout = (fn, delay = 0) => {
+    const id = nextId++;
+    timeouts.set(id, { fn, at: now + Math.max(0, delay) });
+    return id;
+  };
+  ctx.clearTimeout = (id) => { timeouts.delete(id); };
+  ctx.setInterval = (fn, delay = 0) => {
+    const id = nextId++;
+    const step = Math.max(1, delay);
+    intervals.set(id, { fn, step, at: now + step });
+    return id;
+  };
+  ctx.clearInterval = (id) => { intervals.delete(id); };
+  async function flushMicrotasks() {
+    for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r));
+  }
+  async function advance(ms) {
+    const target = now + ms;
+    while (true) {
+      let earliest = null;
+      let kind = null;
+      let id = null;
+      for (const [k, item] of timeouts.entries()) {
+        if (item.at <= target && (!earliest || item.at < earliest.at)) {
+          earliest = item; kind = 'timeout'; id = k;
+        }
+      }
+      for (const [k, item] of intervals.entries()) {
+        if (item.at <= target && (!earliest || item.at < earliest.at)) {
+          earliest = item; kind = 'interval'; id = k;
+        }
+      }
+      if (!earliest) break;
+      now = earliest.at;
+      if (kind === 'timeout') {
+        timeouts.delete(id);
+      } else {
+        earliest.at = now + earliest.step;
+      }
+      earliest.fn();
+      await flushMicrotasks();
+    }
+    now = target;
+    await flushMicrotasks();
+  }
+  return { advance, timeouts, intervals, flushMicrotasks };
+}
+
+function setupLoggedInDashboard(ctx, getEl, clock, onStatusTick) {
+  let wsClosed = false;
+  ctx.state.token = 'webui.token-1';
+  ctx.state.session = 'sess-1';
+  ctx.state.page = 'dashboard';
+  ctx.state.instance = { instance_id: 'old-inst', restart_supported: true, ready: true };
+  ctx.state.notifications = [];
+  getEl('shell').hidden = false;
+  getEl('login').hidden = true;
+  getEl('token').disabled = false;
+  getEl('login-form').querySelector('button[type=submit]').disabled = false;
+  getEl('toast-stack').replaceChildren();
+  ctx.state.streams.set('events', {
+    closed: false,
+    timer: null,
+    socket: { readyState: 1, close() { wsClosed = true; } },
+  });
+  ctx.state.dashboardTimer = ctx.setInterval(() => {
+    onStatusTick();
+    ctx.refreshStatus().then(() => ctx.ensureSession()).catch(ctx.notifyError);
+  }, 3000);
+  ctx.state.timer = ctx.setInterval(() => {
+    ctx.checkAuthentication();
+  }, 10000);
+  return () => wsClosed;
+}
+
+function has502Notice(ctx) {
+  return ctx.state.notifications.some(
+    (item) => item.message.includes('502') || item.message.includes('请求失败'),
+  );
+}
+
+// 场景 1：POST /api/restart 成功后先返回旧实例，再返回 502 不可达 -> 退回登录页并停止轮询，
+// 新实例 ready=false 继续等待，ready=true 恢复提示与登录表单。
+const h1 = createHarness();
+const clock1 = installFakeClock(h1.ctx);
+const submit1 = h1.getEl('login-form').querySelector('button[type=submit]');
+let statusCalls1 = 0;
+let loginCalls1 = 0;
+let healthStep1 = 0;
+const wsClosed1 = setupLoggedInDashboard(h1.ctx, h1.getEl, clock1, () => {});
+h1.setFetch(async (url, opts) => {
+  if (url === '/api/restart' && opts?.method === 'POST') {
+    return {
+      ok: true, status: 202,
+      json: async () => ({ ok: true, started_at: 100, save_timeout: 30, recovery_timeout: 30 }),
+    };
+  }
+  if (url === '/api/health') {
+    healthStep1++;
+    if (healthStep1 === 1) {
+      return { ok: true, status: 200, json: async () => ({ instance_id: 'old-inst', ready: true }) };
+    }
+    if (healthStep1 <= 4) {
+      return { ok: false, status: 502, json: async () => ({ error: 'Bad Gateway' }) };
+    }
+    if (healthStep1 === 5) {
+      return { ok: true, status: 200, json: async () => ({ instance_id: 'new-inst', ready: false }) };
+    }
+    return { ok: true, status: 200, json: async () => ({ instance_id: 'new-inst', ready: true }) };
+  }
+  if (url.startsWith('/api/status')) {
+    statusCalls1++;
+    return { ok: false, status: 502, json: async () => ({ error: 'Bad Gateway' }) };
+  }
+  if (url === '/api/login') {
+    loginCalls1++;
+    return { ok: true, status: 200, json: async () => ({ browser_token: 'webui.x', session: 's', cursor: 0 }) };
+  }
+  return { ok: true, status: 200, json: async () => ({}) };
+});
+
+await h1.ctx.runAction('restart', '/api/restart', '正在重启 OlivOS…');
+await clock1.advance(1000); // 第 1 次 health：old-inst
+await clock1.advance(1000); // 第 2 次 health：502 -> 退回登录页并清定时器/流
+const statusCountAtLogout = statusCalls1;
+await clock1.advance(2000); // 推进 2 秒，跨越原 3 秒 dashboardTimer 周期，验证不再轮询 /api/status
+// 等待期间尝试提交登录必须被拦截
+await h1.ctx.login({ preventDefault() {} });
+const duringDowntime = {
+  loginVisible: !h1.getEl('login').hidden,
+  shellHidden: h1.getEl('shell').hidden,
+  tokenEmpty: h1.ctx.state.token === '',
+  restartKept: Boolean(h1.ctx.state.actions.restart && h1.ctx.state.actions.restart.authExpired),
+  wsClosed: wsClosed1(),
+  intervalsCleared: clock1.intervals.size === 0,
+  statusPolledAfterLogout: statusCalls1 - statusCountAtLogout,
+  no502Notice: !has502Notice(h1.ctx),
+  tokenDisabled: h1.getEl('token').disabled,
+  submitDisabled: submit1.disabled,
+  loginBlocked: loginCalls1 === 0,
+  waitKind: h1.getEl('login-error').dataset.kind,
+  waitText: h1.getEl('login-error').textContent,
+};
+
+await clock1.advance(1000); // 第 5 次 health：new-inst 但 ready=false
+const whileNotReady = {
+  stillWaiting: Boolean(h1.ctx.state.actions.restart),
+  tokenDisabled: h1.getEl('token').disabled,
+  submitDisabled: submit1.disabled,
+  kind: h1.getEl('login-error').dataset.kind,
+};
+
+await clock1.advance(1000); // 第 6 次 health：new-inst 且 ready=true
+const afterRecovery = {
+  actionCleared: h1.ctx.state.actions.restart === null,
+  loginVisible: !h1.getEl('login').hidden,
+  tokenEnabled: !h1.getEl('token').disabled,
+  submitEnabled: !submit1.disabled,
+  kind: h1.getEl('login-error').dataset.kind,
+  role: h1.getEl('login-error').getAttribute('role'),
+  text: h1.getEl('login-error').textContent,
+  no502Notice: !has502Notice(h1.ctx),
+};
+
+// 场景 2：收到 WS instance_lifecycle stopping 事件立即退回登录页，即便 health 仍先返回旧实例也不再发 /api/status。
+const h2 = createHarness();
+const clock2 = installFakeClock(h2.ctx);
+const submit2 = h2.getEl('login-form').querySelector('button[type=submit]');
+let statusCalls2 = 0;
+let healthStep2 = 0;
+setupLoggedInDashboard(h2.ctx, h2.getEl, clock2, () => {});
+h2.setFetch(async (url, opts) => {
+  if (url === '/api/restart' && opts?.method === 'POST') {
+    return {
+      ok: true, status: 202,
+      json: async () => ({ ok: true, started_at: 200, save_timeout: 30, recovery_timeout: 30 }),
+    };
+  }
+  if (url === '/api/health') {
+    healthStep2++;
+    if (healthStep2 === 1) {
+      return { ok: true, status: 200, json: async () => ({ instance_id: 'old-inst', ready: true }) };
+    }
+    return { ok: true, status: 200, json: async () => ({ instance_id: 'new-inst-2', ready: true }) };
+  }
+  if (url.startsWith('/api/status')) {
+    statusCalls2++;
+    return { ok: false, status: 502, json: async () => ({ error: 'Bad Gateway' }) };
+  }
+  return { ok: true, status: 200, json: async () => ({}) };
+});
+
+await h2.ctx.runAction('restart', '/api/restart', '正在重启 OlivOS…');
+await h2.ctx.handleEvent({
+  type: 'instance_lifecycle', operation: 'restart', phase: 'stopping', started_at: 200,
+});
+await clock2.advance(1000); // health 返回旧实例一次
+const afterStoppingEvent = {
+  loginVisible: !h2.getEl('login').hidden,
+  tokenEmpty: h2.ctx.state.token === '',
+  restartKept: Boolean(h2.ctx.state.actions.restart),
+  tokenDisabled: h2.getEl('token').disabled,
+  submitDisabled: submit2.disabled,
+  statusCalls: statusCalls2,
+  no502Notice: !has502Notice(h2.ctx),
+};
+await clock2.advance(1000); // health 返回新实例
+const afterStoppingRecovery = {
+  actionCleared: h2.ctx.state.actions.restart === null,
+  kind: h2.getEl('login-error').dataset.kind,
+  tokenEnabled: !h2.getEl('token').disabled,
+  submitEnabled: !submit2.disabled,
+  statusCalls: statusCalls2,
+};
+
+// 场景 3：停机瞬间 dashboardTimer 抢先于 health 撞上 /api/status 502 -> 立即退登且静音本次 502 通知。
+const h3 = createHarness();
+const clock3 = installFakeClock(h3.ctx);
+const submit3 = h3.getEl('login-form').querySelector('button[type=submit]');
+let statusCalls3 = 0;
+setupLoggedInDashboard(h3.ctx, h3.getEl, clock3, () => {});
+h3.setFetch(async (url, opts) => {
+  if (url === '/api/restart' && opts?.method === 'POST') {
+    return {
+      ok: true, status: 202,
+      json: async () => ({ ok: true, started_at: 300, save_timeout: 30, recovery_timeout: 30 }),
+    };
+  }
+  if (url.startsWith('/api/status')) {
+    statusCalls3++;
+    return { ok: false, status: 502, json: async () => ({ error: 'Bad Gateway' }) };
+  }
+  if (url === '/api/health') {
+    return { ok: true, status: 200, json: async () => ({ instance_id: 'new-inst-3', ready: true }) };
+  }
+  return { ok: true, status: 200, json: async () => ({}) };
+});
+
+await h3.ctx.runAction('restart', '/api/restart', '正在重启 OlivOS…');
+// 在首次 1 秒 health 之前，手动触发仪表盘轮询撞上 502
+await h3.ctx.refreshStatus().then(() => h3.ctx.ensureSession()).catch(h3.ctx.notifyError);
+const afterEarly502 = {
+  loginVisible: !h3.getEl('login').hidden,
+  tokenEmpty: h3.ctx.state.token === '',
+  restartKept: Boolean(h3.ctx.state.actions.restart && h3.ctx.state.actions.restart.authExpired),
+  intervalsCleared: clock3.intervals.size === 0,
+  no502Notice: !has502Notice(h3.ctx),
+  tokenDisabled: h3.getEl('token').disabled,
+  submitDisabled: submit3.disabled,
+};
+await clock3.advance(4000); // 1 秒后 health 确认新实例恢复，且无多余 /api/status
+const afterEarly502Recovery = {
+  actionCleared: h3.ctx.state.actions.restart === null,
+  statusCalls: statusCalls3,
+  kind: h3.getEl('login-error').dataset.kind,
+  tokenEnabled: !h3.getEl('token').disabled,
+  submitEnabled: !submit3.disabled,
+  no502Notice: !has502Notice(h3.ctx),
+};
+
+console.log(JSON.stringify({
+  duringDowntime,
+  whileNotReady,
+  afterRecovery,
+  afterStoppingEvent,
+  afterStoppingRecovery,
+  afterEarly502,
+  afterEarly502Recovery,
+}));
+""")
+    assert result == {
+        'duringDowntime': {
+            'loginVisible': True,
+            'shellHidden': True,
+            'tokenEmpty': True,
+            'restartKept': True,
+            'wsClosed': True,
+            'intervalsCleared': True,
+            'statusPolledAfterLogout': 0,
+            'no502Notice': True,
+            'tokenDisabled': True,
+            'submitDisabled': True,
+            'loginBlocked': True,
+            'waitKind': 'info',
+            'waitText': 'OlivOS 正在重启，等待重新连接…',
+        },
+        'whileNotReady': {
+            'stillWaiting': True,
+            'tokenDisabled': True,
+            'submitDisabled': True,
+            'kind': 'info',
+        },
+        'afterRecovery': {
+            'actionCleared': True,
+            'loginVisible': True,
+            'tokenEnabled': True,
+            'submitEnabled': True,
+            'kind': 'success',
+            'role': 'status',
+            'text': 'OlivOS 已恢复，请重新登录。',
+            'no502Notice': True,
+        },
+        'afterStoppingEvent': {
+            'loginVisible': True,
+            'tokenEmpty': True,
+            'restartKept': True,
+            'tokenDisabled': True,
+            'submitDisabled': True,
+            'statusCalls': 0,
+            'no502Notice': True,
+        },
+        'afterStoppingRecovery': {
+            'actionCleared': True,
+            'kind': 'success',
+            'tokenEnabled': True,
+            'submitEnabled': True,
+            'statusCalls': 0,
+        },
+        'afterEarly502': {
+            'loginVisible': True,
+            'tokenEmpty': True,
+            'restartKept': True,
+            'intervalsCleared': True,
+            'no502Notice': True,
+            'tokenDisabled': True,
+            'submitDisabled': True,
+        },
+        'afterEarly502Recovery': {
+            'actionCleared': True,
+            'statusCalls': 1,
+            'kind': 'success',
+            'tokenEnabled': True,
+            'submitEnabled': True,
+            'no502Notice': True,
+        },
+    }
+
+
+def test_frontend_restart_timeout_rejection_and_auth_recovery():
+    """重启超时与取消均能恢复登录表单；未退登时的被拒、401 恢复路径与 keepUpdate 语义保持不变。"""
+    result = run_frontend_scenario(r"""
+function installFakeClock(ctx) {
+  let now = 1000;
+  let nextId = 1;
+  const timeouts = new Map();
+  ctx.performance = { now: () => now };
+  ctx.setTimeout = (fn, delay = 0) => {
+    const id = nextId++;
+    timeouts.set(id, { fn, at: now + Math.max(0, delay) });
+    return id;
+  };
+  ctx.clearTimeout = (id) => { timeouts.delete(id); };
+  async function flushMicrotasks() {
+    for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r));
+  }
+  async function advance(ms) {
+    const target = now + ms;
+    while (true) {
+      let earliest = null;
+      let id = null;
+      for (const [k, item] of timeouts.entries()) {
+        if (item.at <= target && (!earliest || item.at < earliest.at)) {
+          earliest = item; id = k;
+        }
+      }
+      if (!earliest) break;
+      now = earliest.at;
+      timeouts.delete(id);
+      earliest.fn();
+      await flushMicrotasks();
+    }
+    now = target;
+    await flushMicrotasks();
+  }
+  return { advance };
+}
+
+// 场景 1：重启停机后持续不可达直到超时 -> 清除 action、在登录页显示超时错误并解锁表单。
+const h1 = createHarness();
+const clock1 = installFakeClock(h1.ctx);
+const submit1 = h1.getEl('login-form').querySelector('button[type=submit]');
+h1.ctx.state.token = 'webui.tok';
+h1.ctx.state.instance = { instance_id: 'old-inst', restart_supported: true, ready: true };
+h1.getEl('shell').hidden = false;
+h1.getEl('login').hidden = true;
+h1.setFetch(async (url, opts) => {
+  if (url === '/api/restart' && opts?.method === 'POST') {
+    return {
+      ok: true, status: 202,
+      json: async () => ({ ok: true, started_at: 10, save_timeout: 2, recovery_timeout: 2 }),
+    };
+  }
+  if (url === '/api/health') {
+    return { ok: false, status: 502, json: async () => ({ error: 'Bad Gateway' }) };
+  }
+  return { ok: true, status: 200, json: async () => ({}) };
+});
+await h1.ctx.runAction('restart', '/api/restart', '正在重启 OlivOS…');
+await clock1.advance(1000);
+const disabledBeforeTimeout = h1.getEl('token').disabled && submit1.disabled;
+await clock1.advance(4000);
+const afterTimeout = {
+  disabledBeforeTimeout,
+  actionCleared: h1.ctx.state.actions.restart === null,
+  loginVisible: !h1.getEl('login').hidden,
+  tokenEnabled: !h1.getEl('token').disabled,
+  submitEnabled: !submit1.disabled,
+  kind: h1.getEl('login-error').dataset.kind,
+  role: h1.getEl('login-error').getAttribute('role'),
+  hasTimeoutText: h1.getEl('login-error').textContent.includes('超时'),
+};
+
+// 场景 2：202 后尚未停机时收到 WS instance_busy 拒绝 -> 留在仪表盘，不误退登。
+const h2 = createHarness();
+installFakeClock(h2.ctx);
+h2.ctx.state.token = 'webui.tok';
+h2.ctx.state.instance = { instance_id: 'old-inst', restart_supported: true, ready: true };
+h2.ctx.state.notifications = [];
+h2.getEl('shell').hidden = false;
+h2.getEl('login').hidden = true;
+h2.setFetch(async (url, opts) => {
+  if (url === '/api/restart' && opts?.method === 'POST') {
+    return {
+      ok: true, status: 202,
+      json: async () => ({ ok: true, started_at: 20, save_timeout: 10, recovery_timeout: 10 }),
+    };
+  }
+  return { ok: true, status: 200, json: async () => ({}) };
+});
+await h2.ctx.runAction('restart', '/api/restart', '正在重启 OlivOS…');
+await h2.ctx.handleEvent({
+  type: 'instance_lifecycle', operation: 'restart', phase: 'cancelled',
+  reason: 'instance_busy', started_at: 20,
+});
+const afterBusyReject = {
+  shellVisible: !h2.getEl('shell').hidden,
+  loginHidden: h2.getEl('login').hidden,
+  tokenKept: h2.ctx.state.token === 'webui.tok',
+  actionCleared: h2.ctx.state.actions.restart === null,
+  hasBusyNotice: h2.ctx.state.notifications.some(
+    (n) => n.kind === 'error' && n.message.includes('OlivOS 正在重启或更新'),
+  ),
+};
+
+// 场景 3：api() 401 恢复路径（新实例 -> success；同实例 -> error）以及 keepUpdate 向后兼容。
+const h3 = createHarness();
+const submit3 = h3.getEl('login-form').querySelector('button[type=submit]');
+h3.ctx.state.token = 'webui.tok';
+h3.ctx.state.actions.restart = {
+  cancelled: false, instanceId: 'old-inst', authGeneration: h3.ctx.state.authGeneration,
+  timer: null, page: 'dashboard',
+};
+h3.setFetch(async (url) => (url === '/api/health'
+  ? { ok: true, status: 200, json: async () => ({ instance_id: 'new-inst' }) }
+  : { ok: false, status: 401, json: async () => ({ error: 'expired' }) }));
+let auth401NewHandled = false;
+try { await h3.ctx.api('/api/status'); } catch (e) { auth401NewHandled = Boolean(e.authHandled); }
+const auth401New = {
+  handled: auth401NewHandled,
+  kind: h3.getEl('login-error').dataset.kind,
+  text: h3.getEl('login-error').textContent,
+  tokenEnabled: !h3.getEl('token').disabled,
+  submitEnabled: !submit3.disabled,
+};
+
+h3.ctx.state.token = 'webui.tok2';
+h3.ctx.state.actions.restart = {
+  cancelled: false, instanceId: 'old-inst', authGeneration: h3.ctx.state.authGeneration,
+  timer: null, page: 'dashboard',
+};
+h3.setFetch(async (url) => (url === '/api/health'
+  ? { ok: true, status: 200, json: async () => ({ instance_id: 'old-inst' }) }
+  : { ok: false, status: 401, json: async () => ({ error: 'expired' }) }));
+try { await h3.ctx.api('/api/status'); } catch {}
+const auth401Old = {
+  kind: h3.getEl('login-error').dataset.kind,
+  text: h3.getEl('login-error').textContent,
+  tokenEnabled: !h3.getEl('token').disabled,
+};
+
+h3.ctx.state.actions.update = { offer: {}, requestId: 'req-1', authExpired: true, progress: { key: 'x' } };
+h3.ctx.state.actions.restart = { cancelled: false, timer: null };
+h3.ctx.resetLogin('更新中', 'info', { keepUpdate: true });
+const keepUpdateCompat = {
+  updateKept: Boolean(h3.ctx.state.actions.update),
+  restartCleared: h3.ctx.state.actions.restart === null,
+  tokenDisabled: h3.getEl('token').disabled,
+  submitDisabled: submit3.disabled,
+};
+
+console.log(JSON.stringify({
+  afterTimeout,
+  afterBusyReject,
+  auth401New,
+  auth401Old,
+  keepUpdateCompat,
+}));
+""")
+    assert result == {
+        'afterTimeout': {
+            'disabledBeforeTimeout': True,
+            'actionCleared': True,
+            'loginVisible': True,
+            'tokenEnabled': True,
+            'submitEnabled': True,
+            'kind': 'error',
+            'role': 'alert',
+            'hasTimeoutText': True,
+        },
+        'afterBusyReject': {
+            'shellVisible': True,
+            'loginHidden': True,
+            'tokenKept': True,
+            'actionCleared': True,
+            'hasBusyNotice': True,
+        },
+        'auth401New': {
+            'handled': True,
+            'kind': 'success',
+            'text': 'OlivOS 已恢复，请重新登录。',
+            'tokenEnabled': True,
+            'submitEnabled': True,
+        },
+        'auth401Old': {
+            'kind': 'error',
+            'text': '',
+            'tokenEnabled': True,
+        },
+        'keepUpdateCompat': {
+            'updateKept': True,
+            'restartCleared': True,
+            'tokenDisabled': True,
+            'submitDisabled': True,
+        },
+    }

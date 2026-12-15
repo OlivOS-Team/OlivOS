@@ -164,8 +164,12 @@ def test_restart_confirmation_cancel_and_actual_recovery(browser, live_instance)
     assert not (root / 'save-complete').exists()
     browser.find_element(By.ID, 'dashboard-restart').click()
     wait.until(ec.alert_is_present()).accept()
-    wait.until(lambda driver: driver.execute_script('return !document.getElementById("login").hidden'))
-    assert browser.execute_script('return document.getElementById("login-error").dataset.kind') == 'success'
+    # 停机期间先退回登录页并禁用表单，等新实例就绪后切换为绿色恢复提示并重新启用表单。
+    wait.until(lambda driver: driver.execute_script(
+        'return !document.getElementById("login").hidden && '
+        'document.getElementById("login-error").dataset.kind === "success" && '
+        '!document.getElementById("token").disabled'
+    ))
     assert browser.execute_script('return document.getElementById("login-error").getAttribute("role")') == 'status'
     wait.until(lambda driver: instance_id(driver) != first)
     assert process.poll() is None
@@ -288,7 +292,9 @@ def test_restart_wait_times_out_after_instance_stays_unavailable(browser, recove
           try {
             await watchInstanceRestart(pending);
             done({checks, cleared: state.actions.restart === null, cancelled: pending.cancelled,
-              loginVisible: !document.getElementById('login').hidden});
+              loginVisible: !document.getElementById('login').hidden,
+              tokenDisabled: document.getElementById('token').disabled,
+              kind: document.getElementById('login-error').dataset.kind});
           } finally {
             clearAction('restart');
             window.fetch = realFetch;
@@ -298,7 +304,10 @@ def test_restart_wait_times_out_after_instance_stays_unavailable(browser, recove
           }
         })();
     ''', recovery_seconds)
-    assert result == {'checks': recovery_seconds + 1, 'cleared': True, 'cancelled': True, 'loginVisible': False}
+    assert result == {
+        'checks': recovery_seconds + 1, 'cleared': True, 'cancelled': True,
+        'loginVisible': True, 'tokenDisabled': False, 'kind': 'error',
+    }
 
 
 @pytest.mark.parametrize('save_seconds,recovery_seconds', [(3, 2), (7, 3)])
