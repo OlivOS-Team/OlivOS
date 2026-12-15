@@ -91,16 +91,70 @@ def hardcoded_candidates():
     return candidates
 
 
+def _frontend_dictionary_block(dictionary_text, language):
+    marker = "'%s': {" % language
+    start = dictionary_text.find(marker)
+    if start < 0:
+        return None
+    start = dictionary_text.find('{', start)
+    depth = 0
+    end = None
+    for idx in range(start, len(dictionary_text)):
+        ch = dictionary_text[idx]
+        if ch == '{':
+            depth += 1
+        elif ch == '}':
+            depth -= 1
+            if depth == 0:
+                end = idx
+                break
+    if end is None:
+        return None
+    body = dictionary_text[start + 1:end]
+    entries = {}
+    for line in body.splitlines():
+        match = re.match(r"\s*'((?:[^'\\]|\\.)*)'\s*:\s*'((?:[^'\\]|\\.)*)',\s*$", line)
+        if match:
+            entries[match.group(1)] = match.group(2)
+    return entries
+
+
 def frontend_errors():
-    '''检查 WebUI 静态页面的 data-i18n 引用都有前端词典项。'''
+    '''检查 WebUI 前端词典（zh-CN / en-US 统一键）与静态引用、app.js 键引用一致。'''
     index_path = ROOT / 'OlivOS' / 'webUI' / 'static' / 'index.html'
     dictionary_path = ROOT / 'OlivOS' / 'webUI' / 'static' / 'i18n.js'
+    app_path = ROOT / 'OlivOS' / 'webUI' / 'static' / 'app.js'
     try:
         index_text = index_path.read_text(encoding='utf-8')
         dictionary_text = dictionary_path.read_text(encoding='utf-8')
+        app_text = app_path.read_text(encoding='utf-8')
     except OSError as error:
         return ['无法读取 WebUI 静态资源: %s' % error]
-    keys = set(re.findall(r"^\s*'([^']+)'\s*:", dictionary_text, re.M))
+    dictionaries = {
+        language: _frontend_dictionary_block(dictionary_text, language)
+        for language in ('zh-CN', 'en-US')
+    }
+    errors = []
+    for language, entries in dictionaries.items():
+        if entries is None:
+            errors.append('前端词典缺少语言块: %s' % language)
+    if errors:
+        return errors
+    base_keys = set(dictionaries['zh-CN'])
+    for language in ('zh-CN', 'en-US'):
+        keys = set(dictionaries[language])
+        missing = sorted(base_keys - keys)
+        extra = sorted(keys - base_keys)
+        if missing:
+            errors.append('前端词典 %s 缺少键: %s' % (language, ', '.join(missing[:20])))
+        if extra:
+            errors.append('前端词典 %s 存在多余键: %s' % (language, ', '.join(extra[:20])))
+        for key in sorted(base_keys & keys):
+            expected = slots(dictionaries['zh-CN'][key])
+            actual = slots(dictionaries[language][key])
+            if actual != expected:
+                errors.append('前端词典 %s/%s 占位符不一致: %s != %s' % (
+                    language, key, sorted(actual), sorted(expected)))
     references = {
         html.unescape(value)
         for value in re.findall(
@@ -108,8 +162,14 @@ def frontend_errors():
             index_text,
         )
     }
-    missing = sorted(references - keys)
-    return ['WebUI 静态文本未在前端词典中: %s' % value for value in missing]
+    missing = sorted(references - base_keys)
+    errors.extend('WebUI 静态文本未在前端词典中: %s' % value for value in missing)
+    app_references = set(re.findall(
+        r"(?<![A-Za-z0-9_$])t\(\s*'((?:[^'\\]|\\.)*)'", app_text
+    )) | set(re.findall(r"\?\.t\(\s*'((?:[^'\\]|\\.)*)'", app_text))
+    app_missing = sorted(app_references - base_keys)
+    errors.extend('WebUI 脚本文案未在前端词典中: %s' % value for value in app_missing)
+    return errors
 
 
 def frontend_hardcoded_candidates():
