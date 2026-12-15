@@ -5672,7 +5672,6 @@ dialog a.button-link:focus-visible {
   border-color: var(--primary-border);
   background: var(--selected-bg);
   color: var(--selected-text);
-  box-shadow: inset 3px 0 0 var(--accent);
 }
 .account-plugins-account-item[aria-selected='true'] .plugin-accounts-row-name {
   color: currentColor;

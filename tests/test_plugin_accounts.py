@@ -1353,7 +1353,7 @@ console.log(JSON.stringify({
         'orphanBadgeCheck': {
             'activeDisabledCount': 0,
             'badgeCount': 0,
-            'menuSummary': '所有账号已启用',
+            'menuSummary': '所有账号均已启用',
         },
         'summaryHasOrphanNote': True,
         'noopSaveA': {'putCount': 0, 'closed': True},

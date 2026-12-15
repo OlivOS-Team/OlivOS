@@ -113,5 +113,4 @@
 :root[data-theme-id='classic'] .account-plugins-account-item[aria-selected='true'] {
   background: var(--selected-bg);
   color: var(--selected-text);
-  box-shadow: inset 3px 0 0 var(--accent);
 }

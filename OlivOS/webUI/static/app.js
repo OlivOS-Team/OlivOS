@@ -7677,8 +7677,9 @@ function pluginAccountDisplayName(account) {
 }
 
 function pluginAccountMetaText(account) {
-  const parts = [account.platform, account.sdk, account.model].filter(Boolean).join(' / ');
-  return account.nickname ? `${parts} · ${account.id}` : parts;
+  const parts = [account.platform, account.sdk, account.model].filter(Boolean);
+  if (account.nickname) parts.push(String(account.id));
+  return parts.join(' / ');
 }
 
 function sameStringSet(left, right) {
@@ -7694,8 +7695,8 @@ function renderMenuAccountsSummary(namespace) {
   if (!summary) return;
   const disabledCount = pluginActiveDisabledAccountCount(namespace);
   summary.textContent = disabledCount > 0
-    ? t('已对 {0} 个账号停用', { 0: disabledCount })
-    : t('所有账号已启用');
+    ? t('有 {0} 个账号停用', { 0: disabledCount })
+    : t('所有账号均已启用');
 }
 
 function beginPendingPluginReload(page = state.page) {
@@ -7768,7 +7769,7 @@ function syncPluginAccountsDialogMeta(filtered = filteredPluginAccounts(
   const namespace = dlg.namespace;
   const plugin = state.plugins[namespace];
   const pluginName = plugin?.[0] || namespace;
-  $('plugin-accounts-title').textContent = t('{0} · 启用账号', { 0: pluginName });
+  $('plugin-accounts-title').textContent = t('{0}：账号开关', { 0: pluginName });
   $('plugin-accounts-namespace').textContent = namespace;
 
   const showAllBtn = $('plugin-accounts-show-all');
@@ -7787,26 +7788,26 @@ function syncPluginAccountsDialogMeta(filtered = filteredPluginAccounts(
   const orphanCount = pluginOrphanDisabledAccountCount(dlg.draftDisabled);
   let summaryText = '';
   if (!dlg.showAll && hiddenDisabledCount > 0 && orphanCount > 0) {
-    summaryText = t('已启用 {0} / {1} 个账号（另有 {2} 个已停用账号，含 {3} 条已删除账号记录）', {
+    summaryText = t('已对 {0} / {1} 个账号启用（另有 {2} 个已停用账号，含 {3} 条已删除账号记录）', {
       0: enabledVisibleCount,
       1: visible.length,
       2: hiddenDisabledCount,
       3: orphanCount,
     });
   } else if (!dlg.showAll && hiddenDisabledCount > 0) {
-    summaryText = t('已启用 {0} / {1} 个账号（另有 {2} 个已停用账号）', {
+    summaryText = t('已对 {0} / {1} 个账号启用（另有 {2} 个已停用账号）', {
       0: enabledVisibleCount,
       1: visible.length,
       2: hiddenDisabledCount,
     });
   } else if (orphanCount > 0) {
-    summaryText = t('已启用 {0} / {1} 个账号（含 {2} 条已删除账号记录）', {
+    summaryText = t('已对 {0} / {1} 个账号启用（含 {2} 条已删除账号记录）', {
       0: enabledVisibleCount,
       1: visible.length,
       2: orphanCount,
     });
   } else {
-    summaryText = t('已启用 {0} / {1} 个账号', { 0: enabledVisibleCount, 1: visible.length });
+    summaryText = t('已对 {0} / {1} 个账号启用', { 0: enabledVisibleCount, 1: visible.length });
   }
   $('plugin-accounts-summary').textContent = summaryText;
 
@@ -7916,7 +7917,7 @@ async function savePluginAccountsDialog() {
   const dlg = state.pluginAccountsDialog;
   if (dlg.saving || !dlg.namespace) return;
   if (!state.pluginAccountsRevision) {
-    dlg.error = state.pluginAccountsError || t('分账号配置文件不可编辑');
+    dlg.error = state.pluginAccountsError || t('账号开关配置文件不可编辑');
     syncPluginAccountsDialogMeta();
     return;
   }
@@ -7928,7 +7929,7 @@ async function savePluginAccountsDialog() {
   if (unchanged) {
     if (!reload) {
       $('plugin-accounts-dialog').close();
-      notify(t('分账号配置未变化。'), { page: sourcePage });
+      notify(t('账号开关设置未变化。'), { page: sourcePage });
       return;
     }
     if (state.actions.reload) {
@@ -7978,17 +7979,17 @@ async function savePluginAccountsDialog() {
         pendingReload.result.started_at >= result.started_at,
       );
       if (hadEarlyMatch) {
-        notify(t('已保存分账号配置。'), { kind: 'success', page: sourcePage });
+        notify(t('已保存账号开关设置。'), { kind: 'success', page: sourcePage });
         completePendingPluginReload(pendingReload, result.started_at);
       } else {
         const waiting = completePendingPluginReload(pendingReload, result.started_at);
         notify(
-          t(waiting ? '已保存分账号配置，正在重载插件…' : '已保存分账号配置。'),
+          t(waiting ? '已保存账号开关设置，正在重载插件…' : '已保存账号开关设置。'),
           { kind: 'success', page: sourcePage },
         );
       }
     } else {
-      notify(t('已保存分账号配置，已热生效。'), { kind: 'success', page: sourcePage });
+      notify(t('已保存账号开关设置，已热生效。'), { kind: 'success', page: sourcePage });
     }
   } catch (error) {
     if (pendingReload && state.actions.reload === pendingReload) {
@@ -8055,7 +8056,7 @@ function syncAccountPluginsAccountBadge(item, disabledCount) {
   if (!head) return;
   let badge = head.querySelector('.plugin-accounts-count');
   if (disabledCount > 0) {
-    const label = t('停用 {0}', { 0: disabledCount });
+    const label = t('{0} 个插件停用', { 0: disabledCount });
     if (!badge) {
       badge = rawElement('span', label, { class: 'plugin-accounts-count mono' });
       head.append(badge);
@@ -8100,7 +8101,7 @@ function syncAccountPluginsDialogMeta(selectedAccount = null, filteredPlugins = 
     const enabledCount = allPlugins.filter(
       ([namespace]) => !dlg.draftByPlugin.get(namespace)?.has(currentAccount.hash),
     ).length;
-    $('account-plugins-summary').textContent = t('已启用 {0} / {1} 个插件', {
+    $('account-plugins-summary').textContent = t('已对 {0} / {1} 个插件启用', {
       0: enabledCount,
       1: allPlugins.length,
     });
@@ -8221,7 +8222,7 @@ function renderAccountPluginsDialog() {
       }
       head.append(titleLine);
       if (disabledCount > 0) {
-        head.append(rawElement('span', t('停用 {0}', { 0: disabledCount }), {
+        head.append(rawElement('span', t('{0} 个插件停用', { 0: disabledCount }), {
           class: 'plugin-accounts-count mono',
         }));
       }
@@ -8280,7 +8281,7 @@ async function saveAccountPluginsDialog() {
   const dlg = state.accountPluginsDialog;
   if (dlg.saving) return;
   if (!state.pluginAccountsRevision) {
-    dlg.error = state.pluginAccountsError || t('分账号配置文件不可编辑');
+    dlg.error = state.pluginAccountsError || t('账号开关配置文件不可编辑');
     syncAccountPluginsDialogMeta();
     return;
   }
@@ -8297,7 +8298,7 @@ async function saveAccountPluginsDialog() {
   if (!Object.keys(changes).length) {
     if (!reload) {
       $('account-plugins-dialog').close();
-      notify(t('分账号配置未变化。'), { page: sourcePage });
+      notify(t('账号开关设置未变化。'), { page: sourcePage });
       return;
     }
     if (state.actions.reload) {
@@ -8351,17 +8352,17 @@ async function saveAccountPluginsDialog() {
         pendingReload.result.started_at >= result.started_at,
       );
       if (hadEarlyMatch) {
-        notify(t('已保存分账号配置。'), { kind: 'success', page: sourcePage });
+        notify(t('已保存账号开关设置。'), { kind: 'success', page: sourcePage });
         completePendingPluginReload(pendingReload, result.started_at);
       } else {
         const waiting = completePendingPluginReload(pendingReload, result.started_at);
         notify(
-          t(waiting ? '已保存分账号配置，正在重载插件…' : '已保存分账号配置。'),
+          t(waiting ? '已保存账号开关设置，正在重载插件…' : '已保存账号开关设置。'),
           { kind: 'success', page: sourcePage },
         );
       }
     } else {
-      notify(t('已保存分账号配置，已热生效。'), { kind: 'success', page: sourcePage });
+      notify(t('已保存账号开关设置，已热生效。'), { kind: 'success', page: sourcePage });
     }
   } catch (error) {
     if (pendingReload && state.actions.reload === pendingReload) {
@@ -8461,7 +8462,7 @@ function renderPlugins() {
     const statusNodes = [element('span', '已加载', { class: 'plugin-status-text' })];
     const disabledAccountsCount = pluginActiveDisabledAccountCount(namespace);
     if (disabledAccountsCount > 0) {
-      statusNodes.push(rawElement('span', t('已分账号 · 停用 {0}', { 0: disabledAccountsCount }), {
+      statusNodes.push(rawElement('span', t('有 {0} 个账号停用', { 0: disabledAccountsCount }), {
         class: 'account-inline-tag plugin-accounts-badge',
       }));
     }
@@ -8511,7 +8512,7 @@ function renderPlugins() {
         canLaunch ? openTkPreview(panel) : focusTkPanelControl(panel)
       )));
     }
-    actions.append(rawButton(t('分账号'), () => openPluginAccountsDialog(namespace)));
+    actions.append(rawButton(t('账号开关'), () => openPluginAccountsDialog(namespace)));
     const menuLabel = plugin[3]?.length
       ? t('菜单与设置 ({0})', { 0: plugin[3].length })
       : t('菜单与设置');
@@ -10303,7 +10304,7 @@ bind('plugin-accounts-refresh', async () => {
   dlg.error = '';
   dlg.conflict = false;
   renderPluginAccountsDialog();
-  notify(t('已刷新分账号配置。'), { kind: 'success', page: sourcePage });
+  notify(t('已刷新账号开关设置。'), { kind: 'success', page: sourcePage });
 });
 bind('plugin-accounts-save', () => savePluginAccountsDialog());
 bind('account-plugins-show-all', () => {
@@ -10363,7 +10364,7 @@ bind('account-plugins-refresh', async () => {
   dlg.error = '';
   dlg.conflict = false;
   renderAccountPluginsDialog();
-  notify(t('已刷新分账号配置。'), { kind: 'success', page: sourcePage });
+  notify(t('已刷新账号开关设置。'), { kind: 'success', page: sourcePage });
 });
 bind('account-plugins-save', () => saveAccountPluginsDialog());
 bind('open-plugin-folder', async () => {

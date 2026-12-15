@@ -12425,7 +12425,7 @@ def test_plugin_accounts_dialog_filters_enabled_and_saves_disabled_account(brows
 
     saved = json.loads((browser.host.root / pageAPI.PLUGIN_ACCOUNTS_PATH).read_text(encoding='utf-8'))
     assert saved['plugins']['single']['disabled_accounts'] == [bot_disabled.hash]
-    assert '停用 1' in browser.text(f'{card} .plugin-accounts-badge')
+    assert '有 1 个账号停用' in browser.text(f'{card} .plugin-accounts-badge')
 
 
 @pytest.mark.browser
