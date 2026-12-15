@@ -37,6 +37,24 @@ _TRANSIENT_STDIO_ERRNOS = frozenset(
     )
     if code is not None
 )
+# 仅这些错误码视为标准流失效（死 pty / 已关闭 fd / 断开的管道），与 stdio 无关的 OSError 不重试。
+_STDIO_RECOVERY_ERRNOS = frozenset(
+    code for code in (
+        getattr(errno, 'EIO', None),
+        getattr(errno, 'EBADF', None),
+        getattr(errno, 'EPIPE', None),
+    )
+    if code is not None
+)
+
+
+def _set_fd_inheritable(fd):
+    '''把被 devnull 占用的标准 fd 恢复为可继承，避免 exec/spawn 的子进程丢标准流。'''
+    if hasattr(os, 'set_inheritable'):
+        try:
+            os.set_inheritable(fd, True)
+        except OSError:
+            pass
 
 
 class _NullTextStream(io.TextIOBase):
@@ -144,8 +162,10 @@ def _open_safe_devnull_stream(stream, fd, expected_fd):
     rebound_expected_fd = False
     closes_fd = False
     try:
-        if fd == expected_fd:
-            closes_fd = _stream_closes_fd(stream)
+        # fd 为 None 表示包装流没有可用的 fileno()（如插件自定义的 stdout 包装），
+        # 但 flush 已证明底层标准输出失效，同样需要把 OS 层的 expected_fd 重新绑定到 devnull。
+        if fd == expected_fd or fd is None:
+            closes_fd = fd is not None and _stream_closes_fd(stream)
             if closes_fd:
                 # 旧流拥有 expected_fd 时，先确保手里持有非 expected_fd 的 devnull 副本再关闭旧流，
                 # 防止关闭旧流或后续 GC 把刚重绑好的 fd 1/2 关掉。
@@ -154,11 +174,7 @@ def _open_safe_devnull_stream(stream, fd, expected_fd):
                 _close_broken_stream(stream)
             if devnull_fd == expected_fd:
                 # 原 fd 已关闭并被 os.open 复用；dup2(fd, fd) 不会清除 O_CLOEXEC，需显式恢复可继承。
-                if hasattr(os, 'set_inheritable'):
-                    try:
-                        os.set_inheritable(expected_fd, True)
-                    except OSError:
-                        pass
+                _set_fd_inheritable(expected_fd)
                 rebound_expected_fd = True
             else:
                 try:
@@ -181,6 +197,8 @@ def _open_safe_devnull_stream(stream, fd, expected_fd):
                     pass
             devnull_fd = None
             return new_stream
+        if devnull_fd in (0, 1, 2):
+            _set_fd_inheritable(devnull_fd)
         new_stream = os.fdopen(
             devnull_fd,
             'w',
@@ -208,12 +226,20 @@ def sanitize_stdio():
     '''
     repaired = []
     with _STDIO_LOCK:
+        replaced = {}
         for stream_name, expected_fd in (('stdout', 1), ('stderr', 2)):
             stream = getattr(sys, stream_name, None)
+            if stream is not None and id(stream) in replaced:
+                # stdout 与 stderr 指向同一个失效对象：上一步已关闭并替换，这里直接复用同一安全流。
+                setattr(sys, stream_name, replaced[id(stream)])
+                repaired.append(stream_name)
+                continue
             fd = _stream_fileno(stream)
             if not _is_stdio_broken(stream, fd):
                 continue
             safe_stream = _open_safe_devnull_stream(stream, fd, expected_fd)
+            if stream is not None:
+                replaced[id(stream)] = safe_stream
             setattr(sys, stream_name, safe_stream)
             repaired.append(stream_name)
     return repaired
@@ -228,8 +254,9 @@ def run_with_stdio_recovery(action):
         sanitize_stdio()
         try:
             return action()
-        except OSError:
-            if sanitize_stdio():
+        except OSError as error:
+            # 只有明确属于标准流失效的 errno 且净化真的修好了流才重试，避免把无关 OSError 再执行一遍。
+            if error.errno in _STDIO_RECOVERY_ERRNOS and sanitize_stdio():
                 return action()
             raise
     finally:

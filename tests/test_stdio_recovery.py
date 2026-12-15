@@ -66,9 +66,10 @@ def _close_sanitized_streams(monkeypatch):
     finally:
         for current, original in ((sys.stdout, original_stdout), (sys.stderr, original_stderr)):
             if current is not original and current is not None and not getattr(current, 'closed', True):
-                if bootRuntimeAPI._stream_closes_fd(current):
+                close_stream = getattr(current, 'close', None)
+                if bootRuntimeAPI._stream_closes_fd(current) and callable(close_stream):
                     try:
-                        current.close()
+                        close_stream()
                     except OSError:
                         pass
 
@@ -275,7 +276,8 @@ def test_open_safe_devnull_stream_handles_oserror_without_leaking(monkeypatch, f
         if failure_point in ('os_close', 'finally_close'):
             raise OSError(errno.EBADF, 'Bad file descriptor')
 
-    fd_arg = 1 if failure_point in ('builtin_open', 'os_close') else None
+    # fd 传非标准 fd（2 ≠ expected 1）走 os.fdopen 分支；fd 为 None 现在会走重绑标准 fd 分支。
+    fd_arg = {'builtin_open': 1, 'os_close': 1, 'os_fdopen': 2, 'finally_close': 2}.get(failure_point)
     with monkeypatch.context() as mp:
         mp.setattr(bootRuntimeAPI.os, 'open', fake_os_open)
         mp.setattr(bootRuntimeAPI.os, 'dup2', lambda src, dst: None)
@@ -761,3 +763,111 @@ def test_linux_real_dead_pty_allows_fork_after_sanitize(monkeypatch):
                 os.close(slave_fd)
             except OSError:
                 pass
+
+
+def test_sanitize_stdio_repairs_aliased_stdout_and_stderr(monkeypatch):
+    broken = _BrokenFlushStream(errno.EIO)
+    monkeypatch.setattr(sys, 'stdout', broken)
+    monkeypatch.setattr(sys, 'stderr', broken)
+    reopened = {}
+
+    def fake_open(file, *args, **kwargs):
+        stream = io.StringIO()
+        reopened[file] = stream
+        return stream
+
+    with monkeypatch.context() as mp:
+        mp.setattr(bootRuntimeAPI.os, 'open', lambda path, flags: 77)
+        mp.setattr(bootRuntimeAPI.os, 'dup2', lambda src, dst: None)
+        mp.setattr(bootRuntimeAPI.os, 'close', lambda fd: None)
+        mp.setattr(builtins, 'open', fake_open)
+        repaired = bootRuntimeAPI.sanitize_stdio()
+    assert repaired == ['stdout', 'stderr']
+    assert sys.stdout is sys.stderr
+    assert sys.stdout is not broken
+    sys.stdout.write('ok\n')
+    sys.stdout.flush()
+
+
+def test_sanitize_stdio_without_fileno_rebinds_expected_os_fd(monkeypatch):
+    class _NoFilenoBrokenStream(object):
+        encoding = 'utf-8'
+        closed = False
+
+        def flush(self):
+            raise OSError(errno.EIO, 'Input/output error')
+
+        def fileno(self):
+            raise io.UnsupportedOperation('fake stream has no OS fd')
+
+    dup2_calls = []
+    reopened = io.StringIO()
+    real_open = builtins.open
+
+    def fake_open(file, *args, **kwargs):
+        if file == 1:
+            return reopened
+        return real_open(file, *args, **kwargs)
+
+    monkeypatch.setattr(sys, 'stdout', _NoFilenoBrokenStream())
+    monkeypatch.setattr(sys, 'stderr', io.StringIO())
+    with monkeypatch.context() as mp:
+        mp.setattr(bootRuntimeAPI.os, 'open', lambda path, flags: 77)
+        mp.setattr(bootRuntimeAPI.os, 'dup2', lambda src, dst: dup2_calls.append((src, dst)))
+        mp.setattr(bootRuntimeAPI.os, 'close', lambda fd: None)
+        mp.setattr(builtins, 'open', fake_open)
+        repaired = bootRuntimeAPI.sanitize_stdio()
+    assert repaired == ['stdout']
+    assert dup2_calls == [(77, 1)]
+    assert sys.stdout is reopened
+
+
+def test_sanitize_stdio_without_fileno_marks_reused_std_fd_inheritable(monkeypatch):
+    class _NoFilenoBrokenStream(object):
+        encoding = 'utf-8'
+        closed = False
+
+        def flush(self):
+            raise OSError(errno.EIO, 'Input/output error')
+
+        def fileno(self):
+            raise io.UnsupportedOperation('fake stream has no OS fd')
+
+    inheritable_calls = []
+    reopened = io.StringIO()
+    real_open = builtins.open
+
+    def fake_open(file, *args, **kwargs):
+        if file == 1:
+            return reopened
+        return real_open(file, *args, **kwargs)
+
+    monkeypatch.setattr(sys, 'stdout', _NoFilenoBrokenStream())
+    monkeypatch.setattr(sys, 'stderr', io.StringIO())
+    with monkeypatch.context() as mp:
+        mp.setattr(bootRuntimeAPI.os, 'open', lambda path, flags: 1)
+        mp.setattr(bootRuntimeAPI.os, 'dup2', lambda src, dst: pytest.fail('should not dup2'))
+        mp.setattr(bootRuntimeAPI.os, 'set_inheritable',
+                   lambda fd, flag: inheritable_calls.append((fd, flag)))
+        mp.setattr(builtins, 'open', fake_open)
+        repaired = bootRuntimeAPI.sanitize_stdio()
+    assert repaired == ['stdout']
+    assert inheritable_calls == [(1, True)]
+    assert sys.stdout is reopened
+
+
+def test_run_with_stdio_recovery_does_not_retry_unrelated_oserror(monkeypatch):
+    calls = []
+    broken = _BrokenFlushStream(errno.EIO)
+
+    def action():
+        calls.append(1)
+        if len(calls) == 1:
+            monkeypatch.setattr(sys, 'stdout', broken)
+            raise OSError(errno.ENOMEM, 'Cannot allocate memory')
+        return 'retried'
+
+    with pytest.raises(OSError) as exc_info:
+        bootRuntimeAPI.run_with_stdio_recovery(action)
+    assert exc_info.value.errno == errno.ENOMEM
+    assert len(calls) == 1
