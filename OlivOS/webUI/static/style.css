@@ -1018,10 +1018,7 @@ nav h2 {
   font-size: 13px;
 }
 .login-theme-control {
-  justify-content: flex-start;
-}
-.login-theme-control .theme-toggle {
-  margin-left: auto;
+  justify-content: space-between;
 }
 .login-version {
   display: inline-flex;

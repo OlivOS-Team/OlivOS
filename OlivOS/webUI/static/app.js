@@ -525,9 +525,24 @@ function notify(message, { reveal = false, kind = 'info', page = state.page } = 
   showToast(item, { reveal });
 }
 
+function localizeNetworkError(error) {
+  if (!error) return error;
+  const message = String(error.message || '').trim();
+  if (error.name === 'TypeError' && /^(failed to fetch|networkerror|load failed|network request failed)$/i.test(message)) {
+    const localized = new Error(t('network_request_failed_check_network_or_service_and_retry'));
+    localized.name = 'NetworkError';
+    localized.cause = error;
+    localized.status = error.status;
+    localized.authHandled = error.authHandled;
+    localized.authObsolete = error.authObsolete;
+    return localized;
+  }
+  return error;
+}
 function notifyError(error) {
   if (error.authHandled || error.authObsolete) return;
-  notify(error.message || String(error), { kind: 'error' });
+  const normalized = localizeNetworkError(error);
+  notify(normalized.message || String(normalized), { kind: 'error' });
 }
 
 function renderThemes() {
@@ -635,7 +650,8 @@ async function api(path, options = {}, discardObsolete = null) {
   let response;
   try {
     response = await fetch(path, { ...requestOptions, headers });
-  } catch (error) {
+  } catch (rawError) {
+    let error = localizeNetworkError(rawError);
     if (generation !== state.authGeneration) error.authObsolete = true;
     else if (error?.name !== 'AbortError' && path !== '/api/login' && path !== '/api/restart' &&
         waitForRestartOnUnavailable(generation)) {
@@ -1281,7 +1297,7 @@ async function login(ev, token = null, ticket = null) {
     state.session = '';
     $('shell').hidden = true;
     $('login').hidden = false;
-    $('login-error').textContent = error.message;
+    $('login-error').textContent = localizeNetworkError(error).message;
   } finally {
     if (generation === state.authGeneration) {
       $('loading').hidden = true;

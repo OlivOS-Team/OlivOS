@@ -5093,6 +5093,31 @@ def test_login_page_shows_version_beside_theme_toggle(browser, width):
 
 
 @pytest.mark.browser
+@pytest.mark.parametrize('width', [320, 1440])
+def test_login_theme_row_keeps_language_toggle_left_when_version_unavailable(browser, width):
+    driver = browser.driver
+    driver.execute_cdp_cmd('Emulation.setDeviceMetricsOverride', {
+        'width': width, 'height': 844, 'deviceScaleFactor': 1, 'mobile': False})
+    driver.execute_script('resetLogin()')
+    browser.wait.until(lambda _: browser.find('#login').is_displayed())
+    layout = driver.execute_script("""
+        const version = document.getElementById('login-version');
+        version.hidden = true;
+        const rowEl = document.querySelector('.login-theme-control');
+        const row = rowEl.getBoundingClientRect();
+        const lang = rowEl.querySelector('[data-language-toggle]').getBoundingClientRect();
+        const theme = rowEl.querySelector('[data-theme-toggle]').getBoundingClientRect();
+        version.hidden = false;
+        return {
+          langLeft: Math.abs(lang.left - row.left) < 1,
+          themeRight: Math.abs(theme.right - row.right) < 1,
+          noOverflow: document.documentElement.scrollWidth <= innerWidth,
+        };
+    """)
+    assert layout == {'langLeft': True, 'themeRight': True, 'noOverflow': True}
+
+
+@pytest.mark.browser
 def test_account_dialog_custom_select_is_not_covered_by_modal(browser):
     from selenium.webdriver.common.by import By
     from selenium.webdriver.common.keys import Keys

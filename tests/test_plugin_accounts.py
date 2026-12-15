@@ -1912,3 +1912,33 @@ console.log(JSON.stringify({
             'submitDisabled': True,
         },
     }
+
+
+def test_frontend_network_errors_are_localized():
+    """网络异常（Failed to fetch 等浏览器原生报错）展示前统一翻译为当前语言文案。"""
+    result = run_frontend_scenario(r"""
+const h = createHarness();
+const { ctx, setFetch } = h;
+ctx.state.token = '';
+ctx.CustomEvent = class CustomEvent {
+  constructor(type, init) { this.type = type; this.detail = init && init.detail; }
+};
+ctx.dispatchEvent = () => {};
+const failFetch = () => { throw new TypeError('Failed to fetch'); };
+const login = () => ctx.api('/api/login', { method: 'POST', body: { password: 'x' } });
+setFetch(async () => failFetch());
+const zh = await login().catch((e) => e.message);
+ctx.OlivOSI18N.setLanguage('en-US');
+setFetch(async () => failFetch());
+const en = await login().catch((e) => e.message);
+ctx.OlivOSI18N.setLanguage('zh-CN');
+setFetch(async () => { throw new TypeError('Something else'); });
+const other = await login().catch((e) => e.message);
+console.log(JSON.stringify({ zh, en, other }));
+""")
+    assert result == {
+        'zh': '网络请求失败：无法连接 OlivOS WebUI，请检查网络或服务是否正在运行后重试。',
+        'en': ('Network request failed: unable to reach OlivOS WebUI. '
+               'Check your network or whether the service is running, then try again.'),
+        'other': 'Something else',
+    }
