@@ -7769,7 +7769,7 @@ function syncPluginAccountsDialogMeta(filtered = filteredPluginAccounts(
   const namespace = dlg.namespace;
   const plugin = state.plugins[namespace];
   const pluginName = plugin?.[0] || namespace;
-  $('plugin-accounts-title').textContent = t('{0}：账号开关', { 0: pluginName });
+  $('plugin-accounts-title').textContent = t('{0}：插件开关', { 0: pluginName });
   $('plugin-accounts-namespace').textContent = namespace;
 
   const showAllBtn = $('plugin-accounts-show-all');
@@ -7917,7 +7917,7 @@ async function savePluginAccountsDialog() {
   const dlg = state.pluginAccountsDialog;
   if (dlg.saving || !dlg.namespace) return;
   if (!state.pluginAccountsRevision) {
-    dlg.error = state.pluginAccountsError || t('账号开关配置文件不可编辑');
+    dlg.error = state.pluginAccountsError || t('插件开关配置文件不可编辑');
     syncPluginAccountsDialogMeta();
     return;
   }
@@ -7929,7 +7929,7 @@ async function savePluginAccountsDialog() {
   if (unchanged) {
     if (!reload) {
       $('plugin-accounts-dialog').close();
-      notify(t('账号开关设置未变化。'), { page: sourcePage });
+      notify(t('插件开关设置未变化。'), { page: sourcePage });
       return;
     }
     if (state.actions.reload) {
@@ -7979,17 +7979,17 @@ async function savePluginAccountsDialog() {
         pendingReload.result.started_at >= result.started_at,
       );
       if (hadEarlyMatch) {
-        notify(t('已保存账号开关设置。'), { kind: 'success', page: sourcePage });
+        notify(t('已保存插件开关设置。'), { kind: 'success', page: sourcePage });
         completePendingPluginReload(pendingReload, result.started_at);
       } else {
         const waiting = completePendingPluginReload(pendingReload, result.started_at);
         notify(
-          t(waiting ? '已保存账号开关设置，正在重载插件…' : '已保存账号开关设置。'),
+          t(waiting ? '已保存插件开关设置，正在重载插件…' : '已保存插件开关设置。'),
           { kind: 'success', page: sourcePage },
         );
       }
     } else {
-      notify(t('已保存账号开关设置，已热生效。'), { kind: 'success', page: sourcePage });
+      notify(t('已保存插件开关设置，已热生效。'), { kind: 'success', page: sourcePage });
     }
   } catch (error) {
     if (pendingReload && state.actions.reload === pendingReload) {
@@ -8281,7 +8281,7 @@ async function saveAccountPluginsDialog() {
   const dlg = state.accountPluginsDialog;
   if (dlg.saving) return;
   if (!state.pluginAccountsRevision) {
-    dlg.error = state.pluginAccountsError || t('账号开关配置文件不可编辑');
+    dlg.error = state.pluginAccountsError || t('插件开关配置文件不可编辑');
     syncAccountPluginsDialogMeta();
     return;
   }
@@ -8298,7 +8298,7 @@ async function saveAccountPluginsDialog() {
   if (!Object.keys(changes).length) {
     if (!reload) {
       $('account-plugins-dialog').close();
-      notify(t('账号开关设置未变化。'), { page: sourcePage });
+      notify(t('插件开关设置未变化。'), { page: sourcePage });
       return;
     }
     if (state.actions.reload) {
@@ -8352,17 +8352,17 @@ async function saveAccountPluginsDialog() {
         pendingReload.result.started_at >= result.started_at,
       );
       if (hadEarlyMatch) {
-        notify(t('已保存账号开关设置。'), { kind: 'success', page: sourcePage });
+        notify(t('已保存插件开关设置。'), { kind: 'success', page: sourcePage });
         completePendingPluginReload(pendingReload, result.started_at);
       } else {
         const waiting = completePendingPluginReload(pendingReload, result.started_at);
         notify(
-          t(waiting ? '已保存账号开关设置，正在重载插件…' : '已保存账号开关设置。'),
+          t(waiting ? '已保存插件开关设置，正在重载插件…' : '已保存插件开关设置。'),
           { kind: 'success', page: sourcePage },
         );
       }
     } else {
-      notify(t('已保存账号开关设置，已热生效。'), { kind: 'success', page: sourcePage });
+      notify(t('已保存插件开关设置，已热生效。'), { kind: 'success', page: sourcePage });
     }
   } catch (error) {
     if (pendingReload && state.actions.reload === pendingReload) {
@@ -8512,7 +8512,7 @@ function renderPlugins() {
         canLaunch ? openTkPreview(panel) : focusTkPanelControl(panel)
       )));
     }
-    actions.append(rawButton(t('账号开关'), () => openPluginAccountsDialog(namespace)));
+    actions.append(rawButton(t('插件开关'), () => openPluginAccountsDialog(namespace)));
     const menuLabel = plugin[3]?.length
       ? t('菜单与设置 ({0})', { 0: plugin[3].length })
       : t('菜单与设置');
@@ -10304,7 +10304,7 @@ bind('plugin-accounts-refresh', async () => {
   dlg.error = '';
   dlg.conflict = false;
   renderPluginAccountsDialog();
-  notify(t('已刷新账号开关设置。'), { kind: 'success', page: sourcePage });
+  notify(t('已刷新插件开关设置。'), { kind: 'success', page: sourcePage });
 });
 bind('plugin-accounts-save', () => savePluginAccountsDialog());
 bind('account-plugins-show-all', () => {
@@ -10364,7 +10364,7 @@ bind('account-plugins-refresh', async () => {
   dlg.error = '';
   dlg.conflict = false;
   renderAccountPluginsDialog();
-  notify(t('已刷新账号开关设置。'), { kind: 'success', page: sourcePage });
+  notify(t('已刷新插件开关设置。'), { kind: 'success', page: sourcePage });
 });
 bind('account-plugins-save', () => saveAccountPluginsDialog());
 bind('open-plugin-folder', async () => {
