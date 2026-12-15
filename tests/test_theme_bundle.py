@@ -200,6 +200,55 @@ def test_avant_garde_account_select_all_matches_toolbar_buttons():
     assert disabled.get('cursor') == 'not-allowed'
 
 
+def test_plugin_accounts_styles_preserve_selected_and_hover_states():
+    """分账号弹窗样式不得出现选中态 hover 特异性反转，且悬停边框不可丢失。"""
+    text = (STATIC / 'style.css').read_text(encoding='utf-8')
+    rules = _theme_rules(text)
+
+    account_hover_rules = [
+        selector
+        for selectors, _ in rules
+        for selector in selectors
+        if '.account-plugins-account-item' in selector and ':hover' in selector
+    ]
+    assert account_hover_rules, 'missing .account-plugins-account-item hover rule'
+    for selector in account_hover_rules:
+        assert "[aria-selected='true']" in selector and ':not(' in selector, selector
+
+    disabled_index = None
+    hover_index = None
+    hover_declarations = None
+    for index, (selectors, declarations) in enumerate(rules):
+        if '.plugin-accounts-row.is-disabled' in selectors:
+            disabled_index = index
+        if '.plugin-accounts-row:hover' in selectors:
+            hover_index = index
+            hover_declarations = declarations
+    assert disabled_index is not None, 'missing .plugin-accounts-row.is-disabled rule'
+    assert hover_index is not None, 'missing .plugin-accounts-row:hover rule'
+    assert disabled_index < hover_index, 'disabled row background overrides hover state'
+    assert hover_declarations.get('border-color') != 'var(--primary-border)', hover_declarations
+
+
+def test_theme_css_does_not_override_plugin_accounts_row_states():
+    """12 套主题给 .plugin-accounts-row 设底色时必须让出 :hover 与 .is-disabled 状态。"""
+    row_ref = re.compile(r'\.plugin-accounts-row(?![\w-])')
+    row_guarded = re.compile(
+        r'\.plugin-accounts-row(?::not\(:hover\):not\(\.is-disabled\)|:not\(\.is-disabled\):not\(:hover\))'
+    )
+    for theme_id in EXPECTED_IDS:
+        text = (THEMES / theme_id / 'theme.css').read_text(encoding='utf-8')
+        for selectors, declarations in _theme_rules(text):
+            if 'background' not in declarations and 'background-color' not in declarations:
+                continue
+            for selector in selectors:
+                if not row_ref.search(selector):
+                    continue
+                assert len(row_ref.findall(selector)) == len(row_guarded.findall(selector)), (
+                    theme_id, selector, declarations
+                )
+
+
 _CONDITIONAL_AT_RULES = {'media', 'supports', 'container', 'layer', 'scope'}
 
 

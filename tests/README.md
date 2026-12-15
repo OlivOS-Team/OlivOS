@@ -125,6 +125,7 @@ V8 block 分支参考 **92.53%**（1401/1514）。报告识别并去除了 106 �
 | 消息结构 | `test_messages.py` | CQ/OP、OneBot V12、Milky、文本/提及/媒体/轻应用转换、无效输入 |
 | 消息结构扩展 | `test_messages_extended.py` | 全部 PARA 段往返、OBV12/Milky 解析、CQ/OP 转义、未知段与畸形中间值 |
 | 插件调度 | `test_plugin_dispatch.py` | 调用顺序与优先级覆盖、热重载、阻断、平台过滤、异常捕获、未知账号和重载请求 |
+| 插件分账号启用 | `test_plugin_accounts.py`、`test_webui_navigation.py` | 黑名单默认全启用、按账号过滤、全禁仍加载 init、不参与阻断、menu 通配 hash 放行、热重载与坏文件清空回退、脏条目拦截、控制总线异常 503、revision 归一化、401 鉴权、前端早到 WS 重载竞态与弹窗代际/焦点/角标回归及两入口浏览器用例 |
 | 插件 WebUI 资源 | `test_opk_webui_lifecycle.py` | 源码/OPK、路径与 namespace、init 资源、重载/卸载、文件占用、越界和链接限制 |
 | OPK 与 WebUI 插件文件管理 | `test_opk_management.py` | 安全校验、单层套娃规范化、加载诊断与精确来源、上传限额、批量预检/提交、覆盖去重、并发版本与路径保护 |
 | 账号与 SDK 边界 | `test_adapters.py` | 20 个适配器的账号映射、OneBot 消息/通知/请求、虚拟终端、活动时间、QQ webhook 验签 |

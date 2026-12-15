@@ -1505,6 +1505,10 @@
   .plugin-prio-default,
   .plugin-path-line,
   .plugin-tab-badge,
+  .plugin-accounts-badge,
+  .plugin-accounts-namespace,
+  .plugin-accounts-row-meta,
+  .plugin-accounts-count,
   .opk-file-path,
   .opk-source code,
   .market-roadmap code,
@@ -1547,10 +1551,23 @@
   color: #061014;
 }
 
-:root[data-theme-id='tactical-terminal'] .plugin-prio-cell.is-custom {
+:root[data-theme-id='tactical-terminal'] .plugin-prio-cell.is-custom,
+:root[data-theme-id='tactical-terminal'] .plugin-accounts-badge {
   border-color: #0b7f96;
   background: #1cc3e624;
   color: #111318;
+}
+
+:root[data-theme-id='tactical-terminal'] :is(.plugin-accounts-row:not(:hover):not(.is-disabled), .account-plugins-accounts-pane) {
+  border-color: #00000026;
+  background: #ffffff;
+}
+
+:root[data-theme-id='tactical-terminal'] .account-plugins-account-item[aria-selected='true'] {
+  border-color: #111318;
+  background: #111318;
+  color: #f4f5f7;
+  box-shadow: inset 3px 0 0 #1cc3e6;
 }
 
 :root[data-theme-id='tactical-terminal'] .plugin-prio-cell.is-custom :is(

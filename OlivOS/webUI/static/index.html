@@ -985,6 +985,7 @@
             <div class="toolbar plugin-toolbar">
               <button id="upload-plugin" class="primary" type="button" data-i18n="上传插件 (.opk)">上传插件 (.opk)</button>
               <button id="reload-plugins" class="primary" type="button" data-i18n="重载插件">重载插件</button>
+              <button id="configure-plugins-by-account" type="button" data-i18n="按账号配置">按账号配置</button>
               <input id="plugin-search" type="search" aria-label="搜索插件" data-i18n-aria-label="搜索插件"
                      placeholder="搜索插件名、作者或命名空间…" data-i18n-placeholder="搜索插件名、作者或命名空间…" />
               <div class="plugin-options-anchor">
@@ -1010,6 +1011,7 @@
             </div>
             <p class="hint" data-i18n="优先级数字越小越先收到事件；点击卡片「菜单与设置」可直接修改数值。">优先级数字越小越先收到事件；点击卡片「菜单与设置」可直接修改数值。</p>
             <p id="plugin-priority-error" class="hint danger" hidden></p>
+            <p id="plugin-accounts-error" class="hint danger" hidden></p>
             <div id="plugin-list-table" class="plugin-list-wrap">
               <div id="plugin-rows" class="plugin-grid" role="list"></div>
             </div>
@@ -1316,12 +1318,103 @@
         <p id="menu-priority-hint" class="hint" data-i18n="优先级数字越小越优先；仅影响事件分发顺序，不会改变插件加载顺序。">优先级数字越小越优先；仅影响事件分发顺序，不会改变插件加载顺序。</p>
         <p id="menu-priority-error" class="hint danger" role="alert" hidden></p>
       </section>
+      <section id="menu-accounts-section" class="menu-section" aria-labelledby="menu-accounts-label">
+        <div class="menu-accounts-head">
+          <span id="menu-accounts-label" class="menu-accounts-label" data-i18n="启用账号">启用账号</span>
+          <button type="button" id="menu-accounts-open" data-i18n="分账号">分账号</button>
+        </div>
+        <p id="menu-accounts-summary" class="hint"></p>
+      </section>
       <div id="menu-items"></div>
       <section id="menu-fusion-section" class="menu-section" aria-labelledby="menu-fusion-heading" hidden>
         <h3 id="menu-fusion-heading" class="menu-section-title" data-i18n="页面与兼容面板">页面与兼容面板</h3>
         <div id="menu-fusion-actions" class="menu-fusion-actions"></div>
       </section>
       <p class="hint" id="menu-tk-status" hidden></p>
+    </dialog>
+    <dialog id="plugin-accounts-dialog" class="plugin-accounts-dialog" aria-labelledby="plugin-accounts-title">
+      <div class="dialog-title">
+        <div class="plugin-accounts-heading">
+          <h2 id="plugin-accounts-title" data-i18n="启用账号">启用账号</h2>
+          <span id="plugin-accounts-namespace" class="plugin-accounts-namespace mono"></span>
+        </div>
+        <button type="button" data-close="plugin-accounts-dialog" aria-label="关闭" data-i18n-aria-label="关闭">×</button>
+      </div>
+      <p id="plugin-accounts-summary" class="hint plugin-accounts-summary"></p>
+      <div class="toolbar plugin-accounts-toolbar">
+        <input id="plugin-accounts-search" type="search" aria-label="搜索账号" data-i18n-aria-label="搜索账号"
+               placeholder="搜索账号昵称、ID 或平台…" data-i18n-placeholder="搜索账号昵称、ID 或平台…" />
+        <div class="plugin-accounts-toolbar-actions">
+          <button id="plugin-accounts-show-all" type="button" aria-pressed="false" data-i18n="显示全部账号">显示全部账号</button>
+          <button id="plugin-accounts-select-all" type="button" data-i18n="全选">全选</button>
+          <button id="plugin-accounts-select-none" type="button" data-i18n="全不选">全不选</button>
+        </div>
+      </div>
+      <div id="plugin-accounts-error-bar" class="plugin-accounts-error-bar" role="alert" hidden>
+        <span id="plugin-accounts-dialog-error"></span>
+        <button id="plugin-accounts-refresh" type="button" data-i18n="刷新">刷新</button>
+      </div>
+      <div id="plugin-accounts-list" class="plugin-accounts-checklist" role="list"
+           aria-label="账号列表" data-i18n-aria-label="账号列表"></div>
+      <div class="dialog-actions plugin-accounts-footer">
+        <label class="check plugin-accounts-reload-option">
+          <input id="plugin-accounts-reload" type="checkbox" />
+          <span data-i18n="同时重载插件">同时重载插件</span>
+        </label>
+        <div class="plugin-accounts-footer-buttons">
+          <button type="button" data-close="plugin-accounts-dialog" data-i18n="取消">取消</button>
+          <button id="plugin-accounts-save" type="button" class="primary" data-i18n="保存">保存</button>
+        </div>
+      </div>
+    </dialog>
+    <dialog id="account-plugins-dialog" class="plugin-accounts-dialog account-plugins-dialog" aria-labelledby="account-plugins-title">
+      <div class="dialog-title">
+        <h2 id="account-plugins-title" data-i18n="按账号配置">按账号配置</h2>
+        <button type="button" data-close="account-plugins-dialog" aria-label="关闭" data-i18n-aria-label="关闭">×</button>
+      </div>
+      <div id="account-plugins-error-bar" class="plugin-accounts-error-bar" role="alert" hidden>
+        <span id="account-plugins-dialog-error"></span>
+        <button id="account-plugins-refresh" type="button" data-i18n="刷新">刷新</button>
+      </div>
+      <div class="account-plugins-layout">
+        <section class="account-plugins-accounts-pane" aria-labelledby="account-plugins-accounts-heading">
+          <div class="account-plugins-pane-head">
+            <h3 id="account-plugins-accounts-heading" class="account-plugins-pane-title" data-i18n="账号">账号</h3>
+            <button id="account-plugins-show-all" type="button" aria-pressed="false" data-i18n="显示全部账号">显示全部账号</button>
+          </div>
+          <div id="account-plugins-account-list" class="account-plugins-account-list" role="listbox"
+               aria-label="账号列表" data-i18n-aria-label="账号列表"></div>
+        </section>
+        <section class="account-plugins-plugins-pane" aria-labelledby="account-plugins-selected-name">
+          <div class="account-plugins-selected-head">
+            <div class="account-plugins-selected-copy">
+              <h3 id="account-plugins-selected-name" class="account-plugins-pane-title"></h3>
+              <span id="account-plugins-selected-meta" class="plugin-accounts-row-meta mono"></span>
+            </div>
+            <span id="account-plugins-summary" class="plugin-accounts-count mono"></span>
+          </div>
+          <div class="toolbar plugin-accounts-toolbar">
+            <input id="account-plugins-search" type="search" aria-label="搜索插件" data-i18n-aria-label="搜索插件"
+                   placeholder="搜索插件名、作者或命名空间…" data-i18n-placeholder="搜索插件名、作者或命名空间…" />
+            <div class="plugin-accounts-toolbar-actions">
+              <button id="account-plugins-select-all" type="button" data-i18n="全选">全选</button>
+              <button id="account-plugins-select-none" type="button" data-i18n="全不选">全不选</button>
+            </div>
+          </div>
+          <div id="account-plugins-list" class="plugin-accounts-checklist" role="list"
+               aria-label="插件列表" data-i18n-aria-label="插件列表"></div>
+        </section>
+      </div>
+      <div class="dialog-actions plugin-accounts-footer">
+        <label class="check plugin-accounts-reload-option">
+          <input id="account-plugins-reload" type="checkbox" />
+          <span data-i18n="同时重载插件">同时重载插件</span>
+        </label>
+        <div class="plugin-accounts-footer-buttons">
+          <button type="button" data-close="account-plugins-dialog" data-i18n="取消">取消</button>
+          <button id="account-plugins-save" type="button" class="primary" data-i18n="保存">保存</button>
+        </div>
+      </div>
     </dialog>
     <dialog id="qr-dialog" aria-labelledby="qr-title">
       <div class="dialog-title">

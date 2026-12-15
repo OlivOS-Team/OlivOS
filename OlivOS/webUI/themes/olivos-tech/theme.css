@@ -15,7 +15,8 @@
 :root[data-theme-id='olivos-tech'] #navigation button.active,
 :root[data-theme-id='olivos-tech'] .performance-category.active,
 :root[data-theme-id='olivos-tech'] #plugin-links .plugin-link-entry.active,
-:root[data-theme-id='olivos-tech'] .terminal-drawer-list button[aria-selected='true'] {
+:root[data-theme-id='olivos-tech'] .terminal-drawer-list button[aria-selected='true'],
+:root[data-theme-id='olivos-tech'] .account-plugins-account-item[aria-selected='true'] {
   clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 7px, 100% 100%, 0 100%);
 }
 
@@ -147,6 +148,8 @@
   .account-detail-item,
   .plugin-prio-cell:not(.is-custom),
   .plugin-path-line,
+  .plugin-accounts-row:not(:hover):not(.is-disabled),
+  .account-plugins-accounts-pane,
   .plugin-version,
   .account-status-badge:not(.is-online):not(.is-offline):not([data-status='online']):not([data-status='offline']),
   .market-roadmap,
@@ -189,6 +192,10 @@
   .plugin-prio-default,
   .plugin-path-line,
   .plugin-tab-badge,
+  .plugin-accounts-badge,
+  .plugin-accounts-namespace,
+  .plugin-accounts-row-meta,
+  .plugin-accounts-count,
   .opk-file-path,
   .opk-source code,
   .market-roadmap code,
@@ -232,7 +239,9 @@
   .floating-dirty-bar,
   .floating-top-btn,
   #account-info-dialog,
-  #menu-dialog
+  #menu-dialog,
+  #plugin-accounts-dialog,
+  #account-plugins-dialog
 ) {
   border-color: var(--line);
   background-color: var(--popover);

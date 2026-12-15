@@ -110,6 +110,10 @@
   .plugin-prio-default,
   .plugin-path-line,
   .plugin-tab-badge,
+  .plugin-accounts-badge,
+  .plugin-accounts-namespace,
+  .plugin-accounts-row-meta,
+  .plugin-accounts-count,
   .opk-file-path,
   .opk-source code,
   .market-roadmap code,
@@ -148,11 +152,27 @@
   .floating-dirty-bar,
   .floating-top-btn,
   #account-info-dialog,
-  #menu-dialog
+  #menu-dialog,
+  #plugin-accounts-dialog,
+  #account-plugins-dialog
 ) {
   border-color: var(--line);
   background: var(--popover);
   box-shadow: var(--menu-shadow);
+}
+
+:root[data-theme-id='console'] .account-plugins-account-item[aria-selected='true'] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 700;
+  box-shadow: none;
+}
+
+:root[data-theme-id='console'] .plugin-accounts-badge {
+  border-color: var(--accent);
+  background: var(--bg);
+  color: var(--accent);
 }
 
 :root[data-theme-id='console'] .floating-dirty-bar {

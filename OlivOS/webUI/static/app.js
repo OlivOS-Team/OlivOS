@@ -151,6 +151,33 @@ const state = {
   pluginPriority: {},
   priorityRevision: '',
   priorityError: '',
+  pluginAccounts: {},
+  pluginAccountsList: [],
+  pluginAccountsRevision: '',
+  pluginAccountsError: '',
+  pluginAccountsGeneration: 0,
+  pluginAccountsDialog: {
+    openGeneration: 0,
+    namespace: '',
+    initialDisabled: new Set(),
+    draftDisabled: new Set(),
+    showAll: false,
+    search: '',
+    saving: false,
+    error: '',
+    conflict: false,
+  },
+  accountPluginsDialog: {
+    openGeneration: 0,
+    selectedHash: '',
+    draftByPlugin: new Map(),
+    initialByPlugin: new Map(),
+    showAll: false,
+    search: '',
+    saving: false,
+    error: '',
+    conflict: false,
+  },
   pluginTab: 'loaded',
   pluginSearch: '',
   scheduleSettings: null,
@@ -1209,7 +1236,7 @@ async function login(ev, token = null, ticket = null) {
     state.session = result.session;
     state.sessionCheckedAt = Date.now();
     state.schema = await api('/api/accounts/schema');
-    await Promise.all([loadAccounts(), loadPlugins(), loadTerminals(), refreshStatus()]);
+    await Promise.all([loadAccounts(), loadPlugins(), loadPluginAccounts(), loadTerminals(), refreshStatus()]);
     if (generation !== state.authGeneration) return;
     refreshUpdateSettings().catch(notifyError);
     await restorePage();
@@ -1320,6 +1347,7 @@ function resetLogin(message = '', kind = 'error', { keepUpdate = false } = {}) {
   state.pages = [];
   state.pluginReload = null;
   state.pluginListGeneration++;
+  resetPluginAccountsState();
   state.menuPrioritySaving = false;
   state.pluginSearch = '';
   if ($('plugin-search')) $('plugin-search').value = '';
@@ -1522,7 +1550,15 @@ async function navigate(page) {
     await refreshStatus();
     if (state.page === 'accounts') loadAccountNicknames().catch(notifyError);
   }
-  if (page === 'plugins') await Promise.all([loadPlugins(), loadOpkFiles(), loadTkBridgeSettings(), loadScheduleSettings()]);
+  if (page === 'plugins') {
+    await Promise.all([
+      loadPlugins(),
+      loadPluginAccounts(),
+      loadOpkFiles(),
+      loadTkBridgeSettings(),
+      loadScheduleSettings(),
+    ]);
+  }
   if (page === 'logs') await openLogs();
   if (page === 'terminals') {
     await loadTerminals();
@@ -6237,6 +6273,29 @@ async function loadPlugins() {
   updateBackToTop();
   return result;
 }
+async function loadPluginAccounts() {
+  const generation = ++state.pluginAccountsGeneration;
+  const authGeneration = state.authGeneration;
+  try {
+    const result = await api('/api/plugins/accounts');
+    if (generation !== state.pluginAccountsGeneration || authGeneration !== state.authGeneration || !state.token) {
+      return null;
+    }
+    state.pluginAccounts = result.plugins || {};
+    state.pluginAccountsList = Array.isArray(result.accounts) ? result.accounts : [];
+    state.pluginAccountsRevision = result.revision || '';
+    state.pluginAccountsError = result.accounts_error || '';
+    renderPlugins();
+    return result;
+  } catch (error) {
+    if (error.authHandled || error.authObsolete) throw error;
+    if (generation === state.pluginAccountsGeneration && authGeneration === state.authGeneration && state.token) {
+      state.pluginAccountsError = error.message || String(error);
+      renderPlugins();
+    }
+    return null;
+  }
+}
 function newOpkDraft() {
   return {
     inventory: null, request: 0, loadError: '', filter: '*', selected: new Set(),
@@ -7298,6 +7357,10 @@ function suspendPluginPages() {
   state.pluginPageGeneration++;
   if (state.frames.size) destroyFrames();
   $('menu-dialog').close();
+  state.pluginAccountsDialog.openGeneration++;
+  state.accountPluginsDialog.openGeneration++;
+  $('plugin-accounts-dialog')?.close();
+  $('account-plugins-dialog')?.close();
   if (state.page === 'plugin-page') setPageTitle(t('插件页面'));
   state.plugins = {};
   state.pages = [];
@@ -7312,7 +7375,7 @@ async function restorePluginsAfterReload(reloaded = true) {
   const active = pending?.active ?? pluginPageRestoreTarget();
   const hadFrames = pending?.hadFrames || state.frames.size > 0;
   if (state.frames.size) destroyFrames();
-  await Promise.all([loadPlugins(), reloaded ? loadOpkFiles() : null]);
+  await Promise.all([loadPlugins(), loadPluginAccounts(), reloaded ? loadOpkFiles() : null]);
   if (active && navigation === state.navigationGeneration && state.page === 'plugin-page') {
     const page = state.pages.find((entry) => embeddedPluginPage(entry) &&
       entry.namespace === active.namespace && entry.path === active.path);
@@ -7533,7 +7596,797 @@ function refreshOpenMenuPriority() {
     return;
   }
   syncMenuPriorityControls(namespace, plugin);
+  renderMenuAccountsSummary(namespace);
   renderMenuFusion(namespace);
+}
+
+function resetPluginAccountsState() {
+  state.pluginAccountsGeneration++;
+  state.pluginAccounts = {};
+  state.pluginAccountsList = [];
+  state.pluginAccountsRevision = '';
+  state.pluginAccountsError = '';
+  const pluginDlg = state.pluginAccountsDialog;
+  pluginDlg.openGeneration++;
+  pluginDlg.namespace = '';
+  pluginDlg.initialDisabled = new Set();
+  pluginDlg.draftDisabled = new Set();
+  pluginDlg.showAll = false;
+  pluginDlg.search = '';
+  pluginDlg.saving = false;
+  pluginDlg.error = '';
+  pluginDlg.conflict = false;
+  const accountDlg = state.accountPluginsDialog;
+  accountDlg.openGeneration++;
+  accountDlg.selectedHash = '';
+  accountDlg.draftByPlugin = new Map();
+  accountDlg.initialByPlugin = new Map();
+  accountDlg.showAll = false;
+  accountDlg.search = '';
+  accountDlg.saving = false;
+  accountDlg.error = '';
+  accountDlg.conflict = false;
+}
+
+function pluginDisabledAccountList(namespace) {
+  const raw = state.pluginAccounts?.[namespace]?.disabled_accounts;
+  return Array.isArray(raw) ? raw.filter((item) => typeof item === 'string' && item) : [];
+}
+
+function pluginAccountsLoaded() {
+  return Boolean(state.pluginAccountsList.length || state.pluginAccountsRevision || state.pluginAccountsError);
+}
+
+function activePluginAccountHashSet() {
+  return new Set(state.pluginAccountsList.map((account) => account.hash));
+}
+
+function pluginActiveDisabledAccountCount(namespace) {
+  const disabled = pluginDisabledAccountList(namespace);
+  if (!disabled.length) return 0;
+  // 首次尚未拉取账号列表前先回退原计数；拉取后仅统计现存账号，避免已删除残留 hash 让角标虚高。
+  if (!pluginAccountsLoaded()) return disabled.length;
+  const existing = activePluginAccountHashSet();
+  let count = 0;
+  for (const hash of disabled) {
+    if (existing.has(hash)) count++;
+  }
+  return count;
+}
+
+function pluginOrphanDisabledAccountCount(disabledSet) {
+  if (!disabledSet.size || !pluginAccountsLoaded()) return 0;
+  const existing = activePluginAccountHashSet();
+  let count = 0;
+  for (const hash of disabledSet) {
+    if (!existing.has(hash)) count++;
+  }
+  return count;
+}
+
+function pluginAccountDisplayName(account) {
+  return account.nickname || account.id || account.hash;
+}
+
+function pluginAccountMetaText(account) {
+  const parts = [account.platform, account.sdk, account.model].filter(Boolean).join(' / ');
+  return account.nickname ? `${parts} · ${account.id}` : parts;
+}
+
+function sameStringSet(left, right) {
+  if (left.size !== right.size) return false;
+  for (const item of left) {
+    if (!right.has(item)) return false;
+  }
+  return true;
+}
+
+function renderMenuAccountsSummary(namespace) {
+  const summary = $('menu-accounts-summary');
+  if (!summary) return;
+  const disabledCount = pluginActiveDisabledAccountCount(namespace);
+  summary.textContent = disabledCount > 0
+    ? t('已对 {0} 个账号停用', { 0: disabledCount })
+    : t('所有账号已启用');
+}
+
+function beginPendingPluginReload(page = state.page) {
+  const pending = {
+    startedAt: null,
+    result: null,
+    timer: null,
+    page,
+    instanceId: state.instance?.instance_id,
+    cancelled: false,
+    authGeneration: state.authGeneration,
+  };
+  state.actions.reload = pending;
+  for (const id of actionButtons('reload')) $(id).disabled = true;
+  pending.timer = setTimeout(() => {
+    if (state.actions.reload !== pending) return;
+    clearAction('reload');
+    showActionResult('reload', t('等待操作完成超时，请查看日志确认结果。'), {
+      page: pending.page,
+      rejected: true,
+    });
+  }, 90000);
+  return pending;
+}
+
+function completePendingPluginReload(pending, startedAt) {
+  if (!pending || state.actions.reload !== pending) return false;
+  if (!Number.isFinite(startedAt)) {
+    clearAction('reload');
+    return false;
+  }
+  pending.startedAt = startedAt;
+  // 若 WS 已在 HTTP 返回前送达匹配的完成/拒绝事件，直接收尾，避免重载结束后再清空插件页。
+  if (pending.result && pending.result.started_at >= pending.startedAt) {
+    finishAction('reload', pending.result);
+    return false;
+  }
+  suspendPluginPages();
+  if (pending.result) finishAction('reload', pending.result);
+  return state.actions.reload === pending;
+}
+
+function visiblePluginAccounts(showAll) {
+  return showAll
+    ? state.pluginAccountsList
+    : state.pluginAccountsList.filter((account) => account.enable);
+}
+
+function filteredPluginAccounts(showAll, search) {
+  const visible = visiblePluginAccounts(showAll);
+  const terms = (search || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (!terms.length) return visible;
+  return visible.filter((account) => {
+    const haystack = [
+      account.nickname || '',
+      account.id || '',
+      account.platform || '',
+      account.sdk || '',
+      account.model || '',
+    ].join(' ').toLowerCase();
+    return terms.every((term) => haystack.includes(term));
+  });
+}
+
+function syncPluginAccountsDialogMeta(filtered = filteredPluginAccounts(
+  state.pluginAccountsDialog.showAll,
+  state.pluginAccountsDialog.search,
+)) {
+  const dlg = state.pluginAccountsDialog;
+  const namespace = dlg.namespace;
+  const plugin = state.plugins[namespace];
+  const pluginName = plugin?.[0] || namespace;
+  $('plugin-accounts-title').textContent = t('{0} · 启用账号', { 0: pluginName });
+  $('plugin-accounts-namespace').textContent = namespace;
+
+  const showAllBtn = $('plugin-accounts-show-all');
+  showAllBtn.setAttribute('aria-pressed', String(dlg.showAll));
+  showAllBtn.textContent = t(dlg.showAll ? '仅显示已开启账号' : '显示全部账号');
+
+  const errorText = dlg.error || state.pluginAccountsError;
+  const errorBar = $('plugin-accounts-error-bar');
+  errorBar.hidden = !errorText;
+  $('plugin-accounts-dialog-error').textContent = errorText;
+  $('plugin-accounts-refresh').hidden = !(dlg.conflict || Boolean(state.pluginAccountsError));
+
+  const visible = visiblePluginAccounts(dlg.showAll);
+  const hiddenDisabledCount = state.pluginAccountsList.filter((item) => !item.enable).length;
+  const enabledVisibleCount = visible.filter((item) => !dlg.draftDisabled.has(item.hash)).length;
+  const orphanCount = pluginOrphanDisabledAccountCount(dlg.draftDisabled);
+  let summaryText = '';
+  if (!dlg.showAll && hiddenDisabledCount > 0 && orphanCount > 0) {
+    summaryText = t('已启用 {0} / {1} 个账号（另有 {2} 个已停用账号，含 {3} 条已删除账号记录）', {
+      0: enabledVisibleCount,
+      1: visible.length,
+      2: hiddenDisabledCount,
+      3: orphanCount,
+    });
+  } else if (!dlg.showAll && hiddenDisabledCount > 0) {
+    summaryText = t('已启用 {0} / {1} 个账号（另有 {2} 个已停用账号）', {
+      0: enabledVisibleCount,
+      1: visible.length,
+      2: hiddenDisabledCount,
+    });
+  } else if (orphanCount > 0) {
+    summaryText = t('已启用 {0} / {1} 个账号（含 {2} 条已删除账号记录）', {
+      0: enabledVisibleCount,
+      1: visible.length,
+      2: orphanCount,
+    });
+  } else {
+    summaryText = t('已启用 {0} / {1} 个账号', { 0: enabledVisibleCount, 1: visible.length });
+  }
+  $('plugin-accounts-summary').textContent = summaryText;
+
+  const controlsDisabled = dlg.saving || Boolean(state.pluginAccountsError);
+  $('plugin-accounts-select-all').disabled = dlg.saving || !filtered.length;
+  $('plugin-accounts-select-none').disabled = dlg.saving || !filtered.length;
+  $('plugin-accounts-reload').disabled = dlg.saving;
+  const saveBtn = $('plugin-accounts-save');
+  saveBtn.disabled = controlsDisabled;
+  saveBtn.textContent = t(dlg.saving ? '正在保存…' : '保存');
+}
+
+function renderPluginAccountsDialog() {
+  const dlg = state.pluginAccountsDialog;
+  const visible = visiblePluginAccounts(dlg.showAll);
+  const filtered = filteredPluginAccounts(dlg.showAll, dlg.search);
+  const list = $('plugin-accounts-list');
+  const previousScrollTop = list.scrollTop;
+  const activeElement = document.activeElement;
+  const focusedHash = list.contains(activeElement)
+    ? activeElement.closest('[data-account-hash]')?.dataset.accountHash || ''
+    : '';
+  list.replaceChildren();
+  if (!filtered.length) {
+    let emptyText = '暂无可配置的账号。';
+    if (state.pluginAccountsList.length && !visible.length && !dlg.showAll) {
+      emptyText = '暂无已开启的账号，可点击「显示全部账号」查看已停用账号。';
+    } else if (visible.length && dlg.search.trim()) {
+      emptyText = '没有符合条件的账号。';
+    }
+    list.append(element('div', emptyText, { class: 'plugin-accounts-empty' }));
+  } else {
+    let restoreTarget = null;
+    for (const account of filtered) {
+      const row = element('label', null, {
+        class: `plugin-accounts-row${account.enable ? '' : ' is-disabled'}`,
+        role: 'listitem',
+      });
+      row.dataset.accountHash = account.hash;
+      const checkbox = element('input', null, { type: 'checkbox' });
+      checkbox.checked = !dlg.draftDisabled.has(account.hash);
+      checkbox.disabled = dlg.saving;
+      checkbox.addEventListener('change', () => {
+        if (checkbox.checked) dlg.draftDisabled.delete(account.hash);
+        else dlg.draftDisabled.add(account.hash);
+        dlg.error = '';
+        dlg.conflict = false;
+        syncPluginAccountsDialogMeta();
+      });
+      const main = element('span', null, { class: 'plugin-accounts-row-main' });
+      const titleLine = element('span', null, { class: 'plugin-accounts-row-title' });
+      titleLine.append(rawElement('span', pluginAccountDisplayName(account), {
+        class: 'plugin-accounts-row-name',
+      }));
+      if (!account.enable) {
+        titleLine.append(element('span', '已停用', {
+          class: 'account-inline-tag plugin-account-disabled-tag',
+        }));
+      }
+      main.append(titleLine, rawElement('span', pluginAccountMetaText(account), {
+        class: 'plugin-accounts-row-meta mono',
+      }));
+      row.append(checkbox, main);
+      list.append(row);
+      if (focusedHash && account.hash === focusedHash) restoreTarget = checkbox;
+    }
+    list.scrollTop = previousScrollTop;
+    if (restoreTarget) restoreTarget.focus({ preventScroll: true });
+  }
+  syncPluginAccountsDialogMeta(filtered);
+}
+
+async function openPluginAccountsDialog(namespace) {
+  if (!namespace || !state.plugins[namespace]) return;
+  const dlg = state.pluginAccountsDialog;
+  const openGeneration = ++dlg.openGeneration;
+  state.accountPluginsDialog.openGeneration++;
+  const authGeneration = state.authGeneration;
+  const pluginListGeneration = state.pluginListGeneration;
+  await loadPluginAccounts();
+  if (
+    openGeneration !== dlg.openGeneration ||
+    authGeneration !== state.authGeneration ||
+    pluginListGeneration !== state.pluginListGeneration ||
+    !state.token ||
+    !state.plugins[namespace]
+  ) {
+    return;
+  }
+  const initial = pluginDisabledAccountList(namespace);
+  dlg.namespace = namespace;
+  dlg.showAll = false;
+  dlg.search = '';
+  dlg.saving = false;
+  dlg.error = '';
+  dlg.conflict = false;
+  dlg.initialDisabled = new Set(initial);
+  dlg.draftDisabled = new Set(initial);
+  $('plugin-accounts-search').value = '';
+  $('plugin-accounts-reload').checked = false;
+  renderPluginAccountsDialog();
+  const dialog = $('plugin-accounts-dialog');
+  if (!dialog.open) dialog.showModal();
+}
+
+async function savePluginAccountsDialog() {
+  const dlg = state.pluginAccountsDialog;
+  if (dlg.saving || !dlg.namespace) return;
+  if (!state.pluginAccountsRevision) {
+    dlg.error = state.pluginAccountsError || t('分账号配置文件不可编辑');
+    syncPluginAccountsDialogMeta();
+    return;
+  }
+  const namespace = dlg.namespace;
+  const openGeneration = dlg.openGeneration;
+  const reload = Boolean($('plugin-accounts-reload').checked);
+  const sourcePage = state.page;
+  const unchanged = sameStringSet(dlg.draftDisabled, dlg.initialDisabled);
+  if (unchanged) {
+    if (!reload) {
+      $('plugin-accounts-dialog').close();
+      notify(t('分账号配置未变化。'), { page: sourcePage });
+      return;
+    }
+    if (state.actions.reload) {
+      dlg.error = t('插件正在重载中，请稍后再试。');
+      syncPluginAccountsDialogMeta();
+      return;
+    }
+    $('plugin-accounts-dialog').close();
+    runAction('reload', '/api/plugins/reload', t('正在重载插件…'));
+    return;
+  }
+  if (reload && state.actions.reload) {
+    dlg.error = t('插件正在重载中，请稍后再试。');
+    syncPluginAccountsDialogMeta();
+    return;
+  }
+  const disabledList = [...dlg.draftDisabled];
+  const pendingReload = reload ? beginPendingPluginReload(sourcePage) : null;
+  dlg.saving = true;
+  dlg.error = '';
+  dlg.conflict = false;
+  renderPluginAccountsDialog();
+  try {
+    const result = await api('/api/plugins/accounts', {
+      method: 'PUT',
+      body: {
+        revision: state.pluginAccountsRevision,
+        plugins: { [namespace]: { disabled_accounts: disabledList } },
+        reload,
+      },
+    });
+    state.pluginAccountsRevision = result.revision || '';
+    if (disabledList.length) state.pluginAccounts[namespace] = { disabled_accounts: disabledList };
+    else delete state.pluginAccounts[namespace];
+    state.pluginAccountsError = '';
+    if (openGeneration === dlg.openGeneration) {
+      dlg.initialDisabled = new Set(disabledList);
+      $('plugin-accounts-dialog').close();
+    }
+    renderPlugins();
+    if (reload) {
+      const hadEarlyMatch = Boolean(
+        pendingReload &&
+        state.actions.reload === pendingReload &&
+        Number.isFinite(result.started_at) &&
+        pendingReload.result &&
+        pendingReload.result.started_at >= result.started_at,
+      );
+      if (hadEarlyMatch) {
+        notify(t('已保存分账号配置。'), { kind: 'success', page: sourcePage });
+        completePendingPluginReload(pendingReload, result.started_at);
+      } else {
+        const waiting = completePendingPluginReload(pendingReload, result.started_at);
+        notify(
+          t(waiting ? '已保存分账号配置，正在重载插件…' : '已保存分账号配置。'),
+          { kind: 'success', page: sourcePage },
+        );
+      }
+    } else {
+      notify(t('已保存分账号配置，已热生效。'), { kind: 'success', page: sourcePage });
+    }
+  } catch (error) {
+    if (pendingReload && state.actions.reload === pendingReload) {
+      clearAction('reload');
+    }
+    if (!error.authHandled && !error.authObsolete) {
+      if (error.data?.saved && error.data?.revision) {
+        state.pluginAccountsRevision = error.data.revision;
+        if (disabledList.length) state.pluginAccounts[namespace] = { disabled_accounts: disabledList };
+        else delete state.pluginAccounts[namespace];
+        if (openGeneration === dlg.openGeneration) dlg.initialDisabled = new Set(disabledList);
+        state.pluginAccountsError = '';
+        renderPlugins();
+      }
+      if (openGeneration === dlg.openGeneration) {
+        dlg.error = error.message || String(error);
+        dlg.conflict = error.status === 409;
+      }
+      notifyError(error);
+    }
+  } finally {
+    if (openGeneration === dlg.openGeneration) {
+      dlg.saving = false;
+      if ($('plugin-accounts-dialog').open) renderPluginAccountsDialog();
+    }
+  }
+}
+
+function initAccountPluginsDraft() {
+  const dlg = state.accountPluginsDialog;
+  const namespaces = new Set([
+    ...Object.keys(state.plugins),
+    ...Object.keys(state.pluginAccounts),
+  ]);
+  dlg.initialByPlugin = new Map();
+  dlg.draftByPlugin = new Map();
+  for (const namespace of namespaces) {
+    const items = pluginDisabledAccountList(namespace);
+    dlg.initialByPlugin.set(namespace, new Set(items));
+    dlg.draftByPlugin.set(namespace, new Set(items));
+  }
+}
+
+function accountDisabledPluginCount(dlg, accountHash) {
+  let count = 0;
+  for (const namespace of Object.keys(state.plugins)) {
+    if (dlg.draftByPlugin.get(namespace)?.has(accountHash)) count++;
+  }
+  return count;
+}
+
+function filteredPluginsForAccount(search) {
+  const entries = pluginEntries();
+  const terms = (search || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (!terms.length) return entries;
+  return entries.filter(([namespace, plugin]) => {
+    const haystack = [plugin[0], namespace, plugin[2], plugin[4]].join(' ').toLowerCase();
+    return terms.every((term) => haystack.includes(term));
+  });
+}
+
+function syncAccountPluginsAccountBadge(item, disabledCount) {
+  const head = item.querySelector('.account-plugins-account-head');
+  if (!head) return;
+  let badge = head.querySelector('.plugin-accounts-count');
+  if (disabledCount > 0) {
+    const label = t('停用 {0}', { 0: disabledCount });
+    if (!badge) {
+      badge = rawElement('span', label, { class: 'plugin-accounts-count mono' });
+      head.append(badge);
+    } else {
+      badge.textContent = label;
+    }
+  } else if (badge) {
+    badge.remove();
+  }
+}
+
+function syncAccountPluginsDialogMeta(selectedAccount = null, filteredPlugins = null) {
+  const dlg = state.accountPluginsDialog;
+  const showAllBtn = $('account-plugins-show-all');
+  showAllBtn.setAttribute('aria-pressed', String(dlg.showAll));
+  showAllBtn.textContent = t(dlg.showAll ? '仅显示已开启账号' : '显示全部账号');
+
+  const errorText = dlg.error || state.pluginAccountsError;
+  const errorBar = $('account-plugins-error-bar');
+  errorBar.hidden = !errorText;
+  $('account-plugins-dialog-error').textContent = errorText;
+  $('account-plugins-refresh').hidden = !(dlg.conflict || Boolean(state.pluginAccountsError));
+
+  const visibleAccounts = visiblePluginAccounts(dlg.showAll);
+  const currentAccount = selectedAccount || visibleAccounts.find((account) => account.hash === dlg.selectedHash) || null;
+  const allPlugins = pluginEntries();
+  const visiblePlugins = filteredPlugins || filteredPluginsForAccount(dlg.search);
+
+  for (const item of $('account-plugins-account-list').querySelectorAll('.account-plugins-account-item')) {
+    const hash = item.dataset.accountHash || '';
+    item.setAttribute('aria-selected', String(hash === dlg.selectedHash));
+    syncAccountPluginsAccountBadge(item, accountDisabledPluginCount(dlg, hash));
+  }
+
+  if (!currentAccount) {
+    $('account-plugins-selected-name').textContent = t('未选择');
+    $('account-plugins-selected-meta').textContent = '';
+    $('account-plugins-summary').textContent = '';
+  } else {
+    $('account-plugins-selected-name').textContent = pluginAccountDisplayName(currentAccount);
+    $('account-plugins-selected-meta').textContent = pluginAccountMetaText(currentAccount);
+    const enabledCount = allPlugins.filter(
+      ([namespace]) => !dlg.draftByPlugin.get(namespace)?.has(currentAccount.hash),
+    ).length;
+    $('account-plugins-summary').textContent = t('已启用 {0} / {1} 个插件', {
+      0: enabledCount,
+      1: allPlugins.length,
+    });
+  }
+
+  const canToggle = !dlg.saving && Boolean(currentAccount) && visiblePlugins.length > 0;
+  $('account-plugins-select-all').disabled = !canToggle;
+  $('account-plugins-select-none').disabled = !canToggle;
+  $('account-plugins-reload').disabled = dlg.saving;
+  const saveBtn = $('account-plugins-save');
+  saveBtn.disabled = dlg.saving || Boolean(state.pluginAccountsError);
+  saveBtn.textContent = t(dlg.saving ? '正在保存…' : '保存');
+}
+
+function renderAccountPluginsList(selectedAccount) {
+  const dlg = state.accountPluginsDialog;
+  const allPlugins = pluginEntries();
+  const filteredPlugins = filteredPluginsForAccount(dlg.search);
+  const pluginList = $('account-plugins-list');
+  const previousScrollTop = pluginList.scrollTop;
+  const activeElement = document.activeElement;
+  const focusedNamespace = pluginList.contains(activeElement)
+    ? activeElement.closest('[data-plugin-namespace]')?.dataset.pluginNamespace || ''
+    : '';
+  pluginList.replaceChildren();
+
+  if (!selectedAccount) {
+    pluginList.append(element('div', '请先从左侧选择一个账号。', { class: 'plugin-accounts-empty' }));
+    return filteredPlugins;
+  }
+  if (!filteredPlugins.length) {
+    const emptyText = allPlugins.length && dlg.search.trim()
+      ? '没有符合条件的插件。'
+      : '暂无已加载的插件。';
+    pluginList.append(element('div', emptyText, { class: 'plugin-accounts-empty' }));
+    return filteredPlugins;
+  }
+  let restoreTarget = null;
+  for (const [namespace, plugin] of filteredPlugins) {
+    const disabledSet = dlg.draftByPlugin.get(namespace);
+    const row = element('label', null, { class: 'plugin-accounts-row', role: 'listitem' });
+    row.dataset.pluginNamespace = namespace;
+    const checkbox = element('input', null, { type: 'checkbox' });
+    checkbox.checked = !disabledSet?.has(selectedAccount.hash);
+    checkbox.disabled = dlg.saving;
+    checkbox.addEventListener('change', () => {
+      let target = dlg.draftByPlugin.get(namespace);
+      if (!target) {
+        target = new Set();
+        dlg.draftByPlugin.set(namespace, target);
+      }
+      if (checkbox.checked) target.delete(selectedAccount.hash);
+      else target.add(selectedAccount.hash);
+      dlg.error = '';
+      dlg.conflict = false;
+      syncAccountPluginsDialogMeta(selectedAccount, filteredPlugins);
+    });
+    const main = element('span', null, { class: 'plugin-accounts-row-main' });
+    const titleLine = element('span', null, { class: 'plugin-accounts-row-title' });
+    titleLine.append(rawElement('span', plugin[0] || namespace, {
+      class: 'plugin-accounts-row-name',
+    }));
+    if (plugin[1]) {
+      titleLine.append(rawElement('span', plugin[1], { class: 'plugin-version' }));
+    }
+    main.append(titleLine, rawElement('span', namespace, {
+      class: 'plugin-accounts-row-meta mono',
+    }));
+    row.append(checkbox, main);
+    pluginList.append(row);
+    if (focusedNamespace && namespace === focusedNamespace) restoreTarget = checkbox;
+  }
+  pluginList.scrollTop = previousScrollTop;
+  if (restoreTarget) restoreTarget.focus({ preventScroll: true });
+  return filteredPlugins;
+}
+
+function renderAccountPluginsDialog() {
+  const dlg = state.accountPluginsDialog;
+  const visibleAccounts = visiblePluginAccounts(dlg.showAll);
+  if (!visibleAccounts.some((account) => account.hash === dlg.selectedHash)) {
+    dlg.selectedHash = visibleAccounts[0]?.hash || '';
+  }
+
+  const accountList = $('account-plugins-account-list');
+  const previousAccountScrollTop = accountList.scrollTop;
+  const activeElement = document.activeElement;
+  const focusedAccountHash = accountList.contains(activeElement)
+    ? activeElement.closest('[data-account-hash]')?.dataset.accountHash || ''
+    : '';
+  accountList.replaceChildren();
+  if (!visibleAccounts.length) {
+    const emptyText = state.pluginAccountsList.length && !dlg.showAll
+      ? '暂无已开启的账号，可点击「显示全部账号」查看已停用账号。'
+      : '暂无可配置的账号。';
+    accountList.append(element('div', emptyText, { class: 'plugin-accounts-empty' }));
+  } else {
+    let restoreAccountTarget = null;
+    for (const account of visibleAccounts) {
+      const selected = account.hash === dlg.selectedHash;
+      const disabledCount = accountDisabledPluginCount(dlg, account.hash);
+      const item = element('button', null, {
+        type: 'button',
+        role: 'option',
+        class: `account-plugins-account-item${account.enable ? '' : ' is-disabled'}`,
+        'aria-selected': String(selected),
+      });
+      item.dataset.accountHash = account.hash;
+      const head = element('span', null, { class: 'account-plugins-account-head' });
+      const titleLine = element('span', null, { class: 'plugin-accounts-row-title' });
+      titleLine.append(rawElement('span', pluginAccountDisplayName(account), {
+        class: 'plugin-accounts-row-name',
+      }));
+      if (!account.enable) {
+        titleLine.append(element('span', '已停用', {
+          class: 'account-inline-tag plugin-account-disabled-tag',
+        }));
+      }
+      head.append(titleLine);
+      if (disabledCount > 0) {
+        head.append(rawElement('span', t('停用 {0}', { 0: disabledCount }), {
+          class: 'plugin-accounts-count mono',
+        }));
+      }
+      item.append(head, rawElement('span', pluginAccountMetaText(account), {
+        class: 'plugin-accounts-row-meta mono',
+      }));
+      item.addEventListener('click', () => {
+        if (dlg.selectedHash === account.hash) return;
+        dlg.selectedHash = account.hash;
+        const filteredPlugins = renderAccountPluginsList(account);
+        syncAccountPluginsDialogMeta(account, filteredPlugins);
+      });
+      accountList.append(item);
+      if (focusedAccountHash && account.hash === focusedAccountHash) restoreAccountTarget = item;
+    }
+    accountList.scrollTop = previousAccountScrollTop;
+    if (restoreAccountTarget) restoreAccountTarget.focus({ preventScroll: true });
+  }
+
+  const selectedAccount = visibleAccounts.find((account) => account.hash === dlg.selectedHash) || null;
+  const filteredPlugins = renderAccountPluginsList(selectedAccount);
+  syncAccountPluginsDialogMeta(selectedAccount, filteredPlugins);
+}
+
+async function openAccountPluginsDialog() {
+  const dlg = state.accountPluginsDialog;
+  const openGeneration = ++dlg.openGeneration;
+  state.pluginAccountsDialog.openGeneration++;
+  const authGeneration = state.authGeneration;
+  const pluginListGeneration = state.pluginListGeneration;
+  await loadPluginAccounts();
+  if (
+    openGeneration !== dlg.openGeneration ||
+    authGeneration !== state.authGeneration ||
+    pluginListGeneration !== state.pluginListGeneration ||
+    !state.token
+  ) {
+    return;
+  }
+  dlg.showAll = false;
+  dlg.search = '';
+  dlg.saving = false;
+  dlg.error = '';
+  dlg.conflict = false;
+  $('account-plugins-search').value = '';
+  $('account-plugins-reload').checked = false;
+  initAccountPluginsDraft();
+  const visible = visiblePluginAccounts(dlg.showAll);
+  dlg.selectedHash = visible[0]?.hash || '';
+  renderAccountPluginsDialog();
+  const dialog = $('account-plugins-dialog');
+  if (!dialog.open) dialog.showModal();
+}
+
+async function saveAccountPluginsDialog() {
+  const dlg = state.accountPluginsDialog;
+  if (dlg.saving) return;
+  if (!state.pluginAccountsRevision) {
+    dlg.error = state.pluginAccountsError || t('分账号配置文件不可编辑');
+    syncAccountPluginsDialogMeta();
+    return;
+  }
+  const changes = {};
+  for (const [namespace, draftSet] of dlg.draftByPlugin.entries()) {
+    const initialSet = dlg.initialByPlugin.get(namespace) || new Set();
+    if (!sameStringSet(draftSet, initialSet)) {
+      changes[namespace] = { disabled_accounts: [...draftSet] };
+    }
+  }
+  const openGeneration = dlg.openGeneration;
+  const reload = Boolean($('account-plugins-reload').checked);
+  const sourcePage = state.page;
+  if (!Object.keys(changes).length) {
+    if (!reload) {
+      $('account-plugins-dialog').close();
+      notify(t('分账号配置未变化。'), { page: sourcePage });
+      return;
+    }
+    if (state.actions.reload) {
+      dlg.error = t('插件正在重载中，请稍后再试。');
+      syncAccountPluginsDialogMeta();
+      return;
+    }
+    $('account-plugins-dialog').close();
+    runAction('reload', '/api/plugins/reload', t('正在重载插件…'));
+    return;
+  }
+  if (reload && state.actions.reload) {
+    dlg.error = t('插件正在重载中，请稍后再试。');
+    syncAccountPluginsDialogMeta();
+    return;
+  }
+  const pendingReload = reload ? beginPendingPluginReload(sourcePage) : null;
+  dlg.saving = true;
+  dlg.error = '';
+  dlg.conflict = false;
+  renderAccountPluginsDialog();
+  try {
+    const result = await api('/api/plugins/accounts', {
+      method: 'PUT',
+      body: {
+        revision: state.pluginAccountsRevision,
+        plugins: changes,
+        reload,
+      },
+    });
+    state.pluginAccountsRevision = result.revision || '';
+    for (const [namespace, entry] of Object.entries(changes)) {
+      if (entry.disabled_accounts.length) {
+        state.pluginAccounts[namespace] = { disabled_accounts: entry.disabled_accounts };
+      } else {
+        delete state.pluginAccounts[namespace];
+      }
+      if (openGeneration === dlg.openGeneration) {
+        dlg.initialByPlugin.set(namespace, new Set(entry.disabled_accounts));
+      }
+    }
+    state.pluginAccountsError = '';
+    if (openGeneration === dlg.openGeneration) $('account-plugins-dialog').close();
+    renderPlugins();
+    if (reload) {
+      const hadEarlyMatch = Boolean(
+        pendingReload &&
+        state.actions.reload === pendingReload &&
+        Number.isFinite(result.started_at) &&
+        pendingReload.result &&
+        pendingReload.result.started_at >= result.started_at,
+      );
+      if (hadEarlyMatch) {
+        notify(t('已保存分账号配置。'), { kind: 'success', page: sourcePage });
+        completePendingPluginReload(pendingReload, result.started_at);
+      } else {
+        const waiting = completePendingPluginReload(pendingReload, result.started_at);
+        notify(
+          t(waiting ? '已保存分账号配置，正在重载插件…' : '已保存分账号配置。'),
+          { kind: 'success', page: sourcePage },
+        );
+      }
+    } else {
+      notify(t('已保存分账号配置，已热生效。'), { kind: 'success', page: sourcePage });
+    }
+  } catch (error) {
+    if (pendingReload && state.actions.reload === pendingReload) {
+      clearAction('reload');
+    }
+    if (!error.authHandled && !error.authObsolete) {
+      if (error.data?.saved && error.data?.revision) {
+        state.pluginAccountsRevision = error.data.revision;
+        for (const [namespace, entry] of Object.entries(changes)) {
+          if (entry.disabled_accounts.length) {
+            state.pluginAccounts[namespace] = { disabled_accounts: entry.disabled_accounts };
+          } else {
+            delete state.pluginAccounts[namespace];
+          }
+          if (openGeneration === dlg.openGeneration) {
+            dlg.initialByPlugin.set(namespace, new Set(entry.disabled_accounts));
+          }
+        }
+        state.pluginAccountsError = '';
+        renderPlugins();
+      }
+      if (openGeneration === dlg.openGeneration) {
+        dlg.error = error.message || String(error);
+        dlg.conflict = error.status === 409;
+      }
+      notifyError(error);
+    }
+  } finally {
+    if (openGeneration === dlg.openGeneration) {
+      dlg.saving = false;
+      if ($('account-plugins-dialog').open) renderAccountPluginsDialog();
+    }
+  }
 }
 
 function renderPlugins() {
@@ -7543,6 +8396,10 @@ function renderPlugins() {
   rows.replaceChildren();
   $('plugin-priority-error').hidden = !state.priorityError;
   $('plugin-priority-error').textContent = state.priorityError || '';
+  if ($('plugin-accounts-error')) {
+    $('plugin-accounts-error').hidden = !state.pluginAccountsError;
+    $('plugin-accounts-error').textContent = state.pluginAccountsError || '';
+  }
   const allPlugins = pluginEntries();
   const terms = (state.pluginSearch || '').toLowerCase().split(/\s+/).filter(Boolean);
   const plugins = terms.length
@@ -7594,6 +8451,12 @@ function renderPlugins() {
 
     const regions = element('div', null, { class: 'card-regions plugin-meta-regions' });
     const statusNodes = [element('span', '已加载', { class: 'plugin-status-text' })];
+    const disabledAccountsCount = pluginActiveDisabledAccountCount(namespace);
+    if (disabledAccountsCount > 0) {
+      statusNodes.push(rawElement('span', t('已分账号 · 停用 {0}', { 0: disabledAccountsCount }), {
+        class: 'account-inline-tag plugin-accounts-badge',
+      }));
+    }
     if (tkPanels.length) statusNodes.push(element('span', 'Tk 兼容', { class: 'account-inline-tag' }));
     if (pluginPages.length) statusNodes.push(element('span', '前端页面', { class: 'account-inline-tag' }));
     regions.append(
@@ -7640,6 +8503,7 @@ function renderPlugins() {
         canLaunch ? openTkPreview(panel) : focusTkPanelControl(panel)
       )));
     }
+    actions.append(rawButton(t('分账号'), () => openPluginAccountsDialog(namespace)));
     const menuLabel = plugin[3]?.length
       ? t('菜单与设置 ({0})', { 0: plugin[3].length })
       : t('菜单与设置');
@@ -7689,6 +8553,13 @@ function pluginMenu(namespace) {
   $('menu-namespace').textContent = namespace;
   $('menu-info').textContent = plugin[4];
   syncMenuPriorityControls(namespace, plugin);
+  renderMenuAccountsSummary(namespace);
+  if ($('menu-accounts-open')) {
+    $('menu-accounts-open').onclick = () => {
+      $('menu-dialog').close();
+      openPluginAccountsDialog(namespace).catch(notifyError);
+    };
+  }
   renderMenuFusion(namespace);
   $('menu-items').replaceChildren();
   for (const item of plugin[3] || [])
@@ -8870,6 +9741,8 @@ function redrawLocalizedUi() {
     }).catch(notifyError);
   }
   renderPlugins();
+  if ($('plugin-accounts-dialog')?.open) renderPluginAccountsDialog();
+  if ($('account-plugins-dialog')?.open) renderAccountPluginsDialog();
   renderPluginNavigation();
   renderOpkFiles();
   renderOpkBatch();
@@ -9315,6 +10188,117 @@ bind('toggle-path', () => {
   state.showPath = !state.showPath;
   renderPlugins();
 });
+bind('configure-plugins-by-account', () => openAccountPluginsDialog());
+bind('plugin-accounts-search', (event) => {
+  state.pluginAccountsDialog.search = event.target.value;
+  renderPluginAccountsDialog();
+}, 'input');
+bind('plugin-accounts-show-all', () => {
+  state.pluginAccountsDialog.showAll = !state.pluginAccountsDialog.showAll;
+  renderPluginAccountsDialog();
+});
+bind('plugin-accounts-select-all', () => {
+  const dlg = state.pluginAccountsDialog;
+  for (const account of filteredPluginAccounts(dlg.showAll, dlg.search)) {
+    dlg.draftDisabled.delete(account.hash);
+  }
+  renderPluginAccountsDialog();
+});
+bind('plugin-accounts-select-none', () => {
+  const dlg = state.pluginAccountsDialog;
+  for (const account of filteredPluginAccounts(dlg.showAll, dlg.search)) {
+    dlg.draftDisabled.add(account.hash);
+  }
+  renderPluginAccountsDialog();
+});
+bind('plugin-accounts-refresh', async () => {
+  const dlg = state.pluginAccountsDialog;
+  const openGeneration = dlg.openGeneration;
+  const authGeneration = state.authGeneration;
+  const namespace = dlg.namespace;
+  const sourcePage = state.page;
+  const result = await loadPluginAccounts();
+  if (
+    openGeneration !== dlg.openGeneration ||
+    authGeneration !== state.authGeneration ||
+    !$('plugin-accounts-dialog').open ||
+    dlg.namespace !== namespace
+  ) {
+    return;
+  }
+  if (!result || state.pluginAccountsError) {
+    renderPluginAccountsDialog();
+    return;
+  }
+  const latest = pluginDisabledAccountList(namespace);
+  dlg.initialDisabled = new Set(latest);
+  dlg.draftDisabled = new Set(latest);
+  dlg.error = '';
+  dlg.conflict = false;
+  renderPluginAccountsDialog();
+  notify(t('已刷新分账号配置。'), { kind: 'success', page: sourcePage });
+});
+bind('plugin-accounts-save', () => savePluginAccountsDialog());
+bind('account-plugins-show-all', () => {
+  state.accountPluginsDialog.showAll = !state.accountPluginsDialog.showAll;
+  renderAccountPluginsDialog();
+});
+bind('account-plugins-search', (event) => {
+  const dlg = state.accountPluginsDialog;
+  dlg.search = event.target.value;
+  const selectedAccount = visiblePluginAccounts(dlg.showAll).find((account) => account.hash === dlg.selectedHash) || null;
+  const filteredPlugins = renderAccountPluginsList(selectedAccount);
+  syncAccountPluginsDialogMeta(selectedAccount, filteredPlugins);
+}, 'input');
+bind('account-plugins-select-all', () => {
+  const dlg = state.accountPluginsDialog;
+  if (!dlg.selectedHash) return;
+  for (const [namespace] of filteredPluginsForAccount(dlg.search)) {
+    dlg.draftByPlugin.get(namespace)?.delete(dlg.selectedHash);
+  }
+  const selectedAccount = visiblePluginAccounts(dlg.showAll).find((account) => account.hash === dlg.selectedHash) || null;
+  const filteredPlugins = renderAccountPluginsList(selectedAccount);
+  syncAccountPluginsDialogMeta(selectedAccount, filteredPlugins);
+});
+bind('account-plugins-select-none', () => {
+  const dlg = state.accountPluginsDialog;
+  if (!dlg.selectedHash) return;
+  for (const [namespace] of filteredPluginsForAccount(dlg.search)) {
+    let target = dlg.draftByPlugin.get(namespace);
+    if (!target) {
+      target = new Set();
+      dlg.draftByPlugin.set(namespace, target);
+    }
+    target.add(dlg.selectedHash);
+  }
+  const selectedAccount = visiblePluginAccounts(dlg.showAll).find((account) => account.hash === dlg.selectedHash) || null;
+  const filteredPlugins = renderAccountPluginsList(selectedAccount);
+  syncAccountPluginsDialogMeta(selectedAccount, filteredPlugins);
+});
+bind('account-plugins-refresh', async () => {
+  const dlg = state.accountPluginsDialog;
+  const openGeneration = dlg.openGeneration;
+  const authGeneration = state.authGeneration;
+  const sourcePage = state.page;
+  const result = await loadPluginAccounts();
+  if (
+    openGeneration !== dlg.openGeneration ||
+    authGeneration !== state.authGeneration ||
+    !$('account-plugins-dialog').open
+  ) {
+    return;
+  }
+  if (!result || state.pluginAccountsError) {
+    renderAccountPluginsDialog();
+    return;
+  }
+  initAccountPluginsDraft();
+  dlg.error = '';
+  dlg.conflict = false;
+  renderAccountPluginsDialog();
+  notify(t('已刷新分账号配置。'), { kind: 'success', page: sourcePage });
+});
+bind('account-plugins-save', () => saveAccountPluginsDialog());
 bind('open-plugin-folder', async () => {
   const sourcePage = state.page;
   const result = await api('/api/plugins/open', { method: 'POST' });

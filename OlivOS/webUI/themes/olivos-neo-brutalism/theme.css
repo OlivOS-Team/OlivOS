@@ -220,6 +220,10 @@ min-width: 0;
   .plugin-prio-default,
   .plugin-path-line,
   .plugin-tab-badge,
+  .plugin-accounts-badge,
+  .plugin-accounts-namespace,
+  .plugin-accounts-row-meta,
+  .plugin-accounts-count,
   .opk-file-path,
   .opk-source code,
   .market-roadmap code,
@@ -280,10 +284,26 @@ min-width: 0;
   .floating-dirty-bar,
   .floating-top-btn,
   #account-info-dialog,
-  #menu-dialog
+  #menu-dialog,
+  #plugin-accounts-dialog,
+  #account-plugins-dialog
 ) {
   border-color: var(--text);
   box-shadow: var(--shadow-dialog), inset 0 0 0 1px var(--text);
+}
+
+:root[data-theme-id='olivos-neo-brutalism'] .plugin-accounts-badge {
+  border-color: var(--text);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 700;
+}
+
+:root[data-theme-id='olivos-neo-brutalism'] .account-plugins-account-item[aria-selected='true'] {
+  border-color: var(--text);
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: inset 0 0 0 1px var(--text);
 }
 
 :root[data-theme-id='olivos-neo-brutalism'] .floating-dirty-bar {

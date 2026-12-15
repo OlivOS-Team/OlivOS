@@ -12373,3 +12373,100 @@ def test_plugin_page_open_aborts_if_suspended_during_session_check(browser):
         'navHidden': True, 'navText': '0',
         'railHidden': True, 'railText': '0',
     }, result
+
+
+def _seed_plugin_accounts_bots(host):
+    bots = []
+    for account_id, enable in ((10001, True), (10002, False)):
+        bot = OlivOS.API.bot_info_T(
+            id=account_id,
+            password='fixture-password',
+            server_auto=True,
+            server_type='websocket',
+            host='NONEED',
+            port=0,
+            access_token='fixture-token',
+            platform_sdk='terminal_link',
+            platform_platform='terminal',
+            platform_model='default',
+        )
+        bot.enable = enable
+        bots.append(bot)
+    host.account_path.parent.mkdir(parents=True, exist_ok=True)
+    OlivOS.accountAPI.Account.save(str(host.account_path), host, {bot.hash: bot for bot in bots})
+    with host.lock:
+        host.accounts = {bot.hash: bot for bot in bots}
+    return bots[0], bots[1]
+
+
+@pytest.mark.browser
+def test_plugin_accounts_dialog_filters_enabled_and_saves_disabled_account(browser):
+    bot_enabled, bot_disabled = _seed_plugin_accounts_bots(browser.host)
+    browser.click('[data-page="plugins"]')
+    card = '#plugin-rows .plugin-card[data-plugin-namespace="single"]'
+    browser.wait.until(lambda _: browser.driver.find_elements('css selector', card))
+
+    # 打开入口 A（插件卡片「分账号」按钮），默认只列出已开启账号。
+    browser.click(f'{card} .actions button:nth-last-child(2)')
+    browser.wait.until(lambda _: browser.find('#plugin-accounts-dialog').is_displayed())
+    rows = browser.driver.execute_script(
+        'return [...document.querySelectorAll("#plugin-accounts-list .plugin-accounts-row")]'
+        '.map((row) => row.dataset.accountHash)')
+    assert rows == [bot_enabled.hash]
+
+    # 点击「显示全部账号」，已停用账号出现且复选框可操作；勾选变更后不丢焦点并成功保存。
+    browser.click('#plugin-accounts-show-all')
+    browser.wait.until(lambda _: len(browser.driver.find_elements(
+        'css selector', '#plugin-accounts-list .plugin-accounts-row')) == 2)
+    disabled_input = f'#plugin-accounts-list .plugin-accounts-row[data-account-hash="{bot_disabled.hash}"] input'
+    browser.click(disabled_input)
+    assert browser.driver.execute_script(
+        'return document.activeElement === document.querySelector(arguments[0])',
+        disabled_input,
+    )
+    browser.click('#plugin-accounts-save')
+    browser.wait.until(lambda _: not browser.driver.execute_script(
+        'return document.getElementById("plugin-accounts-dialog").open'))
+
+    saved = json.loads((browser.host.root / pageAPI.PLUGIN_ACCOUNTS_PATH).read_text(encoding='utf-8'))
+    assert saved['plugins']['single']['disabled_accounts'] == [bot_disabled.hash]
+    assert '停用 1' in browser.text(f'{card} .plugin-accounts-badge')
+
+
+@pytest.mark.browser
+def test_account_plugins_dialog_switches_accounts_and_saves_changes(browser):
+    bot_enabled, bot_disabled = _seed_plugin_accounts_bots(browser.host)
+    browser.click('[data-page="plugins"]')
+    browser.wait.until(lambda _: browser.driver.find_elements('css selector', '#configure-plugins-by-account'))
+
+    # 打开入口 B（工具栏「按账号配置」），默认只列出已开启账号。
+    browser.click('#configure-plugins-by-account')
+    browser.wait.until(lambda _: browser.find('#account-plugins-dialog').is_displayed())
+    accounts = browser.driver.execute_script(
+        'return [...document.querySelectorAll("#account-plugins-account-list .account-plugins-account-item")]'
+        '.map((item) => item.dataset.accountHash)')
+    assert accounts == [bot_enabled.hash]
+
+    # 点击「显示全部账号」后切换到已停用账号，焦点保持在按钮上，再取消勾选插件并保存。
+    browser.click('#account-plugins-show-all')
+    disabled_btn = (
+        f'#account-plugins-account-list .account-plugins-account-item[data-account-hash="{bot_disabled.hash}"]'
+    )
+    browser.wait.until(lambda _: browser.driver.find_elements('css selector', disabled_btn))
+    browser.click(disabled_btn)
+    assert browser.driver.execute_script(
+        'return document.activeElement === document.querySelector(arguments[0])',
+        disabled_btn,
+    )
+    plugin_input = '#account-plugins-list .plugin-accounts-row[data-plugin-namespace="multi"] input'
+    browser.click(plugin_input)
+    assert browser.driver.execute_script(
+        'return document.activeElement === document.querySelector(arguments[0])',
+        plugin_input,
+    )
+    browser.click('#account-plugins-save')
+    browser.wait.until(lambda _: not browser.driver.execute_script(
+        'return document.getElementById("account-plugins-dialog").open'))
+
+    saved = json.loads((browser.host.root / pageAPI.PLUGIN_ACCOUNTS_PATH).read_text(encoding='utf-8'))
+    assert saved['plugins']['multi']['disabled_accounts'] == [bot_disabled.hash]

@@ -800,6 +800,10 @@
   .plugin-prio-default,
   .plugin-path-line,
   .plugin-tab-badge,
+  .plugin-accounts-badge,
+  .plugin-accounts-namespace,
+  .plugin-accounts-row-meta,
+  .plugin-accounts-count,
   .opk-file-path,
   .opk-source code,
   .market-roadmap code,
@@ -825,6 +829,8 @@
   .account-detail-item,
   .plugin-prio-cell:not(.is-custom),
   .plugin-path-line,
+  .plugin-accounts-row:not(:hover):not(.is-disabled),
+  .account-plugins-accounts-pane,
   .market-roadmap,
   .opk-file-card
 ) {
@@ -878,10 +884,20 @@
   color: #000000;
 }
 
-:root[data-theme-id='prts'] .plugin-prio-cell.is-custom {
+:root[data-theme-id='prts'] .plugin-prio-cell.is-custom,
+:root[data-theme-id='prts'] .plugin-accounts-badge {
   border-color: #18d1ff;
+  border-radius: 0;
   background: rgba(24, 209, 255, 0.10);
   color: #18d1ff;
+}
+
+:root[data-theme-id='prts'] .account-plugins-account-item[aria-selected='true'] {
+  border-color: transparent;
+  border-radius: 0;
+  background: rgba(24, 209, 255, 0.12);
+  color: #18d1ff;
+  box-shadow: inset 3px 0 0 #18d1ff;
 }
 
 :root[data-theme-id='prts'] .plugin-prio-cell.is-custom :is(
