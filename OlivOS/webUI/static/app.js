@@ -151,6 +151,33 @@ const state = {
   pluginPriority: {},
   priorityRevision: '',
   priorityError: '',
+  pluginAccounts: {},
+  pluginAccountsList: [],
+  pluginAccountsRevision: '',
+  pluginAccountsError: '',
+  pluginAccountsGeneration: 0,
+  pluginAccountsDialog: {
+    openGeneration: 0,
+    namespace: '',
+    initialDisabled: new Set(),
+    draftDisabled: new Set(),
+    showAll: false,
+    search: '',
+    saving: false,
+    error: '',
+    conflict: false,
+  },
+  accountPluginsDialog: {
+    openGeneration: 0,
+    selectedHash: '',
+    draftByPlugin: new Map(),
+    initialByPlugin: new Map(),
+    showAll: false,
+    search: '',
+    saving: false,
+    error: '',
+    conflict: false,
+  },
   pluginTab: 'loaded',
   pluginSearch: '',
   scheduleSettings: null,
@@ -232,14 +259,14 @@ const state = {
   opk: newOpkDraft(),
 };
 const titles = {
-  dashboard: '仪表盘',
-  performance: '性能',
-  accounts: '账号',
-  logs: '日志',
-  terminals: '终端',
-  plugins: '插件',
-  notifications: '通知',
-  themes: '主题',
+  dashboard: 'dashboard',
+  performance: 'performance',
+  accounts: 'accounts',
+  logs: 'logs',
+  terminals: 'terminals',
+  plugins: 'plugins',
+  notifications: 'notifications',
+  themes: 'themes',
 };
 function isStatusPage(page) {
   return page === 'dashboard' || page === 'performance';
@@ -259,7 +286,7 @@ const terminalNames = {
   walleq: 'WalleQ',
   cwcb: 'ComWeChat',
   opqbot: 'OPQBot',
-  virtual_terminal: '虚拟终端',
+  virtual_terminal: 'virtual_terminal',
 };
 const clone = (value) => JSON.parse(JSON.stringify(value));
 
@@ -316,7 +343,7 @@ function notificationTime(time) {
 
 function notificationSourceLabel(page) {
   if (!page) return '';
-  return t(Object.hasOwn(titles, page) ? titles[page] : '插件页面');
+  return t(Object.hasOwn(titles, page) ? titles[page] : 'plugin_pages');
 }
 
 function persistNotifications() {
@@ -401,7 +428,7 @@ function showToast(item, { reveal = false } = {}) {
   const close = rawElement('button', '×', {
     type: 'button',
     class: 'toast-close',
-    'aria-label': t('关闭通知'),
+    'aria-label': t('close_notification'),
   });
   toast.append(close);
   stack.append(toast);
@@ -463,7 +490,7 @@ function renderNotifications() {
   }
   $('notification-empty').hidden = items.length > 0;
   $('notification-clear').disabled = items.length === 0;
-  $('notification-count').textContent = t('{0} / {1} 条通知', {
+  $('notification-count').textContent = t('notifications_2', {
     0: items.length,
     1: notificationLimit,
   });
@@ -485,7 +512,7 @@ function markNotificationsRead() {
 
 function clearNotifications() {
   if (!state.notifications.length) return;
-  if (!window.confirm(t('清空全部通知？'))) return;
+  if (!window.confirm(t('clear_all_notifications'))) return;
   state.notifications = [];
   state.notificationClearedAt = Date.now();
   persistNotifications();
@@ -498,9 +525,24 @@ function notify(message, { reveal = false, kind = 'info', page = state.page } = 
   showToast(item, { reveal });
 }
 
+function localizeNetworkError(error) {
+  if (!error) return error;
+  const message = String(error.message || '').trim();
+  if (error.name === 'TypeError' && /^(failed to fetch|networkerror|load failed|network request failed)$/i.test(message)) {
+    const localized = new Error(t('network_request_failed_check_network_or_service_and_retry'));
+    localized.name = 'NetworkError';
+    localized.cause = error;
+    localized.status = error.status;
+    localized.authHandled = error.authHandled;
+    localized.authObsolete = error.authObsolete;
+    return localized;
+  }
+  return error;
+}
 function notifyError(error) {
   if (error.authHandled || error.authObsolete) return;
-  notify(error.message || String(error), { kind: 'error' });
+  const normalized = localizeNetworkError(error);
+  notify(normalized.message || String(normalized), { kind: 'error' });
 }
 
 function renderThemes() {
@@ -508,31 +550,16 @@ function renderThemes() {
   const modeHost = $('theme-mode-switch');
   if (!list || !modeHost || !window.OlivOSThemes) return;
   const current = window.OlivOSThemes.current();
-  const schemeLabel = current.scheme === 'dark' ? t('深色') : t('浅色');
-  if (current.darkOnly) {
-    $('theme-current').textContent = t('当前主题：{0} · {1}（深色专用）', {
-      0: current.name,
-      1: schemeLabel,
-    });
-  } else if (current.lightOnly) {
-    $('theme-current').textContent = t('当前主题：{0} · {1}（浅色专用）', {
-      0: current.name,
-      1: schemeLabel,
-    });
-  } else {
-    $('theme-current').textContent = current.mode === 'system'
-      ? t('当前主题：{0} · {1}（跟随系统）', { 0: current.name, 1: schemeLabel })
-      : t('当前主题：{0} · {1}', { 0: current.name, 1: schemeLabel });
-  }
+  $('theme-current').textContent = t('current_theme', { 0: current.name });
 
   modeHost.replaceChildren();
   const forcedScheme = Boolean(current.darkOnly || current.lightOnly);
   modeHost.setAttribute('aria-disabled', String(forcedScheme));
   const displayMode = current.darkOnly ? 'dark' : current.lightOnly ? 'light' : current.mode;
   const modes = [
-    ['system', '跟随系统'],
-    ['light', '浅色'],
-    ['dark', '深色'],
+    ['system', 'follow_system'],
+    ['light', 'light'],
+    ['dark', 'dark'],
   ];
   for (const [value, label] of modes) {
     const button = element('button', label, {
@@ -543,7 +570,7 @@ function renderThemes() {
     if (forcedScheme) {
       button.disabled = true;
       button.setAttribute('aria-disabled', 'true');
-      button.title = t(current.darkOnly ? '此主题仅提供深色外观' : '此主题仅提供浅色外观');
+      button.title = t(current.darkOnly ? 'this_theme_only_provides_a_dark_appearance' : 'this_theme_only_provides_a_light_appearance');
     }
     button.addEventListener('click', () => window.OlivOSThemes.setMode(value));
     modeHost.append(button);
@@ -597,11 +624,6 @@ function renderThemes() {
     card.append(preview);
     const head = element('span', null, { class: 'theme-card-head' });
     head.append(rawElement('span', theme.name, { class: 'theme-card-name' }));
-    if (theme.darkOnly) {
-      head.append(rawElement('span', t('深色专用'), { class: 'theme-card-badge' }));
-    } else if (theme.lightOnly) {
-      head.append(rawElement('span', t('浅色专用'), { class: 'theme-card-badge' }));
-    }
     if (theme.id === current.id) {
       head.append(rawElement('span', '✓', { class: 'theme-card-check' }));
     }
@@ -628,19 +650,34 @@ async function api(path, options = {}, discardObsolete = null) {
   let response;
   try {
     response = await fetch(path, { ...requestOptions, headers });
-  } catch (error) {
+  } catch (rawError) {
+    let error = localizeNetworkError(rawError);
     if (generation !== state.authGeneration) error.authObsolete = true;
+    else if (error?.name !== 'AbortError' && path !== '/api/login' && path !== '/api/restart' &&
+        waitForRestartOnUnavailable(generation)) {
+      error.authHandled = true;
+    }
     throw error;
   }
-  const data = await response.json().catch(() => ({ error: t('请求失败 ({0})', { 0: response.status }) }));
+  const data = await response.json().catch(() => ({ error: t('request_failed', { 0: response.status }) }));
   // 旧登录状态的响应不再改变当前页面，避免覆盖失效提示或打断重新登录。
   if (generation !== state.authGeneration) {
     if (response.ok && discardObsolete) discardObsolete(data);
-    throw Object.assign(new Error(t('登录状态已改变')), { authObsolete: true });
+    throw Object.assign(new Error(t('sign_in_state_changed')), { authObsolete: true });
   }
   if (!response.ok) {
+    // 重启停机期间反代可能先于 health 轮询返回 502/503/504/52x，立即退回登录页并静音本次错误。
+    if ((response.status === 502 || response.status === 503 || response.status === 504 || response.status >= 520) &&
+        path !== '/api/login' && path !== '/api/restart' && waitForRestartOnUnavailable(generation)) {
+      const error = new Error();
+      error.status = response.status;
+      error.code = data.code;
+      error.data = data;
+      error.authHandled = true;
+      throw error;
+    }
     const authHandled = response.status === 401 || response.status === 403;
-    let message = data.error || t('请求失败 ({0})', { 0: response.status });
+    let message = data.error || t('request_failed', { 0: response.status });
     if (authHandled) {
       if (path !== '/api/login' && path !== '/api/update/install' && waitForUpdateAfterLogout()) {
         throw Object.assign(new Error(), { authHandled: true });
@@ -657,16 +694,25 @@ async function api(path, options = {}, discardObsolete = null) {
       if (path !== '/api/login' && restart?.instanceId && restart.authGeneration === generation) {
         try {
           const health = await readInstanceHealth();
-          recovered = state.actions.restart === restart && !restart.cancelled &&
+          const replaced = state.actions.restart === restart && !restart.cancelled &&
             !!health?.instance_id && health.instance_id !== restart.instanceId;
-        } catch {
+          if (replaced && health.ready === false && restart.startedAt != null) {
+            if (generation !== state.authGeneration) {
+              throw Object.assign(new Error(t('sign_in_state_changed')), { authObsolete: true });
+            }
+            waitForRestartAfterLogout(restart);
+            throw Object.assign(new Error(), { authHandled: true });
+          }
+          recovered = replaced && health.ready !== false;
+        } catch (error) {
+          if (error?.authHandled || error?.authObsolete) throw error;
           // 断网或同一实例认证失效仍按普通登录错误处理。
         }
         if (generation !== state.authGeneration) {
-          throw Object.assign(new Error(t('登录状态已改变')), { authObsolete: true });
+          throw Object.assign(new Error(t('sign_in_state_changed')), { authObsolete: true });
         }
       }
-      resetLogin(recovered ? t('OlivOS 已恢复，请重新登录。') : message, recovered ? 'success' : 'error');
+      resetLogin(recovered ? t('olivos_is_back_online_sign_in_again') : message, recovered ? 'success' : 'error');
     }
     const error = new Error(message);
     error.status = response.status;
@@ -900,8 +946,8 @@ function updateSidebarToggle() {
   const mobile = sidebarIsMobile();
   const expanded = mobile ? state.sidebarOpen : !state.sidebarCollapsed;
   const label = t(mobile
-    ? state.sidebarOpen ? '关闭侧边栏' : '打开侧边栏'
-    : state.sidebarCollapsed ? '展开侧边栏' : '收起侧边栏');
+    ? state.sidebarOpen ? 'close_sidebar' : 'open_sidebar'
+    : state.sidebarCollapsed ? 'expand_sidebar' : 'collapse_sidebar');
   document.querySelectorAll('[data-sidebar-toggle]').forEach((toggle) => {
     toggle.setAttribute('aria-expanded', String(expanded));
     toggle.setAttribute('aria-label', label);
@@ -1151,7 +1197,7 @@ function stream(name, path, onBatch, onStatus = () => {}) {
     entry.socket = socket;
     socket.onopen = () => {
       entry.attempts = 0;
-      reportStatus('已连接');
+      reportStatus('connected');
     };
     socket.onmessage = (ev) => {
       if (entry.closed) return;
@@ -1170,10 +1216,10 @@ function stream(name, path, onBatch, onStatus = () => {}) {
     socket.onclose = () => {
       if (entry.closed) return;
       checkAuthentication();
-      reportStatus('连接断开，正在重连…');
+      reportStatus('disconnected_reconnecting');
       entry.timer = setTimeout(connect, Math.min(1000 * 2 ** entry.attempts++, 15000));
     };
-    socket.onerror = () => reportStatus('连接失败');
+    socket.onerror = () => reportStatus('connection_failed');
   };
   connect();
   return entry;
@@ -1181,7 +1227,7 @@ function stream(name, path, onBatch, onStatus = () => {}) {
 
 async function login(ev, token = null, ticket = null) {
   ev?.preventDefault();
-  if (state.actions.update?.authExpired) return;
+  if (state.actions.update?.authExpired || state.actions.restart?.authExpired) return;
   const generation = ++state.authGeneration;
   state.sessionRefresh = null;
   $('login-error').textContent = '';
@@ -1209,7 +1255,7 @@ async function login(ev, token = null, ticket = null) {
     state.session = result.session;
     state.sessionCheckedAt = Date.now();
     state.schema = await api('/api/accounts/schema');
-    await Promise.all([loadAccounts(), loadPlugins(), loadTerminals(), refreshStatus()]);
+    await Promise.all([loadAccounts(), loadPlugins(), loadPluginAccounts(), loadTerminals(), refreshStatus()]);
     if (generation !== state.authGeneration) return;
     refreshUpdateSettings().catch(notifyError);
     await restorePage();
@@ -1251,7 +1297,7 @@ async function login(ev, token = null, ticket = null) {
     state.session = '';
     $('shell').hidden = true;
     $('login').hidden = false;
-    $('login-error').textContent = error.message;
+    $('login-error').textContent = localizeNetworkError(error).message;
   } finally {
     if (generation === state.authGeneration) {
       $('loading').hidden = true;
@@ -1269,7 +1315,9 @@ async function logout() {
   resetLogin();
   await pending;
 }
-function resetLogin(message = '', kind = 'error', { keepUpdate = false } = {}) {
+function resetLogin(message = '', kind = 'error', { keepUpdate = false, keepAction = null } = {}) {
+  const keptAction = keepAction || (keepUpdate ? 'update' : null);
+  const lockLogin = Boolean(keptAction);
   closeQRCode();
   closeSplitMenu();
   state.pendingAccountsReload = false;
@@ -1320,6 +1368,7 @@ function resetLogin(message = '', kind = 'error', { keepUpdate = false } = {}) {
   state.pages = [];
   state.pluginReload = null;
   state.pluginListGeneration++;
+  resetPluginAccountsState();
   state.menuPrioritySaving = false;
   state.pluginSearch = '';
   if ($('plugin-search')) $('plugin-search').value = '';
@@ -1344,8 +1393,8 @@ function resetLogin(message = '', kind = 'error', { keepUpdate = false } = {}) {
   state.updateOffer = null;
   state.updateMessage = null;
   state.updateSequence = 0;
-  for (const kind of Object.keys(state.actions)) {
-    if (!keepUpdate || kind !== 'update') clearAction(kind);
+  for (const actionKind of Object.keys(state.actions)) {
+    if (actionKind !== keptAction) clearAction(actionKind);
   }
   destroyFrames();
   $('loading').hidden = true;
@@ -1357,17 +1406,17 @@ function resetLogin(message = '', kind = 'error', { keepUpdate = false } = {}) {
   $('account-rows').replaceChildren();
   $('toast-stack').replaceChildren();
   $('token').value = '';
-  $('token').disabled = keepUpdate;
+  $('token').disabled = lockLogin;
   $('login-error').dataset.kind = kind;
   $('login-error').setAttribute('role', kind === 'error' ? 'alert' : 'status');
   $('login-error').textContent = message;
-  $('login-form').querySelector('button[type=submit]').disabled = keepUpdate;
+  $('login-form').querySelector('button[type=submit]').disabled = lockLogin;
 }
 function checkCachedLogin() {
   if (!state.token || !state.cachedLogin) return;
   try {
     if (localStorage.getItem(tokenStorageKey) !== state.token) {
-      if (!waitForUpdateAfterLogout()) resetLogin();
+      if (!waitForUpdateAfterLogout() && !waitForRestartAfterLogout()) resetLogin();
     }
   } catch {
     // 存储暂不可用不等同于凭据失效。
@@ -1505,7 +1554,7 @@ async function navigate(page) {
       if (active) node.setAttribute('aria-current', 'page');
       else node.removeAttribute('aria-current');
     });
-  setPageTitle(t(titles[page] || '插件页面'));
+  setPageTitle(t(titles[page] || 'plugin_pages'));
   window.dispatchEvent(new CustomEvent('olivos:page-changed', { detail: { page } }));
   if (page !== 'plugin-page') hideFrames();
   if (page !== 'logs') closeStream('logs');
@@ -1522,7 +1571,15 @@ async function navigate(page) {
     await refreshStatus();
     if (state.page === 'accounts') loadAccountNicknames().catch(notifyError);
   }
-  if (page === 'plugins') await Promise.all([loadPlugins(), loadOpkFiles(), loadTkBridgeSettings(), loadScheduleSettings()]);
+  if (page === 'plugins') {
+    await Promise.all([
+      loadPlugins(),
+      loadPluginAccounts(),
+      loadOpkFiles(),
+      loadTkBridgeSettings(),
+      loadScheduleSettings(),
+    ]);
+  }
   if (page === 'logs') await openLogs();
   if (page === 'terminals') {
     await loadTerminals();
@@ -1539,7 +1596,7 @@ async function navigate(page) {
 function versionCard(status) {
   const slogan = status.version_slogan;
   const card = element('div', null, { class: 'panel card card-version' });
-  card.append(element('span', '版本'));
+  card.append(element('span', 'version'));
   const number = rawElement('strong', null, { class: 'version-value' });
   renderVersionNumber(number, status);
   card.append(number);
@@ -1577,7 +1634,7 @@ function formatCpuTime(value) {
   if (!Number.isFinite(seconds) || seconds <= 0) return '0 ms';
   if (seconds < 1) return `${Math.round(seconds * 1000)} ms`;
   if (seconds < 60) return `${seconds.toFixed(2)} s`;
-  return t('{0} 分 {1} 秒', { 0: Math.floor(seconds / 60), 1: Math.round(seconds % 60) });
+  return t('min_s', { 0: Math.floor(seconds / 60), 1: Math.round(seconds % 60) });
 }
 function formatDuration(value) {
   const total = Math.max(0, Math.floor(Number(value) || 0));
@@ -1585,7 +1642,7 @@ function formatDuration(value) {
   const hours = String(Math.floor((total % 86400) / 3600)).padStart(2, '0');
   const minutes = String(Math.floor((total % 3600) / 60)).padStart(2, '0');
   const seconds = String(total % 60).padStart(2, '0');
-  return days ? t('{0} 天 {1}:{2}:{3}', { 0: days, 1: hours, 2: minutes, 3: seconds }) : `${hours}:${minutes}:${seconds}`;
+  return days ? t('d', { 0: days, 1: hours, 2: minutes, 3: seconds }) : `${hours}:${minutes}:${seconds}`;
 }
 function formatDateTime(timestamp) {
   const date = new Date(Number(timestamp) * 1000);
@@ -1598,7 +1655,7 @@ function formatOptionalPercent(value) {
 function sampledAtText(timestamp) {
   const date = new Date(Number(timestamp) * 1000);
   if (!Number.isFinite(date.getTime())) return '';
-  return t('更新于 {0}', { 0: date.toLocaleTimeString(locale(), { hour12: false }) });
+  return t('updated_at', { 0: date.toLocaleTimeString(locale(), { hour12: false }) });
 }
 function metricChart(options = {}) {
   return element('div', null, {
@@ -1707,7 +1764,7 @@ function formatLoad(value) {
 function formatCpuCores(value) {
   if (value === null || value === undefined || value === '') return '—';
   const number = Number(value);
-  return Number.isFinite(number) ? t('{0} 核心', { 0: (Math.max(0, number) / 100).toFixed(2) }) : '—';
+  return Number.isFinite(number) ? t('cores_2', { 0: (Math.max(0, number) / 100).toFixed(2) }) : '—';
 }
 function formatOptionalBytes(value) {
   return value === null || value === undefined ? '—' : formatBytes(value);
@@ -1717,10 +1774,10 @@ function formatOptionalDecimal(value, digits = 2) {
   const number = Number(value);
   return Number.isFinite(number) ? number.toFixed(digits) : '—';
 }
-function formatOptionalPerSecond(value, unit = '个') {
+function formatOptionalPerSecond(value, unit = 'items') {
   if (value === null || value === undefined || value === '') return '—';
   const number = Number(value);
-  return Number.isFinite(number) ? t('{0} {1}/秒', { 0: number.toFixed(1), 1: t(unit) }) : '—';
+  return Number.isFinite(number) ? t('s', { 0: number.toFixed(1), 1: t(unit) }) : '—';
 }
 function formatOptionalLatency(value) {
   if (value === null || value === undefined || value === '') return '—';
@@ -1740,12 +1797,12 @@ function failureRatePercent(traffic) {
   return Math.min(100, failed * 100 / events);
 }
 const performanceWindowLabels = {
-  '1m': window.OlivOSI18N?.t('1 分钟') || '1 分钟',
-  '5m': window.OlivOSI18N?.t('5 分钟') || '5 分钟',
-  '15m': window.OlivOSI18N?.t('15 分钟') || '15 分钟',
-  '1h': window.OlivOSI18N?.t('1 小时') || '1 小时',
-  '6h': window.OlivOSI18N?.t('6 小时') || '6 小时',
-  '24h': window.OlivOSI18N?.t('24 小时') || '24 小时',
+  '1m': window.OlivOSI18N?.t('1_minute') || '1_minute',
+  '5m': window.OlivOSI18N?.t('5_minutes') || '5_minutes',
+  '15m': window.OlivOSI18N?.t('15_minutes') || '15_minutes',
+  '1h': window.OlivOSI18N?.t('1_hour') || '1_hour',
+  '6h': window.OlivOSI18N?.t('6_hours') || '6_hours',
+  '24h': window.OlivOSI18N?.t('24_hours') || '24_hours',
 };
 const performanceWindowKeys = ['1m', '5m', '15m', '1h', '6h', '24h'];
 const performanceWindowUsesDate = new Set(['6h', '24h']);
@@ -1778,12 +1835,12 @@ function trafficBucketValues(traffic, key, history = null) {
 function formatBucketInterval(seconds) {
   const number = Number(seconds);
   if (!Number.isFinite(number) || number <= 0) return '';
-  if (number < 60) return t('{0} 秒', { 0: Math.round(number) });
+  if (number < 60) return t('s_3', { 0: Math.round(number) });
   const minutes = number / 60;
-  return t('{0} 分钟', { 0: Number.isInteger(minutes) ? minutes : minutes.toFixed(1) });
+  return t('min', { 0: Number.isInteger(minutes) ? minutes : minutes.toFixed(1) });
 }
 function formatTrafficBucket(value, intervalSeconds = null) {
-  const count = t('{0} 条', { 0: formatCount(value) });
+  const count = t('text', { 0: formatCount(value) });
   const interval = formatBucketInterval(intervalSeconds);
   return interval ? `${count} / ${interval}` : count;
 }
@@ -1804,7 +1861,7 @@ function chartTimeText(timestamp, slotFromRight, options = {}) {
       return date.toLocaleTimeString(locale(), { hour12: false });
     }
   }
-  return t('第 {0} 个采样点', { 0: slotFromRight });
+  return t('sample_from_the_end', { 0: slotFromRight });
 }
 function setMetrics(container, items) {
   container.replaceChildren(...items.map(([label, value, detail, options = {}]) => (
@@ -2040,7 +2097,7 @@ function renderTrend(container, series, fixedMaximum = null, capacity = null, op
         tooltip.append(row);
       }
     } else {
-      tooltip.append(element('span', '暂无历史采样', { class: 'chart-tooltip-empty' }));
+      tooltip.append(element('span', 'no_history_samples', { class: 'chart-tooltip-empty' }));
     }
     positionTooltip(x);
     tooltip.hidden = false;
@@ -2077,8 +2134,8 @@ function showStatisticsUnavailable(reason) {
   $('statistics-content').hidden = true;
   $('statistics-note').hidden = false;
   $('statistics-note').textContent = reason === 'statistics_warming_up'
-    ? t('监测组件正在启动，稍后自动重试。')
-    : t('性能与流量统计暂不可用，不影响其他功能。');
+    ? t('monitoring_is_starting_retrying_automatically')
+    : t('performance_and_traffic_statistics_are');
   $('statistics-sampled').textContent = '';
 }
 function renderStatistics(data) {
@@ -2102,15 +2159,15 @@ function renderStatistics(data) {
   const diskDetail = [
     `${formatBytes(disk.used)} / ${formatBytes(disk.total)}`,
     Number.isFinite(Number(disk.volume_count)) && Number(disk.volume_count) > 0
-      ? t('{0} 个卷', { 0: formatCount(disk.volume_count) })
+      ? t('volumes_4', { 0: formatCount(disk.volume_count) })
       : '',
-    t('读取 {0} · 写入 {1}', { 0: formatRate(disk.read_bps), 1: formatRate(disk.write_bps) }),
+    t('read_write', { 0: formatRate(disk.read_bps), 1: formatRate(disk.write_bps) }),
   ].filter(Boolean).join(' · ');
   const loadValue = formatLoad(cpu.load_1);
-  const load = loadValue === '—' ? '' : t(' · 负载 {0}', { 0: loadValue });
+  const load = loadValue === '—' ? '' : t('load_2', { 0: loadValue });
   const threadDetail = process.threads === null || process.threads === undefined
-    ? t('— 线程')
-    : t('{0} 线程', { 0: formatCount(process.threads) });
+    ? t('threads_3')
+    : t('threads_2', { 0: formatCount(process.threads) });
   const cpuCount = Number(cpu.count);
   const processCpuValue = Number(process.cpu_percent);
   const processCpuShare = process.cpu_percent !== null && process.cpu_percent !== undefined &&
@@ -2120,9 +2177,9 @@ function renderStatistics(data) {
   const processCpu = process.cpu_percent === null || process.cpu_percent === undefined
     ? ''
     : ` · ${formatCpuCores(processCpuValue)}`;
-  const cpuDetail = t('{0} 逻辑核心{1} | ', {
+  const cpuDetail = t('logical_cores', {
     0: formatCount(cpu.count), 1: load,
-  }) + t('OlivOS {0} 进程 · {1}{2}', {
+  }) + t('olivos_processes_2', {
     0: formatOptionalCount(process.count), 1: threadDetail, 2: processCpu,
   });
   const memoryTotal = Number(memory.total);
@@ -2130,62 +2187,62 @@ function renderStatistics(data) {
     ? Math.max(0, Number(process.rss) || 0) * 100 / memoryTotal
     : 0;
   const memoryDetail = `${formatBytes(memory.used)} / ${formatBytes(memory.total)} | ` +
-    t('OlivOS {0} ({1})', { 0: formatBytes(process.rss), 1: formatPercent(processMemoryPercent) });
+    t('olivos', { 0: formatBytes(process.rss), 1: formatPercent(processMemoryPercent) });
   setMetrics($('performance-metrics'), [
     ['CPU', cpu.percent, cpuDetail, {
       ring: true, tone: 'cpu', secondaryPercent: processCpuShare,
-      chart: { id: 'dashboard-cpu-chart', label: 'CPU 使用率趋势' },
+      chart: { id: 'dashboard-cpu-chart', label: 'cpu_usage_trend' },
     }],
-    ['内存', memory.percent, memoryDetail, {
+    ['memory', memory.percent, memoryDetail, {
       ring: true, tone: 'memory', secondaryPercent: processMemoryPercent,
-      chart: { id: 'dashboard-memory-chart', label: '内存占用趋势' },
+      chart: { id: 'dashboard-memory-chart', label: 'memory_usage_trend' },
     }],
-    ['磁盘', disk.percent, diskDetail, {
+    ['disk', disk.percent, diskDetail, {
       ring: true, tone: 'disk',
-      chart: { id: 'dashboard-disk-chart', label: '磁盘读取与写入速率趋势' },
+      chart: { id: 'dashboard-disk-chart', label: 'disk_read_write_rate_trend' },
     }],
-    ['网络', `↓ ${formatRate(network.recv_bps)} · ↑ ${formatRate(network.sent_bps)}`,
-      t('下行 {0} 包/秒 · 上行 {1} 包/秒', {
+    ['network', `↓ ${formatRate(network.recv_bps)} · ↑ ${formatRate(network.sent_bps)}`,
+      t('down_pkt_s_up_pkt_s', {
         0: formatCount(network.packets_recv_per_second),
         1: formatCount(network.packets_sent_per_second),
       }), {
-        chart: { id: 'dashboard-network-chart', label: '网络下行与上行速率趋势' },
+        chart: { id: 'dashboard-network-chart', label: 'network_downlink_and_uplink_trends' },
       }],
-    ['收发消息',
-      t('↓ {0} 条/分钟 · ↑ {1} 条/分钟', {
+    ['messages_2',
+      t('min_min', {
         0: formatCount(traffic.inbound_per_minute),
         1: formatCount(traffic.outbound_per_minute),
       }),
-      t('累计 收 {0} · 发 {1}', {
+      t('total_in_out', {
         0: formatCount(traffic.inbound_total), 1: formatCount(traffic.outbound_total),
       }), {
-        chart: { id: 'dashboard-traffic-chart', label: '收发消息趋势' },
+        chart: { id: 'dashboard-traffic-chart', label: 'message_flow_trend' },
       }],
-    ['失败事件', t('{0} 条/分钟', { 0: formatCount(traffic.failed_per_minute) }),
-      t('累计 {0} 条', { 0: formatCount(traffic.failed_total) }), {
-        chart: { id: 'dashboard-failure-chart', label: '失败事件趋势' },
+    ['failures', t('min_2', { 0: formatCount(traffic.failed_per_minute) }),
+      t('total_2', { 0: formatCount(traffic.failed_total) }), {
+        chart: { id: 'dashboard-failure-chart', label: 'failure_trend' },
       }],
   ]);
   const history = performance.history || {};
   renderTrend($('dashboard-cpu-chart'), [
     {
-      className: 'chart-series-cpu', legendClass: 'legend-cpu', label: 'CPU 使用率',
+      className: 'chart-series-cpu', legendClass: 'legend-cpu', label: 'cpu_usage',
       formatValue: formatPercent, values: history.cpu_percent || [], percentage: true,
     },
   ], 100, history.capacity, { timestamps: history.timestamps || [], area: true });
   renderTrend($('dashboard-memory-chart'), [
     {
-      className: 'chart-series-memory', legendClass: 'legend-memory', label: '内存使用率',
+      className: 'chart-series-memory', legendClass: 'legend-memory', label: 'memory_usage',
       formatValue: formatPercent, values: history.memory_percent || [], percentage: true,
     },
   ], 100, history.capacity, { timestamps: history.timestamps || [], area: true });
   renderTrend($('dashboard-disk-chart'), [
     {
-      className: 'chart-series-disk-read', legendClass: 'legend-disk-read', label: '读取',
+      className: 'chart-series-disk-read', legendClass: 'legend-disk-read', label: 'read',
       formatValue: formatRate, values: history.disk_read_bps || [],
     },
     {
-      className: 'chart-series-disk-write', legendClass: 'legend-disk-write', label: '写入',
+      className: 'chart-series-disk-write', legendClass: 'legend-disk-write', label: 'write',
       formatValue: formatRate, values: history.disk_write_bps || [],
     },
   ], null, history.capacity, {
@@ -2193,11 +2250,11 @@ function renderStatistics(data) {
   });
   renderTrend($('dashboard-network-chart'), [
     {
-      className: 'chart-series-network-down', legendClass: 'legend-network-down', label: '网络下行',
+      className: 'chart-series-network-down', legendClass: 'legend-network-down', label: 'network_downlink',
       formatValue: formatRate, values: history.network_recv_bps || [],
     },
     {
-      className: 'chart-series-network-up', legendClass: 'legend-network-up', label: '网络上行',
+      className: 'chart-series-network-up', legendClass: 'legend-network-up', label: 'network_uplink',
       formatValue: formatRate, values: history.network_sent_bps || [],
     },
   ], null, history.capacity, {
@@ -2206,12 +2263,12 @@ function renderStatistics(data) {
   const trafficHistory = traffic.history || [];
   renderTrend($('dashboard-traffic-chart'), [
     {
-      className: 'chart-series-inbound', legendClass: 'legend-inbound', label: '收',
+      className: 'chart-series-inbound', legendClass: 'legend-inbound', label: 'in',
       formatValue: formatTrafficBucket, zeroPadding: true,
       values: trafficBucketValues(traffic, 'inbound'),
     },
     {
-      className: 'chart-series-outbound', legendClass: 'legend-outbound', label: '发',
+      className: 'chart-series-outbound', legendClass: 'legend-outbound', label: 'out',
       formatValue: formatTrafficBucket, zeroPadding: true,
       values: trafficBucketValues(traffic, 'outbound'),
     },
@@ -2221,7 +2278,7 @@ function renderStatistics(data) {
   });
   renderTrend($('dashboard-failure-chart'), [
     {
-      className: 'chart-series-failed', legendClass: 'legend-failed', label: '失败',
+      className: 'chart-series-failed', legendClass: 'legend-failed', label: 'failed',
       formatValue: formatTrafficBucket, zeroPadding: true,
       values: trafficBucketValues(traffic, 'failed'),
     },
@@ -2264,7 +2321,7 @@ function renderPerformanceCores(values) {
   if (!container) return;
   const rows = Array.isArray(values) ? values : [];
   if (!rows.length) {
-    container.replaceChildren(element('p', '当前平台未提供每核心使用率。', {
+    container.replaceChildren(element('p', 'per_core_usage_is_not_available_on_this_platform', {
       class: 'performance-list-empty',
     }));
     return;
@@ -2274,7 +2331,7 @@ function renderPerformanceCores(values) {
     const item = element('div', null, { class: 'performance-core-item', role: 'listitem' });
     const head = element('div', null, { class: 'performance-core-head' });
     head.append(
-      element('span', t('核心 {0}', { 0: index + 1 }), { class: 'performance-core-name' }),
+      element('span', t('core', { 0: index + 1 }), { class: 'performance-core-name' }),
       element('span', formatPercent(percent), { class: 'performance-core-value' }),
     );
     const meter = element('div', null, { class: 'performance-meter', 'aria-hidden': 'true' });
@@ -2290,7 +2347,7 @@ function renderPerformanceVolumes(volumes) {
   if (!container) return;
   const rows = Array.isArray(volumes) ? volumes : [];
   if (!rows.length) {
-    container.replaceChildren(element('p', '暂无可用卷信息。', {
+    container.replaceChildren(element('p', 'no_volume_information_available', {
       class: 'performance-list-empty',
     }));
     return;
@@ -2299,7 +2356,7 @@ function renderPerformanceVolumes(volumes) {
     const percent = clampPercent(volume?.percent);
     const total = Math.max(0, Number(volume?.total) || 0);
     const used = Math.max(0, Number(volume?.used) || 0);
-    const name = volume?.mountpoint || volume?.device || '卷';
+    const name = volume?.mountpoint || volume?.device || 'volumes_2';
     const item = element('div', null, { class: 'performance-volume-item' });
     const head = element('div', null, { class: 'performance-volume-head' });
     head.append(
@@ -2315,7 +2372,7 @@ function renderPerformanceVolumes(volumes) {
       head,
       meter,
       element('div',
-        t('{0} / {1} · 剩余 {2}', {
+        t('free_2', {
           0: formatBytes(used), 1: formatBytes(total),
           2: formatBytes(Math.max(0, total - used)),
         }) + device,
@@ -2329,13 +2386,13 @@ function renderPerformanceInterfaces(interfaces) {
   if (!container) return;
   const rows = Array.isArray(interfaces) ? interfaces.slice(0, 16) : [];
   if (!rows.length) {
-    container.replaceChildren(element('p', '暂无可用网卡吞吐数据。', {
+    container.replaceChildren(element('p', 'no_network_interface_throughput_data_available', {
       class: 'performance-list-empty',
     }));
     return;
   }
   container.replaceChildren(...rows.map((networkInterface) => {
-    const name = networkInterface?.name || '网卡';
+    const name = networkInterface?.name || 'network_interface';
     const item = element('div', null, { class: 'performance-interface-item' });
     const head = element('div', null, { class: 'performance-interface-head' });
     head.append(
@@ -2346,13 +2403,13 @@ function renderPerformanceInterfaces(interfaces) {
     );
     const details = [];
     if (networkInterface?.errin_per_second !== null || networkInterface?.errout_per_second !== null) {
-      details.push(t('错误 收 {0} / 发 {1}', {
+      details.push(t('errors_in_out_2', {
         0: formatOptionalPerSecond(networkInterface?.errin_per_second),
         1: formatOptionalPerSecond(networkInterface?.errout_per_second),
       }));
     }
     if (networkInterface?.dropin_per_second !== null || networkInterface?.dropout_per_second !== null) {
-      details.push(t('丢包 收 {0} / 发 {1}', {
+      details.push(t('drops_in_out_2', {
         0: formatOptionalPerSecond(networkInterface?.dropin_per_second),
         1: formatOptionalPerSecond(networkInterface?.dropout_per_second),
       }));
@@ -2433,16 +2490,16 @@ function setPerformanceCategory(category, { refreshProcesses = false, reveal = f
   }
 }
 const threadStateLabels = {
-  R: '运行', S: '睡眠', D: '不可中断', Z: '僵尸', T: '停止', t: '跟踪停止',
-  X: '结束', I: '空闲', K: '内核', W: '换出', P: '停放',
+  R: 'running', S: 'sleeping', D: 'uninterruptible', Z: 'zombie', T: 'stopped', t: 'tracing_stop',
+  X: 'exited', I: 'free', K: 'kernel', W: 'swap_out', P: 'parked',
 };
 const processMemoryLabels = {
-  rss: 'RSS', vms: 'VMS', shared: '共享', text: '代码', lib: '库', data: '数据',
-  dirty: '脏页', uss: '独占', pss: '比例', swap: '交换', private: '私有',
-  peak_wset: '峰值工作集', wset: '工作集', peak_paged_pool: '峰值分页池',
-  paged_pool: '分页池', peak_nonpaged_pool: '峰值非分页池', nonpaged_pool: '非分页池',
-  pagefile: '页面文件', peak_pagefile: '峰值页面文件', num_page_faults: '缺页',
-  pfaults: '缺页', pageins: '换入页',
+  rss: 'RSS', vms: 'VMS', shared: 'shared', text: 'code', lib: 'library', data: 'data',
+  dirty: 'dirty_pages', uss: 'private_2', pss: 'proportional', swap: 'swap', private: 'private_3',
+  peak_wset: 'peak_working_set', wset: 'working_set', peak_paged_pool: 'peak_paged_pool',
+  paged_pool: 'paged_pool', peak_nonpaged_pool: 'peak_non_paged_pool', nonpaged_pool: 'non_paged_pool',
+  pagefile: 'page_file', peak_pagefile: 'peak_page_file', num_page_faults: 'page_faults',
+  pfaults: 'page_faults', pageins: 'pages_in',
 };
 const processMemoryByteKeys = new Set([
   'rss', 'vms', 'shared', 'text', 'lib', 'data', 'dirty', 'uss', 'pss', 'swap',
@@ -2487,11 +2544,11 @@ function formatAffinity(value) {
     end = number;
   }
   ranges.push(start === end ? String(start) : `${start}-${end}`);
-  return t('{0}（{1}）', { 0: ranges.join(', '), 1: numbers.length });
+  return t('text_2', { 0: ranges.join(', '), 1: numbers.length });
 }
 function formatContextSwitches(value) {
   if (!value) return '—';
-  return t('自愿 {0} / 非自愿 {1}', {
+  return t('voluntary_involuntary', {
     0: formatCount(value.voluntary), 1: formatCount(value.involuntary),
   });
 }
@@ -2499,17 +2556,17 @@ function formatIoCounters(value) {
   if (!value) return '—';
   const parts = [];
   if (value.read_bytes !== undefined) {
-    parts.push(t('读 {0}（{1} 次）', {
+    parts.push(t('read_times', {
       0: formatBytes(value.read_bytes), 1: formatCount(value.read_count),
     }));
   }
   if (value.write_bytes !== undefined) {
-    parts.push(t('写 {0}（{1} 次）', {
+    parts.push(t('write_times', {
       0: formatBytes(value.write_bytes), 1: formatCount(value.write_count),
     }));
   }
   if (value.other_bytes !== undefined) {
-    parts.push(t('其他 {0}（{1} 次）', {
+    parts.push(t('other_times', {
       0: formatBytes(value.other_bytes), 1: formatCount(value.other_count),
     }));
   }
@@ -2518,7 +2575,7 @@ function formatIoCounters(value) {
 function formatIoPriority(value) {
   if (!value || value.class === null || value.class === undefined) return '—';
   return value.value === null || value.value === undefined
-    ? t('等级 {0}', { 0: value.class }) : t('等级 {0}:{1}', { 0: value.class, 1: value.value });
+    ? t('level', { 0: value.class }) : t('level_2', { 0: value.class, 1: value.value });
 }
 function processThreadKey(thread) {
   const id = thread && thread.id !== null && thread.id !== undefined ? thread.id : '?';
@@ -2535,36 +2592,36 @@ function processThreadElement(thread) {
   if (thread.name) names.push(thread.name);
   if (thread.python_name && thread.python_name !== thread.name) names.push(thread.python_name);
   const name = names.length ? ` · ${names.join(' / ')}` : '';
-  row.append(element('span', t('线程 {0}{1}', { 0: formatCount(thread.id), 1: name }), {
+  row.append(element('span', t('thread', { 0: formatCount(thread.id), 1: name }), {
     class: 'process-thread-id',
   }));
   if (thread.state) {
     row.append(element('span', threadStateLabels[thread.state] || thread.state, {
       class: 'process-thread-state',
-      title: t('状态 {0}', { 0: thread.state }),
+      title: t('state', { 0: thread.state }),
     }));
   }
   const meta = [];
   if (thread.cpu_percent !== null && thread.cpu_percent !== undefined) {
     meta.push(`CPU ${formatPercent(thread.cpu_percent)}`);
   }
-  meta.push(t('用户 {0}', { 0: formatCpuTime(thread.user) }));
-  meta.push(t('内核 {0}', { 0: formatCpuTime(thread.system) }));
+  meta.push(t('user_2', { 0: formatCpuTime(thread.user) }));
+  meta.push(t('kernel_2', { 0: formatCpuTime(thread.system) }));
   if (thread.priority !== null && thread.priority !== undefined) {
-    meta.push(t('优先级 {0}', { 0: formatSignedCount(thread.priority) }));
+    meta.push(t('priority_2', { 0: formatSignedCount(thread.priority) }));
   }
   if (thread.nice !== null && thread.nice !== undefined) {
     meta.push(`Nice ${formatSignedCount(thread.nice)}`);
   }
   if (thread.processor !== null && thread.processor !== undefined) {
-    meta.push(t('处理器 {0}', { 0: formatCount(thread.processor) }));
+    meta.push(t('processor', { 0: formatCount(thread.processor) }));
   }
-  if (thread.ctx_switches) meta.push(t('切换 {0}', { 0: formatContextSwitches(thread.ctx_switches) }));
-  if (thread.wchan) meta.push(t('等待 {0}', { 0: thread.wchan }));
+  if (thread.ctx_switches) meta.push(t('switches', { 0: formatContextSwitches(thread.ctx_switches) }));
+  if (thread.wchan) meta.push(t('waiting', { 0: thread.wchan }));
   if (thread.start_time !== null && thread.start_time !== undefined) {
-    meta.push(t('启动 {0}', { 0: formatDateTime(thread.start_time) }));
+    meta.push(t('started_2', { 0: formatDateTime(thread.start_time) }));
   }
-  if (thread.start_module) meta.push(t('起始 {0}', { 0: thread.start_module }));
+  if (thread.start_module) meta.push(t('start', { 0: thread.start_module }));
   row.append(rawElement('span', meta.join(' · '), { class: 'process-thread-cpu' }));
   return row;
 }
@@ -2590,25 +2647,25 @@ function processNodeElement(process, level, rootPid, sampledAt) {
     class: 'process-name',
   }));
   if (process.pid === rootPid) {
-    row.append(element('span', 'OlivOS 主进程', { class: 'process-root-badge' }));
+    row.append(element('span', 'olivos_main_process', { class: 'process-root-badge' }));
   }
   row.append(element('span', `PID ${formatCount(process.pid)}`, { class: 'process-pid' }));
   const meta = [
     process.status || '',
     process.thread_count === null || process.thread_count === undefined
-      ? t('线程 —')
-      : t('{0} 线程', { 0: formatCount(process.thread_count) }),
+      ? t('threads_4')
+      : t('threads_2', { 0: formatCount(process.thread_count) }),
     `CPU ${formatPercent(process.cpu_percent)}`,
-    t('内存 {0}', { 0: formatBytes(process.memory_rss) }),
+    t('memory_2', { 0: formatBytes(process.memory_rss) }),
   ].filter(Boolean);
   if (process.memory_percent !== null && process.memory_percent !== undefined) {
-    meta.push(t('{0} 内存占比', { 0: formatPercent(process.memory_percent) }));
+    meta.push(t('memory_share_2', { 0: formatPercent(process.memory_percent) }));
   }
   if (process.handles !== null && process.handles !== undefined) {
-    meta.push(t('句柄 {0}', { 0: formatCount(process.handles) }));
+    meta.push(t('handles_3', { 0: formatCount(process.handles) }));
   }
   if (process.num_fds !== null && process.num_fds !== undefined) {
-    meta.push(t('文件描述符 {0}', { 0: formatCount(process.num_fds) }));
+    meta.push(t('file_descriptors_2', { 0: formatCount(process.num_fds) }));
   }
   row.append(rawElement('span', meta.join(' · '), { class: 'process-meta' }));
   const body = element('div', null, { class: 'process-body' });
@@ -2619,53 +2676,53 @@ function processNodeElement(process, level, rootPid, sampledAt) {
   const createTime = Number(process.create_time);
   const uptime = Number.isFinite(createTime) ? Math.max(0, Number(sampledAt) - createTime) : 0;
   facts.append(
-    processFact('父进程', process.ppid ? formatCount(process.ppid) : '—'),
-    processFact('用户', process.username || '—'),
-    processFact('启动', formatDateTime(process.create_time)),
-    processFact('运行', formatDuration(uptime)),
-    processFact('虚拟内存', formatBytes(process.memory_vms)),
-    processFact('内存占比', formatOptionalPercent(process.memory_percent)),
-    processFact('CPU 时间',
-      t('用户 {0} / 内核 {1}', {
+    processFact('parent_process', process.ppid ? formatCount(process.ppid) : '—'),
+    processFact('user', process.username || '—'),
+    processFact('started', formatDateTime(process.create_time)),
+    processFact('running', formatDuration(uptime)),
+    processFact('virtual_memory', formatBytes(process.memory_vms)),
+    processFact('memory_share', formatOptionalPercent(process.memory_percent)),
+    processFact('cpu_time',
+      t('user_kernel', {
         0: formatCpuTime(process.cpu_user), 1: formatCpuTime(process.cpu_system),
       })),
   );
   if (process.memory_peak !== null && process.memory_peak !== undefined) {
-    facts.append(processFact('峰值内存', formatBytes(process.memory_peak)));
+    facts.append(processFact('peak_memory', formatBytes(process.memory_peak)));
   }
   if (process.memory_private !== null && process.memory_private !== undefined) {
-    facts.append(processFact('私有内存', formatBytes(process.memory_private)));
+    facts.append(processFact('private_memory', formatBytes(process.memory_private)));
   }
   if (process.memory_shared !== null && process.memory_shared !== undefined) {
-    facts.append(processFact('共享内存', formatBytes(process.memory_shared)));
+    facts.append(processFact('shared_memory', formatBytes(process.memory_shared)));
   }
   if (process.cpu_children_user !== null || process.cpu_children_system !== null) {
-    facts.append(processFact('子进程 CPU',
-      t('用户 {0} / 内核 {1}', {
+    facts.append(processFact('child_cpu',
+      t('user_kernel', {
         0: formatCpuTime(process.cpu_children_user),
         1: formatCpuTime(process.cpu_children_system),
       })));
   }
   if (process.cpu_iowait !== null && process.cpu_iowait !== undefined) {
-    facts.append(processFact('I/O 等待', formatCpuTime(process.cpu_iowait)));
+    facts.append(processFact('i_o_wait', formatCpuTime(process.cpu_iowait)));
   }
   if (process.nice !== null && process.nice !== undefined) {
-    facts.append(processFact('优先级', formatSignedCount(process.nice)));
+    facts.append(processFact('priority', formatSignedCount(process.nice)));
   }
-  if (process.io_priority) facts.append(processFact('I/O 优先级', formatIoPriority(process.io_priority)));
-  if (process.cpu_affinity) facts.append(processFact('CPU 亲和性', formatAffinity(process.cpu_affinity)));
+  if (process.io_priority) facts.append(processFact('i_o_priority', formatIoPriority(process.io_priority)));
+  if (process.cpu_affinity) facts.append(processFact('cpu_affinity', formatAffinity(process.cpu_affinity)));
   if (process.ctx_switches) {
-    facts.append(processFact('上下文切换', formatContextSwitches(process.ctx_switches)));
+    facts.append(processFact('context_switches', formatContextSwitches(process.ctx_switches)));
   }
-  if (process.io) facts.append(processFact('磁盘 I/O', formatIoCounters(process.io)));
+  if (process.io) facts.append(processFact('disk_i_o', formatIoCounters(process.io)));
   body.append(facts);
   if (process.exe) {
-    const command = processCommand('可执行文件', process.exe);
+    const command = processCommand('executable', process.exe);
     command.dataset.processSection = 'exe';
     body.append(command);
   }
   if (process.cmdline) {
-    const command = processCommand('命令行', process.cmdline);
+    const command = processCommand('command_line', process.cmdline);
     command.dataset.processSection = 'cmdline';
     body.append(command);
   }
@@ -2674,25 +2731,25 @@ function processNodeElement(process, level, rootPid, sampledAt) {
       const threads = element('ul', null, {
         class: 'process-threads',
         role: 'group',
-        'aria-label': t('PID {0} 的线程', { 0: formatCount(process.pid) }),
+        'aria-label': t('threads_of_pid', { 0: formatCount(process.pid) }),
         'data-process-section': 'threads',
       });
       for (const thread of process.threads) threads.append(processThreadElement(thread));
       body.append(threads);
       if (process.threads_truncated) {
-        body.append(element('p', '部分线程的扩展信息未读取。', {
+        body.append(element('p', 'extended_information_for_some_threads_was_not', {
           class: 'process-empty',
           'data-process-section': 'threads-truncated',
         }));
       }
     } else {
-      body.append(element('p', '未读取到线程。', {
+      body.append(element('p', 'no_threads_were_read', {
         class: 'process-empty',
         'data-process-section': 'threads-empty',
       }));
     }
   } else {
-    body.append(element('p', '线程信息不可用。', {
+    body.append(element('p', 'thread_information_is_unavailable', {
       class: 'process-empty',
       'data-process-section': 'threads-unavailable',
     }));
@@ -2708,7 +2765,7 @@ function processNodeElement(process, level, rootPid, sampledAt) {
     const children = element('ul', null, {
       class: 'process-children',
       role: 'group',
-      'aria-label': t('PID {0} 的子进程', { 0: formatCount(process.pid) }),
+      'aria-label': t('child_processes_of_pid', { 0: formatCount(process.pid) }),
       'data-process-section': 'children',
     });
     for (const child of process.children) {
@@ -2736,21 +2793,21 @@ function processDetailList(process, groupKey, title, collection, itemText) {
     groupStates[groupKey] = group.open;
     state.performanceProcessDetailGroups[processKey] = groupStates;
   });
-  group.append(element('summary', t('{0}（{1}）', {
+  group.append(element('summary', t('text_2', {
     0: t(title), 1: formatCount(collection ? collection.count : 0),
   })));
   if (!collection) {
-    group.append(element('p', '不可用', { class: 'process-empty' }));
+    group.append(element('p', 'unavailable', { class: 'process-empty' }));
     return group;
   }
   if (!collection.items.length) {
-    group.append(element('p', '无', { class: 'process-empty' }));
+    group.append(element('p', 'none', { class: 'process-empty' }));
     return group;
   }
   const list = element('ul', null, { class: 'process-detail-list' });
   for (const item of collection.items) list.append(rawElement('li', itemText(item)));
   if (collection.truncated) {
-    list.append(element('li', t('仅显示前 {0} 项', {
+    list.append(element('li', t('showing_first_items', {
       0: formatCount(collection.items.length),
     }), {
       class: 'process-empty',
@@ -2763,36 +2820,36 @@ function renderProcessDetail(container, process) {
   const entry = state.performanceProcessDetails[processDetailKey(process)];
   if (!entry) {
     container.replaceChildren(button(
-      '读取文件、连接与内存详情',
+      'read_file_connection_and_memory_details',
       () => loadProcessDetail(process, container),
       'process-detail-button',
     ));
     return;
   }
   if (entry.loading) {
-    container.replaceChildren(element('p', t('正在读取进程详情…'), { class: 'process-empty' }));
+    container.replaceChildren(element('p', t('reading_process_details'), { class: 'process-empty' }));
     return;
   }
   if (entry.error) {
     container.replaceChildren(
-      element('p', t('读取进程详情失败：{0}', { 0: entry.error }), { class: 'process-empty' }),
-      button('重试', () => loadProcessDetail(process, container), 'process-detail-button'),
+      element('p', t('failed_to_read_process_details', { 0: entry.error }), { class: 'process-empty' }),
+      button('retry', () => loadProcessDetail(process, container), 'process-detail-button'),
     );
     return;
   }
   const data = entry.data;
   if (!data || !data.available) {
     const message = data && data.reason === 'process_changed'
-      ? t('进程已重启或 PID 已复用，请刷新进程树。')
-      : data && data.reason === 'process_not_found' ? t('进程已退出。') : t('进程详情暂不可用。');
+      ? t('the_process_restarted_or_the_pid_was_reused')
+      : data && data.reason === 'process_not_found' ? t('the_process_has_exited') : t('process_details_are_unavailable');
     container.replaceChildren(element('p', message, { class: 'process-empty' }));
     return;
   }
   const summary = element('div', null, { class: 'process-detail-summary' });
   summary.append(
-    element('span', t('打开文件 {0}', { 0: formatCount(data.open_files ? data.open_files.count : 0) })),
-    element('span', t('网络连接 {0}', { 0: formatCount(data.connections ? data.connections.count : 0) })),
-    element('span', t('内存映射 {0}', { 0: formatCount(data.memory_maps ? data.memory_maps.count : 0) })),
+    element('span', t('open_files_2', { 0: formatCount(data.open_files ? data.open_files.count : 0) })),
+    element('span', t('network_connections_2', { 0: formatCount(data.connections ? data.connections.count : 0) })),
+    element('span', t('memory_maps_2', { 0: formatCount(data.memory_maps ? data.memory_maps.count : 0) })),
   );
   container.replaceChildren(summary);
   if (data.memory_full) {
@@ -2806,30 +2863,30 @@ function renderProcessDetail(container, process) {
     }
     if (facts.childElementCount) container.append(facts);
   }
-  container.append(processDetailList(process, 'files', '打开的文件', data.open_files, (item) => {
+  container.append(processDetailList(process, 'files', 'open_files', data.open_files, (item) => {
     const fd = item.fd === null || item.fd === undefined ? '' : ` · FD ${formatCount(item.fd)}`;
     const mode = item.mode ? ` · ${item.mode}` : '';
     return `${item.path || '—'}${fd}${mode}`;
   }));
-  container.append(processDetailList(process, 'connections', '网络连接', data.connections, (item) => {
+  container.append(processDetailList(process, 'connections', 'network_connections', data.connections, (item) => {
     const status = item.status ? ` · ${item.status}` : '';
     return `${formatProcessAddress(item.laddr)} → ${formatProcessAddress(item.raddr)}${status}`;
   }));
-  container.append(processDetailList(process, 'maps', '内存映射', data.memory_maps, (item) => {
+  container.append(processDetailList(process, 'maps', 'memory_maps', data.memory_maps, (item) => {
     const metrics = item.metrics || {};
     const rss = metrics.rss === undefined ? '—' : formatBytes(metrics.rss);
     const size = metrics.size === undefined ? '—' : formatBytes(metrics.size);
-    return t('{0} · RSS {1} · 大小 {2}', { 0: item.path || t('[匿名]'), 1: rss, 2: size });
+    return t('rss_size', { 0: item.path || t('anonymous'), 1: rss, 2: size });
   }));
   if (Array.isArray(data.errors) && data.errors.length) {
-    container.append(element('p', t('部分详情不可用：{0}', {
-      0: data.errors.join(t('、')),
+    container.append(element('p', t('some_details_are_unavailable', {
+      0: data.errors.join(t('text_5')),
     }), {
       class: 'process-empty',
     }));
   }
   container.append(button(
-    '重新读取',
+    'reload',
     () => loadProcessDetail(process, container),
     'process-detail-button',
   ));
@@ -2845,7 +2902,7 @@ async function loadProcessDetail(process, container) {
     state.performanceProcessDetails[key] = { data };
   } catch (error) {
     if (error.authHandled || error.authObsolete) throw error;
-    state.performanceProcessDetails[key] = { error: error.message || t('网络请求失败') };
+    state.performanceProcessDetails[key] = { error: error.message || t('network_request_failed') };
   }
   const current = document.querySelector(`[data-process-detail="${key}"]`) || initial;
   renderProcessDetail(current, process);
@@ -2956,7 +3013,7 @@ function renderProcessTree(data) {
   if (!data) {
     if (note) {
       note.hidden = false;
-      note.textContent = t('正在读取 OlivOS 进程树…');
+      note.textContent = t('reading_olivos_process_tree');
     }
     if (readout) readout.textContent = '';
     container.replaceChildren();
@@ -2966,8 +3023,8 @@ function renderProcessTree(data) {
     if (note) {
       note.hidden = false;
       note.textContent = data.reason === 'statistics_unavailable'
-        ? t('统计组件暂不可用，无法读取进程树。')
-        : t('OlivOS 进程树暂不可用。');
+        ? t('statistics_are_unavailable_cannot_read_the')
+        : t('olivos_process_tree_is_unavailable');
     }
     if (readout) readout.textContent = '';
     container.replaceChildren();
@@ -2978,7 +3035,7 @@ function renderProcessTree(data) {
     note.textContent = '';
   }
   if (readout) {
-    readout.textContent = t('{0} 个进程 · {1} 个线程 · {2}', {
+    readout.textContent = t('processes_threads', {
       0: formatCount(data.process_count),
       1: formatCount(data.thread_count),
       2: sampledAtText(data.sampled_at),
@@ -2989,7 +3046,7 @@ function renderProcessTree(data) {
     list = element('ul', null, {
       class: 'process-tree-list',
       role: 'group',
-      'aria-label': 'OlivOS 进程与线程树',
+      'aria-label': 'olivos_process_and_thread_tree',
     });
     container.replaceChildren(list);
   }
@@ -3070,8 +3127,8 @@ function showPerformanceStatisticsUnavailable(reason) {
   if (note) {
     note.hidden = false;
     note.textContent = reason === 'statistics_warming_up'
-      ? t('监测组件正在启动，稍后自动重试。')
-      : t('性能与流量统计暂不可用，不影响其他功能。');
+      ? t('monitoring_is_starting_retrying_automatically')
+      : t('performance_and_traffic_statistics_are');
   }
   if (sampled) sampled.textContent = '';
 }
@@ -3118,20 +3175,20 @@ function renderPerformanceStatistics(data) {
   }
   const loadValue = formatLoad(cpu.load_1);
   const loadText = [cpu.load_1, cpu.load_5, cpu.load_15].map(formatLoad).join(' / ');
-  const systemLoad = loadValue === '—' ? '' : t(' · 负载 {0}', { 0: loadValue });
+  const systemLoad = loadValue === '—' ? '' : t('load_2', { 0: loadValue });
   const processCpu = formatCpuCores(process.cpu_percent);
   const swap = memory.swap_percent === null || memory.swap_percent === undefined
     ? '—'
     : formatPercent(memory.swap_percent);
-  const processSummary = t('{0} 进程 · {1} 线程', {
+  const processSummary = t('processes_threads_2', {
     0: formatCount(process.count), 1: formatOptionalCount(process.threads),
   });
   const processScaleItems = [processSummary];
   if (process.handles !== null && process.handles !== undefined) {
-    processScaleItems.push(t('{0} 句柄', { 0: formatCount(process.handles) }));
+    processScaleItems.push(t('handles_2', { 0: formatCount(process.handles) }));
   }
   if (process.num_fds !== null && process.num_fds !== undefined) {
-    processScaleItems.push(t('{0} 文件描述符', { 0: formatCount(process.num_fds) }));
+    processScaleItems.push(t('file_descriptors', { 0: formatCount(process.num_fds) }));
   }
   const processScale = processScaleItems.join(' · ');
   const physicalCount = formatOptionalCount(cpu.physical_count);
@@ -3145,42 +3202,42 @@ function renderPerformanceStatistics(data) {
 
   setPerformanceReadout('performance-overview-readout', overviewSummary || '—');
   setPerformanceReadout('performance-cpu-readout',
-    t('{0} · {1} 逻辑核心 · {2} 物理核心 · {3}{4}', {
+    t('logical_cores_physical_cores', {
       0: formatPercent(cpu.percent), 1: formatCount(cpu.count), 2: physicalCount,
       3: frequency, 4: systemLoad,
     }));
   setPerformanceReadout('performance-memory-readout',
     `${formatPercent(memory.percent)} · ${formatBytes(memory.used)} / ${formatBytes(memory.total)} · Swap ${swap}`);
   setPerformanceReadout('performance-disk-usage-readout',
-    t('{0} · {1} / {2} · {3} 个卷', {
+    t('volumes_3', {
       0: formatPercent(disk.percent), 1: formatBytes(disk.used),
       2: formatBytes(disk.total), 3: formatCount(disk.volume_count),
     }));
   setPerformanceReadout('performance-disk-io-readout',
-    t('读取 {0}（{1}，{2}） · 写入 {3}（{4}，{5}）', {
-      0: formatRate(disk.read_bps), 1: formatOptionalPerSecond(disk.read_iops, '次'),
+    t('read_write_2', {
+      0: formatRate(disk.read_bps), 1: formatOptionalPerSecond(disk.read_iops, 'times'),
       2: formatOptionalLatency(disk.read_latency_ms), 3: formatRate(disk.write_bps),
-      4: formatOptionalPerSecond(disk.write_iops, '次'),
+      4: formatOptionalPerSecond(disk.write_iops, 'times'),
       5: formatOptionalLatency(disk.write_latency_ms),
     }));
   setPerformanceReadout('performance-network-readout',
-    t('下行 {0} · 上行 {1}', {
+    t('down_up', {
       0: formatRate(network.recv_bps), 1: formatRate(network.sent_bps),
     }));
   setPerformanceReadout('performance-load-readout',
-    t('OlivOS 负载 {0} · {1}', { 0: processCpu, 1: processScale }));
+    t('olivos_load_2', { 0: processCpu, 1: processScale }));
   setPerformanceReadout('performance-process-count-readout', processSummary);
   setPerformanceReadout('performance-process-memory-readout',
     `${formatBytes(process.rss)} · ${processScale}`);
   setPerformanceReadout('performance-traffic-readout',
-    t('入站 {0} 条/分钟 · 出站 {1} 条/分钟 · 失败 {2} 条/分钟', {
+    t('inbound_min_outbound_min_failed_min', {
       0: formatCount(traffic.inbound_per_minute),
       1: formatCount(traffic.outbound_per_minute),
       2: formatCount(traffic.failed_per_minute),
     }));
 
   setPerformanceSummary('cpu', formatPercent(cpu.percent));
-  setPerformanceSummary('overview', t('{0} 核 · {1}', {
+  setPerformanceSummary('overview', t('cores', {
     0: formatCount(cpu.count), 1: formatBytes(memory.total),
   }));
   setPerformanceSummary('memory', formatPercent(memory.percent));
@@ -3238,37 +3295,37 @@ function renderPerformanceStatistics(data) {
   setPerformanceStat('disk-percent', formatPercent(disk.percent));
   setPerformanceStat('disk-used', formatBytes(disk.used));
   setPerformanceStat('disk-total', formatBytes(disk.total));
-  setPerformanceStat('disk-volumes', t('{0} 个卷', { 0: formatCount(disk.volume_count) }));
+  setPerformanceStat('disk-volumes', t('volumes_4', { 0: formatCount(disk.volume_count) }));
   setPerformanceStat('disk-read', formatRate(disk.read_bps));
   setPerformanceStat('disk-write', formatRate(disk.write_bps));
-  setPerformanceStat('disk-read-iops', formatOptionalPerSecond(disk.read_iops, '次'));
-  setPerformanceStat('disk-write-iops', formatOptionalPerSecond(disk.write_iops, '次'));
+  setPerformanceStat('disk-read-iops', formatOptionalPerSecond(disk.read_iops, 'times'));
+  setPerformanceStat('disk-write-iops', formatOptionalPerSecond(disk.write_iops, 'times'));
   setPerformanceStat('disk-read-latency', formatOptionalLatency(disk.read_latency_ms));
   setPerformanceStat('disk-write-latency', formatOptionalLatency(disk.write_latency_ms));
   setPerformanceStat('network-recv', formatRate(network.recv_bps));
   setPerformanceStat('network-sent', formatRate(network.sent_bps));
   setPerformanceStat('network-packets-recv',
-    t('{0} 个/秒', { 0: formatCount(network.packets_recv_per_second) }));
+    t('s_2', { 0: formatCount(network.packets_recv_per_second) }));
   setPerformanceStat('network-packets-sent',
-    t('{0} 个/秒', { 0: formatCount(network.packets_sent_per_second) }));
+    t('s_2', { 0: formatCount(network.packets_sent_per_second) }));
   setPerformanceStat('network-errors',
-    t('收 {0} / 发 {1}', {
+    t('in_out', {
       0: formatOptionalPerSecond(network.errin_per_second),
       1: formatOptionalPerSecond(network.errout_per_second),
     }));
   setPerformanceStat('network-drops',
-    t('收 {0} / 发 {1}', {
+    t('in_out', {
       0: formatOptionalPerSecond(network.dropin_per_second),
       1: formatOptionalPerSecond(network.dropout_per_second),
     }));
   setPerformanceStat('network-connections', formatOptionalCount(network.connection_count));
   setPerformanceStat('network-tcp-states', tcpStatesText(network.tcp_states));
-  setPerformanceStat('traffic-in', t('{0} 条/分钟', { 0: formatCount(traffic.inbound_per_minute) }));
-  setPerformanceStat('traffic-out', t('{0} 条/分钟', { 0: formatCount(traffic.outbound_per_minute) }));
+  setPerformanceStat('traffic-in', t('min_2', { 0: formatCount(traffic.inbound_per_minute) }));
+  setPerformanceStat('traffic-out', t('min_2', { 0: formatCount(traffic.outbound_per_minute) }));
   setPerformanceStat('traffic-in-total', formatCount(traffic.inbound_total));
   setPerformanceStat('traffic-out-total', formatCount(traffic.outbound_total));
-  setPerformanceStat('traffic-events', t('{0} 条/分钟', { 0: formatCount(traffic.event_per_minute) }));
-  setPerformanceStat('traffic-failed', t('{0} 条/分钟', { 0: formatCount(traffic.failed_per_minute) }));
+  setPerformanceStat('traffic-events', t('min_2', { 0: formatCount(traffic.event_per_minute) }));
+  setPerformanceStat('traffic-failed', t('min_2', { 0: formatCount(traffic.failed_per_minute) }));
   setPerformanceStat('traffic-failed-rate', formatPercent(failedRate));
   setPerformanceStat('traffic-failed-total', formatCount(traffic.failed_total));
 
@@ -3298,88 +3355,88 @@ function renderPerformanceStatistics(data) {
 
   renderTrend($('performance-cpu-chart'), [
     {
-      className: 'chart-series-cpu', legendClass: 'legend-cpu', label: 'CPU 使用率',
+      className: 'chart-series-cpu', legendClass: 'legend-cpu', label: 'cpu_usage',
       formatValue: formatPercent, values: history.cpu_percent || [], percentage: true,
     },
     {
-      className: 'chart-series-machine-load', legendClass: 'legend-machine-load', label: '负载',
+      className: 'chart-series-machine-load', legendClass: 'legend-machine-load', label: 'load',
       formatValue: formatLoad, values: history.load_1 || [],
     },
   ], null, history.capacity, { timestamps, includeDate });
   renderTrend($('performance-memory-chart'), [
     {
-      className: 'chart-series-memory', legendClass: 'legend-memory', label: '内存使用率',
+      className: 'chart-series-memory', legendClass: 'legend-memory', label: 'memory_usage',
       formatValue: formatPercent, values: history.memory_percent || [], percentage: true,
     },
     {
-      className: 'chart-series-swap', legendClass: 'legend-swap', label: 'Swap 使用率',
+      className: 'chart-series-swap', legendClass: 'legend-swap', label: 'swap_usage',
       formatValue: formatPercent, values: history.swap_percent || [], percentage: true,
     },
     {
-      className: 'chart-series-swap-in', legendClass: 'legend-swap-in', label: '换入',
+      className: 'chart-series-swap-in', legendClass: 'legend-swap-in', label: 'swap_in',
       formatValue: formatRate, values: history.swap_in_bps || [],
     },
     {
-      className: 'chart-series-swap-out', legendClass: 'legend-swap-out', label: '换出',
+      className: 'chart-series-swap-out', legendClass: 'legend-swap-out', label: 'swap_out',
       formatValue: formatRate, values: history.swap_out_bps || [],
     },
   ], null, history.capacity, { timestamps, includeDate, scale: 'log' });
   renderTrend($('performance-disk-usage-chart'), [
     {
-      className: 'chart-series-disk', legendClass: 'legend-disk', label: '磁盘占用率',
+      className: 'chart-series-disk', legendClass: 'legend-disk', label: 'disk_usage',
       formatValue: formatPercent, values: history.disk_percent || [], percentage: true,
     },
   ], 100, history.capacity, { timestamps, includeDate });
   renderTrend($('performance-disk-io-chart'), [
     {
-      className: 'chart-series-disk-read', legendClass: 'legend-disk-read', label: '读取',
+      className: 'chart-series-disk-read', legendClass: 'legend-disk-read', label: 'read',
       formatValue: formatRate, values: history.disk_read_bps || [],
     },
     {
-      className: 'chart-series-disk-write', legendClass: 'legend-disk-write', label: '写入',
+      className: 'chart-series-disk-write', legendClass: 'legend-disk-write', label: 'write',
       formatValue: formatRate, values: history.disk_write_bps || [],
     },
   ], null, history.capacity, { timestamps, includeDate, scale: 'log' });
   renderTrend($('performance-network-chart'), [
     {
-      className: 'chart-series-network-down', legendClass: 'legend-network-down', label: '网络下行',
+      className: 'chart-series-network-down', legendClass: 'legend-network-down', label: 'network_downlink',
       formatValue: formatRate, values: history.network_recv_bps || [],
     },
     {
-      className: 'chart-series-network-up', legendClass: 'legend-network-up', label: '网络上行',
+      className: 'chart-series-network-up', legendClass: 'legend-network-up', label: 'network_uplink',
       formatValue: formatRate, values: history.network_sent_bps || [],
     },
   ], null, history.capacity, { timestamps, includeDate, scale: 'log' });
   renderTrend($('performance-load-chart'), [
     {
-      className: 'chart-series-load', legendClass: 'legend-load', label: 'OlivOS 负载',
+      className: 'chart-series-load', legendClass: 'legend-load', label: 'olivos_load',
       formatValue: formatCpuCores, values: history.process_cpu_percent || [],
     },
   ], null, history.capacity, { timestamps, includeDate });
   renderTrend($('performance-process-count-chart'), [
     {
-      className: 'chart-series-process-count', legendClass: 'legend-process-count', label: '进程数',
+      className: 'chart-series-process-count', legendClass: 'legend-process-count', label: 'process_count',
       formatValue: formatCount, values: history.process_count || [],
     },
     {
       className: 'chart-series-process-thread-count', legendClass: 'legend-process-thread-count',
-      label: '线程数', formatValue: formatCount, values: history.process_threads || [],
+      label: 'thread_count', formatValue: formatCount, values: history.process_threads || [],
     },
   ], null, history.capacity, { timestamps, includeDate });
   renderTrend($('performance-process-memory-chart'), [
     {
       className: 'chart-series-process-memory', legendClass: 'legend-process-memory',
-      label: 'OlivOS 进程内存', formatValue: formatBytes, values: history.process_rss || [],
+      label: 'olivos_process_memory', formatValue: formatBytes, values: history.process_rss || [],
     },
   ], null, history.capacity, { timestamps, includeDate });
   renderTrend($('performance-traffic-chart'), [
     {
-      className: 'chart-series-inbound', legendClass: 'legend-inbound', label: '入站',
+      className: 'chart-series-inbound', legendClass: 'legend-inbound', label: 'inbound',
       formatValue: trafficFormatValue, zeroPadding: true,
       values: trafficBucketValues(traffic, 'inbound', trafficHistory),
     },
     {
-      className: 'chart-series-outbound', legendClass: 'legend-outbound', label: '出站',
+      className: 'chart-series-outbound', legendClass: 'legend-outbound', label: 'outbound',
       formatValue: trafficFormatValue, zeroPadding: true,
       values: trafficBucketValues(traffic, 'outbound', trafficHistory),
     },
@@ -3389,7 +3446,7 @@ function renderPerformanceStatistics(data) {
   });
   renderTrend($('performance-failure-chart'), [
     {
-      className: 'chart-series-failed', legendClass: 'legend-failed', label: '失败事件',
+      className: 'chart-series-failed', legendClass: 'legend-failed', label: 'failures',
       formatValue: trafficFormatValue, zeroPadding: true,
       values: trafficBucketValues(traffic, 'failed', trafficHistory),
     },
@@ -3406,7 +3463,7 @@ function uptimeText(milliseconds) {
   const minutes = Math.floor(total / 60) % 60;
   const seconds = total % 60;
   const pad = (value) => String(value).padStart(2, '0');
-  return t('运行时长：{0} 天 {1} 时 {2} 分 {3} 秒', {
+  return t('uptime_d_h_min_s', {
     0: days, 1: pad(hours), 2: pad(minutes), 3: pad(seconds),
   });
 }
@@ -3482,7 +3539,10 @@ async function refreshStatus() {
   state.instance = status.instance || null;
   restoreUpdate(state.instance?.update);
   syncRestartButton();
-  if (state.instance?.operation) handleUpdateLifecycle(state.instance.operation);
+  if (state.instance?.operation) {
+    handleUpdateLifecycle(state.instance.operation);
+    handleRestartLifecycle(state.instance.operation);
+  }
   if (!state.token) return;
   if (Number.isInteger(status.plugin_page_cache)) {
     state.frameCacheLimit = Math.max(1, status.plugin_page_cache);
@@ -3492,9 +3552,9 @@ async function refreshStatus() {
   cards.replaceChildren();
   cards.append(versionCard(status));
   for (const [label, value] of [
-    ['账号', status.accounts],
-    ['启用', status.enabled],
-    ['在线', status.online],
+    ['accounts', status.accounts],
+    ['enabled_3', status.enabled],
+    ['online', status.online],
   ]) {
     const card = element('div', null, { class: 'panel card' });
     card.append(element('span', label), rawElement('strong', value));
@@ -3503,7 +3563,7 @@ async function refreshStatus() {
   applyUptimeStatus(status, startedAt, receivedAt);
   updateUptime(receivedAt);
   $('online-note').textContent = status.unknown
-    ? t('{0} 个启用账号尚无可用的连接状态：', { 0: status.unknown })
+    ? t('enabled_accounts_have_no_connection_status', { 0: status.unknown })
     : '';
   $('unknown-status').hidden = !status.unknown;
   $('unknown-accounts').replaceChildren();
@@ -3592,7 +3652,7 @@ function updateAccountCategories() {
   if (categories.length + 1 === select.options.length &&
       categories.every((value, index) => value === select.options[index + 1].value)) return;
   if (selectMenuState.select === select) closeSelectMenu(true);
-  select.replaceChildren(new Option(t('全部分类'), ''), ...categories.map((value) => new Option(value, value)));
+  select.replaceChildren(new Option(t('all_categories'), ''), ...categories.map((value) => new Option(value, value)));
   select.value = state.accountCategory;
 }
 
@@ -3625,7 +3685,7 @@ function openAccountDeletion(account) {
   if (dialog.open) return;
   const scroll = accountScrollContainer();
   accountDeleteRequest = { account, scroll, top: scroll.scrollTop, left: scroll.scrollLeft };
-  $('account-delete-message').textContent = t('删除账号 {0}？保存并应用后生效。', { 0: account.id });
+  $('account-delete-message').textContent = t('delete_account_this_takes_effect_after_save_and', { 0: account.id });
   dialog.showModal();
   // 不依赖手机系统确认框恢复页面视口，也不让弹窗聚焦移动下面的列表。
   scroll.scrollTop = accountDeleteRequest.top;
@@ -3677,7 +3737,7 @@ function syncAccountsDirtyBar() {
   if (!bar) return;
   bar.hidden = !(state.dirty && state.page === 'accounts');
   const text = $('accounts-dirty-bar-text');
-  if (text) text.textContent = t('有未应用的修改');
+  if (text) text.textContent = t('unsaved_changes');
 }
 
 function setAccountSelection(rowId, selected, card = null) {
@@ -3699,8 +3759,8 @@ function updateAccountSelection(entries) {
   }
   const copy = $('export-accounts-copy');
   copy.textContent = count
-    ? t('复制所选 ({0})', { 0: count })
-    : t('复制所选');
+    ? t('copy_selected_2', { 0: count })
+    : t('copy_selected');
   copy.disabled = $('export-accounts-menu-toggle').disabled = count === 0;
   if (!count && activeSplitMenu?.id === 'account-export-split') closeSplitMenu();
 }
@@ -3713,7 +3773,7 @@ function dirty() {
   state.dirty = true;
   state.accountEditGeneration += 1;
   finishAccountDrag(false, false);
-  $('accounts-dirty').textContent = t('有未应用的修改');
+  $('accounts-dirty').textContent = t('unsaved_changes');
   syncAccountsDirtyBar();
 }
 function setAccountOperation(busy) {
@@ -3824,7 +3884,7 @@ function renderAccounts() {
   const savedByHash = new Map(state.savedAccounts.map((row) => [row.hash, row]));
   rows.replaceChildren();
   if (!entries.length) {
-    rows.append(element('div', filtering ? '没有符合条件的账号。' : '暂无账号，请新增账号。', {
+    rows.append(element('div', filtering ? 'no_matching_accounts' : 'no_accounts_yet_add_one', {
       class: 'account-empty',
     }));
   }
@@ -3842,21 +3902,21 @@ function renderAccounts() {
     let statusText;
     if (!account.enable) {
       statusKey = 'disabled';
-      statusText = t('已停用');
+      statusText = t('disabled');
     } else if (!sameIdentity) {
       statusKey = 'pending';
-      statusText = t('待应用');
+      statusText = t('pending_apply');
     } else {
       const connection = state.accountConnections[account.hash];
       if (connection === 'online') {
         statusKey = 'online';
-        statusText = t('在线');
+        statusText = t('online');
       } else if (connection === 'offline') {
         statusKey = 'offline';
-        statusText = t('离线');
+        statusText = t('offline');
       } else {
         statusKey = 'unknown';
-        statusText = t('状态未知');
+        statusText = t('unknown_status');
       }
     }
     const isDirty = isAccountDirty(account, index);
@@ -3877,8 +3937,8 @@ function renderAccounts() {
     const head = element('div', null, { class: 'account-card-head' });
     const controls = element('div', null, { class: 'account-row-controls' });
     const handle = element('button', '⠿', {
-      type: 'button', class: 'account-drag-handle', 'aria-label': t('调整账号 {0} 的顺序', { 0: account.id }),
-      title: t(filtering ? '筛选时不能调整顺序' : '拖动调整顺序，或按方向键上移 / 下移'),
+      type: 'button', class: 'account-drag-handle', 'aria-label': t('reorder_account', { 0: account.id }),
+      title: t(filtering ? 'order_cannot_be_changed_while_filtering' : 'drag_to_reorder_or_press_the_arrow_keys_to_move'),
     });
     handle.disabled = filtering;
     handle.onpointerdown = (event) => startAccountDrag(event, index);
@@ -3895,7 +3955,7 @@ function renderAccounts() {
       }
     };
     const select = element('input', null, {
-      type: 'checkbox', class: 'account-select', 'aria-label': t('选择账号 {0}', { 0: account.id }),
+      type: 'checkbox', class: 'account-select', 'aria-label': t('select_account', { 0: account.id }),
     });
     select.checked = state.selectedAccounts.has(rowId);
     select.onchange = () => {
@@ -3905,7 +3965,7 @@ function renderAccounts() {
     controls.append(handle, select);
 
     const preset = presetFor(account);
-    const typeLabel = presetLabel(preset) || state.schema?.custom_label || t('自定义');
+    const typeLabel = presetLabel(preset) || state.schema?.custom_label || t('custom');
     const identity = element('div', null, { class: 'account-card-identity' });
     const titleRow = element('div', null, { class: 'account-card-title-row' });
     if (nickname) {
@@ -3923,7 +3983,7 @@ function renderAccounts() {
     );
     titleRow.append(statusBadge);
     if (isDirty) {
-      titleRow.append(element('span', '未保存', { class: 'account-draft-badge' }));
+      titleRow.append(element('span', 'unsaved', { class: 'account-draft-badge' }));
     }
     const subtitle = rawElement(
       'div',
@@ -3936,7 +3996,7 @@ function renderAccounts() {
       type: 'checkbox',
       class: 'switch',
       role: 'switch',
-      'aria-label': t('启用账号 {0}', { 0: account.id }),
+      'aria-label': t('enable_account', { 0: account.id }),
     });
     enabled.checked = Boolean(account.enable);
     enabled.onchange = () => {
@@ -3948,26 +4008,26 @@ function renderAccounts() {
 
     const regions = element('div', null, { class: 'card-regions' });
     const typeNodes = [rawElement('span', typeLabel)];
-    if (account.debug) typeNodes.push(element('span', '调试', { class: 'account-inline-tag' }));
+    if (account.debug) typeNodes.push(element('span', 'debug', { class: 'account-inline-tag' }));
     const host = String(account.server?.host ?? '').trim();
     const port = String(account.server?.port ?? '').trim();
     const endpoint = host && port ? `${host}:${port}` : host ? host : port ? `:${port}` : '';
     const connNodes = [rawElement('span', account.server?.type || '—')];
-    if (account.server?.auto) connNodes.push(element('span', '自动配置', { class: 'account-inline-tag' }));
+    if (account.server?.auto) connNodes.push(element('span', 'auto_config', { class: 'account-inline-tag' }));
     if (endpoint) connNodes.push(rawElement('span', endpoint, { class: 'region-sub mono' }));
     regions.append(
-      cardRegion('账号类型', typeNodes),
-      cardRegion('平台', account.platform_type || '—'),
-      cardRegion('SDK / 协议', `${account.sdk_type} / ${account.model_type}`, 'mono'),
-      cardRegion('连接配置', connNodes),
+      cardRegion('account_type', typeNodes),
+      cardRegion('platform', account.platform_type || '—'),
+      cardRegion('sdk_protocol', `${account.sdk_type} / ${account.model_type}`, 'mono'),
+      cardRegion('connection_configuration', connNodes),
     );
 
     const actions = element('div', null, { class: 'actions account-card-actions' });
     actions.append(
-      button('查看', () => viewAccount(index)),
-      button('编辑', () => editAccount(index)),
-      button('复制', () => copyAccounts([account])),
-      button('删除', () => openAccountDeletion(account), 'danger'),
+      button('view', () => viewAccount(index)),
+      button('edit', () => editAccount(index)),
+      button('copy', () => copyAccounts([account])),
+      button('delete_2', () => openAccountDeletion(account), 'danger'),
     );
     card.append(head, regions, actions);
     card.ondblclick = (ev) => {
@@ -4319,7 +4379,7 @@ async function copyAccounts(accounts) {
     }
   }
   if (auth === state.authGeneration) {
-    notify(t('已复制 {0} 个账号。', { 0: accounts.length }), { kind: 'success', page: sourcePage });
+    notify(t('copied_accounts', { 0: accounts.length }), { kind: 'success', page: sourcePage });
   }
 }
 
@@ -4373,12 +4433,12 @@ function accountImportDiff(old, account) {
     return Object.fromEntries(Object.keys(field).sort().map((key) => [key, field[key]]));
   });
   const changed = [
-    ['model_type', '型号'], ['password', '密码'], ['server', '连接配置'],
-    ['extends', '扩展配置'], ['enable', '启用状态'], ['debug', '调试模式'],
+    ['model_type', 'model'], ['password', 'password'], ['server', 'connection_configuration'],
+    ['extends', 'extended_configuration'], ['enable', 'enabled'], ['debug', 'debug_mode'],
   ].filter(([key]) => ordered(local[key]) !== ordered(account[key])).map(([, label]) => t(label));
   return changed.length
-    ? t('将替换：{0}', { 0: changed.join(t('、')) })
-    : t('配置相同');
+    ? t('will_replace', { 0: changed.join(t('text_5')) })
+    : t('configuration_unchanged');
 }
 
 function accountImportMessage(text, focusSource = false) {
@@ -4400,7 +4460,7 @@ function updateAccountImportConfirm() {
     else added++;
   }
   const confirm = $('account-import-confirm');
-  confirm.textContent = t('确认导入（新增 {0}，覆盖 {1}）', { 0: added, 1: overwritten });
+  confirm.textContent = t('confirm_import_new_overwritten', { 0: added, 1: overwritten });
   confirm.disabled = added + overwritten === 0;
 }
 
@@ -4417,7 +4477,7 @@ function openAccountImport() {
   clearAccountImportPreview();
   $('account-import-text').value = '';
   $('account-import-source').open = false;
-  accountImportMessage('正在读取账号…');
+  accountImportMessage('reading_accounts');
   if (!dialog.open) dialog.showModal();
   return accountImport;
 }
@@ -4455,16 +4515,16 @@ function renderAccountImportPreview(session, matches) {
     };
     title.append(
       select,
-      element('span', !account ? '无效' : entry.old ? '重复（覆盖）' : '新增', { class: 'account-import-badge' }),
-      element('strong', t('账号 {0}', { 0: display('id') })),
+      element('span', !account ? 'invalid' : entry.old ? 'duplicate_overwrite' : 'new', { class: 'account-import-badge' }),
+      element('strong', t('account', { 0: display('id') })),
     );
     item.append(title, rawElement('p', `${display('platform_type')} / ${display('sdk_type')} / ${display('model_type')}`));
     if (error || entry.old) item.append(rawElement('p', error || accountImportDiff(entry.old, account)));
     list.append(item);
   }
-  const merged = session.duplicates ? t(' / 已合并批内重复 {0} 条', { 0: session.duplicates }) : '';
+  const merged = session.duplicates ? t('merged_duplicates_in_this_batch', { 0: session.duplicates }) : '';
   $('account-import-counts').textContent = t(
-    '总数 {0} / 新增 {1} / 重复 {2} / 无效 {3}{4}',
+    'total_new_duplicate_invalid',
     { 0: session.items.length + session.duplicates, 1: added, 2: duplicates, 3: invalid, 4: merged },
   );
   $('account-import-summary').hidden = false;
@@ -4478,17 +4538,17 @@ async function previewAccountImport(session, text) {
   clearAccountImportPreview();
   const jsonText = text.trim();
   if (new Blob([jsonText]).size > ACCOUNT_IMPORT_MAX_BYTES) {
-    accountImportMessage('导入内容超过 1 MB，请拆分后再导入。', true);
+    accountImportMessage('the_import_exceeds_1_mb_split_it_before', true);
     return;
   }
   let payload;
   try {
     payload = JSON.parse(jsonText);
   } catch {
-    accountImportMessage('内容不是有效的 JSON。请粘贴账号 JSON 后点击「解析 JSON」。', true);
+    accountImportMessage('the_content_is_not_valid_json_paste_the_account', true);
     return;
   }
-  accountImportMessage('正在校验账号…');
+  accountImportMessage('validating_accounts');
   try {
     // 原样提交，避免浏览器重新序列化时把长数字账号 ID 四舍五入。
     const preview = await api('/api/accounts/import/preview', { method: 'POST', jsonText });
@@ -4502,10 +4562,10 @@ async function previewAccountImport(session, text) {
     }));
     renderAccountImportPreview(session, accountImportMatches());
     const valid = session.items.some((item) => item.checked);
-    accountImportMessage(valid ? '' : '没有可导入的账号。可修正 JSON 后重新解析。', !valid);
+    accountImportMessage(valid ? '' : 'no_importable_accounts_fix_the_json_and_parse', !valid);
   } catch (error) {
     if (accountImportCurrent(session, request) && !error.authHandled && !error.authObsolete) {
-      accountImportMessage(t('{0}。可粘贴账号 JSON 后点击「解析 JSON」。', { 0: error.message }), true);
+      accountImportMessage(t('paste_the_account_json_and_click_parse_json', { 0: error.message }), true);
     }
   }
 }
@@ -4518,7 +4578,7 @@ async function importAccountsFromClipboard() {
     text = await navigator.clipboard.readText();
   } catch {
     if (accountImportCurrent(session, 0)) {
-      accountImportMessage('无法读取剪贴板，请手动粘贴账号 JSON 后点击「解析 JSON」。', true);
+      accountImportMessage('unable_to_read_the_clipboard_paste_the_account', true);
     }
     return;
   }
@@ -4534,14 +4594,14 @@ async function importAccountsFromFile(event) {
   if (!file) return;
   const session = openAccountImport();
   if (file.size > ACCOUNT_IMPORT_MAX_BYTES) {
-    accountImportMessage('JSON 文件超过 1 MB，请拆分文件后再导入。', true);
+    accountImportMessage('the_json_file_exceeds_1_mb_split_it_before', true);
     return;
   }
   let text;
   try {
     text = await file.text();
   } catch {
-    if (accountImportCurrent(session, 0)) accountImportMessage('无法读取 JSON 文件。', true);
+    if (accountImportCurrent(session, 0)) accountImportMessage('unable_to_read_the_json_file', true);
     return;
   }
   if (!accountImportCurrent(session, 0)) return;
@@ -4564,7 +4624,7 @@ function confirmAccountImport() {
   const matches = accountImportMatches();
   if (session.items.some((entry) => entry.old !== matches.get(entry.identity)?.row)) {
     renderAccountImportPreview(session, matches);
-    accountImportMessage('账号列表已更新，请重新核对导入预览。');
+    accountImportMessage('the_account_list_changed_review_the_import');
     return;
   }
   let imported = 0;
@@ -4587,7 +4647,7 @@ function confirmAccountImport() {
   dirty();
   renderAccounts();
   $('account-import-dialog').close();
-  notify(t('已将 {0} 个账号导入草稿。', { 0: imported }), { kind: 'success' });
+  notify(t('imported_accounts_into_the_draft', { 0: imported }), { kind: 'success' });
 }
 
 async function viewAccount(index) {
@@ -4606,33 +4666,33 @@ async function viewAccount(index) {
   const details = $('account-details');
   details.replaceChildren();
   for (const [label, value] of [
-    ['账号 ID', account.id],
-    ['账号类型', presetLabel(presetFor(account)) || state.schema.custom_label || '自定义'],
-    ['启用状态', account.enable ? '已启用' : '已停用'],
-    ['连接状态', sameIdentity ? '正在读取…' : '待应用'],
-    ['平台', account.platform_type],
+    ['account_id', account.id],
+    ['account_type', presetLabel(presetFor(account)) || state.schema.custom_label || 'custom'],
+    ['enabled', account.enable ? 'enabled_2' : 'disabled'],
+    ['connection', sameIdentity ? 'reading' : 'pending_apply'],
+    ['platform', account.platform_type],
     ['SDK', account.sdk_type],
-    ['型号', account.model_type],
-    ['连接类型', account.server?.type || '—'],
-    ...(endpoint ? [['连接地址', endpoint]] : []),
-    ['自动配置服务器', account.server?.auto ? '是' : '否'],
-    ['调试模式', account.debug ? '开启' : '调试关闭'],
-    ['bot_hash', sameIdentity ? account.hash : '保存并应用后生成'],
+    ['model', account.model_type],
+    ['connection_type', account.server?.type || '—'],
+    ...(endpoint ? [['connection_address', endpoint]] : []),
+    ['auto_configure_server', account.server?.auto ? 'yes' : 'no'],
+    ['debug_mode', account.debug ? 'on' : 'off'],
+    ['bot_hash', sameIdentity ? account.hash : 'generated_after_save_and_apply'],
   ]) {
     const valueNode = element('dd');
-    const translatedValue = ['启用状态', '连接状态', '自动配置服务器', '调试模式', 'bot_hash']
+    const translatedValue = ['enabled', 'connection', 'auto_configure_server', 'debug_mode', 'bot_hash']
       .includes(label);
-    if ((label === 'bot_hash' && sameIdentity) || label === '连接地址') {
+    if ((label === 'bot_hash' && sameIdentity) || label === 'connection_address') {
       valueNode.append(rawElement('code', value));
     } else {
       valueNode.textContent = translatedValue ? t(value) : value;
     }
-    if (label === '连接状态') {
+    if (label === 'connection') {
       valueNode.id = 'account-connection';
       valueNode.setAttribute('role', 'status');
     }
     const item = element('div', null, {
-      class: label === 'bot_hash' || label === '连接地址' ? 'account-detail-item wide' : 'account-detail-item',
+      class: label === 'bot_hash' || label === 'connection_address' ? 'account-detail-item wide' : 'account-detail-item',
     });
     item.append(element('dt', window.OlivOSI18N?.t(label) || label), valueNode);
     details.append(item);
@@ -4650,14 +4710,14 @@ async function viewAccount(index) {
       const status = await api('/api/status');
       if (!currentRequest()) return;
       connection.textContent = t({
-        online: '在线',
-        offline: '离线',
-        unknown: '状态未知',
-        disabled: '未启用',
-      }[status.account_connections?.[account.hash]] || '状态未知');
+        online: 'online',
+        offline: 'offline',
+        unknown: 'unknown_status',
+        disabled: 'not_enabled',
+      }[status.account_connections?.[account.hash]] || 'unknown_status');
     } catch (error) {
       if (!currentRequest()) return;
-      connection.textContent = t('读取失败');
+      connection.textContent = t('read_failed');
       throw error;
     }
   }
@@ -4691,15 +4751,15 @@ function selectMenuLabel(select) {
   const aria = select.getAttribute('aria-label');
   if (aria) return aria;
   const label = select.labels && select.labels[0];
-  if (!label) return t('选项');
+  if (!label) return t('options_2');
   const localized = label.querySelector('[data-i18n]');
-  if (localized) return localized.textContent.trim() || t('选项');
+  if (localized) return localized.textContent.trim() || t('options_2');
   const text = Array.from(label.childNodes)
     .filter((node) => node.nodeType === Node.TEXT_NODE)
     .map((node) => node.textContent)
     .join(' ')
     .trim();
-  return text || t('选项');
+  return text || t('options_2');
 }
 
 function selectMenuHost(select) {
@@ -4752,7 +4812,7 @@ function appendSelectMenuItem(menu, items, option, index, groupDisabled) {
     'aria-selected': String(option.selected),
     'aria-disabled': String(disabled),
   });
-  item.append(element('span', option.textContent.trim() || option.value || '（空白选项）', {
+  item.append(element('span', option.textContent.trim() || option.value || 'blank_option', {
     class: 'select-menu-option-label',
   }));
   if (option.dataset.detail) {
@@ -4786,12 +4846,12 @@ function openSelectMenu(select) {
     menu.classList.add('select-menu-searchable');
     search = element('input', null, {
       type: 'search', role: 'combobox', autocomplete: 'off',
-      placeholder: '搜索城市或时区编号', 'aria-label': '搜索时区',
+      placeholder: 'search_city_or_timezone_id', 'aria-label': 'search_timezones',
       'aria-autocomplete': 'list', 'aria-expanded': 'true', 'aria-controls': id,
     });
     search.addEventListener('input', filterSelectMenu);
     search.addEventListener('keydown', handleSelectSearchKeydown);
-    menu.append(search, list, element('p', '未找到匹配的时区。', { class: 'select-menu-empty', hidden: '' }));
+    menu.append(search, list, element('p', 'no_matching_timezone_found', { class: 'select-menu-empty', hidden: '' }));
   }
   const items = [];
   let optionIndex = 0;
@@ -5165,16 +5225,16 @@ function editAccount(index) {
   (row.extends['qsign-server'] || []).forEach((item, i) => {
     item._source_index = i;
   });
-  $('account-title').textContent = t(index === null ? '新增账号' : '编辑账号');
+  $('account-title').textContent = t(index === null ? 'new_account' : 'edit_account');
   $('account-error').textContent = '';
   $('account-status').textContent = '';
   options(
     $('account-preset'),
     [
       ...state.schema.presets.map((p) => ({ value: p.title, label: p.label || p.title })),
-      { value: '自定义', label: state.schema.custom_label || '自定义' },
+      { value: 'custom', label: state.schema.custom_label || 'custom' },
     ],
-    presetFor(row)?.title || '自定义',
+    presetFor(row)?.title || 'custom',
   );
   options($('account-server-type'), state.schema.server_types, row.server.type);
   $('account-auto').checked = row.server.auto;
@@ -5208,7 +5268,7 @@ function collectFields() {
   row.debug = $('account-debug').checked;
   const extra = JSON.parse($('account-extends').value || '{}');
   if (!extra || typeof extra !== 'object' || Array.isArray(extra))
-    throw new Error(t('extends 必须是 JSON 对象'));
+    throw new Error(t('extends_must_be_a_json_object'));
   row.extends = { ...row.extends, ...extra };
   document.querySelectorAll('#account-form [data-extend]').forEach((input) => {
     row.extends[input.dataset.extend] = input.value;
@@ -5273,14 +5333,14 @@ function addSecretToggle(input) {
     const visible = input.type === 'password';
     input.type = visible ? 'text' : 'password';
     eye.replaceChildren(outline, visible ? slash : pupil);
-    const action = t(visible ? '隐藏内容' : '显示内容');
+    const action = t(visible ? 'hide_content' : 'show_content');
     toggle.setAttribute('aria-label', action);
     toggle.title = action;
   });
   toggle.className = 'secret-toggle';
   toggle.append(eye);
-  toggle.setAttribute('aria-label', t('显示内容'));
-  toggle.title = t('显示内容');
+  toggle.setAttribute('aria-label', t('show_content'));
+  toggle.title = t('show_content');
   wrapper.append(input, toggle);
 }
 
@@ -5335,7 +5395,7 @@ function renderQsign() {
       'data-source': entry._source_index ?? -1,
     });
     for (const [key, title] of [
-      ['addr', '地址'],
+      ['addr', 'address'],
       ['key', 'KEY'],
     ]) {
       const label = element('label', title);
@@ -5350,7 +5410,7 @@ function renderQsign() {
       row.append(label);
     }
     row.append(
-      button('移除', () => {
+      button('remove', () => {
         collectFields();
         state.draft.extends['qsign-server'].splice(index, 1);
         renderQsign();
@@ -5367,7 +5427,7 @@ async function refreshWebhook() {
   const data = await api(`/api/accounts/webhook?id=${encodeURIComponent(accountId)}`);
   if (generation !== webhookGeneration) return;
   $('webhook-url').value = data.url;
-  $('webhook-cert').textContent = t('请将证书放到 {0}/{1}/', {
+  $('webhook-cert').textContent = t('place_the_certificate_in', {
     0: data.certdir, 1: accountId || '{AppID}',
   });
 }
@@ -5378,9 +5438,9 @@ async function copyWebhook() {
     await navigator.clipboard.writeText($('webhook-url').value);
   } catch {
     $('webhook-url').select();
-    if (!document.execCommand('copy')) throw new Error(t('复制失败，请手动复制回调地址'));
+    if (!document.execCommand('copy')) throw new Error(t('copy_failed_copy_the_callback_url_manually'));
   }
-  notify(t('回调地址已复制'), { kind: 'success', page: sourcePage });
+  notify(t('callback_url_copied'), { kind: 'success', page: sourcePage });
 }
 async function createScannedAccount(credentials, options = {}) {
   const sourcePage = state.page;
@@ -5395,7 +5455,7 @@ async function createScannedAccount(credentials, options = {}) {
     if (existing) {
       const confirmed = options.confirmDuplicate
         ? await options.confirmDuplicate(app_id)
-        : confirm(t('账号 {0} 已存在。仅更新 AppSecret 并保存？', { 0: app_id }));
+        : confirm(t('account_already_exists_update_only_the', { 0: app_id }));
       if (!confirmed) {
         skippedIds.push(app_id);
         continue;
@@ -5412,8 +5472,8 @@ async function createScannedAccount(credentials, options = {}) {
   options.beforeSave?.();
   if (!addedIds.length && !updatedIds.length) {
     if (skippedIds.length) {
-      notify(t('账号 {0} 已存在，未更新原有配置。', {
-        0: skippedIds.join(t('、')),
+      notify(t('account_already_exists_existing_configuration', {
+        0: skippedIds.join(t('text_5')),
       }), { reveal: true, kind: 'warning', page: sourcePage });
     }
     return;
@@ -5424,13 +5484,13 @@ async function createScannedAccount(credentials, options = {}) {
   if (!saved) return;
   const parts = [];
   if (addedIds.length) {
-    parts.push(t('已添加并启用 QQ 官方账号 {0}', { 0: addedIds.join(t('、')) }));
+    parts.push(t('added_and_enabled_qq_official_account', { 0: addedIds.join(t('text_5')) }));
   }
   if (updatedIds.length) {
-    parts.push(t('已更新账号 {0} 的 AppSecret 并保存', { 0: updatedIds.join(t('、')) }));
+    parts.push(t('updated_and_saved_appsecret_for_account', { 0: updatedIds.join(t('text_5')) }));
   }
-  if (skippedIds.length) parts.push(t('已跳过 {0}', { 0: skippedIds.join(t('、')) }));
-  notify(t('{0}，连接配置正在热更新。', { 0: parts.join(t('，')) }), {
+  if (skippedIds.length) parts.push(t('skipped', { 0: skippedIds.join(t('text_5')) }));
+  notify(t('connection_settings_are_updating_live', { 0: parts.join(t('text_7')) }), {
     reveal: true,
     kind: 'success',
     page: sourcePage,
@@ -5446,34 +5506,34 @@ function fillScannedAccount(credentials) {
   form.querySelector('[data-field="id"]').value = state.draft.id = app_id;
   form.querySelector('[data-field="server.access_token"]').value = state.draft.server.access_token = app_secret;
   const multipleHint = extraIds.length
-    ? t(' 扫码返回了多个机器人，仅填入 {0}；其余账号（{1}）请使用「QQ 官方扫码创建」。', {
-      0: app_id, 1: extraIds.join(t('、')),
+    ? t('the_scan_returned_multiple_bots_only_was_filled', {
+      0: app_id, 1: extraIds.join(t('text_5')),
     })
     : '';
   const showFilled = (instruction) => {
     $('account-error').textContent = '';
-    $('account-status').textContent = t('已填入凭据，{0}后点击「确定」。{1}', {
+    $('account-status').textContent = t('credentials_filled_then_click_ok', {
       0: instruction, 1: multipleHint,
     });
   };
   if (state.draft.server.type === 'post') {
-    showFilled(t('请核对 Webhook 回调地址'));
+    showFilled(t('verify_the_webhook_callback_url'));
     return refreshWebhook();
   }
   if (state.draft.server.type !== 'websocket') {
-    showFilled(t('请核对连接类型'));
+    showFilled(t('verify_the_connection_type'));
     return;
   }
   const port = form.querySelector('[data-field="server.port"]');
   const intents = state.draft.model_type.endsWith('intents');
   const number = port.value.trim();
   if ((intents && !number) || (number && (!/^\d+$/.test(number) || (!intents && Number(number) > 65535)))) {
-    showFilled(t(intents ? '请补全有效的 intents' : '请核对端口'));
+    showFilled(t(intents ? 'enter_valid_intents' : 'verify_the_port'));
     if (port.closest('details')) port.closest('details').open = true;
     port.focus();
     return;
   }
-  showFilled(t('请核对账号配置'));
+  showFilled(t('verify_the_account_configuration'));
 }
 
 async function saveAccounts(options = {}) {
@@ -5510,10 +5570,10 @@ async function saveAccounts(options = {}) {
       $('accounts-dirty').textContent = '';
       syncAccountsDirtyBar();
       if (notifySuccess) {
-        notify(t('账号已保存，连接配置正在热更新。'), { kind: 'success', page: sourcePage });
+        notify(t('accounts_saved_connection_settings_are_updating'), { kind: 'success', page: sourcePage });
       }
     } else {
-      notify(t('已保存先前的修改；保存期间有新的本地编辑，请再次点击「保存并应用」。'), {
+      notify(t('previous_changes_were_saved_but_new_local_edits'), {
         kind: 'warning',
         page: sourcePage,
       });
@@ -5546,7 +5606,7 @@ function renderOutput(container, lines, follow, logMode = false) {
           : line.time || '';
       text = `${timestamp ? `[${timestamp}] ` : ''}[${levels[line.level] || 'INFO'}] ${text}`;
     } else if (line.name) {
-      text = t('{0}：{1}', { 0: line.name, 1: text });
+      text = t('text_4', { 0: line.name, 1: text });
     }
     text = String(text).replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '');
     container.append(
@@ -5684,7 +5744,7 @@ function renderLogs() {
   } else {
     renderLogCards($('log-output'), lines, controlPressed('log-scroll'));
   }
-  $('log-count').textContent = t('{0} / {1} 条', { 0: lines.length, 1: state.limit });
+  $('log-count').textContent = t('lines', { 0: lines.length, 1: state.limit });
 }
 let logGeneration = 0;
 async function loadLogDisplay() {
@@ -5799,7 +5859,7 @@ function renderTerminalLogs() {
     output.classList.remove('output-bubbles');
     renderOutput(output, state.terminalLogs, follow);
   }
-  $('terminal-count').textContent = t('{0} / {1} 条', {
+  $('terminal-count').textContent = t('lines', {
     0: state.terminalLogs.length,
     1: state.limit,
   });
@@ -5928,7 +5988,7 @@ function openTerminal(terminal) {
   updateTerminalViewControl();
   updateTerminalOptions(terminal);
   $('terminal-output').replaceChildren();
-  $('terminal-state').textContent = t('正在连接…');
+  $('terminal-state').textContent = t('connecting');
   $('terminal-qr-wrap').hidden = !(terminal.qrcode || terminal.qrcode_url);
   stream(
     'terminal',
@@ -5991,7 +6051,7 @@ function releaseQRCode() {
   $('qr-confirm-message').textContent = '';
   $('qr-code').hidden = false;
   $('qr-toggle-code').setAttribute('aria-expanded', 'false');
-  $('qr-toggle-code').textContent = t('改用二维码');
+  $('qr-toggle-code').textContent = t('use_qr_code_instead');
   return removal;
 }
 
@@ -6009,7 +6069,7 @@ function openQRCode(title, apply = null) {
   $('qr-image').hidden = $('qr-link').hidden = true;
   $('qr-status').hidden = $('qr-actions').hidden = !apply;
   $('qr-status').textContent = apply
-    ? t(prefersQQJumpLogin() ? '正在准备 QQ 登录…' : '正在获取二维码…')
+    ? t(prefersQQJumpLogin() ? 'preparing_qq_sign_in' : 'getting_qr_code')
     : '';
   if (!$('qr-dialog').open) $('qr-dialog').showModal();
   return qr;
@@ -6023,7 +6083,7 @@ async function loadQRImage(qr, path) {
   const response = await fetch(path, {
     headers: { 'X-Auth-Token': qr.token }, signal: qr.controller.signal, cache: 'no-store',
   });
-  if (!response.ok) throw new Error(t('二维码已失效或不可读取'));
+  if (!response.ok) throw new Error(t('the_qr_code_is_invalid_or_unreadable'));
   const blob = await response.blob();
   if (!qrIsOpen(qr)) return;
   qr.imageURL = URL.createObjectURL(blob);
@@ -6040,7 +6100,7 @@ function setQRLink(url, origin = null) {
 async function showQRCode(terminal) {
   // 终端推送不能取代用户正在确认的官方绑定。
   if (state.qr?.apply && qrIsOpen(state.qr)) return;
-  const qr = openQRCode(t('请使用账号 {0} 扫码', { 0: terminal.id || terminal.hash }));
+  const qr = openQRCode(t('scan_with_account', { 0: terminal.id || terminal.hash }));
   setQRLink(terminal.qrcode_url);
   if (!terminal.qrcode) return;
   try {
@@ -6066,10 +6126,10 @@ async function toggleQrBindCode() {
   const expanded = $('qr-code').hidden;
   $('qr-code').hidden = !expanded;
   $('qr-toggle-code').setAttribute('aria-expanded', String(expanded));
-  $('qr-toggle-code').textContent = t(expanded ? '收起二维码' : '改用二维码');
+  $('qr-toggle-code').textContent = t(expanded ? 'hide_qr_code' : 'use_qr_code_instead');
   if (!expanded || qr.imageURL || qr.loadingImage) return;
   qr.loadingImage = true;
-  $('qr-status').textContent = t('正在加载二维码…');
+  $('qr-status').textContent = t('loading_qr_code');
   try {
     await loadQRImage(qr, `${qr.path}/qrcode`);
     if (qrIsOpen(qr)) $('qr-status').textContent = qr.waitMessage;
@@ -6089,7 +6149,7 @@ function confirmQrDuplicate(qr, appId) {
   $('qr-code').hidden = true;
   $('qr-status').hidden = true;
   $('qr-actions').hidden = true;
-  $('qr-confirm-message').textContent = t('账号 {0} 已存在。仅更新 AppSecret 并保存？', { 0: appId });
+  $('qr-confirm-message').textContent = t('account_already_exists_update_only_the', { 0: appId });
   $('qr-confirm').hidden = false;
   $('qr-confirm-accept').focus();
   return new Promise((resolve) => {
@@ -6148,17 +6208,17 @@ async function pollQrBind(qr) {
       const credentials = Array.isArray(result.credentials)
         ? result.credentials.filter((item) => item?.app_id && item?.app_secret)
         : [];
-      if (!credentials.length) throw new Error(t('未收到机器人凭据，请刷新二维码重试。'));
+      if (!credentials.length) throw new Error(t('no_bot_credentials_received_refresh_the_qr_code'));
       if (document.hidden) {
         qr.pendingCredentials = credentials;
-        $('qr-status').textContent = t('QQ 已确认授权，返回此页面后继续…');
+        $('qr-status').textContent = t('qq_authorization_confirmed_return_to_this_page');
         return;
       }
       await finishQrBind(qr, credentials);
     } else if (result.status === 0 || result.status === 1) {
       if (!qr.loadingImage) $('qr-status').textContent = qr.waitMessage;
     } else {
-      showQrBindError(qr, t('二维码已过期，请刷新二维码。'));
+      showQrBindError(qr, t('the_qr_code_has_expired_refresh_it'));
     }
   } catch (error) {
     if (qr.controller.signal.aborted || !qrIsOpen(qr)) return;
@@ -6183,7 +6243,7 @@ async function pollQrBind(qr) {
 }
 
 async function startQrBind(apply) {
-  const qr = openQRCode(t(apply === createScannedAccount ? 'QQ 官方扫码创建' : 'QQ 官方扫码填入'), apply);
+  const qr = openQRCode(t(apply === createScannedAccount ? 'create_with_qq_official_qr_code' : 'fill_with_qq_official_qr_code'), apply);
   const pathFor = (result) => `${qrBindPath}/${encodeURIComponent(result.bind_id)}`;
   try {
     // 不中断建单：即便用户已取消，也必须接收迟到的 bind_id 并释放服务端会话。
@@ -6193,7 +6253,7 @@ async function startQrBind(apply) {
     qr.path = pathFor(result);
     const jumpUrl = prefersQQJumpLogin() && buildQQForwardUrl(result.qr_url);
     qr.jumpMode = Boolean(jumpUrl);
-    qr.waitMessage = t(jumpUrl ? '请在 QQ 中确认绑定。' : '请使用手机 QQ 扫码并确认绑定。');
+    qr.waitMessage = t(jumpUrl ? 'confirm_the_binding_in_qq' : 'scan_with_mobile_qq_and_confirm_the_binding');
     setQRLink(result.qr_url, qrBindOrigin);
     if (jumpUrl) {
       $('qr-code').hidden = true;
@@ -6237,6 +6297,29 @@ async function loadPlugins() {
   updateBackToTop();
   return result;
 }
+async function loadPluginAccounts() {
+  const generation = ++state.pluginAccountsGeneration;
+  const authGeneration = state.authGeneration;
+  try {
+    const result = await api('/api/plugins/accounts');
+    if (generation !== state.pluginAccountsGeneration || authGeneration !== state.authGeneration || !state.token) {
+      return null;
+    }
+    state.pluginAccounts = result.plugins || {};
+    state.pluginAccountsList = Array.isArray(result.accounts) ? result.accounts : [];
+    state.pluginAccountsRevision = result.revision || '';
+    state.pluginAccountsError = result.accounts_error || '';
+    renderPlugins();
+    return result;
+  } catch (error) {
+    if (error.authHandled || error.authObsolete) throw error;
+    if (generation === state.pluginAccountsGeneration && authGeneration === state.authGeneration && state.token) {
+      state.pluginAccountsError = error.message || String(error);
+      renderPlugins();
+    }
+    return null;
+  }
+}
 function newOpkDraft() {
   return {
     inventory: null, request: 0, loadError: '', filter: '*', selected: new Set(),
@@ -6246,7 +6329,7 @@ function newOpkDraft() {
 }
 
 function opkDir(path) {
-  return path ? `plugin/app/${path}` : t('plugin/app（根目录）');
+  return path ? `plugin/app/${path}` : t('plugin_app_root');
 }
 
 function opkVersion(item) {
@@ -6267,7 +6350,7 @@ async function loadOpkFiles() {
     if (draft !== state.opk || request !== draft.request) return false;
     if (draft.plan && draft.plan.body.revision !== inventory.revision) {
       draft.plan = null;
-      draft.errors = [t('插件文件清单已变化，请重新校验并审阅预览。')];
+      draft.errors = [t('the_plugin_file_list_changed_revalidate_and')];
     }
     draft.inventory = inventory;
     draft.loadError = '';
@@ -6285,7 +6368,7 @@ async function loadOpkFiles() {
     return true;
   } catch (error) {
     if (draft === state.opk && request === draft.request && !error.authHandled && !error.authObsolete) {
-      draft.loadError = t('无法读取插件文件：{0}', { 0: error.message });
+      draft.loadError = t('unable_to_read_plugin_files', { 0: error.message });
     }
     return false;
   } finally {
@@ -6305,13 +6388,13 @@ function opkFolderOptions(select, target, inventory, filter) {
   const operable = [...new Set(['', ...(inventory?.folders || []).map((folder) => folder.path)])]
     .filter((path) => !sources.has(path));
   const paths = new Set([...operable, ...sources]);
-  if (filter) select.append(element('option', '所有目录', { value: '*' }));
+  if (filter) select.append(element('option', 'all_directories', { value: '*' }));
   if (target !== '*' && !paths.has(target)) {
-    select.append(element('option', t('{0} — 目录不可用', { 0: opkDir(target) }), { value: target, disabled: '' }));
+    select.append(element('option', t('directory_unavailable', { 0: opkDir(target) }), { value: target, disabled: '' }));
   }
   for (const path of paths) {
     const source = sources.has(path);
-    const label = opkDir(path) + (source ? t(' — 源码目录，不可操作') : '');
+    const label = opkDir(path) + (source ? t('source_directory_read_only') : '');
     const option = rawElement('option', label, { value: path });
     option.disabled = source;
     select.append(option);
@@ -6326,24 +6409,24 @@ function renderOpkDuplicates(groups) {
   for (const group of groups) {
     const section = element('div', null, { class: 'opk-duplicate-group' });
     section.append(rawElement('strong', group.namespaces.join(' / ')));
-    if (group.has_case_conflict) section.append(' ', element('span', '命名空间大小写冲突'));
+    if (group.has_case_conflict) section.append(' ', element('span', 'namespace_case_conflict'));
     for (const item of group.items) {
       const line = element('div', null, { class: 'opk-duplicate-entry' });
       line.append(rawElement('code', item.path, { class: 'opk-file-path' }),
-        element('span', item.is_opk ? 'OPK' : '源码插件', { class: item.is_opk ? 'opk-badge' : 'opk-badge muted' }),
+        element('span', item.is_opk ? 'OPK' : 'source_plugin', { class: item.is_opk ? 'opk-badge' : 'opk-badge muted' }),
         rawElement('span', `${item.namespace} / ${opkVersion(item)}`));
       if (item.loaded || item.path === group.active_path) {
-        line.append(element('span', '当前正在加载', { class: 'opk-badge' }));
+        line.append(element('span', 'currently_loading', { class: 'opk-badge' }));
       }
       const others = group.items.filter((entry) => entry.is_opk && entry.path !== item.path);
       if (others.length) {
-        const keep = button('保留此份', () => {
+        const keep = button('keep_this_copy', () => {
           if (state.opk.busy) return;
           state.opk.deletes.delete(item.path);
           queueOpkDeletes(others.map((entry) => entry.path));
           return openOpkBatch();
         });
-        keep.setAttribute('aria-label', t('保留此份：{0}', { 0: item.path }));
+        keep.setAttribute('aria-label', t('keep_this_copy_2', { 0: item.path }));
         line.append(keep);
       }
       section.append(line);
@@ -6363,8 +6446,8 @@ function renderOpkSelection() {
   const count = selectedOpks().length;
   $('plugin-files-delete-selected').disabled = !count || draft.busy;
   $('plugin-files-delete-selected').textContent = count
-    ? t('删除所选 OPK（{0}）', { 0: count })
-    : t('删除所选 OPK');
+    ? t('delete_selected_opk_2', { 0: count })
+    : t('delete_selected_opk');
 }
 
 function updateOpkFilesBadge() {
@@ -6382,7 +6465,7 @@ function renderOpkFiles() {
   const draft = state.opk;
   const inventory = draft.inventory;
   $('plugin-files-pending').hidden = !inventory?.reload_required;
-  $('plugin-files-review').textContent = t('查看待执行变更 ({0})', {
+  $('plugin-files-review').textContent = t('review_pending_changes', {
     0: draft.uploads.size + draft.deletes.size,
   });
   updateOpkFilesBadge();
@@ -6396,8 +6479,8 @@ function renderOpkFiles() {
   for (const source of inventory?.source_plugins || []) {
     if (draft.filter !== '*' && source.parent_dir !== draft.filter) continue;
     const entry = element('div', null, { class: 'opk-source' });
-    entry.append(element('span', '源码插件', { class: 'opk-badge muted' }), ' ',
-      rawElement('code', source.path), ' ', t('不可上传到此处或通过 WebUI 删除'));
+    entry.append(element('span', 'source_plugin', { class: 'opk-badge muted' }), ' ',
+      rawElement('code', source.path), ' ', t('cannot_be_uploaded_here_or_deleted_through_webui'));
     sources.append(entry);
   }
   sources.hidden = !sources.childElementCount;
@@ -6405,8 +6488,8 @@ function renderOpkFiles() {
   rows.replaceChildren();
   const files = (inventory?.opks || []).filter((item) => draft.filter === '*' || item.parent_dir === draft.filter);
   $('plugin-files-table').hidden = !files.length;
-  $('plugin-files-status').textContent = draft.loadError || (!inventory ? t('正在读取插件文件…') :
-    files.length ? t('{0} 个 OPK 文件', { 0: files.length }) : t('当前位置没有 OPK 文件。'));
+  $('plugin-files-status').textContent = draft.loadError || (!inventory ? t('reading_plugin_files') :
+    files.length ? t('opk_files', { 0: files.length }) : t('there_are_no_opk_files_here'));
   for (const item of files) {
     const card = element('article', null, { class: 'opk-file-card', role: 'listitem' });
     const queued = draft.deletes.has(item.path);
@@ -6415,7 +6498,7 @@ function renderOpkFiles() {
     const select = element('input', null, {
       type: 'checkbox',
       class: 'opk-file-select',
-      'aria-label': t('选择 {0}', { 0: item.path }),
+      'aria-label': t('select_2', { 0: item.path }),
     });
     select.disabled = queued || draft.busy;
     select.checked = !queued && draft.selected.has(item.path);
@@ -6435,20 +6518,20 @@ function renderOpkFiles() {
 
     const regions = element('div', null, { class: 'card-regions opk-file-regions' });
     regions.append(
-      cardRegion('命名空间', item.namespace || '—', 'mono'),
-      cardRegion('版本 / SVN', opkVersion(item), 'mono'),
+      cardRegion('namespace', item.namespace || '—', 'mono'),
+      cardRegion('version_svn', opkVersion(item), 'mono'),
     );
 
     const status = element('div', null, { class: 'opk-file-status' });
-    const states = [item.loaded ? t('当前已加载') : t('未加载')];
-    if (queued) states.push(t('待删除'));
-    if (item.nested) states.push(t(item.nested === 'opk' ? '内嵌 OPK' : '目录嵌套'));
-    if (item.bom_error) states.push(t('app.json 含 UTF-8 BOM'));
-    if (item.parse_error) states.push(t('解析失败：{0}', { 0: item.parse_error }));
+    const states = [item.loaded ? t('currently_loaded') : t('not_loaded')];
+    if (queued) states.push(t('pending_deletion'));
+    if (item.nested) states.push(t(item.nested === 'opk' ? 'nested_opk' : 'directory_nesting'));
+    if (item.bom_error) states.push(t('app_json_has_a_utf_8_bom'));
+    if (item.parse_error) states.push(t('parse_failed', { 0: item.parse_error }));
     for (const label of states) status.append(rawElement('span', label, { class: 'opk-badge' }));
 
     const actions = element('div', null, { class: 'actions opk-file-card-actions' });
-    const remove = button('加入删除草稿', () => queueOpkDeletes([item.path]));
+    const remove = button('add_to_deletion_draft', () => queueOpkDeletes([item.path]));
     remove.disabled = queued || draft.busy;
     actions.append(remove);
 
@@ -6495,7 +6578,7 @@ function opkLivePlacementErrors(item, inventory) {
   const errors = [...(summary.validation_errors || [])];
   const folders = new Set((inventory.folders || []).map((dir) => dir.path));
   if (!folders.has(item.target)) {
-    errors.push(t('上传目标必须是现有分类目录，不能选择源码插件目录或链接'));
+    errors.push(t('the_upload_target_must_be_an_existing_category'));
   }
   const namespace = summary.namespace;
   if (!namespace) return errors;
@@ -6504,23 +6587,23 @@ function opkLivePlacementErrors(item, inventory) {
   for (const source of inventory.source_plugins || []) {
     const path = source.path || 'plugin/app';
     if (source.namespace?.toLowerCase() === folded && source.namespace !== namespace) {
-      errors.push(t('{0} 与现有插件 {1}（{2}）大小写冲突；namespace 和文件名必须与现有插件大小写完全一致', {
+      errors.push(t('conflicts_with_existing_plugin_case', {
         0: namespace, 1: source.namespace, 2: path,
       }));
     }
     if (source.namespace === namespace) {
-      errors.push(t('已存在同 namespace 的源码插件：{0}', { 0: path }));
+      errors.push(t('a_source_plugin_with_the_same_namespace_already', { 0: path }));
     }
   }
   for (const opk of inventory.opks || []) {
     const stem = opk.filename ? opk.filename.slice(0, -4) : '';
     const clashes = [opk.namespace, stem].filter((name) => name && name.toLowerCase() === folded && name !== namespace);
     if (clashes.length) {
-      errors.push(t('{0} 与现有插件 {1}（{2}）大小写冲突；namespace 和文件名必须与现有插件大小写完全一致', {
+      errors.push(t('conflicts_with_existing_plugin_case', {
         0: namespace, 1: [...new Set(clashes)].join(' / '), 2: opk.path,
       }));
     } else if (opk.namespace !== namespace && opk.parent_dir === item.target && opk.filename?.toLowerCase() === targetName) {
-      errors.push(t('目标位置已被不同 namespace 的 OPK 占用：{0}（{1}）', {
+      errors.push(t('the_destination_is_occupied_by_an_opk_with_a', {
         0: opk.path, 1: opk.namespace,
       }));
     }
@@ -6543,10 +6626,10 @@ function renderOpkUpload(item, draft, index) {
   card.append(rawElement('h3', summary.filename),
     rawElement('p', `${summary.name || '—'} / ${summary.namespace || '—'} / ${opkVersion(summary)}`));
   if (summary.nested) card.append(element('p',
-    t('{0}：提交时重建为标准 OPK。', {
-      0: t(summary.nested === 'opk' ? '内嵌 OPK' : '目录嵌套'),
+    t('rebuilt_as_a_standard_opk_on_submit', {
+      0: t(summary.nested === 'opk' ? 'nested_opk' : 'directory_nesting'),
     })));
-  if (summary.bom_error) card.append(element('p', 'app.json 含 UTF-8 BOM，请改为无 BOM 的 UTF-8 后重新上传。',
+  if (summary.bom_error) card.append(element('p', 'app_json_has_a_utf_8_bom_re_upload_it_as_utf_8',
     { class: 'opk-errors' }));
   if (summary.warnings.length) card.append(opkMessages(summary.warnings));
   const errors = [...new Set([...opkLivePlacementErrors(item, draft.inventory),
@@ -6555,7 +6638,7 @@ function renderOpkUpload(item, draft, index) {
     card.classList.add('has-errors');
     card.append(opkMessages(errors, 'opk-errors'));
   }
-  const label = element('label', '上传目录');
+  const label = element('label', 'upload_directory');
   const target = element('select');
   opkFolderOptions(target, item.target, draft.inventory, false);
   target.disabled = draft.busy;
@@ -6569,7 +6652,7 @@ function renderOpkUpload(item, draft, index) {
   if (!errors.length && directories.length > 1) {
     const choices = element('fieldset');
     choices.disabled = draft.busy;
-    choices.append(element('legend', '同一插件已有安装：选择最终保留目录'));
+    choices.append(element('legend', 'this_plugin_is_already_installed_choose_the'));
     for (const dir of directories) {
       const choice = element('label', null, { class: 'check' });
       const radio = element('input', null, { type: 'radio', name: `opk-keep-${index}`, value: dir });
@@ -6578,8 +6661,8 @@ function renderOpkUpload(item, draft, index) {
       const overwrites = existing.filter((opk) => opk.parent_dir === dir &&
         opk.path.toLowerCase() === destPath.toLowerCase()).map((opk) => opk.path);
       const deletes = existing.filter((opk) => !overwrites.includes(opk.path)).map((opk) => opk.path);
-      const effect = [opkDir(dir), ...overwrites.map((path) => t('覆盖 {0}', { 0: path })),
-        ...deletes.map((path) => t('删除 {0}', { 0: path }))];
+      const effect = [opkDir(dir), ...overwrites.map((path) => t('overwrite_2', { 0: path })),
+        ...deletes.map((path) => t('delete_3', { 0: path }))];
       radio.onchange = () => editOpkItem(draft, card, radio, () => {
         item.keep = dir;
       });
@@ -6590,13 +6673,13 @@ function renderOpkUpload(item, draft, index) {
   } else if (!errors.length && existing.length) {
     const destPath = item.target ? `${item.target}/${summary.namespace}.opk` : `${summary.namespace}.opk`;
     for (const opk of existing) {
-      const verb = opk.path.toLowerCase() === destPath.toLowerCase() ? '将覆盖' : '将删除同命名空间旧副本';
-      card.append(element('p', `${t(verb)} ${opk.path}${t('（{0}）', { 0: opkVersion(opk) })}`));
+      const verb = opk.path.toLowerCase() === destPath.toLowerCase() ? 'will_overwrite' : 'will_delete_the_old_copy_in_the_same_namespace';
+      card.append(element('p', `${t(verb)} ${opk.path}${t('text_6', { 0: opkVersion(opk) })}`));
     }
   }
   if (summary.binary_warnings.length) {
     const details = element('details', null, { class: 'opk-binary-warning', open: '' });
-    details.append(element('summary', t('安全警告：包含 {0} 个二进制文件或脚本', {
+    details.append(element('summary', t('security_warning_contains_binary_files_or', {
       0: summary.binary_warnings.length,
     })),
       opkMessages(summary.binary_warnings));
@@ -6607,10 +6690,10 @@ function renderOpkUpload(item, draft, index) {
     check.onchange = () => editOpkItem(draft, card, check, () => {
       item.confirmBinaries = check.checked;
     });
-    ack.append(check, t('我已了解风险，确认安装包含二进制文件的插件'));
+    ack.append(check, t('i_understand_the_risk_and_confirm_installing_a'));
     card.append(details, ack);
   }
-  const cancel = button('取消上传', () => discardOpkUploads(summary.upload_id));
+  const cancel = button('cancel_upload', () => discardOpkUploads(summary.upload_id));
   cancel.disabled = draft.busy;
   card.append(cancel);
   return card;
@@ -6620,7 +6703,7 @@ function renderOpkBatch() {
   const draft = state.opk;
   const items = $('plugin-batch-items');
   const count = draft.uploads.size + draft.deletes.size;
-  $('plugin-batch-location').textContent = t('新上传默认放入 {0}。关闭弹窗不会清空草稿。', {
+  $('plugin-batch-location').textContent = t('new_uploads_go_to_by_default_closing_the_dialog', {
     0: opkDir(opkPreset(draft)),
   });
   $('plugin-batch-input').disabled = draft.busy;
@@ -6628,35 +6711,35 @@ function renderOpkBatch() {
   $('plugin-batch-validate').disabled = draft.busy || !count;
   $('plugin-batch-validate').classList.toggle('primary', !draft.plan);
   $('plugin-batch-validate').textContent = draft.plan
-    ? t('重新预检')
-    : t('确认执行（上传 {0} / 删除 {1}）', {
+    ? t('revalidate')
+    : t('confirm_upload_delete', {
       0: draft.uploads.size, 1: draft.deletes.size,
     });
   const feedback = $('plugin-batch-feedback');
   feedback.replaceChildren();
-  if (draft.busy) feedback.append(element('p', '正在处理…'));
+  if (draft.busy) feedback.append(element('p', 'processing'));
   if (draft.feedback.length) feedback.append(opkMessages(draft.feedback));
   items.replaceChildren();
   if (draft.uploads.size) {
     const uploads = element('section', null, { 'aria-labelledby': 'opk-uploads-title' });
-    uploads.append(element('h3', '待上传 .opk', { id: 'opk-uploads-title' }),
+    uploads.append(element('h3', 'opks_to_upload', { id: 'opk-uploads-title' }),
       ...[...draft.uploads.values()].map((item, index) => renderOpkUpload(item, draft, index)));
     items.append(uploads);
   }
   const deletes = element('section', null, { 'aria-labelledby': 'opk-deletes-title' });
-  deletes.append(element('h3', '待删除 .opk', { id: 'opk-deletes-title' }));
+  deletes.append(element('h3', 'opks_to_delete', { id: 'opk-deletes-title' }));
   if (draft.deletes.size) items.append(deletes);
   for (const path of draft.deletes) {
     const card = element('section', null, { class: 'opk-card' });
     const item = draft.inventory?.opks.find((opk) => opk.path === path);
-    card.append(rawElement('h3', item ? `${item.name || item.filename} / ${opkVersion(item)}` : t('待删除 OPK')),
+    card.append(rawElement('h3', item ? `${item.name || item.filename} / ${opkVersion(item)}` : t('opk_pending_deletion')),
       rawElement('code', path, { class: 'opk-file-path' }));
     const errors = draft.itemErrors[path] || [];
     if (errors.length) {
       card.classList.add('has-errors');
       card.append(opkMessages(errors, 'opk-errors'));
     }
-    const undo = button('撤销删除', () => {
+    const undo = button('undo_deletion', () => {
       draft.deletes.delete(path);
       invalidateOpkPlan(draft);
       renderOpkFiles();
@@ -6667,7 +6750,7 @@ function renderOpkBatch() {
     card.append(undo);
     deletes.append(card);
   }
-  if (!count) items.append(element('p', '草稿中没有变更。', { class: 'hint' }));
+  if (!count) items.append(element('p', 'no_changes_in_the_draft', { class: 'hint' }));
   updateOpkFilesBadge();
   renderOpkReview();
 }
@@ -6684,14 +6767,14 @@ function renderOpkReview() {
   confirm.hidden = preview.hidden = !draft.plan;
   preview.replaceChildren();
   if (!draft.plan) return;
-  preview.append(element('h3', '最终变更预览', { id: 'plugin-batch-plan-title' }),
-    element('p', '确认后将修改磁盘文件；需另行重载插件才能生效。'));
+  preview.append(element('h3', 'final_change_preview', { id: 'plugin-batch-plan-title' }),
+    element('p', 'confirming_modifies_files_on_disk_reload'));
   for (const [key, title] of Object.entries({
-    will_write: '写入', will_overwrite: '覆盖', will_delete: '删除', will_dedup_delete: '去重删除', warnings: '警告',
+    will_write: 'write', will_overwrite: 'overwrite', will_delete: 'delete_2', will_dedup_delete: 'deduplicate_and_delete', warnings: 'warnings',
   })) {
     const paths = draft.plan.plan[key];
     if (paths.length) {
-      preview.append(rawElement('strong', t('{0}（{1}）', { 0: t(title), 1: paths.length })), opkMessages(paths));
+      preview.append(rawElement('strong', t('text_2', { 0: t(title), 1: paths.length })), opkMessages(paths));
     }
   }
 }
@@ -6731,7 +6814,7 @@ function stageOpkFiles(files) {
     invalidateOpkPlan(draft);
     const accepted = [...files].filter((file) => /\.opk$/i.test(file.name));
     draft.feedback = [...files].filter((file) => !/\.opk$/i.test(file.name))
-      .map((file) => t('{0}：只接受 .opk 文件', { 0: file.name }));
+      .map((file) => t('only_opk_files_are_accepted', { 0: file.name }));
     renderOpkBatch();
     for (const file of accepted) {
       const form = new FormData();
@@ -6791,8 +6874,8 @@ function reviewOpkBatch(commit) {
       if (error.status === 409 && error.data?.conflict) {
         const refreshed = await loadOpkFiles();
         if (draft === state.opk) draft.errors = [refreshed
-          ? '文件清单已刷新。请检查草稿，重新校验并审阅预览。'
-          : '文件清单已变化。请刷新后重新校验并审阅预览。'];
+          ? 'the_file_list_was_refreshed_check_the_draft'
+          : 'the_file_list_changed_refresh_then_revalidate'];
         return;
       }
       if (!error.data) throw error;
@@ -6801,15 +6884,15 @@ function reviewOpkBatch(commit) {
     if (!result.ok) {
       draft.itemErrors = result.item_errors || {};
       if (!result.applied) {
-        draft.errors = result.errors?.length ? result.errors : [result.error || t('批次未通过，请检查标记的项目。')];
+        draft.errors = result.errors?.length ? result.errors : [result.error || t('the_batch_did_not_pass_check_the_marked_items')];
         return;
       }
-      draft.errors = result.error ? [result.error] : [t('部分变更执行失败，请检查下方详情：')];
+      draft.errors = result.error ? [result.error] : [t('some_changes_failed_check_the_details_below')];
       for (const item of result.applied) {
         if (item.ok && item.action === 'write') draft.uploads.delete(item.upload_id);
         if (item.ok && item.action === 'delete') draft.deletes.delete(item.path);
-        if (!item.ok) draft.errors.push(t('{0}：{1}', {
-          0: item.path, 1: item.error || t('操作失败'),
+        if (!item.ok) draft.errors.push(t('text_4', {
+          0: item.path, 1: item.error || t('operation_failed'),
         }));
       }
     } else if (commit) {
@@ -6824,7 +6907,7 @@ function reviewOpkBatch(commit) {
     await loadOpkFiles();
     if (draft === state.opk && result.ok) {
       $('plugin-batch-dialog').close();
-      notify(t('插件文件变更已提交。'), { kind: 'success' });
+      notify(t('plugin_file_changes_committed'), { kind: 'success' });
     }
   }).then(() => {
     if ($('plugin-batch-dialog').open && state.opk.plan) $('plugin-batch-plan').focus();
@@ -6901,7 +6984,7 @@ if ($('market-open-files')) {
 }
 bind('upload-plugin', () => openOpkBatch());
 bind('plugin-files-review', () => openOpkBatch());
-bind('reload-plugin-files', () => runAction('reload', '/api/plugins/reload', t('正在重载插件…')));
+bind('reload-plugin-files', () => runAction('reload', '/api/plugins/reload', t('reloading_plugins')));
 bind('plugin-files-filter', () => {
   state.opk.filter = $('plugin-files-filter').value;
   renderOpkFiles();
@@ -6928,8 +7011,8 @@ bind('plugin-batch-drop', () => $('plugin-batch-drop').classList.remove('draggin
 
 
 function scheduleTimezoneLabel(zone) {
-  if (!zone) return t('未知');
-  if (zone === 'UTC') return t('协调世界时');
+  if (!zone) return t('unknown');
+  if (zone === 'UTC') return t('coordinated_universal_time');
   // 中文城市表只在中文界面使用；英文界面交给 Intl 生成当地时区名称。
   const useCityTable = window.OlivOSI18N?.getLanguage?.() === 'zh-CN';
   if (useCityTable && Object.hasOwn(timezoneCitiesZh, zone)) return timezoneCitiesZh[zone];
@@ -6938,12 +7021,12 @@ function scheduleTimezoneLabel(zone) {
     const canonical = format.resolvedOptions().timeZone;
     if (useCityTable && Object.hasOwn(timezoneCitiesZh, canonical)) return timezoneCitiesZh[canonical];
     const name = format.formatToParts(0).find((part) => part.type === 'timeZoneName')?.value;
-    if (!useCityTable) return name || t('时区 {0}', { 0: zone });
+    if (!useCityTable) return name || t('timezone', { 0: zone });
     if (name && /[\u3400-\u9fff]/.test(name)) return name;
-    return name ? t('协调世界时偏移（{0}）', { 0: name }) : t('时区 {0}', { 0: zone });
+    return name ? t('utc_offset', { 0: name }) : t('timezone', { 0: zone });
   } catch (error) {
     if (!(error instanceof RangeError)) throw error;
-    return t('时区 {0}', { 0: zone });
+    return t('timezone', { 0: zone });
   }
 }
 
@@ -6955,20 +7038,20 @@ function renderScheduleSettings(message = '') {
   select.disabled = !settings?.revision || state.scheduleSaving;
   $('plugin-schedule-save').disabled = select.disabled || !select.value || select.value === settings.timezone;
   if (message || !settings) {
-    status.textContent = message || t('正在读取时区设置…');
+    status.textContent = message || t('reading_timezone_settings');
   } else if (settings.error) {
     status.textContent = settings.error;
   } else if (!result.active) {
-    status.textContent = t('等待插件加载器报告生效时区。');
+    status.textContent = t('waiting_for_the_plugin_loader_to_report_the');
   } else {
     const active = result.active;
     const zone = active.effective_timezone;
-    const current = active.error || t('当前生效：{0}{1}', {
+    const current = active.error || t('active', {
       0: scheduleTimezoneLabel(zone),
-      1: zone ? t('（{0}）', { 0: zone }) : '',
+      1: zone ? t('text_6', { 0: zone }) : '',
     });
     status.textContent = active.revision === settings.revision
-      ? current : t('{0}。已保存的设置将在重载插件后生效。', { 0: current });
+      ? current : t('saved_settings_take_effect_after_reloading', { 0: current });
   }
 }
 function applyScheduleSettings(result, preserveDraft, forceChoices = false) {
@@ -6982,7 +7065,7 @@ function applyScheduleSettings(result, preserveDraft, forceChoices = false) {
     result.choices.some((zone, index) => zone !== previous?.choices[index]);
   if ((choicesChanged || selected !== select.value) && selectMenuState.select === select) closeSelectMenu(true);
   if (choicesChanged || forceChoices) {
-    const zones = element('optgroup', null, { label: t('指定时区') });
+    const zones = element('optgroup', null, { label: t('specified_timezone') });
     const aliases = [];
     for (const zone of result.choices) {
       const option = rawElement('option', scheduleTimezoneLabel(zone), { value: zone, 'data-detail': zone });
@@ -6991,13 +7074,13 @@ function applyScheduleSettings(result, preserveDraft, forceChoices = false) {
     }
     // 中文名称相同的候选中，优先显示 CLDR 直接命名的时区，再显示别名。
     zones.append(...aliases);
-    select.replaceChildren(element('option', '跟随系统', { value: 'system' }), zones);
+    select.replaceChildren(element('option', 'follow_system', { value: 'system' }), zones);
   }
   select.value = selected;
   if (draft && previous.settings.revision !== result.settings.revision) {
     // 保留编辑时的版本，避免后台刷新替用户接受另一标签页的改动。
     state.scheduleSettings = { ...result, settings: previous.settings };
-    renderScheduleSettings(t('其他窗口已修改时区。重新进入插件页以读取最新值。'));
+    renderScheduleSettings(t('another_window_changed_the_timezone_reopen_the'));
   } else {
     renderScheduleSettings();
   }
@@ -7009,7 +7092,7 @@ async function loadScheduleSettings(preserveDraft = false) {
     if (sequence === state.scheduleRequest) applyScheduleSettings(result, preserveDraft);
   } catch (error) {
     if (sequence === state.scheduleRequest && !error.authHandled && !error.authObsolete) {
-      renderScheduleSettings(t('读取时区设置失败：{0}', { 0: error.message }));
+      renderScheduleSettings(t('failed_to_read_timezone_settings', { 0: error.message }));
     }
   }
 }
@@ -7022,13 +7105,13 @@ async function saveScheduleSettings(event) {
   const generation = state.authGeneration;
   ++state.scheduleRequest;
   state.scheduleSaving = true;
-  renderScheduleSettings(t('正在保存时区…'));
+  renderScheduleSettings(t('saving_timezone'));
   let message = '';
   try {
     const result = await api('/api/plugins/schedule', { method: 'PUT', body: { timezone, revision: settings.revision } });
     ++state.scheduleRequest;
     applyScheduleSettings(result, false);
-    notify(t('时区设置已保存，重载插件后生效。'), { kind: 'success', page: sourcePage });
+    notify(t('timezone_settings_saved_they_take_effect_after'), { kind: 'success', page: sourcePage });
   } catch (error) {
     if (!error.authHandled && !error.authObsolete) {
       if (error.status === 409) await loadScheduleSettings();
@@ -7048,7 +7131,7 @@ function renderTkBridgeSettings() {
   if (preview && settings) {
     const panel = panels.find((entry) => entry.namespace === preview.panel.namespace && entry.event === preview.panel.event);
     if (settings.generation !== preview.generation || !panel?.available || !panel.enabled || panel.closing) {
-      failTkPreview(preview, panel?.reason || t('面板已关闭，请重新打开。'));
+      failTkPreview(preview, panel?.reason || t('the_panel_is_closed_open_it_again'));
     }
   }
   const availablePanels = panels.filter((panel) => panel.available);
@@ -7056,7 +7139,7 @@ function renderTkBridgeSettings() {
   const empty = $('tk-bridge-empty');
   $('tk-bridge-panel').hidden = !availablePanels.length;
   empty.hidden = !settings || availablePanels.length > 0;
-  empty.textContent = error || t('当前没有可转换成 WebUI 的 GUI 面板');
+  empty.textContent = error || t('no_gui_panels_can_be_converted_to_webui_right');
   empty.classList.toggle('danger', Boolean(error));
   if (error) empty.setAttribute('role', 'alert');
   else empty.removeAttribute('role');
@@ -7093,7 +7176,7 @@ function renderTkBridgeSettings() {
     row.append(label);
     if (launch) row.append(launch);
     if (panel.closing || !panel.applied) {
-      row.append(element('span', panel.closing || !panel.enabled ? '正在撤销…' : '应用中…', { class: 'hint' }));
+      row.append(element('span', panel.closing || !panel.enabled ? 'reverting' : 'applying', { class: 'hint' }));
     }
     return row;
   });
@@ -7111,13 +7194,13 @@ function tkPanelCanLaunch(panel) {
 }
 
 function tkPanelAction(panel) {
-  if (tkPanelCanLaunch(panel)) return t('Tk 预览');
+  if (tkPanelCanLaunch(panel)) return t('tk_preview');
   return t(!panel.enabled && panel.applied && !panel.closing && state.tkBridgeSettings.revision
-    ? '开启 Tk 预览' : 'Tk 预览设置');
+    ? 'enable_tk_preview' : 'tk_preview_settings');
 }
 
 function tkPanelTitle(panel) {
-  return t('{0}（{1}）', { 0: panel.title, 1: t('Tk 兼容') });
+  return t('text_2', { 0: panel.title, 1: t('tk_compatible') });
 }
 
 function focusTkPanelControl(panel) {
@@ -7188,7 +7271,7 @@ function renderTkSnapshot(preview, snapshot, sectionId) {
     if (section.title) region.append(rawElement(section.group ? 'h4' : 'h3', section.title));
     if (section.type === 'label' || section.type === 'text') {
       region.append(rawElement(section.type === 'text' ? 'pre' : 'p', section.text));
-      if (section.truncated) region.append(element('p', '内容已截断。', { class: 'hint' }));
+      if (section.truncated) region.append(element('p', 'content_truncated', { class: 'hint' }));
     } else if (section.type === 'table') {
       const wrap = element('div', null, { class: 'table-wrap' });
       const table = element('table');
@@ -7199,22 +7282,22 @@ function renderTkSnapshot(preview, snapshot, sectionId) {
       for (const row of section.rows) {
         const cells = row.cells.map((value) => rawElement('td', value));
         if (row.has_children && cells.length) {
-          cells[0].append(button('展开', () => refreshTkPreview(preview, { section_id: section.id, node_id: row.id })));
+          cells[0].append(button('expand', () => refreshTkPreview(preview, { section_id: section.id, node_id: row.id })));
         }
         body.insertRow().append(...cells);
       }
       wrap.append(table);
       region.append(wrap);
       if (section.next_cursor) {
-        region.append(button('下一页', () => refreshTkPreview(preview, {
+        region.append(button('next_page', () => refreshTkPreview(preview, {
           section_id: section.id, cursor: section.next_cursor,
         })));
       } else if (section.truncated && !sectionId) {
-        region.append(button('单独查看此表', () => refreshTkPreview(preview, { section_id: section.id })));
+        region.append(button('view_this_table_separately', () => refreshTkPreview(preview, { section_id: section.id })));
       }
     }
     if (sectionId) {
-      region.prepend(button('回到首屏', () => refreshTkPreview(preview, {})));
+      region.prepend(button('back_to_top', () => refreshTkPreview(preview, {})));
       previous?.region.replaceWith(region);
     }
     preview.regions.set(section.id, { region, data, partial: Boolean(sectionId) });
@@ -7240,7 +7323,7 @@ async function refreshTkPreview(preview, fields = null) {
       preview.detail = false;
       preview.revision = result.snapshot.revision;
     }
-    $('tk-bridge-status').textContent = t('只读预览；编辑请使用桌面面板或原生 WebUI。');
+    $('tk-bridge-status').textContent = t('read_only_preview_use_the_desktop_panel_or');
     renderTkSnapshot(preview, result.snapshot, fields?.section_id);
   } catch (error) {
     if (state.tkBridge !== preview || preview.failed) return;
@@ -7249,11 +7332,11 @@ async function refreshTkPreview(preview, fields = null) {
       preview.detail = true;
       preview.revision = '';
       preview.regions.clear();
-      $('tk-bridge-content').replaceChildren(button('重新读取首屏', () => refreshTkPreview(preview, {})));
+      $('tk-bridge-content').replaceChildren(button('reload_first_page', () => refreshTkPreview(preview, {})));
       $('tk-bridge-status').textContent = error.message;
       return;
     }
-    failTkPreview(preview, error.message || t('面板已关闭，请退出后重新打开。'));
+    failTkPreview(preview, error.message || t('the_panel_is_closed_exit_and_open_it_again'));
   } finally {
     preview.busy = false;
   }
@@ -7265,7 +7348,7 @@ async function openTkPreview(panel) {
   state.tkBridge = preview;
   const authGeneration = state.authGeneration;
   $('tk-bridge-title').textContent = tkPanelTitle(panel);
-  $('tk-bridge-status').textContent = t('正在打开只读面板…');
+  $('tk-bridge-status').textContent = t('opening_read_only_panel');
   $('tk-bridge-dialog').showModal();
   try {
     const result = await tkRequest(preview, 'open');
@@ -7274,7 +7357,7 @@ async function openTkPreview(panel) {
       if (state.authGeneration === authGeneration) await tkRequest(preview, 'close');
       return;
     }
-    $('tk-bridge-status').textContent = t('只读预览；编辑请使用桌面面板或原生 WebUI。');
+    $('tk-bridge-status').textContent = t('read_only_preview_use_the_desktop_panel_or');
     preview.revision = result.snapshot.revision;
     renderTkSnapshot(preview, result.snapshot);
     preview.timer = setInterval(() => refreshTkPreview(preview), 5000);
@@ -7298,7 +7381,11 @@ function suspendPluginPages() {
   state.pluginPageGeneration++;
   if (state.frames.size) destroyFrames();
   $('menu-dialog').close();
-  if (state.page === 'plugin-page') setPageTitle(t('插件页面'));
+  state.pluginAccountsDialog.openGeneration++;
+  state.accountPluginsDialog.openGeneration++;
+  $('plugin-accounts-dialog')?.close();
+  $('account-plugins-dialog')?.close();
+  if (state.page === 'plugin-page') setPageTitle(t('plugin_pages'));
   state.plugins = {};
   state.pages = [];
   renderPlugins();
@@ -7312,7 +7399,7 @@ async function restorePluginsAfterReload(reloaded = true) {
   const active = pending?.active ?? pluginPageRestoreTarget();
   const hadFrames = pending?.hadFrames || state.frames.size > 0;
   if (state.frames.size) destroyFrames();
-  await Promise.all([loadPlugins(), reloaded ? loadOpkFiles() : null]);
+  await Promise.all([loadPlugins(), loadPluginAccounts(), reloaded ? loadOpkFiles() : null]);
   if (active && navigation === state.navigationGeneration && state.page === 'plugin-page') {
     const page = state.pages.find((entry) => embeddedPluginPage(entry) &&
       entry.namespace === active.namespace && entry.path === active.path);
@@ -7320,7 +7407,7 @@ async function restorePluginsAfterReload(reloaded = true) {
       try {
         await openPluginPage(page);
         if (reloaded) {
-          notify(t('插件已重载，当前插件页面已自动重新打开；未保存的内容可能需要重新填写。'), {
+          notify(t('plugins_reloaded_the_current_plugin_page'), {
             kind: 'success',
             page: sourcePage,
           });
@@ -7331,14 +7418,14 @@ async function restorePluginsAfterReload(reloaded = true) {
     } else {
       await navigate('plugins');
       if (reloaded) {
-        notify(t('插件已重载，原插件页面已不可用，请从列表重新选择。'), {
+        notify(t('plugins_reloaded_the_previous_plugin_page_is_no'), {
           kind: 'warning',
           page: sourcePage,
         });
       }
     }
   } else if (hadFrames && reloaded) {
-    notify(t('插件已重载，缓存的插件页面已刷新。'), { kind: 'success', page: sourcePage });
+    notify(t('plugins_reloaded_cached_plugin_pages_were'), { kind: 'success', page: sourcePage });
   }
 }
 function pluginEffectivePriority(namespace, plugin) {
@@ -7348,9 +7435,9 @@ function pluginEffectivePriority(namespace, plugin) {
 function pluginPriorityText(namespace, plugin) {
   const info = state.pluginPriority[namespace] || {};
   const effective = pluginEffectivePriority(namespace, plugin);
-  if (!Number.isInteger(info.user)) return t('{0}（默认）', { 0: effective });
+  if (!Number.isInteger(info.user)) return t('default_4', { 0: effective });
   const def = info.default ?? effective;
-  return info.user === def ? String(effective) : t('{0}（默认 {1}）', { 0: effective, 1: def });
+  return info.user === def ? String(effective) : t('default_3', { 0: effective, 1: def });
 }
 // 与加载器的 (生效优先级, namespace) 排序保持一致。
 function namespaceCompare(a, b) {
@@ -7376,8 +7463,8 @@ function sortedPluginOrder() {
 async function savePluginPriority(namespace, priority) {
   const sourcePage = state.page;
   if (priority !== null && (!Number.isSafeInteger(priority) || priority < 0))
-    throw new Error(t('优先级必须是非负整数'));
-  if (!state.priorityRevision) throw new Error(state.priorityError || t('插件优先级文件不可编辑'));
+    throw new Error(t('priority_must_be_a_non_negative_integer'));
+  if (!state.priorityRevision) throw new Error(state.priorityError || t('the_plugin_priority_file_is_not_editable'));
   const result = await api('/api/plugins/priority', {
     method: 'PUT',
     body: { revision: state.priorityRevision, plugins: { [namespace]: priority } },
@@ -7392,8 +7479,8 @@ async function savePluginPriority(namespace, priority) {
   state.pluginOrder = sortedPluginOrder();
   renderPlugins();
   notify(priority === null
-    ? t('已恢复默认优先级')
-    : t('优先级已更新为 {0}，正在热生效', { 0: priority }), {
+    ? t('restored_the_default_priority')
+    : t('priority_updated_to_taking_effect_live', { 0: priority }), {
     kind: 'success',
     page: sourcePage,
   });
@@ -7415,8 +7502,8 @@ function syncMenuPriorityControls(namespace, plugin) {
   $('menu-priority').textContent = pluginPriorityText(namespace, plugin);
   renderMenuPriorityError();
   $('menu-priority-hint').textContent = user === null
-    ? t('默认值：{0}', { 0: def })
-    : t('自定义（默认 {0}）', { 0: def });
+    ? t('default_6', { 0: def })
+    : t('custom_default', { 0: def });
   const input = $('menu-priority-input');
   const applyBtn = $('menu-priority-apply');
   const resetBtn = $('menu-priority-reset');
@@ -7486,12 +7573,12 @@ function renderMenuFusion(namespace) {
   ));
   for (const page of pages) {
     if (page.type === 'iframe') {
-      actions.append(rawButton(page.title || t('前端页面'), async () => {
+      actions.append(rawButton(page.title || t('frontend_page'), async () => {
         $('menu-dialog').close();
         await openPluginPage(page);
       }));
     } else {
-      const link = rawElement('a', page.title || t('前端页面'), {
+      const link = rawElement('a', page.title || t('frontend_page'), {
         href: page.url,
         target: '_blank',
         rel: 'noopener noreferrer',
@@ -7506,7 +7593,7 @@ function renderMenuFusion(namespace) {
   );
   for (const panel of tkPanels) {
     const canLaunch = tkPanelCanLaunch(panel);
-    const label = t('{0}（{1}）', { 0: panel.title, 1: tkPanelAction(panel) });
+    const label = t('text_2', { 0: panel.title, 1: tkPanelAction(panel) });
     actions.append(rawButton(label, () => {
       $('menu-dialog').close();
       if (canLaunch) return openTkPreview(panel);
@@ -7533,7 +7620,798 @@ function refreshOpenMenuPriority() {
     return;
   }
   syncMenuPriorityControls(namespace, plugin);
+  renderMenuAccountsSummary(namespace);
   renderMenuFusion(namespace);
+}
+
+function resetPluginAccountsState() {
+  state.pluginAccountsGeneration++;
+  state.pluginAccounts = {};
+  state.pluginAccountsList = [];
+  state.pluginAccountsRevision = '';
+  state.pluginAccountsError = '';
+  const pluginDlg = state.pluginAccountsDialog;
+  pluginDlg.openGeneration++;
+  pluginDlg.namespace = '';
+  pluginDlg.initialDisabled = new Set();
+  pluginDlg.draftDisabled = new Set();
+  pluginDlg.showAll = false;
+  pluginDlg.search = '';
+  pluginDlg.saving = false;
+  pluginDlg.error = '';
+  pluginDlg.conflict = false;
+  const accountDlg = state.accountPluginsDialog;
+  accountDlg.openGeneration++;
+  accountDlg.selectedHash = '';
+  accountDlg.draftByPlugin = new Map();
+  accountDlg.initialByPlugin = new Map();
+  accountDlg.showAll = false;
+  accountDlg.search = '';
+  accountDlg.saving = false;
+  accountDlg.error = '';
+  accountDlg.conflict = false;
+}
+
+function pluginDisabledAccountList(namespace) {
+  const raw = state.pluginAccounts?.[namespace]?.disabled_accounts;
+  return Array.isArray(raw) ? raw.filter((item) => typeof item === 'string' && item) : [];
+}
+
+function pluginAccountsLoaded() {
+  return Boolean(state.pluginAccountsList.length || state.pluginAccountsRevision || state.pluginAccountsError);
+}
+
+function activePluginAccountHashSet() {
+  return new Set(state.pluginAccountsList.map((account) => account.hash));
+}
+
+function pluginActiveDisabledAccountCount(namespace) {
+  const disabled = pluginDisabledAccountList(namespace);
+  if (!disabled.length) return 0;
+  // 首次尚未拉取账号列表前先回退原计数；拉取后仅统计现存账号，避免已删除残留 hash 让角标虚高。
+  if (!pluginAccountsLoaded()) return disabled.length;
+  const existing = activePluginAccountHashSet();
+  let count = 0;
+  for (const hash of disabled) {
+    if (existing.has(hash)) count++;
+  }
+  return count;
+}
+
+function pluginOrphanDisabledAccountCount(disabledSet) {
+  if (!disabledSet.size || !pluginAccountsLoaded()) return 0;
+  const existing = activePluginAccountHashSet();
+  let count = 0;
+  for (const hash of disabledSet) {
+    if (!existing.has(hash)) count++;
+  }
+  return count;
+}
+
+function pluginAccountDisplayName(account) {
+  return account.nickname || account.id || account.hash;
+}
+
+function pluginAccountMetaText(account) {
+  const parts = [account.platform, account.sdk, account.model].filter(Boolean);
+  if (account.nickname) parts.push(String(account.id));
+  return parts.join(' / ');
+}
+
+function sameStringSet(left, right) {
+  if (left.size !== right.size) return false;
+  for (const item of left) {
+    if (!right.has(item)) return false;
+  }
+  return true;
+}
+
+function renderMenuAccountsSummary(namespace) {
+  const summary = $('menu-accounts-summary');
+  if (!summary) return;
+  const disabledCount = pluginActiveDisabledAccountCount(namespace);
+  summary.textContent = disabledCount > 0
+    ? t('accounts_disabled', { 0: disabledCount })
+    : t('enabled_for_all_accounts');
+}
+
+function beginPendingPluginReload(page = state.page) {
+  const pending = {
+    startedAt: null,
+    result: null,
+    timer: null,
+    page,
+    instanceId: state.instance?.instance_id,
+    cancelled: false,
+    authGeneration: state.authGeneration,
+  };
+  state.actions.reload = pending;
+  for (const id of actionButtons('reload')) $(id).disabled = true;
+  pending.timer = setTimeout(() => {
+    if (state.actions.reload !== pending) return;
+    clearAction('reload');
+    showActionResult('reload', t('timed_out_waiting_for_the_operation_check_the'), {
+      page: pending.page,
+      rejected: true,
+    });
+  }, 90000);
+  return pending;
+}
+
+function completePendingPluginReload(pending, startedAt) {
+  if (!pending || state.actions.reload !== pending) return false;
+  if (!Number.isFinite(startedAt)) {
+    clearAction('reload');
+    return false;
+  }
+  pending.startedAt = startedAt;
+  // 若 WS 已在 HTTP 返回前送达匹配的完成/拒绝事件，直接收尾，避免重载结束后再清空插件页。
+  if (pending.result && pending.result.started_at >= pending.startedAt) {
+    finishAction('reload', pending.result);
+    return false;
+  }
+  suspendPluginPages();
+  if (pending.result) finishAction('reload', pending.result);
+  return state.actions.reload === pending;
+}
+
+function visiblePluginAccounts(showAll) {
+  return showAll
+    ? state.pluginAccountsList
+    : state.pluginAccountsList.filter((account) => account.enable);
+}
+
+function filteredPluginAccounts(showAll, search) {
+  const visible = visiblePluginAccounts(showAll);
+  const terms = (search || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (!terms.length) return visible;
+  return visible.filter((account) => {
+    const haystack = [
+      account.nickname || '',
+      account.id || '',
+      account.platform || '',
+      account.sdk || '',
+      account.model || '',
+    ].join(' ').toLowerCase();
+    return terms.every((term) => haystack.includes(term));
+  });
+}
+
+function syncPluginAccountsDialogMeta(filtered = filteredPluginAccounts(
+  state.pluginAccountsDialog.showAll,
+  state.pluginAccountsDialog.search,
+)) {
+  const dlg = state.pluginAccountsDialog;
+  const namespace = dlg.namespace;
+  const plugin = state.plugins[namespace];
+  const pluginName = plugin?.[0] || namespace;
+  $('plugin-accounts-title').textContent = t('plugin_switches');
+  $('plugin-accounts-namespace').textContent = `${pluginName}(${namespace})`;
+
+  const showAllBtn = $('plugin-accounts-show-all');
+  showAllBtn.setAttribute('aria-pressed', String(dlg.showAll));
+  showAllBtn.textContent = t(dlg.showAll ? 'enabled_only' : 'show_all_accounts');
+
+  const errorText = dlg.error || state.pluginAccountsError;
+  const errorBar = $('plugin-accounts-error-bar');
+  errorBar.hidden = !errorText;
+  $('plugin-accounts-dialog-error').textContent = errorText;
+  $('plugin-accounts-refresh').hidden = !(dlg.conflict || Boolean(state.pluginAccountsError));
+
+  const visible = visiblePluginAccounts(dlg.showAll);
+  const hiddenDisabledCount = state.pluginAccountsList.filter((item) => !item.enable).length;
+  const enabledVisibleCount = visible.filter((item) => !dlg.draftDisabled.has(item.hash)).length;
+  const orphanCount = pluginOrphanDisabledAccountCount(dlg.draftDisabled);
+  let summaryText = '';
+  if (!dlg.showAll && hiddenDisabledCount > 0 && orphanCount > 0) {
+    summaryText = t('enabled_on_accounts_disabled_accounts_hidden_2', {
+      0: enabledVisibleCount,
+      1: visible.length,
+      2: hiddenDisabledCount,
+      3: orphanCount,
+    });
+  } else if (!dlg.showAll && hiddenDisabledCount > 0) {
+    summaryText = t('enabled_on_accounts_disabled_accounts_hidden', {
+      0: enabledVisibleCount,
+      1: visible.length,
+      2: hiddenDisabledCount,
+    });
+  } else if (orphanCount > 0) {
+    summaryText = t('enabled_on_accounts_removed_account_entries_kept', {
+      0: enabledVisibleCount,
+      1: visible.length,
+      2: orphanCount,
+    });
+  } else {
+    summaryText = t('enabled_on_accounts', { 0: enabledVisibleCount, 1: visible.length });
+  }
+  $('plugin-accounts-summary').textContent = summaryText;
+
+  const controlsDisabled = dlg.saving || Boolean(state.pluginAccountsError);
+  $('plugin-accounts-select-all').disabled = dlg.saving || !filtered.length;
+  $('plugin-accounts-select-none').disabled = dlg.saving || !filtered.length;
+  $('plugin-accounts-reload').disabled = dlg.saving;
+  const saveBtn = $('plugin-accounts-save');
+  saveBtn.disabled = controlsDisabled;
+  saveBtn.textContent = t(dlg.saving ? 'saving' : 'save');
+}
+
+function renderPluginAccountsDialog() {
+  const dlg = state.pluginAccountsDialog;
+  const visible = visiblePluginAccounts(dlg.showAll);
+  const filtered = filteredPluginAccounts(dlg.showAll, dlg.search);
+  const list = $('plugin-accounts-list');
+  const previousScrollTop = list.scrollTop;
+  const activeElement = document.activeElement;
+  const focusedHash = list.contains(activeElement)
+    ? activeElement.closest('[data-account-hash]')?.dataset.accountHash || ''
+    : '';
+  list.replaceChildren();
+  if (!filtered.length) {
+    let emptyText = 'no_accounts_available';
+    if (state.pluginAccountsList.length && !visible.length && !dlg.showAll) {
+      emptyText = 'no_enabled_accounts_click_show_all_accounts_to';
+    } else if (visible.length && dlg.search.trim()) {
+      emptyText = 'no_matching_accounts';
+    }
+    list.append(element('div', emptyText, { class: 'plugin-accounts-empty' }));
+  } else {
+    let restoreTarget = null;
+    for (const account of filtered) {
+      const row = element('label', null, {
+        class: `plugin-accounts-row${account.enable ? '' : ' is-disabled'}`,
+        role: 'listitem',
+      });
+      row.dataset.accountHash = account.hash;
+      const checkbox = element('input', null, { type: 'checkbox' });
+      checkbox.checked = !dlg.draftDisabled.has(account.hash);
+      checkbox.disabled = dlg.saving;
+      checkbox.addEventListener('change', () => {
+        if (checkbox.checked) dlg.draftDisabled.delete(account.hash);
+        else dlg.draftDisabled.add(account.hash);
+        dlg.error = '';
+        dlg.conflict = false;
+        syncPluginAccountsDialogMeta();
+      });
+      const main = element('span', null, { class: 'plugin-accounts-row-main' });
+      const titleLine = element('span', null, { class: 'plugin-accounts-row-title' });
+      titleLine.append(rawElement('span', pluginAccountDisplayName(account), {
+        class: 'plugin-accounts-row-name',
+      }));
+      if (!account.enable) {
+        titleLine.append(element('span', 'disabled', {
+          class: 'account-inline-tag plugin-account-disabled-tag',
+        }));
+      }
+      main.append(titleLine, rawElement('span', pluginAccountMetaText(account), {
+        class: 'plugin-accounts-row-meta mono',
+      }));
+      row.append(checkbox, main);
+      list.append(row);
+      if (focusedHash && account.hash === focusedHash) restoreTarget = checkbox;
+    }
+    list.scrollTop = previousScrollTop;
+    if (restoreTarget) restoreTarget.focus({ preventScroll: true });
+  }
+  syncPluginAccountsDialogMeta(filtered);
+}
+
+async function openPluginAccountsDialog(namespace) {
+  if (!namespace || !state.plugins[namespace]) return;
+  const dlg = state.pluginAccountsDialog;
+  const openGeneration = ++dlg.openGeneration;
+  state.accountPluginsDialog.openGeneration++;
+  const authGeneration = state.authGeneration;
+  const pluginListGeneration = state.pluginListGeneration;
+  await loadPluginAccounts();
+  if (
+    openGeneration !== dlg.openGeneration ||
+    authGeneration !== state.authGeneration ||
+    pluginListGeneration !== state.pluginListGeneration ||
+    !state.token ||
+    !state.plugins[namespace]
+  ) {
+    return;
+  }
+  const initial = pluginDisabledAccountList(namespace);
+  dlg.namespace = namespace;
+  dlg.showAll = false;
+  dlg.search = '';
+  dlg.saving = false;
+  dlg.error = '';
+  dlg.conflict = false;
+  dlg.initialDisabled = new Set(initial);
+  dlg.draftDisabled = new Set(initial);
+  $('plugin-accounts-search').value = '';
+  $('plugin-accounts-reload').checked = false;
+  renderPluginAccountsDialog();
+  const dialog = $('plugin-accounts-dialog');
+  if (!dialog.open) dialog.showModal();
+}
+
+async function savePluginAccountsDialog() {
+  const dlg = state.pluginAccountsDialog;
+  if (dlg.saving || !dlg.namespace) return;
+  if (!state.pluginAccountsRevision) {
+    dlg.error = state.pluginAccountsError || t('the_plugin_switches_file_is_not_editable');
+    syncPluginAccountsDialogMeta();
+    return;
+  }
+  const namespace = dlg.namespace;
+  const openGeneration = dlg.openGeneration;
+  const reload = Boolean($('plugin-accounts-reload').checked);
+  const sourcePage = state.page;
+  const unchanged = sameStringSet(dlg.draftDisabled, dlg.initialDisabled);
+  if (unchanged) {
+    if (!reload) {
+      $('plugin-accounts-dialog').close();
+      notify(t('no_changes_to_save'), { page: sourcePage });
+      return;
+    }
+    if (state.actions.reload) {
+      dlg.error = t('plugins_are_currently_reloading_try_again_later');
+      syncPluginAccountsDialogMeta();
+      return;
+    }
+    $('plugin-accounts-dialog').close();
+    runAction('reload', '/api/plugins/reload', t('reloading_plugins'));
+    return;
+  }
+  if (reload && state.actions.reload) {
+    dlg.error = t('plugins_are_currently_reloading_try_again_later');
+    syncPluginAccountsDialogMeta();
+    return;
+  }
+  const disabledList = [...dlg.draftDisabled];
+  const pendingReload = reload ? beginPendingPluginReload(sourcePage) : null;
+  dlg.saving = true;
+  dlg.error = '';
+  dlg.conflict = false;
+  renderPluginAccountsDialog();
+  try {
+    const result = await api('/api/plugins/accounts', {
+      method: 'PUT',
+      body: {
+        revision: state.pluginAccountsRevision,
+        plugins: { [namespace]: { disabled_accounts: disabledList } },
+        reload,
+      },
+    });
+    state.pluginAccountsRevision = result.revision || '';
+    if (disabledList.length) state.pluginAccounts[namespace] = { disabled_accounts: disabledList };
+    else delete state.pluginAccounts[namespace];
+    state.pluginAccountsError = '';
+    if (openGeneration === dlg.openGeneration) {
+      dlg.initialDisabled = new Set(disabledList);
+      $('plugin-accounts-dialog').close();
+    }
+    renderPlugins();
+    if (reload) {
+      const hadEarlyMatch = Boolean(
+        pendingReload &&
+        state.actions.reload === pendingReload &&
+        Number.isFinite(result.started_at) &&
+        pendingReload.result &&
+        pendingReload.result.started_at >= result.started_at,
+      );
+      if (hadEarlyMatch) {
+        notify(t('saved_plugin_switch_settings'), { kind: 'success', page: sourcePage });
+        completePendingPluginReload(pendingReload, result.started_at);
+      } else {
+        const waiting = completePendingPluginReload(pendingReload, result.started_at);
+        notify(
+          t(waiting ? 'saved_plugin_switch_settings_reloading_plugins' : 'saved_plugin_switch_settings'),
+          { kind: 'success', page: sourcePage },
+        );
+      }
+    } else {
+      notify(t('saved_plugin_switch_settings_active_immediately'), { kind: 'success', page: sourcePage });
+    }
+  } catch (error) {
+    if (pendingReload && state.actions.reload === pendingReload) {
+      clearAction('reload');
+    }
+    if (!error.authHandled && !error.authObsolete) {
+      if (error.data?.saved && error.data?.revision) {
+        state.pluginAccountsRevision = error.data.revision;
+        if (disabledList.length) state.pluginAccounts[namespace] = { disabled_accounts: disabledList };
+        else delete state.pluginAccounts[namespace];
+        if (openGeneration === dlg.openGeneration) dlg.initialDisabled = new Set(disabledList);
+        state.pluginAccountsError = '';
+        renderPlugins();
+      }
+      if (openGeneration === dlg.openGeneration) {
+        dlg.error = error.message || String(error);
+        dlg.conflict = error.status === 409;
+      }
+      notifyError(error);
+    }
+  } finally {
+    if (openGeneration === dlg.openGeneration) {
+      dlg.saving = false;
+      if ($('plugin-accounts-dialog').open) renderPluginAccountsDialog();
+    }
+  }
+}
+
+function initAccountPluginsDraft() {
+  const dlg = state.accountPluginsDialog;
+  const namespaces = new Set([
+    ...Object.keys(state.plugins),
+    ...Object.keys(state.pluginAccounts),
+  ]);
+  dlg.initialByPlugin = new Map();
+  dlg.draftByPlugin = new Map();
+  for (const namespace of namespaces) {
+    const items = pluginDisabledAccountList(namespace);
+    dlg.initialByPlugin.set(namespace, new Set(items));
+    dlg.draftByPlugin.set(namespace, new Set(items));
+  }
+}
+
+function accountDisabledPluginCount(dlg, accountHash) {
+  let count = 0;
+  for (const namespace of Object.keys(state.plugins)) {
+    if (dlg.draftByPlugin.get(namespace)?.has(accountHash)) count++;
+  }
+  return count;
+}
+
+function filteredPluginsForAccount(search) {
+  const entries = pluginEntries();
+  const terms = (search || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (!terms.length) return entries;
+  return entries.filter(([namespace, plugin]) => {
+    const haystack = [plugin[0], namespace, plugin[2], plugin[4]].join(' ').toLowerCase();
+    return terms.every((term) => haystack.includes(term));
+  });
+}
+
+function syncAccountPluginsAccountBadge(item, disabledCount) {
+  const head = item.querySelector('.account-plugins-account-head');
+  if (!head) return;
+  let badge = head.querySelector('.plugin-accounts-count');
+  if (disabledCount > 0) {
+    const label = t('plugins_disabled', { 0: disabledCount });
+    if (!badge) {
+      badge = rawElement('span', label, { class: 'plugin-accounts-count mono' });
+      head.append(badge);
+    } else {
+      badge.textContent = label;
+    }
+  } else if (badge) {
+    badge.remove();
+  }
+}
+
+function syncAccountPluginsDialogMeta(selectedAccount = null, filteredPlugins = null) {
+  const dlg = state.accountPluginsDialog;
+  const showAllBtn = $('account-plugins-show-all');
+  showAllBtn.setAttribute('aria-pressed', String(dlg.showAll));
+  showAllBtn.textContent = t(dlg.showAll ? 'enabled_only' : 'show_all_accounts');
+
+  const errorText = dlg.error || state.pluginAccountsError;
+  const errorBar = $('account-plugins-error-bar');
+  errorBar.hidden = !errorText;
+  $('account-plugins-dialog-error').textContent = errorText;
+  $('account-plugins-refresh').hidden = !(dlg.conflict || Boolean(state.pluginAccountsError));
+
+  const visibleAccounts = visiblePluginAccounts(dlg.showAll);
+  const currentAccount = selectedAccount || visibleAccounts.find((account) => account.hash === dlg.selectedHash) || null;
+  const allPlugins = pluginEntries();
+  const visiblePlugins = filteredPlugins || filteredPluginsForAccount(dlg.search);
+
+  for (const item of $('account-plugins-account-list').querySelectorAll('.account-plugins-account-item')) {
+    const hash = item.dataset.accountHash || '';
+    item.setAttribute('aria-selected', String(hash === dlg.selectedHash));
+    syncAccountPluginsAccountBadge(item, accountDisabledPluginCount(dlg, hash));
+  }
+
+  if (!currentAccount) {
+    $('account-plugins-selected-name').textContent = t('none_selected');
+    $('account-plugins-selected-meta').textContent = '';
+    $('account-plugins-summary').textContent = '';
+  } else {
+    $('account-plugins-selected-name').textContent = pluginAccountDisplayName(currentAccount);
+    $('account-plugins-selected-meta').textContent = pluginAccountMetaText(currentAccount);
+    const enabledCount = allPlugins.filter(
+      ([namespace]) => !dlg.draftByPlugin.get(namespace)?.has(currentAccount.hash),
+    ).length;
+    $('account-plugins-summary').textContent = t('enabled_plugins', {
+      0: enabledCount,
+      1: allPlugins.length,
+    });
+  }
+
+  const canToggle = !dlg.saving && Boolean(currentAccount) && visiblePlugins.length > 0;
+  $('account-plugins-select-all').disabled = !canToggle;
+  $('account-plugins-select-none').disabled = !canToggle;
+  $('account-plugins-reload').disabled = dlg.saving;
+  const saveBtn = $('account-plugins-save');
+  saveBtn.disabled = dlg.saving || Boolean(state.pluginAccountsError);
+  saveBtn.textContent = t(dlg.saving ? 'saving' : 'save');
+}
+
+function renderAccountPluginsList(selectedAccount) {
+  const dlg = state.accountPluginsDialog;
+  const allPlugins = pluginEntries();
+  const filteredPlugins = filteredPluginsForAccount(dlg.search);
+  const pluginList = $('account-plugins-list');
+  const previousScrollTop = pluginList.scrollTop;
+  const activeElement = document.activeElement;
+  const focusedNamespace = pluginList.contains(activeElement)
+    ? activeElement.closest('[data-plugin-namespace]')?.dataset.pluginNamespace || ''
+    : '';
+  pluginList.replaceChildren();
+
+  if (!selectedAccount) {
+    pluginList.append(element('div', 'select_an_account_first', { class: 'plugin-accounts-empty' }));
+    return filteredPlugins;
+  }
+  if (!filteredPlugins.length) {
+    const emptyText = allPlugins.length && dlg.search.trim()
+      ? 'no_matching_plugins'
+      : 'no_plugins_are_loaded';
+    pluginList.append(element('div', emptyText, { class: 'plugin-accounts-empty' }));
+    return filteredPlugins;
+  }
+  let restoreTarget = null;
+  for (const [namespace, plugin] of filteredPlugins) {
+    const disabledSet = dlg.draftByPlugin.get(namespace);
+    const row = element('label', null, { class: 'plugin-accounts-row', role: 'listitem' });
+    row.dataset.pluginNamespace = namespace;
+    const checkbox = element('input', null, { type: 'checkbox' });
+    checkbox.checked = !disabledSet?.has(selectedAccount.hash);
+    checkbox.disabled = dlg.saving;
+    checkbox.addEventListener('change', () => {
+      let target = dlg.draftByPlugin.get(namespace);
+      if (!target) {
+        target = new Set();
+        dlg.draftByPlugin.set(namespace, target);
+      }
+      if (checkbox.checked) target.delete(selectedAccount.hash);
+      else target.add(selectedAccount.hash);
+      dlg.error = '';
+      dlg.conflict = false;
+      syncAccountPluginsDialogMeta(selectedAccount, filteredPlugins);
+    });
+    const main = element('span', null, { class: 'plugin-accounts-row-main' });
+    const titleLine = element('span', null, { class: 'plugin-accounts-row-title' });
+    titleLine.append(rawElement('span', plugin[0] || namespace, {
+      class: 'plugin-accounts-row-name',
+    }));
+    if (plugin[1]) {
+      titleLine.append(rawElement('span', plugin[1], { class: 'plugin-version' }));
+    }
+    main.append(titleLine, rawElement('span', namespace, {
+      class: 'plugin-accounts-row-meta mono',
+    }));
+    row.append(checkbox, main);
+    pluginList.append(row);
+    if (focusedNamespace && namespace === focusedNamespace) restoreTarget = checkbox;
+  }
+  pluginList.scrollTop = previousScrollTop;
+  if (restoreTarget) restoreTarget.focus({ preventScroll: true });
+  return filteredPlugins;
+}
+
+function renderAccountPluginsDialog() {
+  const dlg = state.accountPluginsDialog;
+  const visibleAccounts = visiblePluginAccounts(dlg.showAll);
+  if (!visibleAccounts.some((account) => account.hash === dlg.selectedHash)) {
+    dlg.selectedHash = visibleAccounts[0]?.hash || '';
+  }
+
+  const accountList = $('account-plugins-account-list');
+  const previousAccountScrollTop = accountList.scrollTop;
+  const activeElement = document.activeElement;
+  const focusedAccountHash = accountList.contains(activeElement)
+    ? activeElement.closest('[data-account-hash]')?.dataset.accountHash || ''
+    : '';
+  accountList.replaceChildren();
+  if (!visibleAccounts.length) {
+    const emptyText = state.pluginAccountsList.length && !dlg.showAll
+      ? 'no_enabled_accounts_click_show_all_accounts_to'
+      : 'no_accounts_available';
+    accountList.append(element('div', emptyText, { class: 'plugin-accounts-empty' }));
+  } else {
+    let restoreAccountTarget = null;
+    for (const account of visibleAccounts) {
+      const selected = account.hash === dlg.selectedHash;
+      const disabledCount = accountDisabledPluginCount(dlg, account.hash);
+      const item = element('button', null, {
+        type: 'button',
+        role: 'option',
+        class: `account-plugins-account-item${account.enable ? '' : ' is-disabled'}`,
+        'aria-selected': String(selected),
+      });
+      item.dataset.accountHash = account.hash;
+      const head = element('span', null, { class: 'account-plugins-account-head' });
+      const titleLine = element('span', null, { class: 'plugin-accounts-row-title' });
+      titleLine.append(rawElement('span', pluginAccountDisplayName(account), {
+        class: 'plugin-accounts-row-name',
+      }));
+      if (!account.enable) {
+        titleLine.append(element('span', 'disabled', {
+          class: 'account-inline-tag plugin-account-disabled-tag',
+        }));
+      }
+      head.append(titleLine);
+      if (disabledCount > 0) {
+        head.append(rawElement('span', t('plugins_disabled', { 0: disabledCount }), {
+          class: 'plugin-accounts-count mono',
+        }));
+      }
+      item.append(head, rawElement('span', pluginAccountMetaText(account), {
+        class: 'plugin-accounts-row-meta mono',
+      }));
+      item.addEventListener('click', () => {
+        if (dlg.selectedHash === account.hash) return;
+        dlg.selectedHash = account.hash;
+        const filteredPlugins = renderAccountPluginsList(account);
+        syncAccountPluginsDialogMeta(account, filteredPlugins);
+      });
+      accountList.append(item);
+      if (focusedAccountHash && account.hash === focusedAccountHash) restoreAccountTarget = item;
+    }
+    accountList.scrollTop = previousAccountScrollTop;
+    if (restoreAccountTarget) restoreAccountTarget.focus({ preventScroll: true });
+  }
+
+  const selectedAccount = visibleAccounts.find((account) => account.hash === dlg.selectedHash) || null;
+  const filteredPlugins = renderAccountPluginsList(selectedAccount);
+  syncAccountPluginsDialogMeta(selectedAccount, filteredPlugins);
+}
+
+async function openAccountPluginsDialog() {
+  const dlg = state.accountPluginsDialog;
+  const openGeneration = ++dlg.openGeneration;
+  state.pluginAccountsDialog.openGeneration++;
+  const authGeneration = state.authGeneration;
+  const pluginListGeneration = state.pluginListGeneration;
+  await loadPluginAccounts();
+  if (
+    openGeneration !== dlg.openGeneration ||
+    authGeneration !== state.authGeneration ||
+    pluginListGeneration !== state.pluginListGeneration ||
+    !state.token
+  ) {
+    return;
+  }
+  dlg.showAll = false;
+  dlg.search = '';
+  dlg.saving = false;
+  dlg.error = '';
+  dlg.conflict = false;
+  $('account-plugins-search').value = '';
+  $('account-plugins-reload').checked = false;
+  initAccountPluginsDraft();
+  const visible = visiblePluginAccounts(dlg.showAll);
+  dlg.selectedHash = visible[0]?.hash || '';
+  renderAccountPluginsDialog();
+  const dialog = $('account-plugins-dialog');
+  if (!dialog.open) dialog.showModal();
+}
+
+async function saveAccountPluginsDialog() {
+  const dlg = state.accountPluginsDialog;
+  if (dlg.saving) return;
+  if (!state.pluginAccountsRevision) {
+    dlg.error = state.pluginAccountsError || t('the_plugin_switches_file_is_not_editable');
+    syncAccountPluginsDialogMeta();
+    return;
+  }
+  const changes = {};
+  for (const [namespace, draftSet] of dlg.draftByPlugin.entries()) {
+    const initialSet = dlg.initialByPlugin.get(namespace) || new Set();
+    if (!sameStringSet(draftSet, initialSet)) {
+      changes[namespace] = { disabled_accounts: [...draftSet] };
+    }
+  }
+  const openGeneration = dlg.openGeneration;
+  const reload = Boolean($('account-plugins-reload').checked);
+  const sourcePage = state.page;
+  if (!Object.keys(changes).length) {
+    if (!reload) {
+      $('account-plugins-dialog').close();
+      notify(t('no_changes_to_save'), { page: sourcePage });
+      return;
+    }
+    if (state.actions.reload) {
+      dlg.error = t('plugins_are_currently_reloading_try_again_later');
+      syncAccountPluginsDialogMeta();
+      return;
+    }
+    $('account-plugins-dialog').close();
+    runAction('reload', '/api/plugins/reload', t('reloading_plugins'));
+    return;
+  }
+  if (reload && state.actions.reload) {
+    dlg.error = t('plugins_are_currently_reloading_try_again_later');
+    syncAccountPluginsDialogMeta();
+    return;
+  }
+  const pendingReload = reload ? beginPendingPluginReload(sourcePage) : null;
+  dlg.saving = true;
+  dlg.error = '';
+  dlg.conflict = false;
+  renderAccountPluginsDialog();
+  try {
+    const result = await api('/api/plugins/accounts', {
+      method: 'PUT',
+      body: {
+        revision: state.pluginAccountsRevision,
+        plugins: changes,
+        reload,
+      },
+    });
+    state.pluginAccountsRevision = result.revision || '';
+    for (const [namespace, entry] of Object.entries(changes)) {
+      if (entry.disabled_accounts.length) {
+        state.pluginAccounts[namespace] = { disabled_accounts: entry.disabled_accounts };
+      } else {
+        delete state.pluginAccounts[namespace];
+      }
+      if (openGeneration === dlg.openGeneration) {
+        dlg.initialByPlugin.set(namespace, new Set(entry.disabled_accounts));
+      }
+    }
+    state.pluginAccountsError = '';
+    if (openGeneration === dlg.openGeneration) $('account-plugins-dialog').close();
+    renderPlugins();
+    if (reload) {
+      const hadEarlyMatch = Boolean(
+        pendingReload &&
+        state.actions.reload === pendingReload &&
+        Number.isFinite(result.started_at) &&
+        pendingReload.result &&
+        pendingReload.result.started_at >= result.started_at,
+      );
+      if (hadEarlyMatch) {
+        notify(t('saved_plugin_switch_settings'), { kind: 'success', page: sourcePage });
+        completePendingPluginReload(pendingReload, result.started_at);
+      } else {
+        const waiting = completePendingPluginReload(pendingReload, result.started_at);
+        notify(
+          t(waiting ? 'saved_plugin_switch_settings_reloading_plugins' : 'saved_plugin_switch_settings'),
+          { kind: 'success', page: sourcePage },
+        );
+      }
+    } else {
+      notify(t('saved_plugin_switch_settings_active_immediately'), { kind: 'success', page: sourcePage });
+    }
+  } catch (error) {
+    if (pendingReload && state.actions.reload === pendingReload) {
+      clearAction('reload');
+    }
+    if (!error.authHandled && !error.authObsolete) {
+      if (error.data?.saved && error.data?.revision) {
+        state.pluginAccountsRevision = error.data.revision;
+        for (const [namespace, entry] of Object.entries(changes)) {
+          if (entry.disabled_accounts.length) {
+            state.pluginAccounts[namespace] = { disabled_accounts: entry.disabled_accounts };
+          } else {
+            delete state.pluginAccounts[namespace];
+          }
+          if (openGeneration === dlg.openGeneration) {
+            dlg.initialByPlugin.set(namespace, new Set(entry.disabled_accounts));
+          }
+        }
+        state.pluginAccountsError = '';
+        renderPlugins();
+      }
+      if (openGeneration === dlg.openGeneration) {
+        dlg.error = error.message || String(error);
+        dlg.conflict = error.status === 409;
+      }
+      notifyError(error);
+    }
+  } finally {
+    if (openGeneration === dlg.openGeneration) {
+      dlg.saving = false;
+      if ($('account-plugins-dialog').open) renderAccountPluginsDialog();
+    }
+  }
 }
 
 function renderPlugins() {
@@ -7543,6 +8421,10 @@ function renderPlugins() {
   rows.replaceChildren();
   $('plugin-priority-error').hidden = !state.priorityError;
   $('plugin-priority-error').textContent = state.priorityError || '';
+  if ($('plugin-accounts-error')) {
+    $('plugin-accounts-error').hidden = !state.pluginAccountsError;
+    $('plugin-accounts-error').textContent = state.pluginAccountsError || '';
+  }
   const allPlugins = pluginEntries();
   const terms = (state.pluginSearch || '').toLowerCase().split(/\s+/).filter(Boolean);
   const plugins = terms.length
@@ -7574,11 +8456,11 @@ function renderPlugins() {
       class: `plugin-prio-cell${isCustom ? ' is-custom' : ''}`,
     });
     prioCell.append(
-      element('span', '优先级', { class: 'plugin-prio-label' }),
+      element('span', 'priority', { class: 'plugin-prio-label' }),
       rawElement('span', String(effective), { class: 'plugin-prio-num' }),
     );
     if (isCustom) {
-      prioCell.append(element('span', t('默认 {0}', { 0: def }), {
+      prioCell.append(element('span', t('default_5', { 0: def }), {
         class: 'plugin-prio-default',
       }));
     }
@@ -7593,12 +8475,18 @@ function renderPlugins() {
     );
 
     const regions = element('div', null, { class: 'card-regions plugin-meta-regions' });
-    const statusNodes = [element('span', '已加载', { class: 'plugin-status-text' })];
-    if (tkPanels.length) statusNodes.push(element('span', 'Tk 兼容', { class: 'account-inline-tag' }));
-    if (pluginPages.length) statusNodes.push(element('span', '前端页面', { class: 'account-inline-tag' }));
+    const statusNodes = [element('span', 'loaded', { class: 'plugin-status-text' })];
+    const disabledAccountsCount = pluginActiveDisabledAccountCount(namespace);
+    if (disabledAccountsCount > 0) {
+      statusNodes.push(rawElement('span', t('accounts_disabled', { 0: disabledAccountsCount }), {
+        class: 'account-inline-tag plugin-accounts-badge',
+      }));
+    }
+    if (tkPanels.length) statusNodes.push(element('span', 'tk_compatible', { class: 'account-inline-tag' }));
+    if (pluginPages.length) statusNodes.push(element('span', 'frontend_page', { class: 'account-inline-tag' }));
     regions.append(
-      cardRegion('作者', plugin[2] || '—'),
-      cardRegion('状态', statusNodes),
+      cardRegion('author', plugin[2] || '—'),
+      cardRegion('status', statusNodes),
     );
 
     card.append(cardHead, regions);
@@ -7617,11 +8505,11 @@ function renderPlugins() {
     if (pluginPages.length) {
       const first = pluginPages[0];
       const pageBtnLabel = pluginPages.length > 1
-        ? `${t('前端页面')} (${pluginPages.length})`
-        : t('前端页面');
+        ? `${t('frontend_page')} (${pluginPages.length})`
+        : t('frontend_page');
       if (first.type === 'iframe') {
         const pageBtn = rawButton(pageBtnLabel, () => openPluginPage(first), 'primary');
-        pageBtn.title = first.title || t('前端页面');
+        pageBtn.title = first.title || t('frontend_page');
         actions.append(pageBtn);
       } else {
         actions.append(rawElement('a', pageBtnLabel, {
@@ -7629,7 +8517,7 @@ function renderPlugins() {
           target: '_blank',
           rel: 'noopener noreferrer',
           class: 'button-link primary',
-          title: first.title || t('前端页面'),
+          title: first.title || t('frontend_page'),
         }));
       }
     }
@@ -7640,9 +8528,10 @@ function renderPlugins() {
         canLaunch ? openTkPreview(panel) : focusTkPanelControl(panel)
       )));
     }
+    actions.append(rawButton(t('plugin_switches'), () => openPluginAccountsDialog(namespace)));
     const menuLabel = plugin[3]?.length
-      ? t('菜单与设置 ({0})', { 0: plugin[3].length })
-      : t('菜单与设置');
+      ? t('menu_settings_2', { 0: plugin[3].length })
+      : t('menu_settings');
     actions.append(rawButton(menuLabel, () => pluginMenu(namespace)));
     card.append(actions);
     card.ondblclick = (ev) => {
@@ -7652,11 +8541,11 @@ function renderPlugins() {
   }
   if (!plugins.length) {
     const emptyText = allPlugins.length && terms.length
-      ? '没有符合条件的插件。'
-      : '暂无已加载的插件。';
+      ? 'no_matching_plugins'
+      : 'no_plugins_are_loaded';
     rows.append(element('div', emptyText, { class: 'plugin-empty' }));
   }
-  $('toggle-path').textContent = t(state.showPath ? '隐藏路径' : '显示路径');
+  $('toggle-path').textContent = t(state.showPath ? 'hide_path' : 'show_path');
   refreshOpenMenuPriority();
 }
 function renderTkMenuStatus(namespace) {
@@ -7667,8 +8556,8 @@ function renderTkMenuStatus(namespace) {
   if (!status.hidden) {
     const match = settings.panels.some((panel) => panel.namespace === namespace);
     status.textContent = settings.error || t(match
-      ? '在插件页的「可转换为 WebUI 的 GUI 面板」区域管理只读预览。'
-      : '此插件版本没有已审核的 Tk 兼容描述，不能开启网页预览。原菜单不变。');
+      ? 'manage_read_only_previews_in_the_gui_panels'
+      : 'this_plugin_version_has_no_reviewed_tk');
   }
   if ($('menu-dialog').open && state.menuNamespace === namespace) {
     renderMenuFusion(namespace);
@@ -7689,6 +8578,13 @@ function pluginMenu(namespace) {
   $('menu-namespace').textContent = namespace;
   $('menu-info').textContent = plugin[4];
   syncMenuPriorityControls(namespace, plugin);
+  renderMenuAccountsSummary(namespace);
+  if ($('menu-accounts-open')) {
+    $('menu-accounts-open').onclick = () => {
+      $('menu-dialog').close();
+      openPluginAccountsDialog(namespace).catch(notifyError);
+    };
+  }
   renderMenuFusion(namespace);
   $('menu-items').replaceChildren();
   for (const item of plugin[3] || [])
@@ -7697,10 +8593,10 @@ function pluginMenu(namespace) {
         const sourcePage = state.page;
         await api('/api/plugin_event', { method: 'POST', body: { namespace, event: item[2] } });
         $('menu-dialog').close();
-        notify(t('已执行：{0}', { 0: item[0] }), { kind: 'success', page: sourcePage });
+        notify(t('executed', { 0: item[0] }), { kind: 'success', page: sourcePage });
       }),
     );
-  if (!plugin[3]?.length) $('menu-items').append(element('p', '此插件没有声明菜单。'));
+  if (!plugin[3]?.length) $('menu-items').append(element('p', 'this_plugin_declares_no_menu'));
   renderTkMenuStatus(namespace);
   $('menu-dialog').showModal();
 }
@@ -7726,7 +8622,7 @@ function pluginPageLabel(page) {
       (state.plugins[item.namespace]?.[0] || item.namespace) === name,
   );
   const siblings = pages.filter((item) => item.namespace === page.namespace);
-  let label = duplicateName ? t('{0}（{1}）', { 0: name, 1: page.namespace }) : name;
+  let label = duplicateName ? t('text_2', { 0: name, 1: page.namespace }) : name;
   if (siblings.length > 1 || page.title !== name) label += ` / ${page.title}`;
   if (siblings.filter((item) => item.title === page.title).length > 1) {
     label += `（${page.type === 'iframe' ? page.path : page.url}）`;
@@ -7754,8 +8650,8 @@ function appendPluginPage(container, page) {
   const label = pluginPageLabel(page);
   entry.title = page.title;
   entry.setAttribute('aria-label', page.title);
-  close.title = t('关闭：{0}', { 0: label });
-  close.setAttribute('aria-label', t('关闭 {0}', { 0: label }));
+  close.title = t('close_3', { 0: label });
+  close.setAttribute('aria-label', t('close_2', { 0: label }));
   row.append(entry, close);
   container.append(row);
   return entry;
@@ -7801,7 +8697,7 @@ function renderPluginNavigation() {
       pageLabel.append(pageName, pageNamespace);
       entry.replaceChildren(pageLabel);
       entry.title = name;
-      entry.setAttribute('aria-label', t('{0}（{1}）', { 0: page.title, 1: namespace }));
+      entry.setAttribute('aria-label', t('text_2', { 0: page.title, 1: namespace }));
       $('plugin-links').append(group);
       continue;
     }
@@ -7816,7 +8712,7 @@ function renderPluginNavigation() {
       label,
       element('span', String(pages.length), {
         class: 'plugin-group-count',
-        'aria-label': t('{0} 个页面', { 0: pages.length }),
+        'aria-label': t('pages', { 0: pages.length }),
       }),
     );
     const children = element('div', null, {
@@ -7830,10 +8726,10 @@ function renderPluginNavigation() {
     for (const page of pages) {
       const entry = appendPluginPage(children, page);
       entry.title = page.title;
-      entry.setAttribute('aria-label', t('{0}（{1}）', { 0: page.title, 1: namespace }));
+      entry.setAttribute('aria-label', t('text_2', { 0: page.title, 1: namespace }));
       if (titles.get(page.title) > 1) {
         const path = page.type === 'iframe' ? page.path : page.url;
-        entry.setAttribute('aria-label', t('{0}（{1}） / {2}', {
+        entry.setAttribute('aria-label', t('text_3', {
           0: page.title, 1: namespace, 2: path,
         }));
         entry.append(
@@ -7851,7 +8747,7 @@ function renderPluginNavigation() {
   const rail = $('plugin-pages-rail');
   rail.hidden = availablePages === 0;
   if (!availablePages) setPluginPagesOpen(false, { restoreFocus: false });
-  if (!$('plugin-links').children.length) $('plugin-links').append(element('p', '暂无插件页面'));
+  if (!$('plugin-links').children.length) $('plugin-links').append(element('p', 'no_plugin_pages'));
   let unloaded = false;
   for (const key of [...state.frames.keys()]) {
     const entry = state.frames.get(key);
@@ -7859,7 +8755,7 @@ function renderPluginNavigation() {
     destroyFrame(key);
     unloaded = true;
   }
-  if (unloaded) notify(t('插件页面已卸载。'), { kind: 'success' });
+  if (unloaded) notify(t('plugin_page_unloaded'), { kind: 'success' });
   syncPluginSelection();
 }
 function setPluginGroupExpanded(group, expanded) {
@@ -7904,10 +8800,10 @@ function syncPluginSelection() {
   close.hidden = count === 0;
   $('plugin-navigation-head').classList.toggle('has-close', count > 0);
   close.title = count
-    ? t('关闭全部插件页面（{0} 个插件，{1} 个页面）', {
+    ? t('close_all_plugin_pages_plugins_pages', {
       0: framePluginCount(), 1: count,
     })
-    : t('关闭全部插件页面');
+    : t('close_all_plugin_pages');
   close.setAttribute('aria-label', close.title);
 }
 function framePluginCount() {
@@ -7918,7 +8814,7 @@ function closePluginPage(page) {
   if (!state.frames.has(key)) return;
   const wasActive = state.frameNamespace === page.namespace && state.framePath === page.path;
   destroyFrame(key);
-  notify(t('已关闭插件页面：{0}', { 0: pluginPageLabel(page) }), { kind: 'success' });
+  notify(t('closed_plugin_page', { 0: pluginPageLabel(page) }), { kind: 'success' });
   if (wasActive) navigate('plugins').catch(notifyError);
 }
 function closePluginPages() {
@@ -7926,7 +8822,7 @@ function closePluginPages() {
   if (!count) return;
   const pluginCount = framePluginCount();
   destroyFrames();
-  notify(t('已关闭全部插件页面（{0} 个插件，共 {1} 个页面）。', {
+  notify(t('closed_all_plugin_pages_plugins_pages', {
     0: pluginCount, 1: count,
   }), { kind: 'success' });
   if (state.page === 'plugin-page') navigate('plugins').catch(notifyError);
@@ -7982,7 +8878,7 @@ function trimFrames() {
     destroyFrame(key);
     dropped += 1;
   }
-  if (dropped) notify(t('插件页面超过保活上限 {0} 个，已释放最久未使用的 {1} 个。', {
+  if (dropped) notify(t('plugin_pages_exceeded_the_keep_alive_limit_of', {
     0: limit, 1: dropped,
   }), { kind: 'warning' });
 }
@@ -8045,7 +8941,7 @@ async function openPluginPage(page) {
         !hasEmbeddedPluginPage(page.namespace, page.path)) return;
     const filename = routePath.split('/').map(encodeURIComponent).join('/');
     const frame = rawElement('iframe', null, {
-      title: page.title || t('插件页面'),
+      title: page.title || t('plugin_pages'),
       src: `/plugin/${encodeURIComponent(page.namespace)}/${filename}`,
       sandbox: pluginSandbox,
     });
@@ -8070,7 +8966,7 @@ async function openPluginPage(page) {
 async function openExternalPage(page) {
   await navigate('plugin-page');
   hideFrames();
-  const title = page.title || t('插件页面');
+  const title = page.title || t('plugin_pages');
   state.externalPage = { url: page.url, title };
   state.externalFrame = rawElement('iframe', null, {
     src: page.url,
@@ -8088,7 +8984,7 @@ window.addEventListener('message', async (ev) => {
   const data = ev.data;
   if (data?.type === 'olivos:plugin_auth_required') {
     if (entry.authRetried) {
-      notify(t('插件页面登录恢复失败，请关闭此插件页后重新打开。'), { kind: 'error' });
+      notify(t('failed_to_restore_plugin_page_sign_in_close'), { kind: 'error' });
       return;
     }
     entry.authRetried = true;
@@ -8112,7 +9008,7 @@ window.addEventListener('message', async (ev) => {
   // 同一 request_id 仍在处理中时丢弃重复投递，避免插件页面重发导致事件被执行多次
   if (state.requests.has(data.request_id)) return;
   if (state.requests.size >= 128) {
-    notify(t('插件页面等待回包过多，请刷新页面。'), { kind: 'error' });
+    notify(t('too_many_pending_plugin_page_replies_refresh'), { kind: 'error' });
     return;
   }
   try {
@@ -8148,8 +9044,8 @@ function syncRestartButton() {
   const phase = state.instance?.operation?.phase;
   button.disabled = !state.instance?.restart_supported || !state.instance?.ready || !!state.actions.restart ||
     !!state.actions.update?.offer || busyInstancePhases.includes(phase);
-  button.title = !state.instance?.restart_supported ? t('请使用 --booter 启动源码实例后再重启。')
-    : !state.instance?.ready ? t('OlivOS 正在初始化，请稍后重试。') : '';
+  button.title = !state.instance?.restart_supported ? t('start_the_source_instance_with_booter_to_enable')
+    : !state.instance?.ready ? t('olivos_is_initializing_try_again_shortly') : '';
 }
 function clearAction(kind) {
   if (kind === 'restart' && state.actions[kind]) state.actions[kind].cancelled = true;
@@ -8165,7 +9061,7 @@ function clearAction(kind) {
 }
 function showActionResult(kind, message, { page = state.page, rejected = false } = {}) {
   // 结果用非阻塞提示条呈现，避免重载这类高频操作反复弹出模态窗口。
-  notify(t('{0}：{1}', { 0: t(kind === 'restart' ? '重启 OlivOS' : '重载插件'),
+  notify(t('text_4', { 0: t(kind === 'restart' ? 'restart_olivos' : 'reload_plugins'),
     1: message }), {
     kind: rejected ? 'error' : 'success',
     page,
@@ -8185,14 +9081,19 @@ function finishAction(kind, result) {
   if (pending.startedAt === null || pending.result.started_at < pending.startedAt) return;
   const { message, rejected } = pending.result;
   if (kind === 'restart' && rejected) pending.cancelled = true;
+  const authExpired = kind === 'restart' && pending.authExpired;
   clearAction(kind);
   if (rejected && kind === 'reload' && state.pluginReload) restorePluginsAfterReload(false).catch(notifyError);
+  if (authExpired) {
+    resetLogin(message, rejected ? 'error' : 'info');
+    return;
+  }
   showActionResult(kind, message, { page: pending.page, rejected });
 }
 async function runAction(kind, path, progress) {
   if (state.actions[kind]) return;
   const pending = { startedAt: null, result: null, timer: null, page: state.page,
-    instanceId: state.instance?.instance_id, cancelled: false, authGeneration: state.authGeneration };
+    instanceId: state.instance?.instance_id, cancelled: false, authExpired: false, authGeneration: state.authGeneration };
   state.actions[kind] = pending;
   for (const id of actionButtons(kind)) $(id).disabled = true;
   notify(progress);
@@ -8201,7 +9102,7 @@ async function runAction(kind, path, progress) {
     pending.timer = setTimeout(() => {
       if (state.actions[kind] !== pending) return;
       clearAction(kind);
-      showActionResult(kind, t('等待操作完成超时，请查看日志确认结果。'), {
+      showActionResult(kind, t('timed_out_waiting_for_the_operation_check_the'), {
         page: pending.page,
         rejected: true,
       });
@@ -8215,10 +9116,20 @@ async function runAction(kind, path, progress) {
     if (kind === 'restart') {
       pending.saveTimeout = result.save_timeout * 1000;
       pending.recoveryTimeout = result.recovery_timeout * 1000;
-      watchInstanceRestart(pending).catch(notifyError);
       const resultBeforeResponse = pending.earlyResults?.get(pending.startedAt);
       delete pending.earlyResults;
-      if (resultBeforeResponse) finishAction('restart', resultBeforeResponse);
+      const stoppingBeforeResponse = pending.earlyStopping?.has(pending.startedAt);
+      delete pending.earlyStopping;
+      if (resultBeforeResponse) {
+        finishAction('restart', resultBeforeResponse);
+      } else {
+        watchInstanceRestart(pending).catch(notifyError);
+        if (stoppingBeforeResponse || (state.instance?.operation?.operation === 'restart' &&
+            state.instance.operation.phase === 'stopping' &&
+            state.instance.operation.started_at === pending.startedAt)) {
+          waitForRestartAfterLogout(pending);
+        }
+      }
     }
     if (pending.result) finishAction(kind, pending.result);
   } catch (error) {
@@ -8227,72 +9138,113 @@ async function runAction(kind, path, progress) {
     if (state.token) showActionResult(kind, error.message || String(error));
   }
 }
+function waitForRestartAfterLogout(pending = state.actions.restart) {
+  if (!pending || pending.cancelled || pending.startedAt === null || state.actions.restart !== pending) return false;
+  if (pending.authExpired) return true;
+  // 旧实例开始停机或不可达时退回登录页并停掉轮询与流，保留本次重启跟踪直到 health 确认服务恢复。
+  pending.authExpired = true;
+  resetLogin(t(updateReconnect), 'info', { keepAction: 'restart' });
+  pending.authGeneration = state.authGeneration;
+  return true;
+}
+function waitForRestartOnUnavailable(generation) {
+  const pending = state.actions.restart;
+  if (!pending || pending.cancelled || pending.startedAt === null || pending.authGeneration !== generation) {
+    return false;
+  }
+  return waitForRestartAfterLogout(pending);
+}
+function handleRestartLifecycle(item) {
+  const pending = state.actions.restart;
+  if (!pending || pending.cancelled || item.operation !== 'restart') return;
+  if (item.phase !== 'stopping') return;
+  if (pending.startedAt === null) {
+    if (Number.isFinite(item.started_at)) (pending.earlyStopping ||= new Set()).add(item.started_at);
+    return;
+  }
+  if (Number.isFinite(item.started_at) && item.started_at !== pending.startedAt) return;
+  waitForRestartAfterLogout(pending);
+}
 async function watchInstanceRestart(pending) {
-  let deadline = performance.now() + pending.saveTimeout + pending.recoveryTimeout;
+  const maxDeadline = performance.now() + pending.saveTimeout + pending.recoveryTimeout;
+  let deadline = maxDeadline;
   while (!pending.cancelled && state.actions.restart === pending &&
          pending.authGeneration === state.authGeneration && performance.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, 1000));
     if (pending.cancelled || state.actions.restart !== pending || pending.authGeneration !== state.authGeneration) return;
+    let health = null;
     try {
-      const health = await readInstanceHealth();
-      if (pending.cancelled || state.actions.restart !== pending || pending.authGeneration !== state.authGeneration) return;
-      if (health?.instance_id && pending.instanceId && health.instance_id !== pending.instanceId) {
-        clearAction('restart');
-        resetLogin(t('OlivOS 已恢复，请重新登录。'), 'success');
-        return;
-      }
-      if (health?.instance_id === pending.instanceId) deadline = performance.now() + pending.recoveryTimeout;
+      health = await readInstanceHealth();
     } catch {
-      // The listener is temporarily unavailable while the old core is stopping.
+      // 旧进程停机与新监听器启动之间暂时无法访问。
+    }
+    if (pending.cancelled || state.actions.restart !== pending || pending.authGeneration !== state.authGeneration) return;
+    const replaced = !!(health?.instance_id && pending.instanceId && health.instance_id !== pending.instanceId);
+    if (replaced && health.ready !== false) {
+      clearAction('restart');
+      resetLogin(t('olivos_is_back_online_sign_in_again'), 'success');
+      return;
+    }
+    if (replaced || !health) {
+      waitForRestartAfterLogout(pending);
+      if (pending.cancelled || state.actions.restart !== pending || pending.authGeneration !== state.authGeneration) return;
+    } else if (health.instance_id === pending.instanceId) {
+      deadline = Math.min(maxDeadline, performance.now() + pending.recoveryTimeout);
     }
   }
   if (state.actions.restart === pending && pending.authGeneration === state.authGeneration && !pending.cancelled) {
+    const authExpired = pending.authExpired;
     clearAction('restart');
-    showActionResult('restart', t('等待操作完成超时，请查看日志确认结果。'), { page: pending.page, rejected: true });
+    const timeoutMessage = t('timed_out_waiting_for_the_operation_check_the');
+    if (authExpired) {
+      resetLogin(timeoutMessage, 'error');
+    } else {
+      showActionResult('restart', timeoutMessage, { page: pending.page, rejected: true });
+    }
   }
 }
 
-const updateChannels = { latest: '稳定版', beta: '测试版' };
+const updateChannels = { latest: 'stable', beta: 'beta' };
 // 下载（含镜像）、接口请求和 Booter 预检先于保存与换代预算。
 const updatePreparationTimeout = (45 + 3) * 60 * 1000;
-const updateUnsupported = '当前运行方式不支持自更新，请按原部署方式升级。';
-const updateBusy = 'OlivOS 正在执行更新，请稍后重试。';
-const updateRecoveryFailure = '等待更新结果超时。请查看日志并确认 OlivOS 是否已启动。若已替换程序且启动失败，请先停止失败的实例，再从程序旁的 .bak 文件手动恢复。';
-const updateReconnect = 'OlivOS 正在重启，等待重新连接…';
+const updateUnsupported = 'self_update_is_unavailable_in_this_mode_use_the';
+const updateBusy = 'olivos_is_updating_try_again_later';
+const updateRecoveryFailure = 'timed_out_waiting_for_the_update_result_check';
+const updateReconnect = 'olivos_is_restarting_waiting_to_reconnect';
 const updateSources = {
-  tray: '托盘发起', webui_local: '本机 WebUI 发起', webui_remote: '远程 WebUI 发起', webui: 'WebUI 发起',
+  tray: 'started_from_the_tray', webui_local: 'started_from_the_local_webui', webui_remote: 'started_from_a_remote_webui', webui: 'started_from_the_webui',
 };
 const updateCancellationReasons = {
-  user_cancelled: '更新已停止，OlivOS 仍在运行。', unsupported: updateUnsupported,
-  timeout: '保存超时，更新已取消。', update_helper_unavailable: '更新程序已退出，更新已取消。',
-  stop_requested: '实例正在停止，更新已取消。',
+  user_cancelled: 'update_stopped_olivos_is_still_running', unsupported: updateUnsupported,
+  timeout: 'saving_timed_out_the_update_was_cancelled', update_helper_unavailable: 'the_updater_exited_the_update_was_cancelled',
+  stop_requested: 'olivos_is_stopping_the_update_was_cancelled',
 };
 const updateStages = {
-  checking: '正在检查更新信息…',
-  downloading: '正在下载更新…',
-  extracting: '正在解压更新…',
-  preparing: '正在准备安装更新…',
-  authorizing: '需要管理员权限，请在这台电脑上确认 Windows 授权。',
-  saving: '正在保存并重启 OlivOS…',
-  cancelling: '正在停止更新…',
+  checking: 'checking_update_details',
+  downloading: 'downloading_the_update',
+  extracting: 'extracting_the_update',
+  preparing: 'preparing_to_install_the_update',
+  authorizing: 'administrator_permission_required_confirm_the',
+  saving: 'saving_and_restarting_olivos',
+  cancelling: 'stopping_the_update',
 };
 const cancellingProgress = { stage: 'cancelling', key: updateStages.cancelling };
 const updateCheckMessages = {
-  latest: '检查完成，当前已是最新版本。',
-  ahead: '当前版本更新，等待所选渠道追上。',
-  error: '检查更新失败，请检查网络连接或稍后重试。',
+  latest: 'check_complete_you_are_on_the_latest_version',
+  ahead: 'your_version_is_newer_than_this_channel_no',
+  error: 'update_check_failed_check_your_network',
   unsupported: updateUnsupported,
   busy: updateBusy,
-  settings_error: '无法保存更新渠道，已保留原渠道。请查看日志。',
+  settings_error: 'could_not_save_the_update_channel_the_previous',
 };
 const updateInstallMessages = {
-  download_failed: '所有下载地址均未能提供可用的更新包，请检查网络或稍后重试。',
-  error: '未能准备更新，请查看日志。',
-  permission_denied: '更新已取消，当前实例仍在运行。请确认当前用户能在安装目录中创建文件并替换 OlivOS 和 .bak 备份。',
-  uac_cancelled: '已取消 Windows 授权，OlivOS 仍在运行。',
-  stale: '此更新已失效，请重新检查更新。',
+  download_failed: 'no_download_source_provided_a_usable_update',
+  error: 'could_not_prepare_the_update_check_the_logs',
+  permission_denied: 'update_cancelled_olivos_is_still_running_check',
+  uac_cancelled: 'windows_authorization_cancelled_olivos_is_still',
+  stale: 'this_update_is_no_longer_available_to_install',
   busy: updateBusy,
-  initializing: 'OlivOS 正在初始化，请稍后重试。',
+  initializing: 'olivos_is_initializing_try_again_shortly',
   unsupported: updateUnsupported,
 };
 let updateSettingsRequest = 0;
@@ -8324,7 +9276,7 @@ function renderUpdateDownload(progress) {
     return;
   }
   const { downloaded, total } = progress;
-  speed.textContent = progress.speed == null ? t('正在等待下载速度…') : t('下载速度：{0}', { 0: formatRate(progress.speed) });
+  speed.textContent = progress.speed == null ? t('measuring_download_speed') : t('download_speed', { 0: formatRate(progress.speed) });
   let text;
   if (Number.isSafeInteger(total) && total > 0 && total >= downloaded) {
     meter.max = total;
@@ -8333,7 +9285,7 @@ function renderUpdateDownload(progress) {
     text = `${formatBytes(downloaded)} / ${formatBytes(total)} · ${percent}%`;
   } else {
     meter.removeAttribute('value');
-    text = t('已下载 {0}（总大小未知）', { 0: formatBytes(downloaded) });
+    text = t('downloaded_total_size_unknown', { 0: formatBytes(downloaded) });
   }
   if (counts.textContent !== text) counts.textContent = text;
 }
@@ -8359,7 +9311,7 @@ function handleUpdateProgress(item) {
     pending.progress = {
       stage: next, attempt: item.attempt, downloaded: item.downloaded, total: item.total,
       speed: item.speed_bps ?? null,
-      key: item.attempt > 1 ? '正在从镜像 {0} 下载更新…' : updateStages.downloading,
+      key: item.attempt > 1 ? 'downloading_the_update_from_mirror' : updateStages.downloading,
       values: { 0: item.attempt - 1 },
     };
     clearTimeout(updateSpeedTimer);
@@ -8372,7 +9324,7 @@ function handleUpdateProgress(item) {
     }, 3000);
   } else if (['extracting', 'preparing', 'authorizing'].includes(next) || (next === 'checking' && !stage)) {
     const remote = next === 'authorizing' && !state.instance?.local_access;
-    const key = remote ? '请在 OlivOS 主机上确认 Windows 授权，远程浏览器无法代为确认。' : updateStages[next];
+    const key = remote ? 'confirm_the_windows_prompt_on_the_olivos_host' : updateStages[next];
     pending.progress = { stage: next, attempt, key };
   } else {
     return;
@@ -8403,22 +9355,22 @@ function renderUpdateStatus() {
   stop.hidden = !pending?.offer || !Number.isFinite(pending.startedAt) || pending.authExpired || phase === 'stopping';
   const stopping = pending?.stopRequested || pending?.progress.stage === 'cancelling';
   stop.disabled = stop.hidden || stopping;
-  const stopText = t(stopping ? '正在停止…' : '停止更新');
+  const stopText = t(stopping ? 'stopping' : 'stop_update');
   if (stop.textContent !== stopText) stop.textContent = stopText;
   for (const button of $('update-channel-menu').children) {
     button.setAttribute('aria-checked', String(button.dataset.updateChannel === channel));
   }
-  const channelText = channelLabel ? t('渠道：{0} · ', { 0: t(channelLabel) }) : '';
+  const channelText = channelLabel ? t('channel', { 0: t(channelLabel) }) : '';
   if ($('update-channel-current').textContent !== channelText) $('update-channel-current').textContent = channelText;
   const scoped = !state.updateMessage?.channel || state.updateMessage.channel === channel ? state.updateMessage : null;
   const progress = stopping ? cancellingProgress : pending?.progress;
   const { key, values, detail } = progress || scoped || (settings?.error
-    ? { key: '无法读取更新设置：{0}', values: { 0: settings.error } }
-    : { key: state.updateAvailable ? '发现可用更新。' : settings?.supported === false
-      ? updateUnsupported : '当前未收到新版本通知。' });
+    ? { key: 'could_not_read_update_settings', values: { 0: settings.error } }
+    : { key: state.updateAvailable ? 'an_update_is_available' : settings?.supported === false
+      ? updateUnsupported : 'no_new_version_notification_has_been_received' });
   const message = t(key, values) + (detail ? ` ${detail}` : '');
   const details = [];
-  if (pending?.offer?.install_tag) details.push(t('目标版本：{0}', { 0: pending.offer.install_tag }));
+  if (pending?.offer?.install_tag) details.push(t('target', { 0: pending.offer.install_tag }));
   if (pending?.source) details.push(t(updateSources[pending.source] || updateSources.webui));
   const meta = $('update-details');
   meta.hidden = !details.length;
@@ -8480,7 +9432,7 @@ function finishUpdate(result) {
   if (!pending.offer && result.status === 'available' && result.candidate_id && result.install_tag && result.current_tag) {
     clearAction('update');
     state.updateOffer = result;
-    setUpdateMessage('发现可用更新。', { channel: result.channel });
+    setUpdateMessage('an_update_is_available', { channel: result.channel });
     $('update-dialog').showModal();
     return;
   }
@@ -8558,7 +9510,7 @@ function restoreUpdate(snapshot) {
 
 function updateEndMessage(item) {
   return updateCancellationReasons[item.reason] || updateInstallMessages[item.install_status] ||
-    '更新已取消，请查看日志了解原因。';
+    'the_update_was_cancelled_check_the_logs_for';
 }
 
 function handleUpdateLifecycle(item) {
@@ -8607,8 +9559,8 @@ async function stopUpdate() {
     if (state.actions.update !== pending || pending.authExpired || pending.progress.stage === 'cancelling') return;
     pending.stopRequested = false;
     renderUpdateStatus();
-    if (inactive) notify(t('此更新已结束或已进入重启阶段，无法停止。'), { kind: 'warning' });
-    else notify(t('无法确认停止更新的请求：{0}', { 0: error.message }), { kind: 'error' });
+    if (inactive) notify(t('the_update_has_ended_or_olivos_is_restarting_it'), { kind: 'warning' });
+    else notify(t('could_not_confirm_the_request_to_stop_the_update', { 0: error.message }), { kind: 'error' });
   }
 }
 
@@ -8631,7 +9583,7 @@ async function requestUpdate(path, method, body, progress, offer = null) {
   } else {
     pending.timer = setTimeout(() => {
       clearAction('update');
-      setUpdateMessage('等待操作完成超时，请查看日志确认结果。', { rejected: true, page: pending.page });
+      setUpdateMessage('timed_out_waiting_for_the_operation_check_the', { rejected: true, page: pending.page });
       refreshUpdateSettings().catch(notifyError);
     }, 45000);
   }
@@ -8649,7 +9601,7 @@ async function requestUpdate(path, method, body, progress, offer = null) {
       if (error.status >= 400 && error.status < 500 && error.status !== 408) {
         finishInstall(pending, error.message);
       } else if (pending.progress.key === progress) {
-        pending.progress = { key: '未收到安装响应，正在确认更新结果…' };
+        pending.progress = { key: 'no_installation_response_received_checking_the' };
         renderUpdateStatus();
       }
       return;
@@ -8675,14 +9627,14 @@ async function watchUpdatedInstance(pending) {
     const replaced = health?.instance_id && pending.instanceId && health.instance_id !== pending.instanceId;
     if (replaced && health.ready === true && health.update_request_id === pending.requestId) {
       const installedTag = health.release_tag || pending.offer.install_tag || health.version;
-      resetLogin(t('已更新至 {0}，请重新登录。', { 0: installedTag }), 'success');
+      resetLogin(t('updated_to_sign_in_again', { 0: installedTag }), 'success');
       loadPublicVersion();
       return;
     }
     // 旧版 health 只能证明服务换代，不能证明更新成功。
     if (replaced && health.status === 'OK' && !Object.hasOwn(health, 'ready') &&
         !Object.hasOwn(health, 'update_request_id')) {
-      resetLogin(t('服务已重启。此版本无法确认更新结果，请重新登录并查看当前版本。'), 'info');
+      resetLogin(t('the_service_restarted_this_version_cannot'), 'info');
       loadPublicVersion();
       return;
     }
@@ -8717,7 +9669,7 @@ async function onPluginsEvent(item) {
   if (state.page === 'plugins') await Promise.all([loadTkBridgeSettings(), loadScheduleSettings(true)]);
   finishAction('reload', {
     started_at: item.started_at,
-    message: t('插件重载完成，当前已加载 {0} 个插件。', {
+    message: t('plugin_reload_complete_plugins_are_loaded', {
       0: Object.keys(state.plugins).length,
     }),
   });
@@ -8738,10 +9690,11 @@ async function handleEvent(item) {
       syncRestartButton();
       renderUpdateStatus();
       handleUpdateLifecycle(item);
+      handleRestartLifecycle(item);
     }
     if (item.operation === 'restart' && item.phase === 'cancelled') {
       finishAction('restart', { started_at: item.started_at,
-        message: busy ? t('OlivOS 正在重启或更新，请稍后重试。') : t('重启已取消，请查看日志确认保存或停机失败原因。'),
+        message: busy ? t('olivos_is_restarting_or_updating_try_again_later') : t('restart_cancelled_check_the_log_for_save_or'),
         rejected: true });
     }
   } else if (item.type === 'tk_bridge_status') {
@@ -8752,10 +9705,10 @@ async function handleEvent(item) {
     const pending = state.actions.reload;
     if (pending && Number.isFinite(item.started_at) &&
         (pending.startedAt === null || item.started_at === pending.startedAt)) {
-      const tasks = (item.tasks || []).map((task) => `${task.namespace}/${task.task_id}`).join(t('、'));
-      const reason = t(item.reason === 'timeout' ? '等待定时任务退出超时' : '插件加载器正忙');
-      finishAction('reload', { started_at: item.started_at, message: t('{0}{1}，本次重载已取消。', {
-        0: reason, 1: tasks ? t('：{0}', { 0: tasks }) : '',
+      const tasks = (item.tasks || []).map((task) => `${task.namespace}/${task.task_id}`).join(t('text_5'));
+      const reason = t(item.reason === 'timeout' ? 'timed_out_waiting_for_scheduled_tasks_to_exit' : 'the_plugin_loader_is_busy');
+      finishAction('reload', { started_at: item.started_at, message: t('this_reload_was_canceled', {
+        0: reason, 1: tasks ? t('text_8', { 0: tasks }) : '',
       }), rejected: true });
     }
   } else if (item.type === 'accounts') {
@@ -8771,7 +9724,7 @@ async function handleEvent(item) {
   } else if (item.type === 'update_check_result') {
     if (!item.request_id && item.status === 'available' && !state.actions.update) {
       state.updateMessage = null;
-      notify(t('发现可用的 OlivOS 更新。'), { page: 'dashboard' });
+      notify(t('an_olivos_update_is_available'), { page: 'dashboard' });
     }
     if (state.updateSettings && Object.hasOwn(updateChannels, item.channel)) {
       ++updateSettingsRequest;
@@ -8837,18 +9790,20 @@ async function refreshLocalizedSchema() {
 
 function localizedPageTitle() {
   if (state.page === 'plugin-page') {
-    if (state.externalPage) return state.externalPage.title || t('插件页面');
+    if (state.externalPage) return state.externalPage.title || t('plugin_pages');
     const entry = state.frames.get(frameKey(state.frameNamespace, state.framePath));
-    return entry?.frame.title || t('插件页面');
+    return entry?.frame.title || t('plugin_pages');
   }
-  return titles[state.page] ? t(titles[state.page]) : t('插件页面');
+  return titles[state.page] ? t(titles[state.page]) : t('plugin_pages');
 }
 
 function redrawLocalizedUi() {
   updateSidebarToggle();
   setPageTitle(localizedPageTitle());
   renderUpdateStatus();
-  if (state.actions.update?.authExpired) $('login-error').textContent = t(updateReconnect);
+  if (state.actions.update?.authExpired || state.actions.restart?.authExpired) {
+    $('login-error').textContent = t(updateReconnect);
+  }
   if (state.connectionStatus) $('connection').textContent = t(state.connectionStatus);
   updateLogFilter();
   updateLogViewControl();
@@ -8861,7 +9816,7 @@ function redrawLocalizedUi() {
   if (state.page === 'notifications') renderNotifications();
   if (state.page === 'themes') renderThemes();
   if (state.accounts.length || state.savedAccounts.length) renderAccounts();
-  $('accounts-dirty').textContent = state.dirty ? t('有未应用的修改') : '';
+  $('accounts-dirty').textContent = state.dirty ? t('unsaved_changes') : '';
   syncAccountsDirtyBar();
   if (state.token) {
     refreshLocalizedSchema().then(() => {
@@ -8870,6 +9825,8 @@ function redrawLocalizedUi() {
     }).catch(notifyError);
   }
   renderPlugins();
+  if ($('plugin-accounts-dialog')?.open) renderPluginAccountsDialog();
+  if ($('account-plugins-dialog')?.open) renderAccountPluginsDialog();
   renderPluginNavigation();
   renderOpkFiles();
   renderOpkBatch();
@@ -9008,7 +9965,7 @@ bind('account-add-general', () => {
 });
 bind('account-add-qr', () => {
   closeSplitMenu(true);
-  if (state.dirty && !confirm(t('快捷扫码创建会一并保存并应用当前未提交的账号修改，是否继续？'))) return;
+  if (state.dirty && !confirm(t('quick_qr_creation_will_also_save_and_apply_the'))) return;
   return startQrBind(createScannedAccount);
 });
 bind('account-qr-fill', () => startQrBind(fillScannedAccount));
@@ -9124,7 +10081,7 @@ $('account-copy-fallback-dialog').addEventListener('close', () => {
   if (!$('account-copy-fallback-dialog').open) $('account-copy-fallback-text').value = '';
 });
 bind('refresh-accounts', () => {
-  if (state.dirty && !confirm(t('放弃尚未应用的修改并刷新？'))) return;
+  if (state.dirty && !confirm(t('discard_unapplied_changes_and_refresh'))) return;
   return discardAccountChanges();
 });
 bind('save-accounts', () => saveAccounts());
@@ -9164,7 +10121,7 @@ for (const [id, key] of [
       if (key === 'sdk_type') state.draft.platform_type = Object.keys(h[state.draft.sdk_type])[0];
       if (key !== 'model_type')
         state.draft.model_type = h[state.draft.sdk_type][state.draft.platform_type][0];
-      $('account-preset').value = '自定义';
+      $('account-preset').value = 'custom';
       syncHierarchy();
       renderAccountFields();
     },
@@ -9175,7 +10132,7 @@ for (const id of ['account-auto', 'account-server-type'])
     id,
     () => {
       collectFields();
-      $('account-preset').value = presetFor(state.draft)?.title || '自定义';
+      $('account-preset').value = presetFor(state.draft)?.title || 'custom';
       renderAccountFields();
     },
     'change',
@@ -9296,7 +10253,7 @@ bind(
   (ev) => {
     ev.preventDefault();
     const socket = state.streams.get('terminal')?.socket;
-    if (!socket || socket.readyState !== WebSocket.OPEN) throw new Error(t('终端未连接，请稍后重试'));
+    if (!socket || socket.readyState !== WebSocket.OPEN) throw new Error(t('the_terminal_is_not_connected_try_again_later'));
     const packet = { data: $('terminal-input').value };
     if (state.selected.model === 'virtual_terminal')
       packet.user_conf = {
@@ -9315,10 +10272,121 @@ bind('toggle-path', () => {
   state.showPath = !state.showPath;
   renderPlugins();
 });
+bind('configure-plugins-by-account', () => openAccountPluginsDialog());
+bind('plugin-accounts-search', (event) => {
+  state.pluginAccountsDialog.search = event.target.value;
+  renderPluginAccountsDialog();
+}, 'input');
+bind('plugin-accounts-show-all', () => {
+  state.pluginAccountsDialog.showAll = !state.pluginAccountsDialog.showAll;
+  renderPluginAccountsDialog();
+});
+bind('plugin-accounts-select-all', () => {
+  const dlg = state.pluginAccountsDialog;
+  for (const account of filteredPluginAccounts(dlg.showAll, dlg.search)) {
+    dlg.draftDisabled.delete(account.hash);
+  }
+  renderPluginAccountsDialog();
+});
+bind('plugin-accounts-select-none', () => {
+  const dlg = state.pluginAccountsDialog;
+  for (const account of filteredPluginAccounts(dlg.showAll, dlg.search)) {
+    dlg.draftDisabled.add(account.hash);
+  }
+  renderPluginAccountsDialog();
+});
+bind('plugin-accounts-refresh', async () => {
+  const dlg = state.pluginAccountsDialog;
+  const openGeneration = dlg.openGeneration;
+  const authGeneration = state.authGeneration;
+  const namespace = dlg.namespace;
+  const sourcePage = state.page;
+  const result = await loadPluginAccounts();
+  if (
+    openGeneration !== dlg.openGeneration ||
+    authGeneration !== state.authGeneration ||
+    !$('plugin-accounts-dialog').open ||
+    dlg.namespace !== namespace
+  ) {
+    return;
+  }
+  if (!result || state.pluginAccountsError) {
+    renderPluginAccountsDialog();
+    return;
+  }
+  const latest = pluginDisabledAccountList(namespace);
+  dlg.initialDisabled = new Set(latest);
+  dlg.draftDisabled = new Set(latest);
+  dlg.error = '';
+  dlg.conflict = false;
+  renderPluginAccountsDialog();
+  notify(t('refreshed_plugin_switch_settings'), { kind: 'success', page: sourcePage });
+});
+bind('plugin-accounts-save', () => savePluginAccountsDialog());
+bind('account-plugins-show-all', () => {
+  state.accountPluginsDialog.showAll = !state.accountPluginsDialog.showAll;
+  renderAccountPluginsDialog();
+});
+bind('account-plugins-search', (event) => {
+  const dlg = state.accountPluginsDialog;
+  dlg.search = event.target.value;
+  const selectedAccount = visiblePluginAccounts(dlg.showAll).find((account) => account.hash === dlg.selectedHash) || null;
+  const filteredPlugins = renderAccountPluginsList(selectedAccount);
+  syncAccountPluginsDialogMeta(selectedAccount, filteredPlugins);
+}, 'input');
+bind('account-plugins-select-all', () => {
+  const dlg = state.accountPluginsDialog;
+  if (!dlg.selectedHash) return;
+  for (const [namespace] of filteredPluginsForAccount(dlg.search)) {
+    dlg.draftByPlugin.get(namespace)?.delete(dlg.selectedHash);
+  }
+  const selectedAccount = visiblePluginAccounts(dlg.showAll).find((account) => account.hash === dlg.selectedHash) || null;
+  const filteredPlugins = renderAccountPluginsList(selectedAccount);
+  syncAccountPluginsDialogMeta(selectedAccount, filteredPlugins);
+});
+bind('account-plugins-select-none', () => {
+  const dlg = state.accountPluginsDialog;
+  if (!dlg.selectedHash) return;
+  for (const [namespace] of filteredPluginsForAccount(dlg.search)) {
+    let target = dlg.draftByPlugin.get(namespace);
+    if (!target) {
+      target = new Set();
+      dlg.draftByPlugin.set(namespace, target);
+    }
+    target.add(dlg.selectedHash);
+  }
+  const selectedAccount = visiblePluginAccounts(dlg.showAll).find((account) => account.hash === dlg.selectedHash) || null;
+  const filteredPlugins = renderAccountPluginsList(selectedAccount);
+  syncAccountPluginsDialogMeta(selectedAccount, filteredPlugins);
+});
+bind('account-plugins-refresh', async () => {
+  const dlg = state.accountPluginsDialog;
+  const openGeneration = dlg.openGeneration;
+  const authGeneration = state.authGeneration;
+  const sourcePage = state.page;
+  const result = await loadPluginAccounts();
+  if (
+    openGeneration !== dlg.openGeneration ||
+    authGeneration !== state.authGeneration ||
+    !$('account-plugins-dialog').open
+  ) {
+    return;
+  }
+  if (!result || state.pluginAccountsError) {
+    renderAccountPluginsDialog();
+    return;
+  }
+  initAccountPluginsDraft();
+  dlg.error = '';
+  dlg.conflict = false;
+  renderAccountPluginsDialog();
+  notify(t('refreshed_plugin_switch_settings'), { kind: 'success', page: sourcePage });
+});
+bind('account-plugins-save', () => saveAccountPluginsDialog());
 bind('open-plugin-folder', async () => {
   const sourcePage = state.page;
   const result = await api('/api/plugins/open', { method: 'POST' });
-  notify(t('已在文件管理器中打开插件目录：{0}', { 0: result.path }), {
+  notify(t('opened_the_plugin_directory_in_the_file_manager', { 0: result.path }), {
     kind: 'success',
     page: sourcePage,
   });
@@ -9386,18 +10454,18 @@ document.addEventListener('visibilitychange', () => {
 });
 for (const id of ['reload-plugins', 'dashboard-reload-plugins']) {
   bind(id, async () => {
-    if (confirm(t('重载全部插件？'))) {
-      await runAction('reload', '/api/plugins/reload', t('正在重载插件…'));
+    if (confirm(t('reload_all_plugins'))) {
+      await runAction('reload', '/api/plugins/reload', t('reloading_plugins'));
     }
   });
 }
-bind('check-update', () => requestUpdate('/api/update/check', 'POST', undefined, '正在检查更新…'));
+bind('check-update', () => requestUpdate('/api/update/check', 'POST', undefined, 'checking_for_updates'));
 bind('update-stop', stopUpdate);
 for (const button of $('update-channel-menu').children) {
   button.addEventListener('click', () => {
     const channel = button.dataset.updateChannel;
     closeSplitMenu(true);
-    requestUpdate('/api/update/settings', 'PUT', { channel }, '正在保存更新渠道并检查更新…');
+    requestUpdate('/api/update/settings', 'PUT', { channel }, 'saving_the_update_channel_and_checking_for');
   });
 }
 $('update-dialog').addEventListener('close', () => {
@@ -9408,19 +10476,19 @@ bind('update-install', () => {
   if (!offer || $('update-install').disabled) return;
   state.updateOffer = null;
   $('update-dialog').close();
-  return requestUpdate('/api/update/install', 'POST', { candidate_id: offer.candidate_id }, '正在请求安装更新…', offer);
+  return requestUpdate('/api/update/install', 'POST', { candidate_id: offer.candidate_id }, 'requesting_update_installation', offer);
 });
 bind('dashboard-restart', async () => {
-  if (confirm(t('确定重启 OlivOS？所有账号和插件将短暂停止。'))) {
-    await runAction('restart', '/api/restart', t('正在重启 OlivOS…'));
+  if (confirm(t('restart_olivos_all_accounts_and_plugins_will'))) {
+    await runAction('restart', '/api/restart', t('restarting_olivos'));
   }
 });
 bind('exit', async () => {
-  if (confirm(t('确定停止 OlivOS？所有账号和插件都将停止运行。'))) {
+  if (confirm(t('stop_olivos_this_will_stop_all_accounts_and'))) {
     await api('/api/exit', { method: 'POST' });
     const pending = state.actions.update;
-    if (pending?.offer) finishInstall(pending, '更新已取消，请查看日志了解原因。');
-    notify(t('正在停止 OlivOS…'));
+    if (pending?.offer) finishInstall(pending, 'the_update_was_cancelled_check_the_logs_for');
+    notify(t('stopping_olivos'));
   }
 });
 window.addEventListener('beforeunload', (ev) => {

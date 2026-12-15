@@ -1474,8 +1474,8 @@ def test_theme_page_switches_builtin_themes_and_modes(browser):
     assert styles['scheme'] == 'dark', styles
     assert styles['disabledModes'] == 3, styles
     assert styles['toggleDisabled'] is True, styles
-    assert styles['badge'] == '深色专用', styles
-    assert '深色专用' in styles['current'], styles
+    assert styles['badge'] == '', styles
+    assert styles['current'] == '当前主题：终端', styles
 
     driver.execute_script("document.querySelector('#theme-mode-switch button:nth-child(2)').click()")
     assert driver.execute_script("return document.documentElement.dataset.theme") == 'dark'
@@ -1548,7 +1548,7 @@ def test_theme_previews_are_not_repainted_by_active_theme(browser):
 
 
 @pytest.mark.browser
-def test_theme_dark_only_badge_follows_name_and_check_stays_right(browser):
+def test_theme_forced_card_has_no_badge_and_check_stays_right(browser):
     driver = browser.driver
     driver.execute_script("""
         localStorage.removeItem('olivos.webui.theme');
@@ -1564,22 +1564,20 @@ def test_theme_dark_only_badge_follows_name_and_check_stays_right(browser):
     values = driver.execute_script("""
         const card = document.querySelector('#theme-list .theme-card[data-theme-id="console"]');
         const name = card.querySelector('.theme-card-name');
-        const badge = card.querySelector('.theme-card-badge');
         const check = card.querySelector('.theme-card-check');
         const cardRect = card.getBoundingClientRect();
         const nameRect = name.getBoundingClientRect();
-        const badgeRect = badge.getBoundingClientRect();
         const checkRect = check.getBoundingClientRect();
         return {
           justify: getComputedStyle(card.querySelector('.theme-card-head')).justifyContent,
-          badgeGap: badgeRect.left - nameRect.right,
-          checkGap: checkRect.left - badgeRect.right,
+          hasBadge: Boolean(card.querySelector('.theme-card-badge')),
+          nameCheckGap: checkRect.left - nameRect.right,
           checkInset: cardRect.right - checkRect.right,
         };
     """)
+    assert values['hasBadge'] is False, values
     assert values['justify'] != 'space-between', values
-    assert 0 <= values['badgeGap'] <= 10, values
-    assert values['checkGap'] >= 0, values
+    assert values['nameCheckGap'] >= 0, values
     assert 0 <= values['checkInset'] <= 16, values
 
 
@@ -2338,14 +2336,11 @@ def test_neo_brutalism_theme_is_light_only(browser):
     browser.wait.until(lambda _: driver.execute_script(
         "return document.documentElement.dataset.themeId === 'olivos-neo-brutalism'"))
     browser.wait.until(lambda _: driver.execute_script(
-        "return document.getElementById('theme-current').textContent.includes('浅色专用')"))
+        "return document.getElementById('theme-current').textContent.includes('青果新粗野派')"))
     values = driver.execute_script("""
         const card = document.querySelector(
           '#theme-list .theme-card[data-theme-id="olivos-neo-brutalism"]');
         const name = card.querySelector('.theme-card-name');
-        const badge = card.querySelector('.theme-card-badge');
-        const nameRect = name.getBoundingClientRect();
-        const badgeRect = badge.getBoundingClientRect();
         const current = OlivOSThemes.current();
         return {
           scheme: document.documentElement.dataset.theme,
@@ -2354,13 +2349,12 @@ def test_neo_brutalism_theme_is_light_only(browser):
           darkOnly: current.darkOnly,
           darkAttr: card.dataset.darkOnly,
           lightAttr: card.dataset.lightOnly,
-          badge: badge.textContent,
+          hasBadge: Boolean(card.querySelector('.theme-card-badge')),
           name: name.textContent,
           currentText: document.getElementById('theme-current').textContent,
           disabledModes: document.querySelectorAll('#theme-mode-switch button:disabled').length,
           toggleDisabled: document.querySelector('#sidebar [data-theme-toggle]').disabled,
           previewScheme: card.querySelector('.theme-preview').dataset.previewScheme,
-          noNameOverlap: nameRect.right <= badgeRect.left + 0.5,
           noCardOverflow: card.scrollWidth <= card.clientWidth + 1,
         };
     """)
@@ -2368,11 +2362,12 @@ def test_neo_brutalism_theme_is_light_only(browser):
     assert values['mode'] == 'dark', values
     assert values['lightOnly'] is True and values['darkOnly'] is False, values
     assert values['darkAttr'] == 'false' and values['lightAttr'] == 'true', values
-    assert values['badge'] == '浅色专用', values
+    assert values['hasBadge'] is False, values
     assert values['name'] == '青果新粗野派', values
+    assert values['currentText'] == '当前主题：青果新粗野派', values
     assert values['disabledModes'] == 3 and values['toggleDisabled'] is True, values
     assert values['previewScheme'] == 'light', values
-    assert values['noNameOverlap'] is True and values['noCardOverflow'] is True, values
+    assert values['noCardOverflow'] is True, values
 
     browser.click('#theme-list .theme-card[data-theme-id="classic"]')
     browser.wait.until(lambda _: driver.execute_script(
@@ -2445,7 +2440,7 @@ def test_avant_garde_theme_uses_white_cards_and_offset_glow(browser):
           scheme: document.documentElement.dataset.theme,
           lightOnly: current.lightOnly,
           darkOnly: current.darkOnly,
-          badge: card.querySelector('.theme-card-badge').textContent,
+          badge: (card.querySelector('.theme-card-badge')?.textContent) || '',
           name: card.querySelector('.theme-card-name').textContent,
           previewScheme: card.querySelector('.theme-preview').dataset.previewScheme,
           bodyBg: getComputedStyle(document.body).backgroundColor,
@@ -2483,7 +2478,7 @@ def test_avant_garde_theme_uses_white_cards_and_offset_glow(browser):
     """)
     assert values['scheme'] == 'light', values
     assert values['lightOnly'] is True and values['darkOnly'] is False, values
-    assert values['badge'] == '浅色专用', values
+    assert values['badge'] == '', values
     assert values['name'] == '青果先锋', values
     assert values['previewScheme'] == 'light', values
     assert values['bodyBg'] == 'rgb(0, 160, 234)', values
@@ -2722,7 +2717,7 @@ def test_dense_ai_theme_uses_spatial_glass_and_gradients(browser):
           lightOnly: current.lightOnly,
           name: current.name,
           description: current.description,
-          badge: card.querySelector('.theme-card-badge').textContent,
+          badge: (card.querySelector('.theme-card-badge')?.textContent) || '',
           previewScheme: card.querySelector('.theme-preview').dataset.previewScheme,
           previewBg: preview.backgroundColor,
           cardBorder: cardStyle.borderTopColor,
@@ -2744,7 +2739,7 @@ def test_dense_ai_theme_uses_spatial_glass_and_gradients(browser):
     assert values['darkOnly'] is True and values['lightOnly'] is False, values
     assert values['name'] == '浓郁智能', values
     assert values['description'] == '我去，一眼AI！', values
-    assert values['badge'] == '深色专用', values
+    assert values['badge'] == '', values
     assert values['previewScheme'] == 'dark', values
     assert values['previewBg'] == 'rgb(5, 6, 15)', values
     assert '139, 92, 246' in values['cardBorder'], values
@@ -5095,6 +5090,31 @@ def test_login_page_shows_version_beside_theme_toggle(browser, width):
         'insideRow': True,
         'noOverflow': True,
     }
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize('width', [320, 1440])
+def test_login_theme_row_keeps_language_toggle_left_when_version_unavailable(browser, width):
+    driver = browser.driver
+    driver.execute_cdp_cmd('Emulation.setDeviceMetricsOverride', {
+        'width': width, 'height': 844, 'deviceScaleFactor': 1, 'mobile': False})
+    driver.execute_script('resetLogin()')
+    browser.wait.until(lambda _: browser.find('#login').is_displayed())
+    layout = driver.execute_script("""
+        const version = document.getElementById('login-version');
+        version.hidden = true;
+        const rowEl = document.querySelector('.login-theme-control');
+        const row = rowEl.getBoundingClientRect();
+        const lang = rowEl.querySelector('[data-language-toggle]').getBoundingClientRect();
+        const theme = rowEl.querySelector('[data-theme-toggle]').getBoundingClientRect();
+        version.hidden = false;
+        return {
+          langLeft: Math.abs(lang.left - row.left) < 1,
+          themeRight: Math.abs(theme.right - row.right) < 1,
+          noOverflow: document.documentElement.scrollWidth <= innerWidth,
+        };
+    """)
+    assert layout == {'langLeft': True, 'themeRight': True, 'noOverflow': True}
 
 
 @pytest.mark.browser
@@ -12373,3 +12393,100 @@ def test_plugin_page_open_aborts_if_suspended_during_session_check(browser):
         'navHidden': True, 'navText': '0',
         'railHidden': True, 'railText': '0',
     }, result
+
+
+def _seed_plugin_accounts_bots(host):
+    bots = []
+    for account_id, enable in ((10001, True), (10002, False)):
+        bot = OlivOS.API.bot_info_T(
+            id=account_id,
+            password='fixture-password',
+            server_auto=True,
+            server_type='websocket',
+            host='NONEED',
+            port=0,
+            access_token='fixture-token',
+            platform_sdk='terminal_link',
+            platform_platform='terminal',
+            platform_model='default',
+        )
+        bot.enable = enable
+        bots.append(bot)
+    host.account_path.parent.mkdir(parents=True, exist_ok=True)
+    OlivOS.accountAPI.Account.save(str(host.account_path), host, {bot.hash: bot for bot in bots})
+    with host.lock:
+        host.accounts = {bot.hash: bot for bot in bots}
+    return bots[0], bots[1]
+
+
+@pytest.mark.browser
+def test_plugin_accounts_dialog_filters_enabled_and_saves_disabled_account(browser):
+    bot_enabled, bot_disabled = _seed_plugin_accounts_bots(browser.host)
+    browser.click('[data-page="plugins"]')
+    card = '#plugin-rows .plugin-card[data-plugin-namespace="single"]'
+    browser.wait.until(lambda _: browser.driver.find_elements('css selector', card))
+
+    # 打开入口 A（插件卡片「分账号」按钮），默认只列出已开启账号。
+    browser.click(f'{card} .actions button:nth-last-child(2)')
+    browser.wait.until(lambda _: browser.find('#plugin-accounts-dialog').is_displayed())
+    rows = browser.driver.execute_script(
+        'return [...document.querySelectorAll("#plugin-accounts-list .plugin-accounts-row")]'
+        '.map((row) => row.dataset.accountHash)')
+    assert rows == [bot_enabled.hash]
+
+    # 点击「显示全部账号」，已停用账号出现且复选框可操作；勾选变更后不丢焦点并成功保存。
+    browser.click('#plugin-accounts-show-all')
+    browser.wait.until(lambda _: len(browser.driver.find_elements(
+        'css selector', '#plugin-accounts-list .plugin-accounts-row')) == 2)
+    disabled_input = f'#plugin-accounts-list .plugin-accounts-row[data-account-hash="{bot_disabled.hash}"] input'
+    browser.click(disabled_input)
+    assert browser.driver.execute_script(
+        'return document.activeElement === document.querySelector(arguments[0])',
+        disabled_input,
+    )
+    browser.click('#plugin-accounts-save')
+    browser.wait.until(lambda _: not browser.driver.execute_script(
+        'return document.getElementById("plugin-accounts-dialog").open'))
+
+    saved = json.loads((browser.host.root / pageAPI.PLUGIN_ACCOUNTS_PATH).read_text(encoding='utf-8'))
+    assert saved['plugins']['single']['disabled_accounts'] == [bot_disabled.hash]
+    assert '有 1 个账号停用' in browser.text(f'{card} .plugin-accounts-badge')
+
+
+@pytest.mark.browser
+def test_account_plugins_dialog_switches_accounts_and_saves_changes(browser):
+    bot_enabled, bot_disabled = _seed_plugin_accounts_bots(browser.host)
+    browser.click('[data-page="plugins"]')
+    browser.wait.until(lambda _: browser.driver.find_elements('css selector', '#configure-plugins-by-account'))
+
+    # 打开入口 B（工具栏「按账号配置」），默认只列出已开启账号。
+    browser.click('#configure-plugins-by-account')
+    browser.wait.until(lambda _: browser.find('#account-plugins-dialog').is_displayed())
+    accounts = browser.driver.execute_script(
+        'return [...document.querySelectorAll("#account-plugins-account-list .account-plugins-account-item")]'
+        '.map((item) => item.dataset.accountHash)')
+    assert accounts == [bot_enabled.hash]
+
+    # 点击「显示全部账号」后切换到已停用账号，焦点保持在按钮上，再取消勾选插件并保存。
+    browser.click('#account-plugins-show-all')
+    disabled_btn = (
+        f'#account-plugins-account-list .account-plugins-account-item[data-account-hash="{bot_disabled.hash}"]'
+    )
+    browser.wait.until(lambda _: browser.driver.find_elements('css selector', disabled_btn))
+    browser.click(disabled_btn)
+    assert browser.driver.execute_script(
+        'return document.activeElement === document.querySelector(arguments[0])',
+        disabled_btn,
+    )
+    plugin_input = '#account-plugins-list .plugin-accounts-row[data-plugin-namespace="multi"] input'
+    browser.click(plugin_input)
+    assert browser.driver.execute_script(
+        'return document.activeElement === document.querySelector(arguments[0])',
+        plugin_input,
+    )
+    browser.click('#account-plugins-save')
+    browser.wait.until(lambda _: not browser.driver.execute_script(
+        'return document.getElementById("account-plugins-dialog").open'))
+
+    saved = json.loads((browser.host.root / pageAPI.PLUGIN_ACCOUNTS_PATH).read_text(encoding='utf-8'))
+    assert saved['plugins']['multi']['disabled_accounts'] == [bot_disabled.hash]

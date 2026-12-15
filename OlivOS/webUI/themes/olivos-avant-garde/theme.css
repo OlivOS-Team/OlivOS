@@ -360,7 +360,9 @@ color: rgba(255, 255, 255, 0.72);
 :root[data-theme-id='olivos-avant-garde'] .plugin-card-name,
 :root[data-theme-id='olivos-avant-garde'] .opk-file-card-name,
 :root[data-theme-id='olivos-avant-garde'] #account-info-dialog,
-:root[data-theme-id='olivos-avant-garde'] #menu-dialog {
+:root[data-theme-id='olivos-avant-garde'] #menu-dialog,
+:root[data-theme-id='olivos-avant-garde'] #plugin-accounts-dialog,
+:root[data-theme-id='olivos-avant-garde'] #account-plugins-dialog {
   color: var(--text);
 }
 
@@ -426,6 +428,10 @@ color: rgba(255, 255, 255, 0.72);
   .plugin-prio-default,
   .plugin-path-line,
   .plugin-tab-badge,
+  .plugin-accounts-badge,
+  .plugin-accounts-namespace,
+  .plugin-accounts-row-meta,
+  .plugin-accounts-count,
   .opk-file-path,
   .opk-source code,
   .market-roadmap code,
@@ -442,8 +448,22 @@ color: rgba(255, 255, 255, 0.72);
   background: #d4eef9;
 }
 
-:root[data-theme-id='olivos-avant-garde'] :is(.card-region, .account-detail-item, .market-roadmap, .plugin-path-line) {
+:root[data-theme-id='olivos-avant-garde'] :is(
+  .card-region,
+  .account-detail-item,
+  .market-roadmap,
+  .plugin-path-line,
+  .plugin-accounts-row:not(:hover):not(.is-disabled),
+  .account-plugins-accounts-pane
+) {
   background: #f4fbff;
+}
+
+:root[data-theme-id='olivos-avant-garde'] .account-plugins-account-item[aria-selected='true'] {
+  border-color: transparent;
+  background: var(--accent);
+  color: #ffffff;
+  box-shadow: none;
 }
 
 :root[data-theme-id='olivos-avant-garde'] .plugin-tabs {
@@ -510,7 +530,8 @@ color: rgba(255, 255, 255, 0.72);
   color: var(--danger);
 }
 
-:root[data-theme-id='olivos-avant-garde'] #plugin-priority-error:not(:empty) {
+:root[data-theme-id='olivos-avant-garde'] #plugin-priority-error:not(:empty),
+:root[data-theme-id='olivos-avant-garde'] #plugin-accounts-error:not(:empty) {
   padding: 6px 10px;
   background: var(--danger-bg);
   color: var(--danger);

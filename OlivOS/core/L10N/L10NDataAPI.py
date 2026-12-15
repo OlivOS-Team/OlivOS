@@ -243,6 +243,9 @@ dictL10NSTR = {
         'bootControlAPI_0003': 'Component [{0}] cancelled {1}: {2}',
         'bootControlAPI_0001': 'Component [{0}] is restarting; duplicate restart request ignored',
         'pluginAPI_0019': 'Failed to list directory [{0}]: {1}',
+        'pluginAPI_0020': 'Failed to read plugin accounts config [{0}], falling back to all enabled: {1}',
+        'pluginAPI_0021': 'Ignored invalid plugin accounts entry [{0}] in [{1}]',
+        'pluginAPI_0022': 'OlivOS plugin shallow [{0}] plugin accounts config applied ({1} plugins configured)',
         'bootConfigAPI_0001': 'Configuration error: base config must be a JSON object',
         'bootConfigAPI_0002': 'Configuration error: system must be an object',
         'bootConfigAPI_0003': 'Configuration error: system.language must be a string',
@@ -759,6 +762,24 @@ dictL10NSTR = {
         'assetAPI_0001': 'The WebUI static asset manifest format is invalid: ',
         'assetAPI_0002': 'The WebUI static asset manifest contains duplicate files: ',
         'assetAPI_0003': 'The WebUI static asset manifest is corrupted: ',
+        'pageAPI_0060': 'The plugin accounts file is invalid; repair conf/plugin_accounts.json first',
+        'pageAPI_0061': 'Read the plugin accounts config and revision before saving',
+        'pageAPI_0062': 'There are no plugin account changes to save',
+        'pageAPI_0063': 'reload must be a boolean',
+        'pageAPI_0064': 'disabled_accounts must be a list of account hashes',
+        'pageAPI_0065': 'Invalid account hash',
+        'pageAPI_0066': 'Plugin account settings were changed by another window; refresh and retry',
+        'pageAPI_0067': 'Failed to save plugin account settings; check file permissions and disk space',
+        'pageAPI_0068': 'Plugin account settings were saved to disk, but notifying the plugin loader failed: {0}',
+        'pageAPI_0069': (
+            'Plugin account settings were saved to disk, '
+            'but notifying the plugin loader failed; reload plugins manually'
+        ),
+        'pageAPI_0070': 'Plugin account settings were saved to disk, but requesting a plugin reload failed: {0}',
+        'pageAPI_0071': (
+            'Plugin account settings were saved to disk, '
+            'but requesting a plugin reload failed; reload plugins manually'
+        ),
     },
     'zh-CN': {
         'bootLifecycleAPI_0001': '通过重启启动器运行（可执行构建默认启用）',
@@ -974,6 +995,9 @@ dictL10NSTR = {
         'bootControlAPI_0003': '组件 [{0}] 取消 {1}: {2}',
         'bootControlAPI_0001': '组件 [{0}] 正在重载，已忽略重复的重载请求',
         'pluginAPI_0019': '无法列出目录 [{0}]: {1}',
+        'pluginAPI_0020': '读取插件分账号配置 [{0}] 失败，已回退为全部启用: {1}',
+        'pluginAPI_0021': '已忽略插件分账号配置 [{1}] 中的无效条目 [{0}]',
+        'pluginAPI_0022': 'OlivOS 插件组件 [{0}] 分账号配置已应用（已配置 {1} 个插件）',
         'bootConfigAPI_0001': '配置错误：基础配置必须是 JSON 对象',
         'bootConfigAPI_0002': '配置错误：system 必须是对象',
         'bootConfigAPI_0003': '配置错误：system.language 必须是字符串',
@@ -1482,6 +1506,18 @@ dictL10NSTR = {
         'assetAPI_0001': 'WebUI 静态资源清单格式不正确：',
         'assetAPI_0002': 'WebUI 静态资源清单存在重复文件：',
         'assetAPI_0003': 'WebUI 静态资源清单损坏：',
+        'pageAPI_0060': '插件分账号配置文件格式错误，请先修复 conf/plugin_accounts.json',
+        'pageAPI_0061': '提交前请读取插件分账号配置及 revision',
+        'pageAPI_0062': '没有需要保存的分账号修改',
+        'pageAPI_0063': 'reload 必须为布尔值',
+        'pageAPI_0064': 'disabled_accounts 必须为账号 hash 列表',
+        'pageAPI_0065': '账号 hash 无效',
+        'pageAPI_0066': '插件分账号配置已被其他窗口修改，请刷新后重试',
+        'pageAPI_0067': '插件分账号配置保存失败，请检查文件权限和磁盘空间',
+        'pageAPI_0068': '插件分账号配置已写入磁盘，但通知插件加载器失败：{0}',
+        'pageAPI_0069': '插件分账号配置已写入磁盘，但通知插件加载器失败，请手动重载插件',
+        'pageAPI_0070': '插件分账号配置已写入磁盘，但请求重载插件失败：{0}',
+        'pageAPI_0071': '插件分账号配置已写入磁盘，但请求重载插件失败，请手动重载插件',
     }
 }
 

@@ -20,6 +20,7 @@ import copy
 import hashlib
 import json
 import os
+import queue
 import re
 import secrets
 import subprocess
@@ -670,6 +671,9 @@ def statistics_process_detail(host, pid, create_time=None):
 
 PLUGIN_PRIORITY_PATH = 'conf/plugin_priority.json'
 PLUGIN_PRIORITY_LIMIT = 2 ** 31
+PLUGIN_ACCOUNTS_PATH = 'conf/plugin_accounts.json'
+# API.getBotHash 生成 32 位十六进制 MD5；同时兼容 64 位十六进制 SHA-256。
+PLUGIN_ACCOUNT_HASH_RE = re.compile(r'^(?:[0-9a-f]{32}|[0-9a-f]{64})$')
 
 
 def load_plugin_priority_document(host):
@@ -714,6 +718,70 @@ def save_plugin_priority_document(host, document):
     finally:
         if temporary is not None and temporary.exists():
             temporary.unlink()
+
+
+def load_plugin_accounts_document(host):
+    """
+    读取插件分账号配置文件，返回 (document, error)。
+
+    document 保留文件里的全部字段，供读-改-写使用；文件缺失时给出空文档，
+    损坏或存在非法条目/非法 hash 时 document 为 None，避免 WebUI 在歧义状态下覆盖原文件。
+    """
+    path = host.root / PLUGIN_ACCOUNTS_PATH
+    if not path.exists():
+        return {'version': 1, 'plugins': {}}, None
+    try:
+        document = json.loads(path.read_text(encoding='utf-8'))
+        if not isinstance(document, dict):
+            raise ValueError
+        plugins = document.get('plugins', {})
+        if not isinstance(plugins, dict):
+            raise ValueError
+        for namespace, entry in plugins.items():
+            if not isinstance(namespace, str) or not namespace or not isinstance(entry, dict):
+                raise ValueError
+            if 'disabled_accounts' in entry:
+                disabled = entry['disabled_accounts']
+                if not isinstance(disabled, list):
+                    raise ValueError
+                for item in disabled:
+                    if not isinstance(item, str) or not PLUGIN_ACCOUNT_HASH_RE.fullmatch(item):
+                        raise ValueError
+    except (OSError, ValueError):
+        return None, OlivOS.L10NAPI.t(
+            'The plugin accounts file is invalid; repair conf/plugin_accounts.json first'
+        )
+    document.setdefault('version', 1)
+    document.setdefault('plugins', {})
+    return document, None
+
+
+def plugin_accounts_revision(document):
+    return OlivOS.pluginAPI.plugin_accounts_revision(document)
+
+
+def save_plugin_accounts_document(host, document):
+    """原子写回插件分账号配置文件，并保留一份 .webui-backup。"""
+    path = host.root / PLUGIN_ACCOUNTS_PATH
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        path.with_name(path.name + '.webui-backup').write_bytes(path.read_bytes())
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile('w', encoding='utf-8', dir=path.parent,
+                                         prefix='.plugin-accounts-', delete=False) as output:
+            temporary = Path(output.name)
+            json.dump(document, output, ensure_ascii=False, indent=4)
+            output.write('\n')
+            output.flush()
+            os.fsync(output.fileno())
+        os.replace(temporary, path)
+    finally:
+        if temporary is not None:
+            try:
+                temporary.unlink(missing_ok=True)
+            except OSError:
+                pass
 
 
 def register_routes(host):
@@ -1168,6 +1236,132 @@ def register_routes(host):
             'data': {'action': 'plugin_priority_reload'},
         })
         return jsonify(ok=True, revision=plugin_priority_revision(document))
+
+    @app.get('/api/plugins/accounts')
+    def plugin_accounts_get():
+        with host.lock:
+            document, error = load_plugin_accounts_document(host)
+            loaded_accounts = load_accounts(host)
+            nicknames = host._account_nickname_snapshot()
+        accounts_list = [
+            {
+                'hash': bot_hash,
+                'id': str(bot.id),
+                'platform': bot.platform['platform'],
+                'sdk': bot.platform['sdk'],
+                'model': bot.platform['model'],
+                'enable': bool(getattr(bot, 'enable', True)),
+                'nickname': nicknames.get(bot_hash) or None,
+            }
+            for bot_hash, bot in loaded_accounts.items()
+        ]
+        plugins_payload = {}
+        if document is not None:
+            for namespace, entry in document.get('plugins', {}).items():
+                disabled = entry.get('disabled_accounts')
+                if isinstance(disabled, list):
+                    items = list(dict.fromkeys(disabled))
+                    if items:
+                        plugins_payload[namespace] = {'disabled_accounts': items}
+        return jsonify(
+            revision=plugin_accounts_revision(document) if document is not None else None,
+            plugins=plugins_payload,
+            accounts=accounts_list,
+            accounts_error=error,
+        )
+
+    @app.put('/api/plugins/accounts')
+    def plugin_accounts_put():
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict) or not isinstance(body.get('revision'), str):
+            raise ValueError(OlivOS.L10NAPI.t('Read the plugin accounts config and revision before saving'))
+        changes = body.get('plugins')
+        if not isinstance(changes, dict) or not changes:
+            raise ValueError(OlivOS.L10NAPI.t('There are no plugin account changes to save'))
+        reload_plugins_flag = body.get('reload', False)
+        if not isinstance(reload_plugins_flag, bool):
+            raise ValueError(OlivOS.L10NAPI.t('reload must be a boolean'))
+        normalized_changes = {}
+        for namespace, entry in changes.items():
+            if not isinstance(namespace, str) or not namespace:
+                raise ValueError(OlivOS.L10NAPI.t('Invalid plugin namespace'))
+            if not isinstance(entry, dict) or not isinstance(entry.get('disabled_accounts'), list):
+                raise ValueError(OlivOS.L10NAPI.t('disabled_accounts must be a list of account hashes'))
+            deduped = []
+            seen = set()
+            for item in entry['disabled_accounts']:
+                if not isinstance(item, str) or not PLUGIN_ACCOUNT_HASH_RE.fullmatch(item):
+                    raise ValueError(OlivOS.L10NAPI.t('Invalid account hash'))
+                if item not in seen:
+                    seen.add(item)
+                    deduped.append(item)
+            normalized_changes[namespace] = deduped
+        with host.lock:
+            document, error = load_plugin_accounts_document(host)
+            if document is None:
+                return jsonify(error=error), 409
+            if body['revision'] != plugin_accounts_revision(document):
+                return jsonify(error=OlivOS.L10NAPI.t(
+                    'Plugin account settings were changed by another window; refresh and retry'
+                )), 409
+            entries = document['plugins']
+            for namespace, deduped in normalized_changes.items():
+                if not deduped:
+                    entries.pop(namespace, None)
+                    continue
+                existing = entries.get(namespace)
+                if isinstance(existing, dict):
+                    existing['disabled_accounts'] = deduped
+                else:
+                    entries[namespace] = {'disabled_accounts': deduped}
+            try:
+                save_plugin_accounts_document(host, document)
+            except OSError:
+                return jsonify(error=OlivOS.L10NAPI.t(
+                    'Failed to save plugin account settings; check file permissions and disk space'
+                )), 500
+            new_revision = plugin_accounts_revision(document)
+        try:
+            host.send_control('send', {
+                'target': {'type': 'plugin', 'fliter': 'control_only'},
+                'data': {'action': 'plugin_accounts_reload'},
+            })
+        except (RuntimeError, queue.Full) as error:
+            host.log(3, OlivOS.L10NAPI.t(
+                'Plugin account settings were saved to disk, but notifying the plugin loader failed: {0}',
+                str(error),
+            ))
+            return jsonify(
+                error=OlivOS.L10NAPI.t(
+                    'Plugin account settings were saved to disk, '
+                    'but notifying the plugin loader failed; reload plugins manually'
+                ),
+                revision=new_revision,
+                saved=True,
+                reload_sent=False,
+            ), 503
+        response_payload = {'ok': True, 'revision': new_revision}
+        if reload_plugins_flag:
+            started_at = time.time()
+            try:
+                host.send_control('restart_send', {'type': 'plugin', 'started_at': started_at})
+            except (RuntimeError, queue.Full) as error:
+                host.log(3, OlivOS.L10NAPI.t(
+                    'Plugin account settings were saved to disk, but requesting a plugin reload failed: {0}',
+                    str(error),
+                ))
+                return jsonify(
+                    error=OlivOS.L10NAPI.t(
+                        'Plugin account settings were saved to disk, '
+                        'but requesting a plugin reload failed; reload plugins manually'
+                    ),
+                    revision=new_revision,
+                    saved=True,
+                    reload_sent=False,
+                ), 503
+            response_payload['reload'] = True
+            response_payload['started_at'] = started_at
+        return jsonify(response_payload)
 
     @app.post('/api/plugins/open')
     def open_plugins():

@@ -21,6 +21,8 @@ import sys
 import importlib.util
 import os
 import json
+import hashlib
+import logging
 import traceback
 import shutil
 import tempfile
@@ -45,8 +47,10 @@ gProc = None
 
 plugin_priority_path = './conf/plugin_priority.json'
 plugin_priority_default = 10000
+plugin_accounts_path = './conf/plugin_accounts.json'
 
 gPluginPriorityLock = threading.RLock()
+gPluginAccountsLock = threading.RLock()
 
 
 def releaseDir(dir_path):
@@ -136,6 +140,109 @@ def build_plugin_call_order(plugin_models_dict, overrides=None):
         order_list.append((priority_effective_this, namespace_this))
     order_list.sort()
     return [item_this[1] for item_this in order_list]
+
+
+def _log_plugin_accounts_warn(message, log_func=None):
+    if callable(log_func):
+        log_func(3, message)
+        return
+    if gProc is not None and callable(getattr(gProc, 'log', None)):
+        gProc.log(3, message)
+        return
+    logging.getLogger('OlivOS.pluginAPI').warning(message)
+
+
+def load_plugin_accounts(path=None, root='.', log_func=None):
+    """
+    读取插件分账号黑名单配置，缺省路径为 conf/plugin_accounts.json。
+
+    黑名单模型：没有条目或没有 disabled_accounts 视为对全部账号启用；
+    文件缺失时静默返回空字典；文件损坏、不可读或结构异常时写一条 WARN 日志
+    并返回空字典（fail-open），不阻断插件加载。
+
+    Returns:
+        dict: {namespace: set(disabled_bot_hash)}
+    """
+    accounts_path = plugin_accounts_path if path is None else path
+    if not os.path.isabs(accounts_path):
+        accounts_path = os.path.join(root, accounts_path)
+    if not os.path.exists(accounts_path):
+        return {}
+    try:
+        with open(accounts_path, 'r', encoding='utf-8') as accounts_file:
+            raw = json.loads(accounts_file.read())
+        if not isinstance(raw, dict):
+            raise ValueError('root must be a JSON object')
+        plugins = raw.get('plugins', {})
+        if not isinstance(plugins, dict):
+            raise ValueError('plugins must be a JSON object')
+    except Exception as error:
+        _log_plugin_accounts_warn(
+            OlivOS.L10NAPI.t(
+                'Failed to read plugin accounts config [{0}], falling back to all enabled: {1}',
+                accounts_path,
+                str(error),
+                prefix=modelName
+            ),
+            log_func=log_func
+        )
+        return {}
+    res = {}
+    for namespace_this, entry_this in plugins.items():
+        if not isinstance(namespace_this, str) or not namespace_this or not isinstance(entry_this, dict):
+            _log_plugin_accounts_warn(
+                OlivOS.L10NAPI.t(
+                    'Ignored invalid plugin accounts entry [{0}] in [{1}]',
+                    str(namespace_this),
+                    accounts_path,
+                    prefix=modelName
+                ),
+                log_func=log_func
+            )
+            continue
+        if 'disabled_accounts' not in entry_this:
+            continue
+        disabled_this = entry_this['disabled_accounts']
+        if not isinstance(disabled_this, list) or not all(
+            isinstance(item, str) and bool(item) for item in disabled_this
+        ):
+            _log_plugin_accounts_warn(
+                OlivOS.L10NAPI.t(
+                    'Ignored invalid plugin accounts entry [{0}] in [{1}]',
+                    namespace_this,
+                    accounts_path,
+                    prefix=modelName
+                ),
+                log_func=log_func
+            )
+            continue
+        hashes = set(disabled_this)
+        if hashes:
+            res[namespace_this] = hashes
+    return res
+
+
+def plugin_accounts_revision(document=None, path=None, root='.'):
+    """
+    计算插件分账号配置文档的规范化 JSON（sort_keys）SHA-256 摘要，
+    供 WebUI 执行并发冲突校验。
+    """
+    if document is None:
+        accounts_path = plugin_accounts_path if path is None else path
+        if not os.path.isabs(accounts_path):
+            accounts_path = os.path.join(root, accounts_path)
+        if not os.path.exists(accounts_path):
+            document = {'version': 1, 'plugins': {}}
+        else:
+            with open(accounts_path, 'r', encoding='utf-8') as accounts_file:
+                document = json.loads(accounts_file.read())
+    if isinstance(document, dict):
+        # 与 WebUI 读取时补全缺省字段的口径保持一致，避免手写省略字段导致摘要不一致。
+        normalized = dict(document)
+        normalized.setdefault('version', 1)
+        normalized.setdefault('plugins', {})
+        document = normalized
+    return hashlib.sha256(json.dumps(document, sort_keys=True).encode('utf-8')).hexdigest()
 
 
 plugin_path = './plugin/app/'
@@ -246,6 +353,7 @@ class shallow(API.Proc_templet):
         self.plugin_models_dict = {}
         self.plugin_shadowed_list = []
         self.plugin_models_call_list = []
+        self.plugin_disabled_accounts = {}
         self.tx_queue = []
         self.menu_queue = []
         self.database: OlivOS.userModule.UserConfDB.DataBaseAPI = None
@@ -623,6 +731,14 @@ class shallow(API.Proc_templet):
                         self.set_restart()
                     elif 'plugin_priority_reload' == packet.key['data']['action']:
                         self.apply_plugin_priority()
+                    elif 'plugin_accounts_reload' == packet.key['data']['action']:
+                        applied = self.apply_plugin_accounts()
+                        self.log(2, OlivOS.L10NAPI.t(
+                                        'OlivOS plugin shallow [{0}] plugin accounts config applied '
+                                        '({1} plugins configured)',
+                                        self.Proc_name,
+                                        len(applied),
+                                        prefix=modelName))
                     elif packet.key['data']['action'] == 'tk_bridge_request':
                         bridge = getattr(self, '_tk_bridge', None)
                         if bridge is not None:
@@ -720,6 +836,9 @@ class shallow(API.Proc_templet):
         if plugin_event.active:
             plugin_event.plugin_info['tx_queue'] = self.Proc_info.tx_queue
             plugin_event.plugin_info['control_queue'] = self.Proc_info.control_queue
+            with gPluginAccountsLock:
+                disabled_accounts_snapshot = self.plugin_disabled_accounts
+            is_menu_event = plugin_event.plugin_info.get('func_type') == 'menu'
             for plugin_models_index_this in self.plugin_models_call_list:
                 flag_support_found_dict = {}
                 flag_support_found_dict['sdk'] = False
@@ -749,9 +868,13 @@ class shallow(API.Proc_templet):
                             flag_support_found_dict['model']:
                         flag_support_found_dict['flag'] = True
                 if flag_support_found_dict['flag']:
+                    plugin_namespace_this = self.plugin_models_dict[plugin_models_index_this]['namespace']
+                    if not is_menu_event:
+                        disabled_accounts_this = disabled_accounts_snapshot.get(plugin_namespace_this)
+                        if disabled_accounts_this and plugin_event_bot_hash in disabled_accounts_this:
+                            continue
                     plugin_event.plugin_info['name'] = self.plugin_models_dict[plugin_models_index_this]['name']
-                    plugin_event.plugin_info['namespace'] = self.plugin_models_dict[plugin_models_index_this][
-                        'namespace']
+                    plugin_event.plugin_info['namespace'] = plugin_namespace_this
                     if 'compatible_svn' in self.plugin_models_dict[plugin_models_index_this]:
                         plugin_event.plugin_info['compatible_svn'] = (
                             self.plugin_models_dict[plugin_models_index_this]['compatible_svn']
@@ -893,6 +1016,36 @@ class shallow(API.Proc_templet):
                             prefix=modelName))
         self.sendPluginList(priority_only=True)
         return self.plugin_models_call_list
+
+    def apply_plugin_accounts(self, disabled_map=None):
+        """
+        重读并重建「namespace -> 禁用 bot_hash 集合」映射表。
+
+        仅影响后续事件派发过滤，不会重新导入插件模块，也不影响 init / init_after / menu；
+        `disabled_map=None` 时从 conf/plugin_accounts.json 重新读取。
+
+        Args:
+            disabled_map (dict|None): {namespace: set|list|{'disabled_accounts': [...]}}，
+                None 表示重新读取文件
+
+        Returns:
+            dict: 新的 {namespace: set(disabled_bot_hash)} 映射表
+        """
+        if disabled_map is None:
+            disabled_map = load_plugin_accounts(log_func=self.log)
+        normalized = {}
+        if isinstance(disabled_map, dict):
+            for namespace_this, entry_this in disabled_map.items():
+                if not isinstance(namespace_this, str) or not namespace_this:
+                    continue
+                raw_accounts = entry_this.get('disabled_accounts') if isinstance(entry_this, dict) else entry_this
+                if isinstance(raw_accounts, (list, set, tuple, frozenset)):
+                    hashes = {item for item in raw_accounts if isinstance(item, str) and item}
+                    if hashes:
+                        normalized[namespace_this] = hashes
+        with gPluginAccountsLock:
+            self.plugin_disabled_accounts = normalized
+        return normalized
 
     def run_plugin_data_release(self):
         for plugin_models_index_this in self.plugin_models_call_list:
@@ -1176,6 +1329,7 @@ class shallow(API.Proc_templet):
             # init 可生成可发布资源；解包目录必须在缓存创建后才回收。
             self._cache_plugin_resources()
         self.plugin_models_call_list = build_plugin_call_order(self.plugin_models_dict, load_plugin_priority())
+        self.apply_plugin_accounts()
         self.log(2, OlivOS.L10NAPI.t(
                         'Total count [{0}] OlivOS plugin is loaded by OlivOS plugin shallow [{1}]',
                         len(self.plugin_models_dict),

@@ -4065,9 +4065,14 @@ class Proc_templet(object):
         pass
 
     def start(self):
-        proc_this = multiprocessing.Process(name=self.Proc_name, target=self.run_total, args=())
-        proc_this.daemon = self.deamon
-        proc_this.start()
+        # 在启动子进程前净化可能已失效的 stdout/stderr，避免 _flush_std_streams 抛 OSError(EIO)。
+        proc_this = OlivOS.bootRuntimeAPI.start_process(
+            name=self.Proc_name,
+            target=self.run_total,
+            daemon=self.deamon,
+            args=(),
+            process_cls=multiprocessing.Process,
+        )
         # self.Proc = proc_this
         return proc_this
 
@@ -4096,12 +4101,15 @@ class Proc_templet(object):
 
 # 兼容Win平台的进程生成方法
 def Proc_start(proc_this):
-    proc_proc_this = multiprocessing.Process(name=proc_this.Proc_name, target=proc_this.run, args=())
-    proc_proc_this.daemon = proc_this.deamon
     # multiprocessing.Process无法进行弱引用序列化烘培，故无法在Win平台下实现自动更新进程引用
     # proc_this.Proc = proc_proc_this
-    proc_proc_this.start()
-    return proc_proc_this
+    return OlivOS.bootRuntimeAPI.start_process(
+        name=proc_this.Proc_name,
+        target=proc_this.run,
+        daemon=proc_this.deamon,
+        args=(),
+        process_cls=multiprocessing.Process,
+    )
 
 
 class Proc_info_T(object):

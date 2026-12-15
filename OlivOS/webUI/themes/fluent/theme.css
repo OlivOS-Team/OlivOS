@@ -55,6 +55,10 @@
   .plugin-prio-default,
   .plugin-path-line,
   .plugin-tab-badge,
+  .plugin-accounts-badge,
+  .plugin-accounts-namespace,
+  .plugin-accounts-row-meta,
+  .plugin-accounts-count,
   .opk-file-path,
   .opk-source code,
   .market-roadmap code,
@@ -82,7 +86,9 @@
   .floating-dirty-bar,
   .floating-top-btn,
   #account-info-dialog,
-  #menu-dialog
+  #menu-dialog,
+  #plugin-accounts-dialog,
+  #account-plugins-dialog
 ) {
   box-shadow: var(--menu-shadow);
 }

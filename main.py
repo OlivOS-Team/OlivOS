@@ -30,7 +30,7 @@ if os.getenv('OLIVOS_CLI') == '1' or '--no-gui' in sys.argv[1:]:
     for _stream in (sys.stdout, sys.stderr):
         try:
             _stream.reconfigure(errors='replace')
-        except (AttributeError, ValueError):
+        except (AttributeError, ValueError, OSError):
             pass
 
 

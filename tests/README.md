@@ -125,6 +125,7 @@ V8 block 分支参考 **92.53%**（1401/1514）。报告识别并去除了 106 �
 | 消息结构 | `test_messages.py` | CQ/OP、OneBot V12、Milky、文本/提及/媒体/轻应用转换、无效输入 |
 | 消息结构扩展 | `test_messages_extended.py` | 全部 PARA 段往返、OBV12/Milky 解析、CQ/OP 转义、未知段与畸形中间值 |
 | 插件调度 | `test_plugin_dispatch.py` | 调用顺序与优先级覆盖、热重载、阻断、平台过滤、异常捕获、未知账号和重载请求 |
+| 插件分账号启用 | `test_plugin_accounts.py`、`test_webui_navigation.py` | 黑名单默认全启用、按账号过滤、全禁仍加载 init、不参与阻断、menu 通配 hash 放行、热重载与坏文件清空回退、脏条目拦截、控制总线异常 503、revision 归一化、401 鉴权、前端早到 WS 重载竞态与弹窗代际/焦点/角标回归及两入口浏览器用例 |
 | 插件 WebUI 资源 | `test_opk_webui_lifecycle.py` | 源码/OPK、路径与 namespace、init 资源、重载/卸载、文件占用、越界和链接限制 |
 | OPK 与 WebUI 插件文件管理 | `test_opk_management.py` | 安全校验、单层套娃规范化、加载诊断与精确来源、上传限额、批量预检/提交、覆盖去重、并发版本与路径保护 |
 | 账号与 SDK 边界 | `test_adapters.py` | 20 个适配器的账号映射、OneBot 消息/通知/请求、虚拟终端、活动时间、QQ webhook 验签 |
@@ -162,6 +163,7 @@ V8 block 分支参考 **92.53%**（1401/1514）。报告识别并去除了 106 �
 | 模型装配基线 | `test_boot_model_baseline.py` | 全部 45 个 type 的启动装配、Proc 名/模式、按账号扇出、辅助线程、一次性步骤与阻塞 UI |
 | 控制与事件基线 | `test_boot_control_baseline.py`, `test_boot_event_baseline.py` | restart/stop/force、按需 webview 页面、system.event 顺序、未知事件与 type_event 停止扇出 |
 | 模型与生命周期 API | `test_boot_model_api.py`, `test_boot_runtime_api.py`, `test_boot_config_api.py`, `test_boot_event_api.py` | 处理器注册表、BootContext 模式/启停 seam、配置装载器、事件包序列 |
+| 启动器与标准流恢复 | `test_booter.py`, `test_stdio_recovery.py` | 独立启动器重启/更新握手、POSIX 更新交接标准流脱离旧终端、死 pty/EIO 标准流探测净化与 `processing` 子进程启动兜底 |
 | 架构门禁 | `test_boot_architecture.py` | 45 个 handler 覆盖契约矩阵、无内联 type/action 分支、handler 不绕过生命周期 seam |
 | 启动运行时 | `test_boot_runtime.py` | 启动装配、按账号/模型创建进程、控制包路由、停止与清理，全部使用假进程和假队列 |
 | 启动 CLI 与入口 | `test_boot_cli.py`, `test_main_entry_baseline.py`, `test_startup_error.py` | argparse/未知参数/`--version`、main.py 参数透传、import 失败兜底、`python -m OlivOS` 与 pip console script 元数据 |

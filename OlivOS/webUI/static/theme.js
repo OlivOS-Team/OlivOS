@@ -325,12 +325,12 @@
     const scheme = effectiveScheme();
     const dark = scheme === 'dark';
     const forced = theme.scheme !== 'both';
-    const label = theme.scheme === 'dark' ? t('深色专用')
-      : theme.scheme === 'light' ? t('浅色专用')
-        : dark ? t('深色模式') : t('浅色模式');
-    const action = theme.scheme === 'dark' ? t('此主题仅提供深色外观')
-      : theme.scheme === 'light' ? t('此主题仅提供浅色外观')
-        : dark ? t('切换到浅色模式') : t('切换到深色模式');
+    const label = theme.scheme === 'dark' ? t('dark_only')
+      : theme.scheme === 'light' ? t('light_only')
+        : dark ? t('dark_mode') : t('light_mode');
+    const action = theme.scheme === 'dark' ? t('this_theme_only_provides_a_dark_appearance')
+      : theme.scheme === 'light' ? t('this_theme_only_provides_a_light_appearance')
+        : dark ? t('switch_to_light_mode') : t('switch_to_dark_mode');
     document.documentElement.dataset.theme = scheme;
     document.documentElement.dataset.themeId = theme.id;
     document.querySelectorAll('[data-theme-toggle]').forEach((button) => {

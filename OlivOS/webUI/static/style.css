@@ -1018,10 +1018,7 @@ nav h2 {
   font-size: 13px;
 }
 .login-theme-control {
-  justify-content: flex-start;
-}
-.login-theme-control .theme-toggle {
-  margin-left: auto;
+  justify-content: space-between;
 }
 .login-version {
   display: inline-flex;
@@ -5411,6 +5408,331 @@ dialog a.button-link:focus-visible {
   align-items: center;
   gap: 8px;
 }
+.menu-accounts-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.menu-accounts-label {
+  color: var(--muted);
+  font-size: 13px;
+}
+#menu-accounts-summary {
+  margin: 6px 0 0;
+}
+.plugin-accounts-badge {
+  border-color: var(--primary-border);
+  background: var(--primary-bg);
+  color: var(--primary-text);
+  font-variant-numeric: tabular-nums;
+}
+.plugin-accounts-dialog {
+  width: min(640px, calc(100vw - 30px));
+}
+.plugin-accounts-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.plugin-accounts-dialog > .dialog-title {
+  flex: none;
+  margin-bottom: 12px;
+}
+.plugin-accounts-dialog.account-plugins-dialog {
+  width: min(880px, calc(100vw - 30px));
+}
+.plugin-accounts-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+}
+.plugin-accounts-namespace {
+  padding: 1px 6px;
+  border: 1px var(--border-style) var(--line);
+  border-radius: var(--radius-badge);
+  background: var(--bg);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.plugin-accounts-namespace:empty {
+  display: none;
+}
+.plugin-accounts-summary {
+  margin: 0 0 12px;
+}
+.plugin-accounts-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+.plugin-accounts-toolbar > input[type='search'] {
+  flex: 1 1 180px;
+  min-width: 140px;
+  width: auto;
+}
+.plugin-accounts-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.plugin-accounts-toolbar-actions > button,
+.account-plugins-pane-head > button {
+  min-height: var(--control-height-sm);
+  padding: 4px 10px;
+  font-size: 13px;
+}
+.plugin-accounts-toolbar-actions > button[aria-pressed='true'],
+.account-plugins-pane-head > button[aria-pressed='true'] {
+  border-color: var(--primary-border);
+  background: var(--primary-bg);
+  color: var(--primary-text);
+}
+.plugin-accounts-error-bar:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border: 1px var(--border-style) var(--danger-border);
+  border-radius: var(--control-radius);
+  background: var(--danger-bg);
+  color: var(--danger);
+  font-size: 13px;
+}
+.plugin-accounts-error-bar > span {
+  flex: 1 1 180px;
+  overflow-wrap: anywhere;
+}
+.plugin-accounts-checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 120px;
+  max-height: min(380px, 46dvh);
+  padding: 2px 1px;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+.plugin-accounts-row {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 1px var(--border-style) var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--bg);
+  color: var(--text);
+  cursor: pointer;
+  transition: background-color calc(100ms * var(--motion-scale)) ease,
+    border-color calc(100ms * var(--motion-scale)) ease;
+}
+.plugin-accounts-row.is-disabled {
+  background: var(--panel);
+}
+.plugin-accounts-row:hover {
+  border-color: var(--accent);
+  background: var(--hover);
+}
+.plugin-accounts-row > input[type='checkbox'] {
+  flex: none;
+  margin-top: 2px;
+}
+.plugin-accounts-row-main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.plugin-accounts-row-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.plugin-accounts-row-name {
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.plugin-accounts-row-meta {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.plugin-account-disabled-tag {
+  border-color: var(--line);
+  background: var(--bg);
+  color: var(--muted);
+}
+.plugin-accounts-count {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  padding: 2px 8px;
+  border: 1px var(--border-style) var(--line);
+  border-radius: var(--radius-badge);
+  background: var(--bg);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.plugin-accounts-empty {
+  padding: 22px 14px;
+  border: 1px var(--border-style) var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+}
+.account-plugins-layout {
+  display: grid;
+  grid-template-columns: minmax(220px, 270px) minmax(0, 1fr);
+  gap: 14px;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+.account-plugins-accounts-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+  padding: 10px;
+  border: 1px var(--border-style) var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--bg);
+}
+.account-plugins-pane-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.account-plugins-pane-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.account-plugins-account-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 120px;
+  max-height: min(380px, 46dvh);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+.account-plugins-account-item {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  width: 100%;
+  min-height: 0;
+  padding: 8px 10px;
+  border: 1px var(--border-style) var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--panel);
+  color: var(--text);
+  text-align: start;
+  box-shadow: none;
+}
+.account-plugins-account-item:hover:not(:disabled, [aria-selected='true']) {
+  border-color: var(--accent);
+  background: var(--hover);
+}
+.account-plugins-account-item[aria-selected='true'] {
+  border-color: var(--primary-border);
+  background: var(--selected-bg);
+  color: var(--selected-text);
+}
+.account-plugins-account-item[aria-selected='true'] .plugin-accounts-row-name {
+  color: currentColor;
+}
+.account-plugins-account-item[aria-selected='true'] .plugin-accounts-row-meta {
+  color: currentColor;
+  opacity: 0.82;
+}
+.account-plugins-account-item[aria-selected='true'] .plugin-accounts-count,
+.account-plugins-account-item[aria-selected='true'] .plugin-account-disabled-tag {
+  border-color: currentColor;
+  background: transparent;
+  color: currentColor;
+}
+.account-plugins-account-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+.account-plugins-plugins-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.account-plugins-selected-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px var(--border-style) var(--line);
+}
+.account-plugins-selected-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.dialog-actions.plugin-accounts-footer {
+  flex: none;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px 14px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px var(--border-style) var(--line);
+}
+.plugin-accounts-reload-option {
+  margin: 0;
+  font-size: 13px;
+}
+.plugin-accounts-footer-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
+}
 #qr-code {
   display: flex;
   flex-direction: column;
@@ -5722,6 +6044,7 @@ dialog a.button-link:focus-visible {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
   }
+  .plugin-toolbar > #configure-plugins-by-account,
   .plugin-toolbar > #plugin-search,
   .plugin-toolbar > .plugin-options-anchor {
     grid-column: 1 / -1;
@@ -5798,6 +6121,28 @@ dialog a.button-link:focus-visible {
   #account-import-list {
     max-height: none;
     overflow: visible;
+  }
+  .plugin-accounts-dialog {
+    padding: 16px;
+  }
+  .account-plugins-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .account-plugins-account-list {
+    max-height: min(190px, 28dvh);
+  }
+  .plugin-accounts-checklist {
+    max-height: min(280px, 38dvh);
+  }
+  .dialog-actions.plugin-accounts-footer {
+    align-items: stretch;
+  }
+  .plugin-accounts-footer-buttons {
+    width: 100%;
+    margin-left: 0;
+  }
+  .plugin-accounts-footer-buttons > button {
+    flex: 1 1 0;
   }
   label.check {
     min-height: 44px;

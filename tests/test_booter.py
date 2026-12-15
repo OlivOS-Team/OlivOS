@@ -713,20 +713,159 @@ def test_nuitka_independent_launch_removes_only_confirmed_parent_environment():
     (True, False, True, False), (True, False, False, True), (True, True, True, True),
     (False, True, False, True), (False, False, True, False),
 ])
-def test_windows_update_preserves_console_visibility(monkeypatch, temporary, gui, console, hidden):
+@pytest.mark.parametrize('detach_stdio', [False, True])
+def test_windows_update_preserves_console_visibility(monkeypatch, temporary, gui, console, hidden, detach_stdio):
     calls = []
     if gui:
         monkeypatch.setattr(sys, 'stdout', None)
     monkeypatch.setattr(booter, '_has_windows_console', lambda: console)
     monkeypatch.setattr(subprocess, 'Popen', lambda command, **kwargs: calls.append((command, kwargs)))
-    booter._popen([sys.executable], os.getcwd(), {}, temporary=temporary)
+    booter._popen([sys.executable], os.getcwd(), {}, temporary=temporary, detach_stdio=detach_stdio)
     options = calls[0][1]
     assert options['shell'] is False
     if os.name == 'nt':
         assert bool(options['creationflags'] & subprocess.CREATE_NO_WINDOW) == hidden
         assert options['creationflags'] & subprocess.CREATE_NEW_PROCESS_GROUP
+        assert 'stdin' not in options and 'stdout' not in options and 'stderr' not in options
     else:
         assert options['start_new_session'] is True
+        if detach_stdio:
+            assert options['stdin'] is subprocess.DEVNULL
+            assert options['stdout'] is subprocess.DEVNULL
+            assert options['stderr'] is subprocess.DEVNULL
+        else:
+            assert 'stdin' not in options and 'stdout' not in options and 'stderr' not in options
+
+
+@pytest.mark.parametrize('detach_stdio', [False, True])
+def test_posix_popen_detaches_stdio_only_when_requested(monkeypatch, detach_stdio):
+    calls = []
+    monkeypatch.setattr(booter.os, 'name', 'posix')
+    monkeypatch.setattr(subprocess, 'Popen', lambda command, **kwargs: calls.append((command, kwargs)))
+    booter._popen([sys.executable], os.getcwd(), {}, temporary=True, detach_stdio=detach_stdio)
+    options = calls[0][1]
+    assert options['shell'] is False
+    assert options['start_new_session'] is True
+    assert 'creationflags' not in options
+    if detach_stdio:
+        assert options['stdin'] is subprocess.DEVNULL
+        assert options['stdout'] is subprocess.DEVNULL
+        assert options['stderr'] is subprocess.DEVNULL
+    else:
+        assert 'stdin' not in options and 'stdout' not in options and 'stderr' not in options
+
+
+def _capture_posix_popen_options(monkeypatch, real_popen, command, cwd, env, **kwargs):
+    captured = []
+    with monkeypatch.context() as mp:
+        mp.setattr(subprocess, 'Popen', lambda cmd, **opts: captured.append((cmd, opts)))
+        mp.setattr(booter.os, 'name', 'posix')
+        real_popen(command, cwd, env, **kwargs)
+    return captured[0][1]
+
+
+def test_serve_request_updater_spawn_detaches_stdio_on_posix(core, monkeypatch):
+    booter.mark_ready()
+    path = candidate(executable=True)
+    transaction = 'a' * 32
+    booter._write(core.root, 'core-request.json', core.nonce, {
+        'action': 'prepare', 'transaction_id': transaction, 'generation': core.generation,
+        'candidate': str(path), 'core': booter._identity(),
+    })
+    real_popen = booter._popen
+    popen_calls = []
+
+    def record_popen(command, cwd, env, **kwargs):
+        popen_calls.append((command, cwd, env, kwargs))
+        return SimpleNamespace(pid=os.getpid())
+
+    monkeypatch.setattr(booter, '_popen', record_popen)
+    pending = booter._serve_request(core.root, core.nonce, core.manifest, core.generation, None, os.environ)
+    assert pending is not None and pending['transaction_id'] == transaction
+    assert len(popen_calls) == 1
+    command, cwd, env, kwargs = popen_calls[0]
+    assert kwargs == {'temporary': True, 'detach_stdio': True}
+    options = _capture_posix_popen_options(monkeypatch, real_popen, command, cwd, env, **kwargs)
+    assert options['start_new_session'] is True
+    assert options['stdin'] is subprocess.DEVNULL
+    assert options['stdout'] is subprocess.DEVNULL
+    assert options['stderr'] is subprocess.DEVNULL
+
+
+def test_temporary_update_takeover_spawn_detaches_stdio_on_posix(core, monkeypatch):
+    monkeypatch.setattr(sys, 'frozen', True, raising=False)
+    transaction = 'b' * 32
+    directory = Path(core.root) / ('txn-' + transaction)
+    directory.mkdir()
+    booter._private(str(directory))
+    current = booter._identity()
+    host = {
+        'old_parent': current, 'core': dict(current, pid=current['pid'] + 1),
+        'core_launcher': current, 'old_outer': [], 'target': str(core.target),
+        'entry': [str(core.target)], 'argv': ['--noblock'], 'cwd': str(core.target.parent),
+    }
+    monkeypatch.setattr(booter, '_authenticate_transaction', lambda *args: (core.root, core.nonce, host, {}))
+    monkeypatch.setattr(booter, '_check_candidate', lambda *args: None)
+    monkeypatch.setattr(booter, '_alive', lambda identity: True)
+
+    def read_transaction(root, nonce, tx, name, optional=False):
+        if name == 'command.json':
+            return {'decision': 'commit'}
+        if name == 'takeover-status.json':
+            return {'state': 'accepted', 'process': current}
+        return None
+
+    monkeypatch.setattr(booter, '_tx_read', read_transaction)
+    booter._write(core.root, 'core-status.json', core.nonce,
+                  {'exit_reason': booter.UPDATE_EXIT, 'transaction_id': transaction})
+    monkeypatch.setattr(booter, '_wait_release', lambda *args, **kwargs: None)
+    monkeypatch.setattr(booter, '_install', lambda value: None)
+    monkeypatch.setattr(booter, '_belongs_to_launch', lambda *args: True)
+    real_popen = booter._popen
+    popen_calls = []
+
+    def record_popen(command, cwd, env, **kwargs):
+        popen_calls.append((command, cwd, env, kwargs))
+        return SimpleNamespace(pid=os.getpid(), poll=lambda: None)
+
+    monkeypatch.setattr(booter, '_popen', record_popen)
+    assert booter._temporary_update(transaction, str(core.target)) == 0
+    assert len(popen_calls) == 1
+    command, cwd, env, kwargs = popen_calls[0]
+    assert kwargs == {'detach_stdio': True}
+    options = _capture_posix_popen_options(monkeypatch, real_popen, command, cwd, env, **kwargs)
+    assert options['start_new_session'] is True
+    assert options['stdin'] is subprocess.DEVNULL
+    assert options['stdout'] is subprocess.DEVNULL
+    assert options['stderr'] is subprocess.DEVNULL
+
+
+def test_supervise_core_spawn_preserves_inherited_stdio_across_restarts(core, monkeypatch):
+    current = booter._identity()
+    real_popen = booter._popen
+    popen_calls = []
+    exit_codes = [booter.RESTART_EXIT, 0]
+
+    def launch(command, cwd, env, **kwargs):
+        popen_calls.append((command, cwd, env, kwargs))
+        code = exit_codes[len(popen_calls) - 1]
+        generation = command[-1].split('=', 1)[1]
+        status = {'generation': generation, 'process': current, 'ready': True}
+        if code == booter.RESTART_EXIT:
+            status['exit_reason'] = booter.RESTART_EXIT
+        booter._write(core.root, 'core-status.json', core.nonce, status)
+        return SimpleNamespace(pid=os.getpid(), poll=lambda: code, wait=lambda: code)
+
+    monkeypatch.setattr(booter, '_new_session', lambda *args: (core.root, core.nonce, core.manifest))
+    monkeypatch.setattr(booter, '_popen', launch)
+    monkeypatch.setattr(booter.signal, 'signal', lambda *args: None)
+    assert booter._supervise([str(core.target)], [], True) == 0
+    assert len(popen_calls) == 2
+    for command, cwd, env, kwargs in popen_calls:
+        assert kwargs.get('detach_stdio', False) is False
+        options = _capture_posix_popen_options(monkeypatch, real_popen, command, cwd, env, **kwargs)
+        assert options['start_new_session'] is True
+        assert 'stdin' not in options and 'stdout' not in options and 'stderr' not in options
 
 
 def install_host(tmp_path, old=b'old', new=b'new'):
