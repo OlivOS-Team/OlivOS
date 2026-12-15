@@ -569,7 +569,7 @@ def _has_windows_console():
     return bool(ctypes.windll.kernel32.GetConsoleCP())
 
 
-def _popen(command, cwd, env, temporary=False):
+def _popen(command, cwd, env, temporary=False, detach_stdio=False):
     options = {'cwd': cwd, 'env': env, 'shell': False}
     if os.name == 'nt':
         options['creationflags'] = subprocess.CREATE_NEW_PROCESS_GROUP
@@ -578,6 +578,13 @@ def _popen(command, cwd, env, temporary=False):
             options['creationflags'] |= subprocess.CREATE_NO_WINDOW
     else:
         options['start_new_session'] = True
+        if detach_stdio:
+            # POSIX 更新交接链路的新会话进程不再归旧终端管理，脱离旧 pty 避免其关闭后触发 EIO。
+            # 有意取舍：重定向到 DEVNULL 会丢弃外部 stdout/stderr 重定向（如文件或 journal），
+            # 换取不再依赖可能消失的终端；OlivOS 自身写入 logfile 的日志不受影响。
+            options['stdin'] = subprocess.DEVNULL
+            options['stdout'] = subprocess.DEVNULL
+            options['stderr'] = subprocess.DEVNULL
     return subprocess.Popen(command, **options)
 
 
@@ -1197,7 +1204,13 @@ def _serve_request(root, nonce, manifest, generation, pending, env, stopping=Fal
         _tx_write(root, nonce, transaction, 'host.json', host)
         updater_env = _launch_env(env, temporary=True, independent=True, packager=manifest['packager'])
         updater = _updater_path(host)
-        process = _popen([updater, _TEMP + transaction], manifest['cwd'], updater_env, temporary=True)
+        process = _popen(
+            [updater, _TEMP + transaction],
+            manifest['cwd'],
+            updater_env,
+            temporary=True,
+            detach_stdio=True,
+        )
         launcher = _identity(process.pid)
         _tx_write(root, nonce, transaction, 'temp-launch.json', {'launcher': launcher})
         return {'transaction_id': transaction, 'process': process, 'launcher': launcher, 'ready': False,
@@ -1464,7 +1477,12 @@ def _temporary_update(transaction, executable):
                 _report(root, nonce, cleanup_error)
         _tx_write(root, nonce, transaction, 'temp-status.json', dict(ownership, state='installed'))
         env = _launch_env(os.environ, temporary=True, independent=True)
-        process = _popen(host['entry'] + host['argv'] + [_TAKEOVER + transaction], host['cwd'], env)
+        process = _popen(
+            host['entry'] + host['argv'] + [_TAKEOVER + transaction],
+            host['cwd'],
+            env,
+            detach_stdio=True,
+        )
         new_launcher = _identity(process.pid)
         _tx_write(root, nonce, transaction, 'takeover-launch.json', {'launcher': new_launcher})
         deadline = time.monotonic() + _READY_TIMEOUT

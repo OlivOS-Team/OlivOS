@@ -92,6 +92,8 @@ class Entity(object):
     def start(self):
         # 兼容Win平台多进程，避免形成fork-bomb
         multiprocessing.freeze_support()
+        # 启动早期探测并净化已失效的 stdout/stderr（如终端关闭后的死 pty），防止后续启动组件失败。
+        bootRuntimeAPI.sanitize_stdio()
         atexit.register(killMain)
         sys.setrecursionlimit(100000)
         basic_conf_path = self.Config['basic_conf_path']
@@ -112,8 +114,11 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 / /_/ /_  /____/ /  __ |/ / / /_/ /____/ /
 \____/ /_____/___/  _____/  \____/ /____/
 ''')
-        print(start_up_show_str)
-        print('･ﾟ( ﾉヮ´ )(`ヮ´ )σ`∀´) ﾟ∀ﾟ)σ' + ' [OlivOS - Witness Union]\n')
+        try:
+            print(start_up_show_str)
+            print('･ﾟ( ﾉヮ´ )(`ヮ´ )σ`∀´) ﾟ∀ﾟ)σ' + ' [OlivOS - Witness Union]\n')
+        except OSError:
+            bootRuntimeAPI.sanitize_stdio()
 
         basic_conf = bootConfigAPI.load_boot_config(
             basic_conf_path, patch_conf_path, preload_print=preLoadPrint,
@@ -445,5 +450,8 @@ def setSplashText(msg: str):
 
 
 def preLoadPrint(msg: str):
-    print(msg)
+    try:
+        print(msg)
+    except OSError:
+        bootRuntimeAPI.sanitize_stdio()
     # setSplashText(text)
