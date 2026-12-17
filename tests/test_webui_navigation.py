@@ -629,6 +629,244 @@ def test_market_pagination_is_centered_and_supports_first_last_select(browser, m
 
 
 @pytest.mark.browser
+def test_market_bundles_and_batch_dialog_layout_across_themes(browser, navigation_host, monkeypatch):
+    import copy
+    from OlivOS.webUI import pluginMarketAPI
+    from test_plugin_market import (
+        OFFICIAL_URL,
+        FakeResponse,
+        bundle_raw,
+        entry_raw,
+        index_raw,
+        install_fake_network,
+        make_source,
+        write_config,
+    )
+
+    bundle_url = 'https://plugin.olivos.run/api/v1/feed/bundles/olivadice-standard.json'
+    mirror_feed_url = 'https://mirror.example/feed.json'
+    mirror_bundle_url = 'https://mirror.example/bundles/olivadice-standard.json'
+    mirror_source = make_source(
+        'community-mirror', 'Community Mirror Long Source Name', mirror_feed_url, 20
+    )
+    write_config(
+        navigation_host,
+        [copy.deepcopy(pluginMarketAPI.BUILTIN_OFFICIAL_SOURCE), mirror_source],
+    )
+
+    members = [
+        {'namespace': 'DiceCore', 'note': '核心模块', 'optional': False},
+        {'namespace': 'DiceLog', 'note': '跑团日志', 'optional': False},
+        {'namespace': 'DiceDeck', 'note': '牌堆扩展', 'optional': True},
+        {'namespace': 'DiceHelp', 'note': '帮助文档', 'optional': True},
+        {'namespace': 'MissingMember', 'note': '未收录占位', 'optional': True},
+    ]
+    plugins = [
+        entry_raw('DiceCore', name='Dice Core'),
+        entry_raw('DiceLog', name='Dice Log'),
+        entry_raw('DiceDeck', name='Dice Deck'),
+        entry_raw('DiceHelp', name='Dice Help'),
+    ]
+    mirror_plugins = [
+        entry_raw(
+            'DiceCore', name='Dice Core Mirror',
+            detail_url='https://mirror.example/plugins/DiceCore.json',
+        ),
+    ]
+    bundle = bundle_raw(
+        bundle_id='olivadice-standard',
+        name='OlivaDice 常规组件',
+        summary='常用骰点与跑团基础组件集合',
+        tags=['olivadice', 'dice'],
+        plugins=members,
+        detail_url=bundle_url,
+    )
+    mirror_bundle = bundle_raw(
+        bundle_id='olivadice-standard',
+        name='OlivaDice 社区镜像合集',
+        summary='来自社区镜像的组合包变体',
+        tags=['olivadice', 'dice'],
+        plugins=members,
+        detail_url=mirror_bundle_url,
+    )
+    bundle_detail = {
+        'schema_version': 1,
+        'bundle_id': 'olivadice-standard',
+        'name': 'OlivaDice 常规组件',
+        'summary': '常用骰点与跑团基础组件集合',
+        'description': '包含核心模块、日志与常用扩展组件。',
+        'tags': ['olivadice', 'dice'],
+        'maintainers': [{'name': 'OlivOS-Team', 'github': 'OlivOS-Team'}],
+        'links': {'repository': 'https://github.com/OlivOS-Team/OlivOSPluginHub'},
+        'plugins': members,
+        'generated_at': '2026-12-18T00:00:00Z',
+    }
+    mirror_bundle_detail = {
+        **bundle_detail,
+        'name': 'OlivaDice 社区镜像合集',
+        'description': '来自社区镜像的组合包详情说明。',
+    }
+    routes = {
+        OFFICIAL_URL: FakeResponse(200, index_raw(plugins, bundles=[bundle])),
+        mirror_feed_url: FakeResponse(
+            200, index_raw(mirror_plugins, source_id='community-mirror',
+                           name='Community Mirror Long Source Name', bundles=[mirror_bundle])
+        ),
+        bundle_url: FakeResponse(200, bundle_detail),
+        mirror_bundle_url: FakeResponse(200, mirror_bundle_detail),
+        'https://plugin.olivos.run/api/v1/feed/plugins/DiceCore.json': FakeResponse(
+            200, {'namespace': 'DiceCore', 'description': 'Core detail'}
+        ),
+        'https://mirror.example/plugins/DiceCore.json': FakeResponse(
+            200, {'namespace': 'DiceCore', 'description': 'Mirror core detail'}
+        ),
+    }
+    install_fake_network(monkeypatch, routes)
+
+    driver = browser.driver
+    themes = [
+        'classic', 'console', 'dashboard', 'dense-ai', 'dense-ai-plus', 'fluent',
+        'metro', 'olivos-avant-garde', 'olivos-neo-brutalism', 'olivos-tech',
+        'prts', 'tactical-terminal',
+    ]
+
+    def count_nodes(selector):
+        return driver.execute_script('return document.querySelectorAll(arguments[0]).length', selector)
+
+    try:
+        set_viewport(browser, 1440, 900)
+        browser.click('[data-page="plugins"]')
+        browser.click('#plugin-tab-market')
+        browser.wait.until(lambda _: count_nodes('#market-home-bundles-grid .market-bundle-card') >= 1)
+        browser.click('#market-nav-bundles')
+        card_title = '#market-bundles-grid .market-bundle-card .market-card-title-btn'
+        browser.wait.until(lambda _: count_nodes(card_title) >= 1)
+        preview_more = browser.text('#market-bundles-grid .market-bundle-preview-more')
+        assert preview_more == '+1'
+
+        # 多源组合包下拉框必须走 enhanceSelect 并能通过自定义菜单切源
+        select_sel = (
+            '#market-bundles-grid .market-bundle-card-source '
+            '> .select-shell > select.market-bundle-source-select'
+        )
+        assert count_nodes(select_sel) == 1
+        assert browser.attribute(select_sel, 'data-custom-select-ready') == '1'
+        browser.click(select_sel)
+        browser.wait.until(lambda _: browser.find('.select-menu').is_displayed())
+        browser.click('.select-menu .select-menu-option:nth-of-type(2)')
+        browser.wait.until(lambda _: browser.text(card_title) == 'OlivaDice 社区镜像合集')
+
+        # 进入社区镜像源组合包详情，校验跨源回退徽标、同源成员跳转与返回
+        browser.click(card_title)
+        member_sel = '#market-bundle-content .market-bundle-member-row'
+        browser.wait.until(lambda _: count_nodes(member_sel) == 5)
+        assert count_nodes('#market-bundle-content [data-bundle-member="DiceLog"] .market-bundle-member-source') == 1
+        assert count_nodes('#market-bundle-content [data-bundle-member="DiceCore"] .market-bundle-member-source') == 0
+        browser.click('#market-bundle-content [data-bundle-member="DiceCore"] .market-bundle-member-link')
+        browser.wait.until(lambda _: browser.find('#market-view-detail').is_displayed())
+        assert driver.execute_script('return state.market.detailSourceId') == 'community-mirror'
+        browser.click('#market-detail-back')
+        browser.wait.until(lambda _: browser.find('#market-view-bundle').is_displayed())
+
+        # 在 12 套主题 + 移动端 390×844 视口检查组合包详情、列表（含多源下拉框）与待执行变更弹窗
+        set_viewport(browser, 390, 844, mobile_device=True)
+        for theme in themes:
+            driver.execute_script('OlivOSThemes.apply(arguments[0])', theme)
+            browser.wait.until(
+                lambda _, target=theme: driver.execute_script(
+                    'return document.documentElement.dataset.themeId === arguments[0]', target))
+            overflow = driver.execute_script('return document.documentElement.scrollWidth - window.innerWidth')
+            assert overflow <= 1, (theme, 'bundle-detail', overflow)
+
+        browser.click('#market-bundle-back')
+        browser.wait.until(lambda _: browser.find('#market-view-bundles').is_displayed())
+        for theme in themes:
+            driver.execute_script('OlivOSThemes.apply(arguments[0])', theme)
+            browser.wait.until(
+                lambda _, target=theme: driver.execute_script(
+                    'return document.documentElement.dataset.themeId === arguments[0]', target))
+            list_check = driver.execute_script('''
+                const card = document.querySelector('#market-bundles-grid .market-bundle-card');
+                const shell = card.querySelector('.market-bundle-card-source > .select-shell');
+                const cardRect = card.getBoundingClientRect();
+                const shellRect = shell.getBoundingClientRect();
+                return {
+                  overflow: document.documentElement.scrollWidth - window.innerWidth,
+                  shellInsideCard: shellRect.right <= cardRect.right + 1 && shellRect.height <= 64,
+                };
+            ''')
+            assert list_check['overflow'] <= 1 and list_check['shellInsideCard'], (theme, 'bundles-list', list_check)
+
+        browser.click('#market-review-draft')
+        browser.wait.until(lambda _: browser.find('#plugin-batch-dialog').is_displayed())
+        driver.execute_script('''
+            state.opk.uploads.set('demo-up', {
+              target: '',
+              summary: {
+                upload_id: 'demo-up', filename: 'DiceCore.opk', name: 'Dice Core',
+                namespace: 'DiceCore', version: '1.2', svn: 12, source: 'market',
+                target_dir: '', warnings: [], validation_errors: [], binary_warnings: [],
+                existing_opks: [],
+              },
+            });
+            state.opk.deletes.add('OldPlugin.opk');
+            renderOpkBatch();
+        ''')
+        assert count_nodes('#plugin-batch-dialog .opk-batch-card.is-upload') == 1
+        assert count_nodes('#plugin-batch-dialog .opk-batch-card.is-delete') == 1
+        for theme in themes:
+            driver.execute_script('OlivOSThemes.apply(arguments[0])', theme)
+            browser.wait.until(
+                lambda _, target=theme: driver.execute_script(
+                    'return document.documentElement.dataset.themeId === arguments[0]', target))
+            dlg_check = driver.execute_script('''
+                const dlg = document.getElementById('plugin-batch-dialog');
+                const content = dlg.querySelector('.opk-batch-content');
+                const dirField = dlg.querySelector('.opk-batch-dir-field');
+                const dirShell = dlg.querySelector('.opk-batch-dir-field > .select-shell');
+                const titleH3 = dlg.querySelector('.opk-batch-card-title h3');
+                const delCard = dlg.querySelector('.opk-card.opk-batch-card.is-delete');
+                const probe = document.createElement('span');
+                probe.style.color = 'var(--danger)';
+                dlg.append(probe);
+                const dangerColor = getComputedStyle(probe).color;
+                probe.remove();
+                const delStyle = getComputedStyle(delCard);
+                return {
+                  doc: document.documentElement.scrollWidth - window.innerWidth,
+                  dlg: dlg.scrollWidth - dlg.clientWidth,
+                  content: content.scrollWidth - content.clientWidth,
+                  dirHeight: dirField ? dirField.getBoundingClientRect().height : 999,
+                  hasDirShell: Boolean(dirShell),
+                  titleMarginBottom: titleH3 ? parseFloat(getComputedStyle(titleH3).marginBottom) : -1,
+                  delBorderLeftWidth: parseFloat(delStyle.borderLeftWidth),
+                  delBorderMatchesDanger: delStyle.borderLeftColor === dangerColor,
+                };
+            ''')
+            assert (
+                dlg_check['doc'] <= 1
+                and dlg_check['dlg'] <= 2
+                and dlg_check['content'] <= 2
+                and dlg_check['dirHeight'] <= 64
+                and dlg_check['hasDirShell'] is True
+                and dlg_check['titleMarginBottom'] == 0
+                and dlg_check['delBorderLeftWidth'] >= 3
+                and dlg_check['delBorderMatchesDanger'] is True
+            ), (theme, dlg_check)
+    finally:
+        driver.execute_script('''
+            if (typeof state !== 'undefined' && state.opk) {
+              state.opk.uploads.clear();
+              state.opk.deletes.clear();
+              if (typeof renderOpkBatch === 'function') renderOpkBatch();
+            }
+            const dlg = document.getElementById('plugin-batch-dialog');
+            if (dlg && dlg.open) dlg.close();
+        ''')
+        set_viewport(browser, 1440, 900)
+
+
+@pytest.mark.browser
 def test_plugin_tabs_and_options_keep_actions_in_their_own_panels(browser, monkeypatch):
     from selenium.webdriver.common.keys import Keys
     from OlivOS.webUI import pluginMarketAPI

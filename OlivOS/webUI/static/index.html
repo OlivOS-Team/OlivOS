@@ -1060,6 +1060,8 @@
                             data-market-view="home" data-i18n="market_home">首页</button>
                     <button id="market-nav-browse" type="button" role="tab" aria-selected="false"
                             data-market-view="browse" data-i18n="market_all_plugins">插件列表</button>
+                    <button id="market-nav-bundles" type="button" role="tab" aria-selected="false"
+                            data-market-view="bundles" data-i18n="market_bundles">组合包</button>
                     <button id="market-nav-about" type="button" role="tab" aria-selected="false"
                             data-market-view="about" data-i18n="market_about">关于与来源</button>
                   </div>
@@ -1133,6 +1135,17 @@
                   </div>
                   <div id="market-featured-grid" class="plugin-grid" role="list"></div>
                 </section>
+
+                <section id="market-home-bundles-section" class="panel market-section"
+                         aria-labelledby="market-home-bundles-heading" hidden>
+                  <div class="market-section-head">
+                    <h3 id="market-home-bundles-heading" data-i18n="market_featured_bundles">推荐组合包</h3>
+                    <div class="market-section-actions">
+                      <button id="market-home-bundles-all" type="button" data-i18n="market_view_all_bundles">查看全部组合包 →</button>
+                    </div>
+                  </div>
+                  <div id="market-home-bundles-grid" class="plugin-grid market-bundles-grid" role="list"></div>
+                </section>
               </div>
 
               <div id="market-view-browse" class="market-view" hidden>
@@ -1178,6 +1191,28 @@
                     <div id="market-pagination" class="market-pagination"></div>
                   </section>
                 </div>
+              </div>
+
+              <div id="market-view-bundles" class="market-view" hidden>
+                <section class="panel market-section" aria-labelledby="market-bundles-heading">
+                  <div class="market-section-head market-bundles-head">
+                    <div class="market-hero-head market-bundles-head-copy">
+                      <h2 id="market-bundles-heading" data-i18n="market_bundles">组合包</h2>
+                      <p class="hint" data-i18n="market_bundles_subtitle">按场景整理的推荐插件集合，可查看各成员状态并一键批量下载到待执行变更。</p>
+                    </div>
+                    <span id="market-bundles-count" class="hint mono" aria-live="polite"></span>
+                  </div>
+                  <div id="market-bundles-grid" class="plugin-grid market-bundles-grid" role="list"></div>
+                  <div id="market-bundles-empty" class="market-state-box" hidden></div>
+                </section>
+              </div>
+
+              <div id="market-view-bundle" class="market-view" hidden>
+                <div class="market-detail-topbar">
+                  <button id="market-bundle-back" class="market-detail-back" type="button" data-i18n="market_bundle_back">← 返回组合包</button>
+                  <div id="market-bundle-sources" class="market-detail-sources" hidden></div>
+                </div>
+                <div id="market-bundle-content" class="market-detail-content"></div>
               </div>
 
               <div id="market-view-detail" class="market-view" hidden>

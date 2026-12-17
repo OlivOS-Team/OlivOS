@@ -57,8 +57,14 @@ RTT_PRIORITY_BAND_MS = 80
 MAX_CONCURRENT_DOWNLOADS = 3
 MAX_RECENT_TASKS = 64
 DOWNLOAD_CHUNK_SIZE = 64 * 1024
+MAX_BUNDLE_TAGS = 8
+MAX_BUNDLE_PLUGINS = 128
+MAX_BUNDLE_MAINTAINERS = 20
+MAX_BUNDLE_EXTRA_LINKS = 8
 
 SOURCE_ID_RE = re.compile(r'^[a-z0-9][a-z0-9_-]{0,63}$')
+BUNDLE_ID_RE = re.compile(r'^[a-z0-9][a-z0-9-]{1,47}$')
+GITHUB_USERNAME_RE = re.compile(r'^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$')
 SHA256_RE = re.compile(r'^[0-9a-f]{64}$')
 NAMESPACE_RE = re.compile(r'^[A-Za-z_\u4e00-\u9fff][A-Za-z0-9_\u4e00-\u9fff]{0,127}$')
 CONTENT_RANGE_RE = re.compile(r'^bytes\s+(\d+)-(\d+)/(\d+|\*)$', re.I)
@@ -635,6 +641,179 @@ def normalize_plugin_entry(raw):
     }
 
 
+def _normalize_bundle_tags(raw_tags):
+    tags = []
+    if isinstance(raw_tags, list):
+        for tag in raw_tags:
+            if isinstance(tag, str):
+                cleaned = tag.strip()
+                if cleaned and cleaned not in tags:
+                    tags.append(cleaned)
+                    if len(tags) >= MAX_BUNDLE_TAGS:
+                        break
+    return tags
+
+
+def _normalize_bundle_plugins(raw_plugins):
+    plugins = []
+    seen = set()
+    if not isinstance(raw_plugins, list):
+        return plugins
+    for item in raw_plugins:
+        if not isinstance(item, dict):
+            continue
+        namespace = item.get('namespace')
+        if not isinstance(namespace, str):
+            continue
+        namespace = namespace.strip()
+        if not namespace or not NAMESPACE_RE.fullmatch(namespace) or namespace in seen:
+            continue
+        seen.add(namespace)
+        note = item.get('note').strip() if isinstance(item.get('note'), str) else ''
+        optional = item.get('optional') if isinstance(item.get('optional'), bool) else False
+        plugins.append({
+            'namespace': namespace,
+            'note': note,
+            'optional': optional,
+        })
+        if len(plugins) >= MAX_BUNDLE_PLUGINS:
+            break
+    return plugins
+
+
+def normalize_bundle_summary(raw):
+    if not isinstance(raw, dict):
+        return None
+    bundle_id = raw.get('bundle_id')
+    if not isinstance(bundle_id, str):
+        return None
+    bundle_id = bundle_id.strip()
+    if not bundle_id or not BUNDLE_ID_RE.fullmatch(bundle_id):
+        return None
+    raw_name = raw.get('name')
+    name = raw_name.strip() if isinstance(raw_name, str) and raw_name.strip() else bundle_id
+    summary = raw.get('summary') if isinstance(raw.get('summary'), str) else ''
+    tags = _normalize_bundle_tags(raw.get('tags'))
+    plugins = _normalize_bundle_plugins(raw.get('plugins'))
+    detail_url = _safe_https_or_empty(raw.get('detail_url'))
+    return {
+        'bundle_id': bundle_id,
+        'name': name,
+        'summary': summary,
+        'tags': tags,
+        'plugins': plugins,
+        'detail_url': detail_url,
+    }
+
+
+def normalize_bundle_detail(raw, summary=None):
+    if not isinstance(raw, dict):
+        raise MarketUpstreamError(L10NAPI.t('Market bundle detail format is invalid'))
+    if type(raw.get('schema_version')) is not int or raw.get('schema_version') != 1:
+        raise MarketUpstreamError(L10NAPI.t('Market bundle detail format is invalid'))
+    base = copy.deepcopy(summary) if isinstance(summary, dict) else {}
+    expected_id = base.get('bundle_id', '')
+    expected_id = expected_id.strip() if isinstance(expected_id, str) else ''
+    raw_bundle_id = raw.get('bundle_id')
+    if not isinstance(raw_bundle_id, str) or not BUNDLE_ID_RE.fullmatch(raw_bundle_id.strip()):
+        raise MarketUpstreamError(L10NAPI.t('Market bundle detail format is invalid'))
+    bundle_id = raw_bundle_id.strip()
+    if expected_id and bundle_id != expected_id:
+        raise MarketUpstreamError(L10NAPI.t('Market bundle detail format is invalid'))
+
+    if 'plugins' in raw:
+        if not isinstance(raw['plugins'], list):
+            raise MarketUpstreamError(L10NAPI.t('Market bundle detail format is invalid'))
+        plugins = _normalize_bundle_plugins(raw['plugins'])
+    else:
+        plugins = _normalize_bundle_plugins(base.get('plugins'))
+
+    raw_name = raw.get('name')
+    base_name = base.get('name')
+    if isinstance(raw_name, str) and raw_name.strip():
+        name = raw_name.strip()
+    elif isinstance(base_name, str) and base_name.strip():
+        name = base_name.strip()
+    else:
+        name = bundle_id
+
+    raw_summary = raw.get('summary')
+    base_summary = base.get('summary')
+    if isinstance(raw_summary, str) and raw_summary.strip():
+        summary_text = raw_summary
+    elif isinstance(base_summary, str):
+        summary_text = base_summary
+    else:
+        summary_text = ''
+
+    if isinstance(raw.get('description'), str) and raw['description'].strip():
+        description = raw['description']
+    else:
+        description = summary_text
+
+    tags = _normalize_bundle_tags(raw['tags']) if isinstance(raw.get('tags'), list) else _normalize_bundle_tags(
+        base.get('tags')
+    )
+
+    maintainers = []
+    if isinstance(raw.get('maintainers'), list):
+        for item in raw['maintainers']:
+            if isinstance(item, dict):
+                m_name = item.get('name').strip() if isinstance(item.get('name'), str) else ''
+                raw_gh = item.get('github').strip() if isinstance(item.get('github'), str) else ''
+                m_github = raw_gh if GITHUB_USERNAME_RE.fullmatch(raw_gh) else ''
+                m_url = _safe_https_or_empty(item.get('url'))
+                if not (m_name or m_github or m_url):
+                    continue
+                maintainers.append({
+                    'name': m_name,
+                    'github': m_github,
+                    'url': m_url,
+                })
+            elif isinstance(item, str) and item.strip():
+                maintainers.append({
+                    'name': item.strip(),
+                    'github': '',
+                    'url': '',
+                })
+            if len(maintainers) >= MAX_BUNDLE_MAINTAINERS:
+                break
+
+    links_raw = raw.get('links') if isinstance(raw.get('links'), dict) else {}
+    base_links = base.get('links') if isinstance(base.get('links'), dict) else {}
+    links = {}
+    for key in ('homepage', 'repository', 'docs', 'issues', 'forum'):
+        links[key] = _safe_https_or_empty(links_raw.get(key)) or _safe_https_or_empty(base_links.get(key))
+    extra_links_count = 0
+    for key, val in links_raw.items():
+        if key in links or not isinstance(key, str) or not SOURCE_ID_RE.fullmatch(key):
+            continue
+        cleaned = _safe_https_or_empty(val)
+        if cleaned:
+            links[key] = cleaned
+            extra_links_count += 1
+            if extra_links_count >= MAX_BUNDLE_EXTRA_LINKS:
+                break
+
+    # 详情响应体不得覆盖索引阶段已经过同源白名单校验的 detail_url。
+    detail_url = _safe_https_or_empty(base.get('detail_url'))
+    return {
+        'schema_version': 1,
+        'source_id': base.get('source_id', '') if isinstance(base.get('source_id'), str) else '',
+        'source_name': base.get('source_name', '') if isinstance(base.get('source_name'), str) else '',
+        'bundle_id': bundle_id,
+        'name': name,
+        'summary': summary_text,
+        'description': description,
+        'tags': tags,
+        'maintainers': maintainers,
+        'links': links,
+        'plugins': plugins,
+        'detail_url': detail_url,
+        'generated_at': raw.get('generated_at') if isinstance(raw.get('generated_at'), str) else '',
+    }
+
+
 def normalize_market_index(raw, fallback_source_id='', fallback_name=''):
     if not isinstance(raw, dict) or raw.get('schema_version') != 1 or not isinstance(raw.get('plugins'), list):
         raise MarketUpstreamError(L10NAPI.t('Market feed format is invalid'))
@@ -650,6 +829,15 @@ def normalize_market_index(raw, fallback_source_id='', fallback_name=''):
             continue
         seen.add(normalized['namespace'])
         plugins.append(normalized)
+    bundles = []
+    seen_bundles = set()
+    if isinstance(raw.get('bundles'), list):
+        for item in raw['bundles']:
+            normalized_bundle = normalize_bundle_summary(item)
+            if normalized_bundle is None or normalized_bundle['bundle_id'] in seen_bundles:
+                continue
+            seen_bundles.add(normalized_bundle['bundle_id'])
+            bundles.append(normalized_bundle)
     return {
         'schema_version': 1,
         'source_id': (
@@ -665,6 +853,7 @@ def normalize_market_index(raw, fallback_source_id='', fallback_name=''):
         'ttl_seconds': ttl,
         'mirrors_url': _safe_https_or_empty(raw.get('mirrors_url')),
         'plugins': plugins,
+        'bundles': bundles,
     }
 
 
@@ -1219,6 +1408,7 @@ class MarketManager:
         self.source_versions = {}
         self.inflight_sources = set()
         self.detail_caches = {}
+        self.bundle_detail_caches = {}
         self.mirrors_doc = copy.deepcopy(BUILTIN_MIRRORS_DOC)
         self.probe_cache = {}
         self.probe_tested_at = ''
@@ -1440,6 +1630,14 @@ class MarketManager:
                     if d_url and origin_of(d_url) in allowed_origins:
                         detail_urls[plugin['namespace']] = d_url
 
+                bundle_detail_urls = {}
+                bundles_by_id = {}
+                for bundle in index.get('bundles') or []:
+                    bundles_by_id[bundle['bundle_id']] = bundle
+                    b_url = bundle.get('detail_url', '')
+                    if b_url and origin_of(b_url) in allowed_origins:
+                        bundle_detail_urls[bundle['bundle_id']] = b_url
+
                 mirrors_doc = None
                 if index.get('mirrors_url') and origin_of(index['mirrors_url']) in allowed_origins:
                     mirrors_doc = self._fetch_mirrors_doc(
@@ -1460,6 +1658,8 @@ class MarketManager:
                     'index': index,
                     'plugins_by_ns': plugins_by_ns,
                     'detail_urls': detail_urls,
+                    'bundles_by_id': bundles_by_id,
+                    'bundle_detail_urls': bundle_detail_urls,
                     'allowed_origins': allowed_origins,
                     'mirrors_doc': mirrors_doc,
                     'etag': etag,
@@ -1492,6 +1692,8 @@ class MarketManager:
             'index': None,
             'plugins_by_ns': {},
             'detail_urls': {},
+            'bundles_by_id': {},
+            'bundle_detail_urls': {},
             'allowed_origins': configured_origins,
             'mirrors_doc': None,
             'fetched_at': '',
@@ -1571,6 +1773,7 @@ class MarketManager:
                 'sources': [],
                 'mirrors': self._effective_mirrors_payload(effective),
                 'plugins': [],
+                'bundles': [],
                 'download_mode': effective['download_mode'],
                 'overrides': overrides,
                 'config_error': config_error,
@@ -1591,6 +1794,7 @@ class MarketManager:
         errors = []
         source_summaries = []
         merged_plugins = OrderedDict()
+        merged_bundles = OrderedDict()
 
         for src, entry in zip(ordered_sources, entries):
             index = entry.get('index')
@@ -1614,6 +1818,7 @@ class MarketManager:
                 'generated_at': index.get('generated_at', '') if index else '',
                 'fetched_at': entry.get('fetched_at', ''),
                 'plugin_count': len(index['plugins']) if index else 0,
+                'bundle_count': len(index.get('bundles') or []) if index else 0,
                 'maintainer': index.get('maintainer', '') if index else '',
                 'description': index.get('description', '') if index else '',
                 'homepage': index.get('homepage', '') if index else '',
@@ -1651,6 +1856,28 @@ class MarketManager:
                     merged_plugins[ns] = primary
                 else:
                     merged_plugins[ns]['available_sources'].append(variant)
+            for bundle in index.get('bundles') or []:
+                bid = bundle['bundle_id']
+                b_variant = {
+                    'source_id': src['id'],
+                    'source_name': src['name'],
+                    'priority': src['priority'],
+                    'bundle_id': bid,
+                    'name': bundle['name'],
+                    'summary': bundle['summary'],
+                    'tags': list(bundle['tags']),
+                    'plugins': copy.deepcopy(bundle['plugins']),
+                    'detail_url': bundle['detail_url'],
+                }
+                if bid not in merged_bundles:
+                    primary_bundle = copy.deepcopy(bundle)
+                    primary_bundle['source_id'] = src['id']
+                    primary_bundle['source_name'] = src['name']
+                    primary_bundle['source_priority'] = src['priority']
+                    primary_bundle['available_sources'] = [b_variant]
+                    merged_bundles[bid] = primary_bundle
+                else:
+                    merged_bundles[bid]['available_sources'].append(b_variant)
 
         if not any_usable:
             raise MarketUpstreamError(
@@ -1674,6 +1901,7 @@ class MarketManager:
             'sources': source_summaries,
             'mirrors': self._effective_mirrors_payload(effective),
             'plugins': list(merged_plugins.values()),
+            'bundles': list(merged_bundles.values()),
             'download_mode': effective['download_mode'],
             'overrides': overrides,
             'config_error': config_error,
@@ -1823,6 +2051,156 @@ class MarketManager:
         with self.lock:
             self.detail_caches[cache_key] = {
                 'plugin': plugin,
+                'expires_at': time.monotonic() + max(60, ttl),
+                'data': normalized,
+            }
+        return normalized
+
+    def _resolve_cached_bundle_source_entry(self, bundle_id, source_id=None):
+        _, effective, _, _, _ = self.get_effective_config()
+        enabled_sources = [
+            (idx, src) for idx, src in enumerate(effective['sources']) if src.get('enabled', True)
+        ]
+        enabled_sources.sort(key=lambda pair: (pair[1].get('priority', 100), pair[0]))
+
+        with self.lock:
+            needs_catalog = not source_id and any(
+                self.source_caches.get(src['id'], {}).get('source_key') != _source_key(src)
+                for _, src in enabled_sources
+            )
+        if needs_catalog:
+            self.get_catalog(refresh=False)
+
+        def _lookup_unlocked():
+            now = time.monotonic()
+            if source_id:
+                found_cfg = next((src for _, src in enabled_sources if src['id'] == source_id), None)
+                found_entry = self.source_caches.get(source_id)
+                if found_cfg is None:
+                    raise MarketNotFoundError(
+                        L10NAPI.t('Market source {0} does not exist or is disabled', source_id)
+                    )
+                if found_entry and (
+                    found_entry.get('index') is None
+                    or found_entry['source_key'] != _source_key(found_cfg)
+                    or now >= found_entry.get('expires_at', 0.0)
+                ):
+                    found_entry = None
+                return found_cfg, found_entry, False
+
+            found_cfg = None
+            found_entry = None
+            has_expired = False
+            for _, candidate_src in enabled_sources:
+                cand_entry = self.source_caches.get(candidate_src['id'])
+                if not cand_entry or cand_entry['source_key'] != _source_key(candidate_src):
+                    has_expired = True
+                    continue
+                if now >= cand_entry.get('expires_at', 0.0):
+                    has_expired = True
+                if found_entry is None and bundle_id in (cand_entry.get('bundles_by_id') or {}):
+                    found_cfg = candidate_src
+                    found_entry = cand_entry
+            needs_refresh = has_expired and (
+                found_entry is None or now >= found_entry.get('expires_at', 0.0)
+            )
+            return found_cfg, found_entry, needs_refresh
+
+        with self.lock:
+            src_cfg, entry, needs_refresh = _lookup_unlocked()
+
+        if not source_id and needs_refresh and enabled_sources:
+            self.get_catalog(refresh=False)
+            with self.lock:
+                src_cfg, entry, _ = _lookup_unlocked()
+
+        if source_id and entry is None and src_cfg is not None:
+            entry = self.fetch_source(src_cfg, refresh=False, network_conf=effective.get('backend_network'))
+
+        if entry is None or entry.get('index') is None:
+            if source_id and entry is not None and entry.get('last_error'):
+                raise MarketUpstreamError(
+                    L10NAPI.t('Failed to fetch bundle detail: {0}', entry['last_error'])
+                )
+            raise MarketNotFoundError(L10NAPI.t('Bundle {0} was not found in the market catalog', bundle_id))
+        bundle = (entry.get('bundles_by_id') or {}).get(bundle_id)
+        if bundle is None:
+            raise MarketNotFoundError(
+                L10NAPI.t('Bundle {0} was not found in the selected market source', bundle_id)
+            )
+        return effective, src_cfg, entry, bundle
+
+    def get_bundle_detail(self, bundle_id, source_id=None, refresh=False):
+        if not isinstance(bundle_id, str) or not bundle_id.strip() or not BUNDLE_ID_RE.fullmatch(bundle_id.strip()):
+            raise MarketError(L10NAPI.t('Invalid market bundle id'))
+        bundle_id = bundle_id.strip()
+        if source_id is not None and (not isinstance(source_id, str) or not SOURCE_ID_RE.fullmatch(source_id)):
+            raise MarketError(L10NAPI.t('Invalid market source id'))
+
+        effective, src_cfg, entry, bundle = self._resolve_cached_bundle_source_entry(bundle_id, source_id)
+        resolved_source_id = entry['source_id']
+        detail_url = (entry.get('bundle_detail_urls') or {}).get(bundle_id)
+        raw_detail_url = bundle.get('detail_url', '')
+        if not raw_detail_url:
+            raise MarketError(L10NAPI.t('Bundle {0} does not declare a valid detail_url', bundle_id))
+        if not detail_url or detail_url != raw_detail_url:
+            raise MarketSecurityError(L10NAPI.t('Market detail URL is outside the allowed source origin'))
+
+        cache_key = (resolved_source_id, bundle_id)
+        with self.lock:
+            cached_detail = self.bundle_detail_caches.get(cache_key)
+        if (
+            not refresh
+            and cached_detail is not None
+            and cached_detail['bundle'] is bundle
+            and cached_detail['data']['source_name'] == entry['source_name']
+            and time.monotonic() < cached_detail.get('expires_at', 0.0)
+        ):
+            return cached_detail['data']
+
+        net_conf = effective.get('backend_network', {})
+        allow_private = (
+            bool(src_cfg.get('allow_private_network', False))
+            if src_cfg
+            else bool(entry.get('allow_private_network'))
+        )
+        allowed_origins = entry.get('allowed_origins')
+        summary_with_source = dict(bundle, source_id=resolved_source_id, source_name=entry['source_name'])
+
+        with create_http_session(net_conf) as session:
+            try:
+                resp, _ = request_with_redirects(
+                    session,
+                    'GET',
+                    detail_url,
+                    headers={'Accept': 'application/json'},
+                    timeout=net_conf.get('timeout_seconds', 30),
+                    allow_private_network=allow_private,
+                    allowed_origins=allowed_origins,
+                )
+            except requests.RequestException as exc:
+                raise MarketUpstreamError(L10NAPI.t('Failed to fetch bundle detail: {0}', str(exc))) from exc
+
+            if resp.status_code != 200:
+                code = resp.status_code
+                resp.close()
+                raise MarketUpstreamError(L10NAPI.t('Failed to fetch bundle detail: HTTP {0}', code))
+
+            try:
+                body = _read_bounded_bytes(resp, MAX_DETAIL_BYTES)
+                raw_detail = json.loads(body.decode('utf-8'))
+            except MarketError:
+                raise
+            except requests.RequestException as exc:
+                raise MarketUpstreamError(L10NAPI.t('Failed to fetch bundle detail: {0}', str(exc))) from exc
+            except (ValueError, UnicodeDecodeError) as exc:
+                raise MarketUpstreamError(L10NAPI.t('Market bundle detail format is invalid')) from exc
+
+        normalized = normalize_bundle_detail(raw_detail, summary_with_source)
+        ttl = entry['index'].get('ttl_seconds', DEFAULT_TTL_SECONDS)
+        with self.lock:
+            self.bundle_detail_caches[cache_key] = {
+                'bundle': bundle,
                 'expires_at': time.monotonic() + max(60, ttl),
                 'data': normalized,
             }
@@ -2725,6 +3103,14 @@ def register_routes(host):
         source_id = request.args.get('source_id') or None
         refresh = request.args.get('refresh') in ('1', 'true', 'yes')
         return jsonify(manager.get_detail(namespace, source_id=source_id, refresh=refresh))
+
+    @app.get('/api/plugins/market/bundle')
+    def market_bundle_get():
+        check_auth_revision()
+        bundle_id = request.args.get('bundle_id', '')
+        source_id = request.args.get('source_id') or None
+        refresh = request.args.get('refresh') in ('1', 'true', 'yes')
+        return jsonify(manager.get_bundle_detail(bundle_id, source_id=source_id, refresh=refresh))
 
     @app.post('/api/plugins/market/mirrors/probe')
     def market_mirrors_probe():

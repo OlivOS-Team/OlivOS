@@ -4271,21 +4271,100 @@ body.account-dragging-active {
   flex-direction: column;
 }
 .opk-batch-content {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding-inline-end: 4px;
 }
+#plugin-batch-location {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+}
+#plugin-batch-feedback:empty,
+#plugin-batch-errors:empty {
+  display: none;
+}
+#plugin-batch-feedback .opk-messages,
+#plugin-batch-errors .opk-messages {
+  margin: 0;
+  font-size: 12px;
+}
+.opk-batch-status-msg {
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+#plugin-batch-items {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.opk-batch-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 6px 10px;
+  border: 1px var(--border-style) var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 12px;
+}
+.opk-batch-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.opk-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 5px;
+  border-bottom: 1px var(--border-style) var(--line);
+}
+.opk-group-head h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+.opk-group-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
 #plugin-batch-dialog .dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
   flex: none;
   padding-top: 12px;
   margin-top: 12px;
   border-top: 1px var(--border-style) var(--line);
 }
+#plugin-batch-clear {
+  margin-inline-end: auto;
+}
 .opk-binary-warning {
-  padding: 8px 12px;
+  padding: 8px 10px;
+  border: 1px var(--border-style) var(--danger-border);
   border-inline-start: 4px solid var(--danger);
+  border-radius: var(--radius-sm);
+  background: var(--danger-bg);
   color: var(--danger);
+  font-size: 12px;
 }
 .opk-drop,
 .opk-card,
@@ -4296,20 +4375,183 @@ body.account-dragging-active {
   border-radius: var(--control-radius);
 }
 .opk-drop {
-  display: grid;
-  justify-items: start;
-  gap: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin: 0;
+  padding: 10px 12px;
   border: 1px dashed var(--primary-border);
   background: var(--primary-bg);
+  color: var(--primary-text);
+}
+.opk-drop label {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
   color: var(--primary-text);
 }
 .opk-drop.dragging {
   border-color: var(--accent);
   background: var(--primary-hover);
 }
-.opk-card.has-errors {
+.opk-card.opk-batch-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-surface);
+  background: var(--panel);
+  min-width: 0;
+}
+#plugin-batch-dialog .opk-card.opk-batch-card.is-delete {
+  border-inline-start: 3px solid var(--danger);
+}
+.opk-card.has-errors,
+#plugin-batch-dialog .opk-card.has-errors {
   border-color: var(--danger-border);
   border-inline-start: 4px solid var(--danger);
+}
+.opk-batch-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px 10px;
+  min-width: 0;
+}
+.opk-batch-card-title {
+  display: flex;
+  flex: 1 1 200px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  min-width: 0;
+}
+.opk-card .opk-batch-card-title h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.opk-batch-badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+.opk-batch-card-remove {
+  flex: 0 0 auto;
+  min-height: var(--control-height-sm);
+  padding: 3px 10px;
+  font-size: 12px;
+}
+.opk-batch-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.opk-batch-meta-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 1px 7px;
+  border: 1px var(--border-style) var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.opk-batch-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding-top: 7px;
+  border-top: 1px var(--border-style) var(--line);
+  min-width: 0;
+}
+.opk-batch-controls > button {
+  min-height: var(--control-height-sm);
+  padding: 4px 10px;
+  font-size: 12px;
+}
+.opk-card .opk-batch-dir-field {
+  display: inline-flex;
+  flex: 1 1 220px;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+  min-width: 0;
+}
+.opk-batch-dir-field > :is(.select-shell, select) {
+  flex: 1 1 160px;
+  min-width: 0;
+  max-width: 100%;
+}
+.opk-batch-dir-field select {
+  min-width: 0;
+  max-width: 100%;
+  min-height: var(--control-height-sm);
+  padding-block: 4px;
+  font-size: 12px;
+}
+.opk-card .opk-batch-note {
+  margin: 0;
+  padding: 6px 9px;
+  border: 1px var(--border-style) var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.opk-card .opk-batch-note.is-accent {
+  border-color: var(--primary-border);
+  background: var(--primary-bg);
+  color: var(--primary-text);
+}
+.opk-card .opk-batch-note.opk-errors {
+  border-color: var(--danger-border);
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+.opk-card.opk-batch-card .opk-messages {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.opk-card.opk-batch-card .opk-batch-placements {
+  margin: 0;
+  padding: 8px 10px;
+  font-size: 12px;
+}
+.opk-card.opk-batch-card .opk-binary-warning {
+  margin: 0;
+}
+.opk-card.opk-batch-card .opk-binary-ack {
+  margin: 0;
+  font-size: 12px;
+}
+.opk-batch-empty {
+  margin: 2px 0;
+  padding: 16px 12px;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--bg);
+  text-align: center;
 }
 .opk-card h3,
 #plugin-batch-plan h3 {
@@ -4329,7 +4571,68 @@ body.account-dragging-active {
   margin: 8px 0;
 }
 #plugin-batch-plan {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
   background: var(--bg);
+  border-radius: var(--radius-surface);
+}
+.opk-plan-head h3 {
+  margin: 0 0 2px;
+  font-size: 14px;
+}
+.opk-plan-head .hint {
+  margin: 0;
+  font-size: 12px;
+}
+.opk-plan-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.opk-plan-group {
+  padding: 8px 10px;
+  border: 1px var(--border-style) var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--panel);
+  min-width: 0;
+}
+.opk-plan-group-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.opk-plan-group .opk-messages {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+}
+@media (max-width: 540px) {
+  #plugin-batch-clear {
+    margin-inline-end: 0;
+  }
+  #plugin-batch-dialog .dialog-actions {
+    justify-content: stretch;
+  }
+  #plugin-batch-dialog .dialog-actions > button {
+    flex: 1 1 auto;
+  }
+  .opk-batch-controls {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .opk-card .opk-batch-dir-field {
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    white-space: normal;
+  }
+  .opk-batch-dir-field > :is(.select-shell, select) {
+    flex: 1 1 140px;
+    min-width: 0;
+    max-width: 100%;
+  }
 }
 #plugin-batch-plan ul,
 .opk-messages {
@@ -6906,9 +7209,14 @@ dialog a.button-link:focus-visible {
   align-items: center;
   gap: 6px 12px;
   min-width: 0;
+  padding-top: 8px;
+  border-top: 1px var(--border-style) var(--line);
   color: var(--muted);
   font-size: 12px;
   line-height: 1.5;
+}
+.market-sync-meta:empty {
+  display: none;
 }
 .market-meta-item {
   min-width: 0;
@@ -6955,11 +7263,32 @@ dialog a.button-link:focus-visible {
   align-items: center;
   justify-content: space-between;
   gap: 8px 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px var(--border-style) var(--line);
   min-width: 0;
 }
 .market-section-head h3 {
   margin: 0;
-  font-size: 16px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.market-bundles-head {
+  align-items: flex-end;
+}
+.market-bundles-head .market-bundles-head-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.market-bundles-head .market-bundles-head-copy h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 17px;
+  line-height: 1.3;
+}
+.market-bundles-head .market-bundles-head-copy .hint {
+  margin: 0;
 }
 .market-section-actions {
   display: flex;
@@ -7017,15 +7346,15 @@ dialog a.button-link:focus-visible {
 .market-stat-card {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
   min-width: 0;
-  padding: 14px 16px;
+  padding: 12px 14px;
 }
 .market-stat-value {
   color: var(--text);
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 700;
-  line-height: 1.2;
+  line-height: 1.25;
   overflow-wrap: anywhere;
 }
 .market-stat-label {
@@ -7266,6 +7595,160 @@ dialog a.button-link:focus-visible {
 }
 .market-plugin-card .plugin-card-head {
   gap: 8px;
+  align-items: flex-start;
+}
+.market-plugin-card .plugin-card-actions {
+  padding-top: 9px;
+  border-top: 1px var(--border-style) var(--line);
+}
+.market-bundles-grid {
+  min-width: 0;
+}
+.market-bundle-preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 8px;
+  border: 1px var(--border-style) var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--bg);
+  min-width: 0;
+}
+.market-bundle-preview-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 1px 7px;
+  border: 1px var(--border-style) var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.market-bundle-preview-more {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border: 1px var(--border-style) var(--primary-border);
+  border-radius: var(--radius-sm);
+  background: var(--primary-bg);
+  color: var(--primary-text);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+.market-bundle-card-source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.market-bundle-card-source .hint {
+  margin: 0;
+  font-size: 12px;
+}
+.market-bundle-card-source > :is(.select-shell, select) {
+  flex: 1 1 130px;
+  min-width: 0;
+  max-width: 100%;
+}
+.market-bundle-source-select {
+  min-width: 0;
+  max-width: 100%;
+  min-height: var(--control-height-sm);
+  padding-block: 4px;
+  font-size: 12px;
+}
+.market-bundle-members-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.market-bundle-members-wrap > .hint {
+  margin: 0;
+}
+.market-bundle-member-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+.market-bundle-member-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 14px;
+  min-width: 0;
+  padding: 9px 12px;
+  border: 1px var(--border-style) var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--bg);
+}
+.market-bundle-member-row.is-up_to_date {
+  border-inline-start: 3px solid var(--success);
+}
+.market-bundle-member-row.is-updatable,
+.market-bundle-member-row.is-missing {
+  border-inline-start: 3px solid var(--accent);
+}
+.market-bundle-member-row.is-unavailable,
+.market-bundle-member-row.is-source_occupied {
+  border-inline-start: 3px solid var(--toast-warning);
+}
+.market-bundle-member-row.is-blocked {
+  border-inline-start: 3px solid var(--danger);
+}
+.market-bundle-member-main {
+  display: flex;
+  flex: 1 1 240px;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.market-bundle-member-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.35;
+}
+.market-bundle-member-link {
+  font-weight: 600;
+}
+.market-bundle-member-ns {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.market-bundle-member-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.market-bundle-member-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.market-bundle-member-ver {
+  font-size: 12px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 .market-card-title-btn {
   min-height: 0;
@@ -7938,6 +8421,9 @@ dialog a.button-link:focus-visible {
   }
   .market-version-actions {
     margin-left: 0;
+  }
+  .market-bundle-member-meta {
+    justify-content: flex-start;
   }
   .market-about-hero {
     flex-direction: column;

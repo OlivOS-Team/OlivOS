@@ -6640,38 +6640,67 @@ function editOpkItem(draft, card, control, change) {
 
 function renderOpkUpload(item, draft, index) {
   const { summary } = item;
-  const card = element('section', null, { class: 'opk-card', id: `opk-upload-${index}` });
-  card.append(rawElement('h3', summary.filename),
-    rawElement('p', `${summary.name || '—'} / ${summary.namespace || '—'} / ${opkVersion(summary)}`));
-  if (summary.nested) card.append(element('p',
-    t('rebuilt_as_a_standard_opk_on_submit', {
-      0: t(summary.nested === 'opk' ? 'nested_opk' : 'directory_nesting'),
-    })));
-  if (summary.bom_error) card.append(element('p', 'app_json_has_a_utf_8_bom_re_upload_it_as_utf_8',
-    { class: 'opk-errors' }));
-  if (summary.warnings.length) card.append(opkMessages(summary.warnings));
+  const card = element('section', null, { class: 'opk-card opk-batch-card is-upload', id: `opk-upload-${index}` });
   const errors = [...new Set([...opkLivePlacementErrors(item, draft.inventory),
     ...(draft.itemErrors[summary.upload_id] || [])])];
+  const { existing, directories } = opkPlacements(item, draft.inventory);
+  if (errors.length) card.classList.add('has-errors');
+
+  const head = element('div', null, { class: 'opk-batch-card-head' });
+  const titleWrap = element('div', null, { class: 'opk-batch-card-title' });
+  titleWrap.append(rawElement('h3', summary.name || summary.filename));
+  const badges = element('div', null, { class: 'opk-batch-badges' });
+  badges.append(element('span', summary.source === 'market' ? 'opk_source_market' : 'opk_source_local', {
+    class: `market-flag ${summary.source === 'market' ? 'is-accent' : ''}`,
+  }));
   if (errors.length) {
-    card.classList.add('has-errors');
-    card.append(opkMessages(errors, 'opk-errors'));
+    badges.append(element('span', 'opk_status_has_errors', { class: 'market-flag is-danger' }));
+  } else if (summary.binary_warnings.length) {
+    badges.append(element('span', 'opk_status_has_binaries', { class: 'market-flag is-warning' }));
+  } else if (existing.length) {
+    badges.append(element('span', 'opk_status_will_overwrite', { class: 'market-flag is-accent' }));
+  } else {
+    badges.append(element('span', 'opk_status_ready', { class: 'market-flag is-success' }));
   }
+  titleWrap.append(badges);
+
+  const cancel = button('cancel_upload', () => discardOpkUploads(summary.upload_id), 'opk-batch-card-remove');
+  cancel.disabled = draft.busy;
+  head.append(titleWrap, cancel);
+  card.append(head);
+
+  const meta = element('div', null, { class: 'opk-batch-meta' });
+  meta.append(
+    rawElement('span', summary.filename, { class: 'opk-batch-meta-chip mono' }),
+    rawElement('span', summary.namespace || '—', { class: 'opk-batch-meta-chip mono' }),
+    rawElement('span', opkVersion(summary), { class: 'opk-batch-meta-chip mono' }),
+    rawElement('span', `${t('opk_target_dir_label')}: ${opkDir(item.target)}`, { class: 'opk-batch-meta-chip' }),
+  );
+  card.append(meta);
+
+  if (summary.nested) {
+    card.append(element('p',
+      t('rebuilt_as_a_standard_opk_on_submit', {
+        0: t(summary.nested === 'opk' ? 'nested_opk' : 'directory_nesting'),
+      }),
+      { class: 'opk-batch-note' }));
+  }
+  if (summary.bom_error) {
+    card.append(element('p', 'app_json_has_a_utf_8_bom_re_upload_it_as_utf_8', { class: 'opk-errors opk-batch-note' }));
+  }
+  if (summary.warnings.length) card.append(opkMessages(summary.warnings));
+  if (errors.length) card.append(opkMessages(errors, 'opk-errors'));
+
   const mCheck = draft.marketChecks?.[summary.upload_id];
-  if (mCheck) {
-    if (mCheck.warnings?.length) card.append(opkMessages(mCheck.warnings));
-    const fixableDeps = [...(mCheck.missing_plugins || []), ...(mCheck.outdated_plugins || [])]
+  const fixableDeps = mCheck
+    ? [...(mCheck.missing_plugins || []), ...(mCheck.outdated_plugins || [])]
       .map((dep) => dep?.namespace)
-      .filter((ns) => ns && findMarketPluginByNamespace(ns));
-    if (fixableDeps.length) {
-      const fixBtn = button('market_install_missing_deps_one_click', async () => {
-        $('plugin-batch-dialog')?.close();
-        await installMarketNamespaces(fixableDeps, summary.market_meta?.source_id || '');
-      }, 'primary');
-      fixBtn.disabled = draft.busy;
-      card.append(fixBtn);
-    }
-  }
-  const label = element('label', 'upload_directory');
+      .filter((ns) => ns && findMarketPluginByNamespace(ns))
+    : [];
+  if (mCheck?.warnings?.length) card.append(opkMessages(mCheck.warnings));
+
+  const controlsRow = element('div', null, { class: 'opk-batch-controls' });
+  const label = element('label', 'upload_directory', { class: 'opk-batch-dir-field' });
   const target = element('select');
   opkFolderOptions(target, item.target, draft.inventory, false);
   target.disabled = draft.busy;
@@ -6680,10 +6709,20 @@ function renderOpkUpload(item, draft, index) {
     item.keep = undefined;
   });
   label.append(target);
-  card.append(label);
-  const { existing, directories } = opkPlacements(item, draft.inventory);
+  enhanceSelect(target);
+  controlsRow.append(label);
+  if (fixableDeps.length) {
+    const fixBtn = button('market_install_missing_deps_one_click', async () => {
+      $('plugin-batch-dialog')?.close();
+      await installMarketNamespaces(fixableDeps, summary.market_meta?.source_id || '');
+    }, 'primary');
+    fixBtn.disabled = draft.busy;
+    controlsRow.append(fixBtn);
+  }
+  card.append(controlsRow);
+
   if (!errors.length && directories.length > 1) {
-    const choices = element('fieldset');
+    const choices = element('fieldset', null, { class: 'opk-batch-placements' });
     choices.disabled = draft.busy;
     choices.append(element('legend', 'this_plugin_is_already_installed_choose_the'));
     for (const dir of directories) {
@@ -6707,7 +6746,9 @@ function renderOpkUpload(item, draft, index) {
     const destPath = item.target ? `${item.target}/${summary.namespace}.opk` : `${summary.namespace}.opk`;
     for (const opk of existing) {
       const verb = opk.path.toLowerCase() === destPath.toLowerCase() ? 'will_overwrite' : 'will_delete_the_old_copy_in_the_same_namespace';
-      card.append(element('p', `${t(verb)} ${opk.path}${t('text_6', { 0: opkVersion(opk) })}`));
+      card.append(element('p', `${t(verb)} ${opk.path}${t('text_6', { 0: opkVersion(opk) })}`, {
+        class: 'opk-batch-note is-accent',
+      }));
     }
   }
   if (summary.binary_warnings.length) {
@@ -6716,7 +6757,7 @@ function renderOpkUpload(item, draft, index) {
       0: summary.binary_warnings.length,
     })),
       opkMessages(summary.binary_warnings));
-    const ack = element('label', null, { class: 'check' });
+    const ack = element('label', null, { class: 'check opk-binary-ack' });
     const check = element('input', null, { type: 'checkbox' });
     check.checked = !!item.confirmBinaries;
     check.disabled = draft.busy;
@@ -6726,9 +6767,6 @@ function renderOpkUpload(item, draft, index) {
     ack.append(check, t('i_understand_the_risk_and_confirm_installing_a'));
     card.append(details, ack);
   }
-  const cancel = button('cancel_upload', () => discardOpkUploads(summary.upload_id));
-  cancel.disabled = draft.busy;
-  card.append(cancel);
   return card;
 }
 
@@ -6750,40 +6788,68 @@ function renderOpkBatch() {
     });
   const feedback = $('plugin-batch-feedback');
   feedback.replaceChildren();
-  if (draft.busy) feedback.append(element('p', 'processing'));
+  if (draft.busy) feedback.append(element('p', 'processing', { class: 'opk-batch-status-msg' }));
   if (draft.feedback.length) feedback.append(opkMessages(draft.feedback));
   items.replaceChildren();
+  if (count) {
+    const summaryBar = element('div', null, { class: 'opk-batch-summary' });
+    summaryBar.append(rawElement('span', t('opk_batch_summary_counts', {
+      0: draft.uploads.size, 1: draft.deletes.size,
+    }), { class: 'mono' }));
+    items.append(summaryBar);
+  }
   if (draft.uploads.size) {
-    const uploads = element('section', null, { 'aria-labelledby': 'opk-uploads-title' });
-    uploads.append(element('h3', 'opks_to_upload', { id: 'opk-uploads-title' }),
-      ...[...draft.uploads.values()].map((item, index) => renderOpkUpload(item, draft, index)));
+    const uploads = element('section', null, { class: 'opk-batch-group', 'aria-labelledby': 'opk-uploads-title' });
+    const uHead = element('div', null, { class: 'opk-group-head' });
+    uHead.append(
+      element('h3', 'opks_to_upload', { id: 'opk-uploads-title' }),
+      rawElement('span', String(draft.uploads.size), { class: 'market-chip-count mono' }),
+    );
+    const uList = element('div', null, { class: 'opk-group-list' });
+    for (const [index, item] of [...draft.uploads.values()].entries()) {
+      uList.append(renderOpkUpload(item, draft, index));
+    }
+    uploads.append(uHead, uList);
     items.append(uploads);
   }
-  const deletes = element('section', null, { 'aria-labelledby': 'opk-deletes-title' });
-  deletes.append(element('h3', 'opks_to_delete', { id: 'opk-deletes-title' }));
-  if (draft.deletes.size) items.append(deletes);
-  for (const path of draft.deletes) {
-    const card = element('section', null, { class: 'opk-card' });
-    const item = draft.inventory?.opks.find((opk) => opk.path === path);
-    card.append(rawElement('h3', item ? `${item.name || item.filename} / ${opkVersion(item)}` : t('opk_pending_deletion')),
-      rawElement('code', path, { class: 'opk-file-path' }));
-    const errors = draft.itemErrors[path] || [];
-    if (errors.length) {
-      card.classList.add('has-errors');
-      card.append(opkMessages(errors, 'opk-errors'));
+  if (draft.deletes.size) {
+    const deletes = element('section', null, { class: 'opk-batch-group', 'aria-labelledby': 'opk-deletes-title' });
+    const dHead = element('div', null, { class: 'opk-group-head' });
+    dHead.append(
+      element('h3', 'opks_to_delete', { id: 'opk-deletes-title' }),
+      rawElement('span', String(draft.deletes.size), { class: 'market-chip-count mono' }),
+    );
+    const dList = element('div', null, { class: 'opk-group-list' });
+    for (const path of draft.deletes) {
+      const card = element('section', null, { class: 'opk-card opk-batch-card is-delete' });
+      const item = draft.inventory?.opks.find((opk) => opk.path === path);
+      const head = element('div', null, { class: 'opk-batch-card-head' });
+      const titleWrap = element('div', null, { class: 'opk-batch-card-title' });
+      titleWrap.append(
+        rawElement('h3', item ? `${item.name || item.filename} / ${opkVersion(item)}` : t('opk_pending_deletion')),
+        element('span', 'opk_status_pending_delete', { class: 'market-flag is-danger' }),
+      );
+      const undo = button('undo_deletion', () => {
+        draft.deletes.delete(path);
+        invalidateOpkPlan(draft);
+        renderOpkFiles();
+        renderOpkBatch();
+        $('plugin-batch-input').focus();
+      }, 'opk-batch-card-remove');
+      undo.disabled = draft.busy;
+      head.append(titleWrap, undo);
+      card.append(head, rawElement('code', path, { class: 'opk-file-path' }));
+      const errors = draft.itemErrors[path] || [];
+      if (errors.length) {
+        card.classList.add('has-errors');
+        card.append(opkMessages(errors, 'opk-errors'));
+      }
+      dList.append(card);
     }
-    const undo = button('undo_deletion', () => {
-      draft.deletes.delete(path);
-      invalidateOpkPlan(draft);
-      renderOpkFiles();
-      renderOpkBatch();
-      $('plugin-batch-input').focus();
-    });
-    undo.disabled = draft.busy;
-    card.append(undo);
-    deletes.append(card);
+    deletes.append(dHead, dList);
+    items.append(deletes);
   }
-  if (!count) items.append(element('p', 'no_changes_in_the_draft', { class: 'hint' }));
+  if (!count) items.append(element('p', 'no_changes_in_the_draft', { class: 'hint opk-batch-empty' }));
   updateOpkFilesBadge();
   renderOpkReview();
 }
@@ -6800,16 +6866,32 @@ function renderOpkReview() {
   confirm.hidden = preview.hidden = !draft.plan;
   preview.replaceChildren();
   if (!draft.plan) return;
-  preview.append(element('h3', 'final_change_preview', { id: 'plugin-batch-plan-title' }),
-    element('p', 'confirming_modifies_files_on_disk_reload'));
-  for (const [key, title] of Object.entries({
-    will_write: 'write', will_overwrite: 'overwrite', will_delete: 'delete_2', will_dedup_delete: 'deduplicate_and_delete', warnings: 'warnings',
+  const head = element('div', null, { class: 'opk-plan-head' });
+  head.append(
+    element('h3', 'final_change_preview', { id: 'plugin-batch-plan-title' }),
+    element('p', 'confirming_modifies_files_on_disk_reload', { class: 'hint' }),
+  );
+  preview.append(head);
+  const groups = element('div', null, { class: 'opk-plan-groups' });
+  for (const [key, meta] of Object.entries({
+    will_write: { title: 'write', tone: 'is-success' },
+    will_overwrite: { title: 'overwrite', tone: 'is-accent' },
+    will_delete: { title: 'delete_2', tone: 'is-danger' },
+    will_dedup_delete: { title: 'deduplicate_and_delete', tone: 'is-warning' },
+    warnings: { title: 'warnings', tone: 'is-warning' },
   })) {
     const paths = draft.plan.plan[key];
     if (paths.length) {
-      preview.append(rawElement('strong', t('text_2', { 0: t(title), 1: paths.length })), opkMessages(paths));
+      const group = element('div', null, { class: 'opk-plan-group' });
+      const gHead = element('div', null, { class: 'opk-plan-group-head' });
+      gHead.append(rawElement('span', t('text_2', { 0: t(meta.title), 1: paths.length }), {
+        class: `market-flag ${meta.tone}`,
+      }));
+      group.append(gHead, opkMessages(paths));
+      groups.append(group);
     }
   }
+  if (groups.childElementCount) preview.append(groups);
 }
 
 async function openOpkBatch() {
@@ -7192,6 +7274,8 @@ function newMarketState() {
     error: '',
     view: 'home',
     lastListView: 'browse',
+    lastBundleListView: 'bundles',
+    lastDetailOrigin: null,
     config: null,
     persistedConfig: null,
     configRevision: null,
@@ -7207,12 +7291,20 @@ function newMarketState() {
     collapsedFilterGroups: new Set(),
     mobileFiltersOpen: false,
     selectedSourceByPlugin: new Map(),
+    selectedSourceByBundle: new Map(),
     detailNamespace: '',
     detailSourceId: '',
     detailLoading: false,
     detailError: '',
     detailRequestSeq: 0,
     detailCache: new Map(),
+    bundleId: '',
+    bundleSourceId: '',
+    bundleLoading: false,
+    bundleError: '',
+    bundleRequestSeq: 0,
+    bundleDetailCache: new Map(),
+    downloadingBundles: new Set(),
     frontendProbes: {},
     frontendProbeExpiresAt: 0,
     probing: false,
@@ -7586,6 +7678,180 @@ function findMarketPluginByNamespace(namespace, sourceId = '') {
   return raw ? resolveMarketPluginVariant(raw, sourceId) : null;
 }
 
+function resolveMarketBundleVariant(bundle, explicitSourceId = '') {
+  if (!bundle) return null;
+  const chosenId = explicitSourceId || state.market.selectedSourceByBundle.get(bundle.bundle_id) || bundle.source_id;
+  const variants = Array.isArray(bundle.available_sources) ? bundle.available_sources : [];
+  const matched = variants.find((v) => v.source_id === chosenId);
+  if (!matched || matched.source_id === bundle.source_id) return bundle;
+  return {
+    ...bundle,
+    source_id: matched.source_id,
+    source_name: matched.source_name,
+    source_priority: matched.priority,
+    name: matched.name || bundle.name,
+    summary: matched.summary ?? bundle.summary,
+    tags: matched.tags || [],
+    plugins: matched.plugins || [],
+    detail_url: matched.detail_url || '',
+  };
+}
+
+function findMarketBundleById(bundleId, sourceId = '') {
+  const raw = (state.market.catalog?.bundles || []).find((b) => b.bundle_id === bundleId);
+  return raw ? resolveMarketBundleVariant(raw, sourceId) : null;
+}
+
+function hasValidMarketReleaseAsset(versionInfo) {
+  return Boolean(versionInfo && versionInfo.tag && versionInfo.asset?.sha256);
+}
+
+function evaluateMarketBundleMember(member, bundleSourceId = '') {
+  const namespace = member?.namespace || '';
+  const note = typeof member?.note === 'string' ? member.note.trim() : '';
+  const optional = Boolean(member?.optional);
+  const plugin = namespace ? findMarketPluginByNamespace(namespace, bundleSourceId) : null;
+  const displayName = plugin?.name || namespace;
+  if (!plugin) {
+    return {
+      namespace,
+      note,
+      optional,
+      plugin: null,
+      localState: null,
+      displayName,
+      status: 'unavailable',
+      downloadable: false,
+      reason: t('market_bundle_member_missing_in_catalog'),
+      activeTask: null,
+      stagedItem: null,
+    };
+  }
+  const localState = marketLocalPluginState(plugin);
+  const activeTask = activeMarketTaskForPlugin(plugin.namespace);
+  const stagedItem = localState.stagedItem || null;
+  if (plugin.status === 'blocked') {
+    return {
+      namespace,
+      note,
+      optional,
+      plugin,
+      localState,
+      displayName,
+      status: 'blocked',
+      downloadable: false,
+      reason: plugin.status_reason || t('market_status_blocked'),
+      activeTask,
+      stagedItem,
+    };
+  }
+  if (localState.isSource) {
+    return {
+      namespace,
+      note,
+      optional,
+      plugin,
+      localState,
+      displayName,
+      status: 'source_occupied',
+      downloadable: false,
+      reason: t('market_source_occupied'),
+      activeTask,
+      stagedItem,
+    };
+  }
+  if (localState.isInstalled && !localState.isUpdatable) {
+    return {
+      namespace,
+      note,
+      optional,
+      plugin,
+      localState,
+      displayName,
+      status: 'up_to_date',
+      downloadable: false,
+      reason: t('market_already_installed'),
+      activeTask,
+      stagedItem,
+    };
+  }
+  if (!hasValidMarketReleaseAsset(plugin.latest)) {
+    return {
+      namespace,
+      note,
+      optional,
+      plugin,
+      localState,
+      displayName,
+      status: 'unavailable',
+      downloadable: false,
+      reason: t('market_bundle_member_no_release'),
+      activeTask,
+      stagedItem,
+    };
+  }
+  if (localState.isUpdatable) {
+    return {
+      namespace,
+      note,
+      optional,
+      plugin,
+      localState,
+      displayName,
+      status: 'updatable',
+      downloadable: true,
+      reason: t('market_installed_updatable_from', {
+        0: localState.local.version,
+        1: localState.local.svn,
+      }),
+      activeTask,
+      stagedItem,
+    };
+  }
+  return {
+    namespace,
+    note,
+    optional,
+    plugin,
+    localState,
+    displayName,
+    status: 'missing',
+    downloadable: true,
+    reason: t('market_local_not_installed'),
+    activeTask,
+    stagedItem,
+  };
+}
+
+function evaluateMarketBundle(bundle, detail = null) {
+  const rawMembers = Array.isArray(detail?.plugins) ? detail.plugins : (bundle?.plugins || []);
+  const members = rawMembers.map((member) => evaluateMarketBundleMember(member, bundle?.source_id || ''));
+  const counts = {
+    total: members.length,
+    missing: 0,
+    updatable: 0,
+    upToDate: 0,
+    unavailable: 0,
+    staged: 0,
+    actionable: 0,
+  };
+  for (const item of members) {
+    if (item.status === 'missing') counts.missing += 1;
+    else if (item.status === 'updatable') counts.updatable += 1;
+    else if (item.status === 'up_to_date') counts.upToDate += 1;
+    else counts.unavailable += 1;
+    if (item.downloadable) {
+      counts.actionable += 1;
+      if (item.stagedItem) counts.staged += 1;
+    }
+  }
+  const downloading = Boolean(
+    (bundle?.bundle_id && state.market.downloadingBundles.has(bundle.bundle_id)) ||
+    members.some((item) => item.downloadable && Boolean(item.activeTask)),
+  );
+  return { members, counts, downloading };
+}
+
 function marketLocalPluginState(plugin) {
   const installedMap = getMarketInstalledMap();
   const local = installedMap.get(plugin.namespace) || null;
@@ -7649,6 +7915,10 @@ function collectMarketDependencyChain(rootPlugin, versionInfo = null) {
       const depPlugin = findMarketPluginByNamespace(ns, plugin.source_id) || findMarketPluginByNamespace(ns);
       if (!depPlugin || depPlugin.status === 'blocked') {
         unresolvable.push({ namespace: ns, reason: t('market_dep_not_in_catalog') });
+        continue;
+      }
+      if (!hasValidMarketReleaseAsset(depPlugin.latest)) {
+        unresolvable.push({ namespace: ns, reason: t('market_bundle_member_no_release') });
         continue;
       }
       walk(depPlugin, depPlugin.latest);
@@ -7729,6 +7999,10 @@ function clearMarketDetails(m) {
   m.detailCache.clear();
   m.detailLoading = false;
   m.detailError = '';
+  ++m.bundleRequestSeq;
+  m.bundleDetailCache.clear();
+  m.bundleLoading = false;
+  m.bundleError = '';
 }
 
 function applyMarketConfig(res) {
@@ -7741,6 +8015,8 @@ function applyMarketConfig(res) {
     m.loading = false;
     m.filters.sourceId = '';
     m.selectedSourceByPlugin.clear();
+    m.selectedSourceByBundle.clear();
+    m.downloadingBundles.clear();
     m.frontendProbeExpiresAt = 0;
     clearMarketDetails(m);
     renderMarketPage();
@@ -7833,6 +8109,8 @@ async function loadMarketCatalog({ refresh = false, silent = false } = {}) {
     clearMarketDetails(m);
     if (m.view === 'detail' && m.detailNamespace) {
       loadMarketDetail(m.detailNamespace, m.detailSourceId, { force: refresh }).catch(notifyError);
+    } else if (m.view === 'bundle' && m.bundleId) {
+      loadMarketBundleDetail(m.bundleId, m.bundleSourceId, { force: refresh }).catch(notifyError);
     }
     return true;
   } catch (error) {
@@ -7884,6 +8162,59 @@ async function loadMarketDetail(namespace, sourceId = '', { force = false } = {}
     if (reqId === m.detailRequestSeq) {
       m.detailLoading = false;
       renderMarketDetailView();
+    }
+  }
+}
+
+async function loadMarketBundleDetail(bundleId, sourceId = '', { force = false } = {}) {
+  const m = state.market;
+  const bundle = findMarketBundleById(bundleId, sourceId);
+  if (!bundle) {
+    m.bundleId = bundleId;
+    m.bundleSourceId = sourceId;
+    m.bundleLoading = false;
+    m.bundleError = '';
+    renderMarketBundleDetailView();
+    return null;
+  }
+  const effSourceId = bundle.source_id;
+  const cacheKey = `${effSourceId}:${bundleId}`;
+  m.bundleId = bundleId;
+  m.bundleSourceId = effSourceId;
+  const reqId = ++m.bundleRequestSeq;
+  if (!bundle.detail_url) {
+    m.bundleLoading = false;
+    m.bundleError = '';
+    renderMarketBundleDetailView();
+    return null;
+  }
+  if (!force && m.bundleDetailCache.has(cacheKey)) {
+    m.bundleLoading = false;
+    m.bundleError = '';
+    renderMarketBundleDetailView();
+    return m.bundleDetailCache.get(cacheKey);
+  }
+  m.bundleLoading = true;
+  m.bundleError = '';
+  renderMarketBundleDetailView();
+  try {
+    const params = new URLSearchParams({ bundle_id: bundleId });
+    if (effSourceId) params.set('source_id', effSourceId);
+    if (force) params.set('refresh', '1');
+    const detail = await api(`/api/plugins/market/bundle?${params.toString()}`);
+    if (reqId !== m.bundleRequestSeq) return null;
+    m.bundleDetailCache.set(cacheKey, detail);
+    m.bundleError = '';
+    return detail;
+  } catch (error) {
+    if (reqId === m.bundleRequestSeq && !error.authHandled && !error.authObsolete) {
+      m.bundleError = error.message || t('market_bundle_load_failed');
+    }
+    return null;
+  } finally {
+    if (reqId === m.bundleRequestSeq) {
+      m.bundleLoading = false;
+      renderMarketBundleDetailView();
     }
   }
 }
@@ -8291,41 +8622,93 @@ async function runFrontendMarketDownload(spec) {
   }
 }
 
-async function runBackendMarketDownload(specs) {
-  const payload = specs.length === 1
-    ? {
-      source_id: specs[0].source_id,
-      namespace: specs[0].namespace,
-      tag: specs[0].tag,
-      version: specs[0].version,
-      svn: specs[0].svn,
-      target_dir: specs[0].target_dir,
-      sha256: specs[0].sha256,
-      size: specs[0].size,
-      market_meta: specs[0].market_meta,
-    }
-    : {
-      items: specs.map((s) => ({
-        source_id: s.source_id,
-        namespace: s.namespace,
-        tag: s.tag,
-        version: s.version,
-        svn: s.svn,
-        target_dir: s.target_dir,
-        sha256: s.sha256,
-        size: s.size,
-        market_meta: s.market_meta,
-      })),
-    };
-  const res = await api('/api/plugins/market/install', { method: 'POST', body: payload });
+function isChineseMarketLocale() {
+  return (window.OlivOSI18N?.getLanguage?.() || locale()).toLowerCase().startsWith('zh');
+}
+
+function marketListSeparator() {
+  return isChineseMarketLocale() ? '、' : ', ';
+}
+
+function marketClauseSeparator() {
+  return isChineseMarketLocale() ? '；' : '; ';
+}
+
+function formatMarketParenthetical(label, detail) {
+  if (!detail) return label;
+  return isChineseMarketLocale() ? `${label}（${detail}）` : `${label} (${detail})`;
+}
+
+async function runBackendMarketDownload(specs, { toleratePartialFailure = false } = {}) {
   const byNs = new Map(specs.map((s) => [`${s.namespace}:${s.tag}`, s]));
-  for (const task of res.tasks || []) {
-    const spec = byNs.get(`${task.namespace}:${task.tag}`) || specs[0];
-    mergeMarketTaskSnapshot(task, undefined, spec);
+  const market = state.market;
+  const allTasks = [];
+  const queued = [];
+  const failed = [];
+  let lastRes = null;
+  let lastError = null;
+  try {
+    for (let start = 0; start < specs.length; start += 32) {
+      const chunk = specs.slice(start, start + 32);
+      const payload = chunk.length === 1
+        ? {
+          source_id: chunk[0].source_id,
+          namespace: chunk[0].namespace,
+          tag: chunk[0].tag,
+          version: chunk[0].version,
+          svn: chunk[0].svn,
+          target_dir: chunk[0].target_dir,
+          sha256: chunk[0].sha256,
+          size: chunk[0].size,
+          market_meta: chunk[0].market_meta,
+        }
+        : {
+          items: chunk.map((s) => ({
+            source_id: s.source_id,
+            namespace: s.namespace,
+            tag: s.tag,
+            version: s.version,
+            svn: s.svn,
+            target_dir: s.target_dir,
+            sha256: s.sha256,
+            size: s.size,
+            market_meta: s.market_meta,
+          })),
+        };
+      let res;
+      try {
+        res = await api('/api/plugins/market/install', { method: 'POST', body: payload });
+      } catch (error) {
+        if (market !== state.market) {
+          return { ok: false, tasks: allTasks, queued, failed: specs.slice(start), error };
+        }
+        if (!toleratePartialFailure || error?.authHandled || error?.authObsolete) {
+          throw error;
+        }
+        lastError = error;
+        failed.push(...specs.slice(start));
+        break;
+      }
+      if (market !== state.market) {
+        return { ok: false, tasks: allTasks, queued, failed: specs.slice(start), error: null };
+      }
+      lastRes = res;
+      queued.push(...chunk);
+      for (const task of res.tasks || []) {
+        const spec = byNs.get(`${task.namespace}:${task.tag}`) || chunk[0];
+        mergeMarketTaskSnapshot(task, undefined, spec);
+        allTasks.push(task);
+      }
+    }
+  } finally {
+    if (market === state.market && (allTasks.length || !lastError)) {
+      renderMarketTasksPanel();
+      if (state.page === 'plugins') renderMarketPage();
+    }
   }
-  renderMarketTasksPanel();
-  if (state.page === 'plugins') renderMarketPage();
-  return res;
+  return lastRes
+    ? { ...lastRes, ok: !lastError, tasks: allTasks, queued, failed, error: lastError }
+    : { ok: !lastError, tasks: [], queued, failed, error: lastError };
 }
 
 function scrollToMarketPendingChanges() {
@@ -8334,8 +8717,13 @@ function scrollToMarketPendingChanges() {
   target.scrollIntoView({ block: 'start', behavior: 'smooth' });
 }
 
-async function executeMarketInstallSpecs(specs, { forceMode = null } = {}) {
-  if (!specs.length) return;
+async function executeMarketInstallSpecs(specs, {
+  forceMode = null,
+  silentSummary = false,
+  toleratePartialFailure = false,
+} = {}) {
+  const mode = forceMode || currentMarketDownloadMode();
+  if (!specs.length) return { mode, pending: [], queued: [], existing: [], results: [], failed: [], tasks: [] };
   const seen = new Set();
   const pending = [];
   const existing = [];
@@ -8355,26 +8743,42 @@ async function executeMarketInstallSpecs(specs, { forceMode = null } = {}) {
     pending.push(spec);
   }
   if (!pending.length) {
-    if (existing.length) scrollToMarketPendingChanges();
-    return;
+    if (existing.length && !silentSummary) scrollToMarketPendingChanges();
+    return { mode, pending: [], queued: [], existing, results: [...existing], failed: [], tasks: [] };
   }
-  const mode = forceMode || currentMarketDownloadMode();
   if (mode === 'backend') {
-    await runBackendMarketDownload(pending);
-    return;
+    const res = await runBackendMarketDownload(pending, { toleratePartialFailure });
+    return {
+      mode: 'backend',
+      pending,
+      queued: res.queued || [],
+      existing,
+      results: [...existing],
+      failed: res.failed || [],
+      tasks: res.tasks || [],
+      error: res.error || null,
+    };
   }
   const market = state.market;
   const results = [...existing];
+  const failed = [];
   for (const spec of pending) {
     const staged = await runFrontendMarketDownload(spec);
-    if (market !== state.market) return;
+    if (market !== state.market) {
+      return { mode: 'frontend', pending, queued: [], existing, results, failed, tasks: [] };
+    }
     if (staged) results.push(staged);
+    else failed.push(spec);
   }
   if (results.length) {
-    const names = [...new Set(results.map((item) => item.name || item.namespace).filter(Boolean))].join('、');
-    notify(t('market_download_complete_pending_review', { 0: names }), { kind: 'success' });
+    if (!silentSummary) {
+      const names = [...new Set(results.map((item) => item.name || item.namespace).filter(Boolean))]
+        .join(marketListSeparator());
+      notify(t('market_download_complete_pending_review', { 0: names }), { kind: 'success' });
+    }
     renderMarketPage();
   }
+  return { mode: 'frontend', pending, queued: [], existing, results, failed, tasks: [] };
 }
 
 async function installMarketPluginVersion(resolved, versionInfo = null, { includeDeps = true } = {}) {
@@ -8404,7 +8808,7 @@ async function installMarketNamespaces(namespaces, preferredSourceId = '') {
   const seen = new Set();
   for (const ns of namespaces) {
     const plugin = findMarketPluginByNamespace(ns, preferredSourceId) || findMarketPluginByNamespace(ns);
-    if (!plugin || plugin.status === 'blocked') continue;
+    if (!plugin || plugin.status === 'blocked' || !hasValidMarketReleaseAsset(plugin.latest)) continue;
     const { installable } = collectMarketDependencyChain(plugin, plugin.latest);
     for (const dep of installable) {
       if (!seen.has(dep.plugin.namespace)) {
@@ -8418,6 +8822,213 @@ async function installMarketNamespaces(namespaces, preferredSourceId = '') {
     }
   }
   await executeMarketInstallSpecs(specs);
+}
+
+async function installMarketBundle(rawBundle, detail = null) {
+  if (!rawBundle) return { started: false, specs: [] };
+  const market = state.market;
+  const bundleId = rawBundle.bundle_id || '';
+  if (bundleId && market.downloadingBundles.has(bundleId)) {
+    notify(t('market_bundle_already_downloading', { 0: rawBundle.name || bundleId }), { kind: 'info' });
+    return { started: false, specs: [], alreadyDownloading: true };
+  }
+  // 提前登记下载中状态，避免加载目录或连续点击触发并发重入。
+  if (bundleId) market.downloadingBundles.add(bundleId);
+  try {
+    if (!market.catalog) {
+      if (state.page === 'plugins') renderMarketPage();
+      await loadMarketCatalog({ refresh: false });
+    }
+    if (market !== state.market) return { started: false, specs: [], aborted: true };
+
+    const bundle = resolveMarketBundleVariant(rawBundle, rawBundle.source_id || '') || rawBundle;
+    const bundleLabel = bundle.name || bundle.bundle_id;
+    const cachedDetail = detail || market.bundleDetailCache.get(`${bundle.source_id}:${bundle.bundle_id}`) || null;
+    const { members, counts } = evaluateMarketBundle(bundle, cachedDetail);
+
+    const listSep = marketListSeparator();
+    const clauseSep = marketClauseSeparator();
+
+    const specs = [];
+    const seenNs = new Set();
+    const toDownloadNames = [];
+    const skippedUpToDate = [];
+    const skippedUnavailable = [];
+    const unresolvableDeps = [];
+    const seenUnresolvable = new Set();
+
+    for (const member of members) {
+      if (member.status === 'up_to_date') {
+        skippedUpToDate.push(member.displayName);
+        continue;
+      }
+      if (!member.downloadable || !member.plugin) {
+        skippedUnavailable.push(formatMarketParenthetical(member.displayName, member.reason));
+        continue;
+      }
+      const { installable, unresolvable } = collectMarketDependencyChain(member.plugin, member.plugin.latest);
+      for (const item of unresolvable) {
+        if (!item?.namespace || seenUnresolvable.has(item.namespace)) continue;
+        seenUnresolvable.add(item.namespace);
+        unresolvableDeps.push(formatMarketParenthetical(item.namespace, item.reason));
+      }
+      for (const dep of installable) {
+        if (!seenNs.has(dep.plugin.namespace)) {
+          seenNs.add(dep.plugin.namespace);
+          specs.push(buildMarketInstallSpec(dep.plugin, dep.versionInfo));
+          toDownloadNames.push(dep.plugin.name || dep.plugin.namespace);
+        }
+      }
+      if (!seenNs.has(member.plugin.namespace)) {
+        seenNs.add(member.plugin.namespace);
+        specs.push(buildMarketInstallSpec(member.plugin, member.plugin.latest));
+        toDownloadNames.push(member.displayName);
+      }
+    }
+
+    if (!specs.length) {
+      if (counts.total === 0) {
+        notify(t('market_bundle_empty_members', { 0: bundleLabel }), { kind: 'warning' });
+      } else if (skippedUnavailable.length && skippedUpToDate.length) {
+        notify(t('market_bundle_none_downloadable_with_latest', {
+          0: bundleLabel,
+          1: skippedUpToDate.length,
+          2: skippedUnavailable.join(listSep),
+        }), { kind: 'warning' });
+      } else if (skippedUnavailable.length) {
+        notify(t('market_bundle_none_downloadable', {
+          0: bundleLabel,
+          1: skippedUnavailable.join(listSep),
+        }), { kind: 'warning' });
+      } else {
+        notify(t('market_bundle_all_up_to_date', { 0: bundleLabel }), { kind: 'success' });
+      }
+      return { started: false, specs: [], skippedUpToDate, skippedUnavailable, unresolvableDeps };
+    }
+
+    if (state.page === 'plugins') renderMarketPage();
+    const execResult = await executeMarketInstallSpecs(specs, {
+      silentSummary: true,
+      toleratePartialFailure: true,
+    });
+    if (market !== state.market) {
+      return { started: false, specs, aborted: true };
+    }
+
+    const failedNames = [...new Set(
+      (execResult?.failed || []).map((s) => s.name || s.namespace).filter(Boolean),
+    )];
+    const skipParts = [];
+    if (skippedUpToDate.length) {
+      skipParts.push(t('market_bundle_skip_up_to_date', {
+        0: skippedUpToDate.length,
+        1: skippedUpToDate.join(listSep),
+      }));
+    }
+    if (skippedUnavailable.length) {
+      skipParts.push(t('market_bundle_skip_unavailable', {
+        0: skippedUnavailable.length,
+        1: skippedUnavailable.join(listSep),
+      }));
+    }
+    if (unresolvableDeps.length) {
+      skipParts.push(t('market_bundle_skip_unresolvable_deps', {
+        0: unresolvableDeps.length,
+        1: unresolvableDeps.join(listSep),
+      }));
+    }
+    if (failedNames.length) {
+      skipParts.push(t('market_bundle_skip_failed', {
+        0: failedNames.length,
+        1: failedNames.join(listSep),
+      }));
+    }
+
+    const hasWarning = Boolean(skippedUnavailable.length || unresolvableDeps.length || failedNames.length);
+    const mode = execResult?.mode || currentMarketDownloadMode();
+    if (!execResult || mode === 'backend') {
+      const queuedList = execResult
+        ? (Array.isArray(execResult.queued) ? execResult.queued : (execResult.failed?.length ? [] : (execResult.pending || [])))
+        : toDownloadNames.map((name) => ({ name }));
+      const queuedNames = [...new Set(queuedList.map((s) => s.name || s.namespace).filter(Boolean))];
+      const existingNames = [...new Set(
+        (execResult?.existing || []).map((item) => item.name || item.namespace).filter(Boolean),
+      )];
+      if (queuedNames.length) {
+        const extraParts = [...skipParts];
+        if (existingNames.length) {
+          extraParts.unshift(t('market_bundle_already_staged_part', {
+            0: existingNames.length,
+            1: existingNames.join(listSep),
+          }));
+        }
+        if (extraParts.length) {
+          notify(t('market_bundle_download_queued_partial', {
+            0: bundleLabel,
+            1: queuedNames.join(listSep),
+            2: extraParts.join(clauseSep),
+          }), { kind: hasWarning ? 'warning' : 'success' });
+        } else {
+          notify(t('market_bundle_download_queued_summary', {
+            0: bundleLabel,
+            1: queuedNames.join(listSep),
+          }), { kind: 'success' });
+        }
+      } else if (existingNames.length) {
+        if (skipParts.length) {
+          notify(t('market_bundle_already_staged_partial', {
+            0: bundleLabel,
+            1: existingNames.join(listSep),
+            2: skipParts.join(clauseSep),
+          }), { kind: hasWarning ? 'warning' : 'success' });
+        } else {
+          notify(t('market_bundle_already_staged_summary', {
+            0: bundleLabel,
+            1: existingNames.join(listSep),
+          }), { kind: 'success' });
+        }
+      } else if (failedNames.length) {
+        const failDetail = execResult?.error?.message
+          ? formatMarketParenthetical(skipParts.join(clauseSep), execResult.error.message)
+          : skipParts.join(clauseSep);
+        notify(t('market_bundle_download_failed_summary', {
+          0: bundleLabel,
+          1: failDetail || t('operation_failed'),
+        }), { kind: 'error' });
+      } else {
+        notify(t('market_bundle_already_downloading', { 0: bundleLabel }), { kind: 'info' });
+      }
+    } else {
+      const stagedNames = [...new Set(
+        (execResult.results || []).map((item) => item.name || item.namespace).filter(Boolean),
+      )];
+      if (stagedNames.length) {
+        if (skipParts.length) {
+          notify(t('market_bundle_download_partial_summary', {
+            0: bundleLabel,
+            1: stagedNames.join(listSep),
+            2: skipParts.join(clauseSep),
+          }), { kind: hasWarning ? 'warning' : 'success' });
+        } else {
+          notify(t('market_bundle_download_done_summary', {
+            0: bundleLabel,
+            1: stagedNames.join(listSep),
+          }), { kind: 'success' });
+        }
+      } else if (!execResult.pending.length && !execResult.existing.length) {
+        notify(t('market_bundle_already_downloading', { 0: bundleLabel }), { kind: 'info' });
+      } else {
+        notify(t('market_bundle_download_failed_summary', {
+          0: bundleLabel,
+          1: skipParts.join(clauseSep) || t('operation_failed'),
+        }), { kind: 'error' });
+      }
+    }
+    return { started: true, specs, skippedUpToDate, skippedUnavailable, unresolvableDeps, result: execResult };
+  } finally {
+    if (bundleId) market.downloadingBundles.delete(bundleId);
+    if (market === state.market && state.page === 'plugins') renderMarketPage();
+  }
 }
 
 async function checkMarketUpdates() {
@@ -8532,12 +9143,31 @@ async function handleMarketTaskEvent(item) {
   }
 }
 
-function setMarketView(view, { namespace = '', sourceId = '' } = {}) {
+function setMarketView(view, { namespace = '', sourceId = '', bundleId = '' } = {}) {
   const m = state.market;
-  if (view === 'home' || view === 'browse') m.lastListView = view;
+  const previousView = m.view;
+  if (view === 'home' || view === 'browse') {
+    m.lastListView = view;
+    if (view === 'home') m.lastBundleListView = 'home';
+    m.lastDetailOrigin = null;
+  } else if (view === 'bundles') {
+    m.lastBundleListView = 'bundles';
+    m.lastDetailOrigin = null;
+  } else if (view === 'bundle') {
+    if (previousView === 'home' || previousView === 'bundles') m.lastBundleListView = previousView;
+    m.lastDetailOrigin = null;
+  } else if (view === 'detail') {
+    if (previousView === 'bundle' && m.bundleId) {
+      m.lastDetailOrigin = { view: 'bundle', bundleId: m.bundleId, sourceId: m.bundleSourceId };
+    } else if (previousView !== 'detail') {
+      m.lastDetailOrigin = null;
+    }
+  }
   m.view = view;
   if (view === 'detail' && namespace) {
     loadMarketDetail(namespace, sourceId).catch(notifyError);
+  } else if (view === 'bundle' && bundleId) {
+    loadMarketBundleDetail(bundleId, sourceId).catch(notifyError);
   }
   renderMarketPage();
   if ($('page-scroll')) $('page-scroll').scrollTop = 0;
@@ -8762,8 +9392,11 @@ function renderMarketPluginCard(plugin) {
 function renderMarketTopbar() {
   if (!$('market-workbench')) return;
   const m = state.market;
+  const bundleNavTab = m.lastBundleListView === 'home' ? 'home' : 'bundles';
   for (const btn of document.querySelectorAll('[data-market-view]')) {
-    const active = btn.dataset.marketView === m.view || (m.view === 'detail' && btn.dataset.marketView === m.lastListView);
+    const active = btn.dataset.marketView === m.view
+      || (m.view === 'bundle' && btn.dataset.marketView === bundleNavTab)
+      || (m.view === 'detail' && btn.dataset.marketView === (m.lastDetailOrigin ? bundleNavTab : (m.lastListView || 'browse')));
     btn.classList.toggle('active', active);
     btn.setAttribute('aria-selected', String(active));
   }
@@ -9009,6 +9642,405 @@ function renderMarketHomeView() {
   const start = state.market.featuredSeed * count;
   for (let i = 0; i < count; i += 1) {
     featuredGrid.append(renderMarketPluginCard(activePool[(start + i) % activePool.length]));
+  }
+
+  const bundlesSection = $('market-home-bundles-section');
+  const bundlesGrid = $('market-home-bundles-grid');
+  if (bundlesSection && bundlesGrid) {
+    const bundles = cat.bundles || [];
+    bundlesGrid.replaceChildren();
+    bundlesSection.hidden = bundles.length === 0;
+    for (const bundle of bundles.slice(0, 3)) {
+      bundlesGrid.append(renderMarketBundleCard(bundle));
+    }
+  }
+}
+
+function appendMarketBundleStatusBadges(container, counts) {
+  if (!counts.total) {
+    container.append(element('span', 'market_bundle_no_members', { class: 'market-flag is-muted' }));
+    return;
+  }
+  if (counts.upToDate === counts.total) {
+    container.append(element('span', 'market_bundle_all_latest_badge', { class: 'market-flag is-success' }));
+    return;
+  }
+  if (counts.missing > 0) {
+    container.append(rawElement('span', t('market_bundle_status_missing', { 0: counts.missing }), {
+      class: 'market-flag is-accent',
+    }));
+  }
+  if (counts.updatable > 0) {
+    container.append(rawElement('span', t('market_bundle_status_updatable', { 0: counts.updatable }), {
+      class: 'market-flag is-accent',
+    }));
+  }
+  if (counts.upToDate > 0) {
+    container.append(rawElement('span', t('market_bundle_status_up_to_date', { 0: counts.upToDate }), {
+      class: 'market-flag is-success',
+    }));
+  }
+  if (counts.unavailable > 0) {
+    container.append(rawElement('span', t('market_bundle_status_unavailable', { 0: counts.unavailable }), {
+      class: 'market-flag is-warning',
+    }));
+  }
+}
+
+function renderMarketBundleCard(rawBundle) {
+  const bundle = resolveMarketBundleVariant(rawBundle);
+  const { members, counts, downloading } = evaluateMarketBundle(bundle);
+  const variants = rawBundle.available_sources || [];
+
+  const card = element('article', null, {
+    class: 'plugin-card market-plugin-card market-bundle-card',
+    role: 'listitem',
+    'data-market-bundle': bundle.bundle_id,
+  });
+
+  const head = element('div', null, { class: 'plugin-card-head' });
+  const titleGroup = element('div', null, { class: 'plugin-card-title-group' });
+  const nameRow = element('div', null, { class: 'plugin-card-name-row' });
+  const titleBtn = rawButton(
+    bundle.name || bundle.bundle_id,
+    () => setMarketView('bundle', { bundleId: bundle.bundle_id, sourceId: bundle.source_id }),
+    'market-card-title-btn plugin-card-name',
+  );
+  nameRow.append(
+    titleBtn,
+    rawElement('span', t('market_bundle_plugin_count', { 0: counts.total }), { class: 'plugin-version' }),
+  );
+  titleGroup.append(nameRow, rawElement('span', bundle.bundle_id, { class: 'plugin-card-namespace' }));
+  head.append(titleGroup);
+  if (variants.length > 1 || (bundle.source_id && bundle.source_id !== 'olivos-official')) {
+    head.append(rawElement('span', bundle.source_name || bundle.source_id, { class: 'market-badge' }));
+  }
+  card.append(head);
+
+  card.append(rawElement('p', bundle.summary || t('market_no_summary'), { class: 'plugin-desc market-card-summary' }));
+
+  if ((bundle.tags || []).length) {
+    const tagsRow = element('div', null, { class: 'market-tags-row' });
+    for (const tag of bundle.tags) {
+      tagsRow.append(rawElement('span', marketTagLabel(tag), { class: 'market-tag' }));
+    }
+    card.append(tagsRow);
+  }
+
+  if (members.length) {
+    const preview = element('div', null, { class: 'market-bundle-preview' });
+    for (const member of members.slice(0, 4)) {
+      preview.append(rawElement('span', member.displayName, { class: 'market-bundle-preview-chip' }));
+    }
+    if (members.length > 4) {
+      preview.append(rawElement('span', t('market_bundle_member_more', { 0: members.length - 4 }), {
+        class: 'market-bundle-preview-more mono',
+      }));
+    }
+    card.append(preview);
+  }
+
+  const statusRow = element('div', null, { class: 'market-flags-row' });
+  appendMarketBundleStatusBadges(statusRow, counts);
+  if (variants.length > 1) {
+    statusRow.append(rawElement('span', t('market_multi_sources_count', { 0: variants.length }), {
+      class: 'market-flag',
+    }));
+  }
+  card.append(statusRow);
+
+  if (variants.length > 1) {
+    const sourceRow = element('div', null, { class: 'market-bundle-card-source' });
+    const srcSelect = rawElement('select', null, {
+      'aria-label': t('market_bundle_source_select'),
+      class: 'market-bundle-source-select',
+    });
+    for (const v of variants) {
+      srcSelect.append(rawElement('option', v.source_name || v.source_id, { value: v.source_id }));
+    }
+    srcSelect.value = bundle.source_id;
+    srcSelect.addEventListener('change', () => {
+      state.market.selectedSourceByBundle.set(bundle.bundle_id, srcSelect.value);
+      renderMarketPage();
+    });
+    sourceRow.append(element('span', 'market_switch_source_label', { class: 'hint' }), srcSelect);
+    enhanceSelect(srcSelect);
+    card.append(sourceRow);
+  }
+
+  const actions = element('div', null, { class: 'actions plugin-card-actions' });
+  if (downloading) {
+    const dlBtn = button('market_downloading', () => {});
+    dlBtn.disabled = true;
+    actions.append(dlBtn);
+  } else {
+    const dlText = counts.actionable > 0
+      ? t('market_bundle_download_action_count', { 0: counts.actionable })
+      : t('market_bundle_download_one_click');
+    const dlBtn = rawButton(dlText, () => installMarketBundle(bundle), counts.actionable > 0 ? 'primary' : '');
+    actions.append(dlBtn);
+  }
+  actions.append(
+    button('market_view_detail', () => setMarketView('bundle', { bundleId: bundle.bundle_id, sourceId: bundle.source_id })),
+  );
+  card.append(actions);
+  return card;
+}
+
+function renderMarketBundlesView() {
+  const cat = state.market.catalog;
+  if (!cat || !$('market-view-bundles')) return;
+  const bundles = cat.bundles || [];
+  const grid = $('market-bundles-grid');
+  const empty = $('market-bundles-empty');
+  const countEl = $('market-bundles-count');
+  if (countEl) {
+    countEl.textContent = t('market_bundles_count_summary', { 0: bundles.length });
+  }
+  grid.replaceChildren();
+  empty.replaceChildren();
+  if (!bundles.length) {
+    grid.hidden = true;
+    empty.hidden = false;
+    empty.append(
+      element('h3', 'market_bundles_empty'),
+      element('p', 'market_bundles_empty_hint', { class: 'hint' }),
+      button('market_all_plugins', () => setMarketView('browse')),
+    );
+    return;
+  }
+  grid.hidden = false;
+  empty.hidden = true;
+  for (const rawBundle of bundles) {
+    grid.append(renderMarketBundleCard(rawBundle));
+  }
+}
+
+function renderMarketBundleDetailView() {
+  const container = $('market-bundle-content');
+  const sourcesBar = $('market-bundle-sources');
+  if (!container || !sourcesBar) return;
+  container.replaceChildren();
+  sourcesBar.replaceChildren();
+
+  const m = state.market;
+  const backBtn = $('market-bundle-back');
+  if (backBtn) {
+    backBtn.textContent = m.lastBundleListView === 'home'
+      ? t('market_bundle_back_home')
+      : t('market_bundle_back');
+  }
+  const rawBundle = (m.catalog?.bundles || []).find((b) => b.bundle_id === m.bundleId);
+  if (!rawBundle) {
+    sourcesBar.hidden = true;
+    const box = element('div', null, { class: 'panel market-state-box' });
+    box.append(
+      element('h3', 'market_bundle_not_found'),
+      button('market_bundle_back', () => setMarketView('bundles')),
+    );
+    container.append(box);
+    return;
+  }
+
+  const bundle = resolveMarketBundleVariant(rawBundle, m.bundleSourceId);
+  const variants = rawBundle.available_sources || [];
+  if (variants.length > 1) {
+    sourcesBar.hidden = false;
+    sourcesBar.append(element('span', 'market_switch_source_label', { class: 'hint' }));
+    const sw = element('div', null, { class: 'segmented-switch' });
+    for (const v of variants) {
+      const active = v.source_id === bundle.source_id;
+      const btn = rawButton(v.source_name || v.source_id, () => {
+        m.selectedSourceByBundle.set(bundle.bundle_id, v.source_id);
+        loadMarketBundleDetail(bundle.bundle_id, v.source_id).catch(notifyError);
+      }, active ? 'active' : '');
+      btn.setAttribute('aria-pressed', String(active));
+      sw.append(btn);
+    }
+    sourcesBar.append(sw);
+  } else {
+    sourcesBar.hidden = true;
+  }
+
+  const cacheKey = `${bundle.source_id}:${bundle.bundle_id}`;
+  const detail = m.bundleDetailCache.get(cacheKey) || null;
+  const { members, counts, downloading } = evaluateMarketBundle(bundle, detail);
+
+  const headerCard = element('section', null, { class: 'panel market-detail-header-card' });
+  const headRow = element('div', null, { class: 'market-detail-head' });
+  const headCopy = element('div', null, { class: 'market-detail-title-wrap' });
+  const metaParts = [bundle.bundle_id, t('market_bundle_plugin_count', { 0: counts.total })];
+  if (detail?.generated_at) metaParts.push(formatMarketDate(detail.generated_at));
+  headCopy.append(
+    rawElement('h2', detail?.name || bundle.name || bundle.bundle_id),
+    rawElement('p', metaParts.join(' · '), { class: 'mono hint' }),
+  );
+  headRow.append(headCopy, rawElement('span', bundle.source_name || bundle.source_id || 'olivos-official', {
+    class: 'market-badge',
+  }));
+  headerCard.append(headRow);
+
+  const summaryText = (detail?.summary && detail.summary.trim()) || bundle.summary || t('market_no_summary');
+  headerCard.append(rawElement('p', summaryText, { class: 'market-detail-summary' }));
+
+  const flagsRow = element('div', null, { class: 'market-flags-row' });
+  const detailTags = Array.isArray(detail?.tags) ? detail.tags : (bundle.tags || []);
+  for (const tag of detailTags) {
+    flagsRow.append(rawElement('span', marketTagLabel(tag), { class: 'market-tag' }));
+  }
+  appendMarketBundleStatusBadges(flagsRow, counts);
+  headerCard.append(flagsRow);
+
+  const actionBar = element('div', null, { class: 'market-detail-actions' });
+  if (downloading) {
+    const dlBtn = button('market_downloading', () => {});
+    dlBtn.disabled = true;
+    actionBar.append(dlBtn);
+  } else {
+    actionBar.append(
+      button('market_bundle_download_full', () => installMarketBundle(bundle, detail), counts.actionable > 0 ? 'primary' : ''),
+    );
+  }
+
+  const linksObj = detail?.links || {};
+  const linkDefs = [
+    ['homepage', 'market_link_homepage'],
+    ['repository', 'market_source_repo'],
+    ['docs', 'market_link_docs'],
+    ['issues', 'market_link_issues'],
+    ['forum', 'market_link_forum'],
+  ];
+  const renderedLinkKeys = new Set();
+  for (const [field, key] of linkDefs) {
+    const url = safeMarketHttpsUrl(linksObj[field]);
+    if (url) {
+      renderedLinkKeys.add(field);
+      actionBar.append(element('a', key, {
+        href: url,
+        target: '_blank',
+        rel: 'noopener noreferrer',
+        class: 'button-link',
+      }));
+    }
+  }
+  for (const [field, rawUrl] of Object.entries(linksObj)) {
+    if (renderedLinkKeys.has(field)) continue;
+    const url = safeMarketHttpsUrl(rawUrl);
+    if (url) {
+      actionBar.append(rawElement('a', field, {
+        href: url,
+        target: '_blank',
+        rel: 'noopener noreferrer',
+        class: 'button-link',
+      }));
+    }
+  }
+  headerCard.append(actionBar);
+  container.append(headerCard);
+
+  if (m.bundleLoading) {
+    container.append(element('div', 'market_loading_bundle', { class: 'panel market-detail-section hint' }));
+  } else if (m.bundleError) {
+    const errWrap = element('div', null);
+    errWrap.append(
+      rawElement('p', m.bundleError, { class: 'opk-errors' }),
+      button('retry', () => loadMarketBundleDetail(bundle.bundle_id, bundle.source_id, { force: true })),
+    );
+    container.append(renderMarketDetailSection('market_bundle_load_failed', errWrap));
+  }
+
+  const descText = (detail?.description && detail.description.trim()) || summaryText;
+  if (descText) {
+    container.append(renderMarketDetailSection('description', rawElement('p', descText, {
+      class: 'market-detail-description',
+    })));
+  }
+
+  const membersBox = element('div', null, { class: 'market-bundle-members-wrap' });
+  if (!members.length) {
+    membersBox.append(element('p', 'market_bundle_no_members', { class: 'hint' }));
+  } else {
+    const list = element('ul', null, { class: 'market-bundle-member-list' });
+    for (const member of members) {
+      const li = element('li', null, {
+        class: `market-bundle-member-row is-${member.status}`,
+        'data-bundle-member': member.namespace,
+      });
+      const mainCol = element('div', null, { class: 'market-bundle-member-main' });
+      const titleLine = element('div', null, { class: 'market-bundle-member-title' });
+      if (member.plugin) {
+        titleLine.append(rawButton(member.displayName, () => {
+          setMarketView('detail', { namespace: member.plugin.namespace, sourceId: member.plugin.source_id });
+        }, 'market-dep-link market-bundle-member-link'));
+      } else {
+        titleLine.append(rawElement('strong', member.displayName));
+      }
+      titleLine.append(rawElement('span', member.namespace, { class: 'mono hint market-bundle-member-ns' }));
+      if (
+        member.plugin
+        && bundle.source_id
+        && member.plugin.source_id
+        && member.plugin.source_id !== bundle.source_id
+      ) {
+        titleLine.append(rawElement('span', member.plugin.source_name || member.plugin.source_id, {
+          class: 'market-flag market-bundle-member-source',
+        }));
+      }
+      if (member.optional) {
+        titleLine.append(element('span', 'market_optional_tag', { class: 'market-flag' }));
+      }
+      mainCol.append(titleLine);
+      if (member.note) {
+        mainCol.append(rawElement('p', member.note, { class: 'hint market-bundle-member-note' }));
+      }
+
+      const metaCol = element('div', null, { class: 'market-bundle-member-meta' });
+      if (member.plugin?.latest) {
+        const latest = member.plugin.latest;
+        metaCol.append(rawElement('span', `v${latest.version || '?'}(${latest.svn ?? '?'})`, {
+          class: 'mono hint market-bundle-member-ver',
+        }));
+      }
+      if (member.activeTask) {
+        metaCol.append(element('span', 'market_downloading', { class: 'market-flag is-accent' }));
+      } else if (member.stagedItem) {
+        metaCol.append(element('span', 'market_in_draft_review', { class: 'market-flag is-accent' }));
+      }
+      let statusTone = 'is-muted';
+      if (member.status === 'up_to_date') statusTone = 'is-success';
+      else if (member.status === 'updatable' || member.status === 'missing') statusTone = 'is-accent';
+      else if (member.status === 'blocked') statusTone = 'is-danger';
+      else if (member.status === 'unavailable' || member.status === 'source_occupied') statusTone = 'is-warning';
+      metaCol.append(rawElement('span', member.reason, { class: `market-flag ${statusTone}` }));
+
+      li.append(mainCol, metaCol);
+      list.append(li);
+    }
+    membersBox.append(list);
+  }
+  container.append(renderMarketDetailSection('market_bundle_members_title', membersBox));
+
+  if (detail?.maintainers?.length) {
+    const ul = element('ul', null, { class: 'market-info-list' });
+    for (const maint of detail.maintainers) {
+      const li = element('li');
+      li.append(rawElement('strong', maint.name || t('market_unknown_author')));
+      if (maint.github) {
+        li.append(' · ', rawElement('a', `@${maint.github}`, {
+          href: `https://github.com/${encodeURIComponent(maint.github)}`,
+          target: '_blank',
+          rel: 'noopener noreferrer',
+        }));
+      } else if (safeMarketHttpsUrl(maint.url)) {
+        li.append(' · ', rawElement('a', maint.url, {
+          href: maint.url,
+          target: '_blank',
+          rel: 'noopener noreferrer',
+        }));
+      }
+      ul.append(li);
+    }
+    container.append(renderMarketDetailSection('market_maintainers', ul));
   }
 }
 
@@ -9312,6 +10344,12 @@ function renderMarketDetailView() {
   sourcesBar.replaceChildren();
 
   const m = state.market;
+  const backBtn = $('market-detail-back');
+  if (backBtn) {
+    backBtn.textContent = m.lastDetailOrigin?.view === 'bundle'
+      ? t('market_back_to_bundle')
+      : t('market_back_to_list');
+  }
   const rawPlugin = (m.catalog?.plugins || []).find((p) => p.namespace === m.detailNamespace);
   if (!rawPlugin) {
     sourcesBar.hidden = true;
@@ -9717,6 +10755,8 @@ function renderMarketPage() {
   const views = {
     home: $('market-view-home'),
     browse: $('market-view-browse'),
+    bundles: $('market-view-bundles'),
+    bundle: $('market-view-bundle'),
     detail: $('market-view-detail'),
     about: $('market-view-about'),
   };
@@ -9750,6 +10790,8 @@ function renderMarketPage() {
   }
   if (m.view === 'home') renderMarketHomeView();
   else if (m.view === 'browse') renderMarketBrowseView();
+  else if (m.view === 'bundles') renderMarketBundlesView();
+  else if (m.view === 'bundle') renderMarketBundleDetailView();
   else if (m.view === 'detail') renderMarketDetailView();
   else if (m.view === 'about') renderMarketAboutView();
 }
@@ -9992,6 +11034,7 @@ if ($('market-featured-refresh')) {
   });
 }
 if ($('market-featured-all')) bind('market-featured-all', () => setMarketView('browse'));
+if ($('market-home-bundles-all')) bind('market-home-bundles-all', () => setMarketView('bundles'));
 if ($('market-browse-search-form')) {
   bind('market-browse-search-form', (ev) => {
     ev.preventDefault();
@@ -10034,7 +11077,19 @@ if ($('market-sort-select')) {
   }, 'change');
 }
 if ($('market-update-all-btn')) bind('market-update-all-btn', () => installAllUpdatableMarketPlugins());
-if ($('market-detail-back')) bind('market-detail-back', () => setMarketView(state.market.lastListView || 'browse'));
+if ($('market-detail-back')) {
+  bind('market-detail-back', () => {
+    const origin = state.market.lastDetailOrigin;
+    if (origin?.view === 'bundle' && origin.bundleId) {
+      setMarketView('bundle', { bundleId: origin.bundleId, sourceId: origin.sourceId });
+      return;
+    }
+    setMarketView(state.market.lastListView || 'browse');
+  });
+}
+if ($('market-bundle-back')) {
+  bind('market-bundle-back', () => setMarketView(state.market.lastBundleListView || 'bundles'));
+}
 if ($('market-cfg-mirror-strategy')) {
   bind('market-cfg-mirror-strategy', () => {
     $('market-cfg-selected-mirror-wrap').hidden = $('market-cfg-mirror-strategy').value !== 'manual';

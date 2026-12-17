@@ -113,9 +113,28 @@ def entry_raw(namespace=NAMESPACE, *, name='Market Fixture', version='1.0', svn=
     }
 
 
+def bundle_raw(bundle_id='olivadice-standard', *, name='OlivaDice 常规组件',
+               summary='常用跑团组件组合包', tags=('olivadice', 'dice'), plugins=None,
+               detail_url=None):
+    return {
+        'bundle_id': bundle_id,
+        'name': name,
+        'summary': summary,
+        'tags': list(tags),
+        'plugins': plugins if plugins is not None else [
+            {'namespace': NAMESPACE, 'note': '核心组件', 'optional': False},
+        ],
+        'detail_url': (
+            detail_url
+            if detail_url is not None
+            else f'https://plugin.olivos.run/api/v1/feed/bundles/{bundle_id}.json'
+        ),
+    }
+
+
 def index_raw(plugins, *, source_id='olivos-official', name='OlivOS 官方源',
               generated_at='2026-12-17T00:00:00Z', ttl_seconds=3600, mirrors_url=None,
-              schema_version=1):
+              schema_version=1, bundles=None):
     document = {
         'schema_version': schema_version,
         'source_id': source_id,
@@ -126,6 +145,8 @@ def index_raw(plugins, *, source_id='olivos-official', name='OlivOS 官方源',
     }
     if mirrors_url is not None:
         document['mirrors_url'] = mirrors_url
+    if bundles is not None:
+        document['bundles'] = bundles
     return json.dumps(document, ensure_ascii=False).encode('utf-8')
 
 
@@ -1687,6 +1708,7 @@ def test_plugin_sandbox_csp_still_blocks_connect(client, host):
     ('GET', '/api/plugins/market/runtime'),
     ('GET', '/api/plugins/market/catalog'),
     ('GET', '/api/plugins/market/detail?namespace=MarketFixture'),
+    ('GET', '/api/plugins/market/bundle?bundle_id=olivadice-standard'),
     ('POST', '/api/plugins/market/mirrors/probe'),
     ('POST', '/api/plugins/market/install'),
     ('GET', '/api/plugins/market/tasks'),
@@ -2296,3 +2318,971 @@ def test_frontend_dependency_links_and_persistent_source_preferences_are_wired()
     assert 'id="market-tasks-review"' in html
     assert "bind('market-tasks-review', () => openOpkBatch())" in app
     assert '.market-stats-grid' in css and 'margin: 16px 0;' in css
+
+
+# ---------------------------------------------------------------------------
+# 组合包（bundles）后端回归测试
+# ---------------------------------------------------------------------------
+
+def test_bundle_summary_and_detail_normalization_and_sanitization():
+    assert pluginMarketAPI.normalize_bundle_summary(None) is None
+    assert pluginMarketAPI.normalize_bundle_summary({'bundle_id': 'Bad_ID'}) is None
+    assert pluginMarketAPI.normalize_bundle_summary({'bundle_id': 'a'}) is None
+    assert pluginMarketAPI.normalize_bundle_summary({'bundle_id': '../escape'}) is None
+
+    summary = pluginMarketAPI.normalize_bundle_summary({
+        'bundle_id': 'olivadice-standard',
+        'name': '  OlivaDice 常规组件  ',
+        'summary': '常用组件',
+        'tags': ['olivadice', 'dice', 'olivadice', '', 123,
+                 't3', 't4', 't5', 't6', 't7', 't8', 't9-overflow'],
+        'plugins': [
+            {'namespace': 'OlivaDiceCore', 'note': '   '},
+            {'namespace': 'OlivaDiceCore', 'note': 'dup'},
+            {'namespace': '../BadNs', 'note': 'escape'},
+            {'namespace': 'OlivaDiceJoy', 'note': '  趣味扩展  ', 'optional': True},
+            {'namespace': 'BadOpt', 'note': 123, 'optional': 'true'},
+        ],
+        'detail_url': 'javascript:alert(1)',
+    })
+    assert summary['bundle_id'] == 'olivadice-standard'
+    assert summary['name'] == 'OlivaDice 常规组件'
+    assert summary['tags'] == ['olivadice', 'dice', 't3', 't4', 't5', 't6', 't7', 't8']
+    assert len(summary['tags']) == pluginMarketAPI.MAX_BUNDLE_TAGS
+    assert summary['detail_url'] == ''
+    assert summary['plugins'] == [
+        {'namespace': 'OlivaDiceCore', 'note': '', 'optional': False},
+        {'namespace': 'OlivaDiceJoy', 'note': '趣味扩展', 'optional': True},
+        {'namespace': 'BadOpt', 'note': '', 'optional': False},
+    ]
+
+    # plugins 数量上限保护，避免异常超大列表拖垮前端
+    many_plugins = [{'namespace': f'PackPlugin{i}', 'note': ''} for i in range(pluginMarketAPI.MAX_BUNDLE_PLUGINS + 15)]
+    capped_summary = pluginMarketAPI.normalize_bundle_summary({
+        'bundle_id': 'large-pack',
+        'plugins': many_plugins,
+    })
+    assert len(capped_summary['plugins']) == pluginMarketAPI.MAX_BUNDLE_PLUGINS
+
+    safe_detail_url = 'https://plugin.olivos.run/api/v1/feed/bundles/olivadice-standard.json'
+    extra_links = {f'extra_{i}': f'https://plugin.olivos.run/ext/{i}' for i in range(15)}
+    extra_maintainers = [{'name': f'Maint{i}', 'github': f'user{i}'} for i in range(25)]
+    detail = pluginMarketAPI.normalize_bundle_detail({
+        'schema_version': 1,
+        'bundle_id': 'olivadice-standard',
+        'name': 'OlivaDice 常规组件',
+        'summary': '常用组件',
+        'description': '详细说明内容',
+        'detail_url': 'https://evil.example/tampered.json',
+        'tags': ['olivadice'],
+        'maintainers': [
+            {'name': '   ', 'github': 'foo/bar', 'url': 'javascript:void(0)'},
+            {'name': '  Team  ', 'github': '  OlivOS-Team  ', 'url': 'javascript:void(0)'},
+            {'name': 'BadGh', 'github': '-invalid-', 'url': 'https://plugin.olivos.run/'},
+            '  MaintainerTwo  ',
+            '   ',
+            *extra_maintainers,
+        ],
+        'links': {
+            'homepage': 'https://plugin.olivos.run/',
+            'repository': 'http://insecure.example/repo',
+            'docs': 'javascript:alert(1)',
+            **extra_links,
+        },
+        'plugins': [{'namespace': 'OlivaDiceCore', 'note': '  核心  ', 'optional': False}],
+        'generated_at': '2026-12-18T00:00:00Z',
+    }, dict(summary, detail_url=safe_detail_url, source_id=OFFICIAL_ID, source_name='官方源'))
+    assert detail['source_id'] == OFFICIAL_ID
+    assert detail['description'] == '详细说明内容'
+    # 详情响应体不得覆盖已白名单校验的 detail_url
+    assert detail['detail_url'] == safe_detail_url
+    assert detail['plugins'] == [{'namespace': 'OlivaDiceCore', 'note': '核心', 'optional': False}]
+    assert detail['maintainers'][0] == {'name': 'Team', 'github': 'OlivOS-Team', 'url': ''}
+    assert detail['maintainers'][1] == {'name': 'BadGh', 'github': '', 'url': 'https://plugin.olivos.run/'}
+    assert detail['maintainers'][2] == {'name': 'MaintainerTwo', 'github': '', 'url': ''}
+    assert len(detail['maintainers']) == pluginMarketAPI.MAX_BUNDLE_MAINTAINERS
+    assert detail['links']['homepage'] == 'https://plugin.olivos.run/'
+    assert detail['links']['repository'] == ''
+    assert detail['links']['docs'] == ''
+    extra_keys = [k for k in detail['links'] if k.startswith('extra_')]
+    assert len(extra_keys) == pluginMarketAPI.MAX_BUNDLE_EXTRA_LINKS
+
+    for bad_detail in (
+        None,
+        {'bundle_id': 'olivadice-standard'},
+        {'schema_version': True, 'bundle_id': 'olivadice-standard'},
+        {'schema_version': '1', 'bundle_id': 'olivadice-standard'},
+        {'schema_version': 2, 'bundle_id': 'olivadice-standard'},
+        {'schema_version': 1, 'bundle_id': 'other-bundle'},
+        {'schema_version': 1, 'bundle_id': 'olivadice-standard', 'plugins': 'not-a-list'},
+    ):
+        with pytest.raises(pluginMarketAPI.MarketUpstreamError):
+            pluginMarketAPI.normalize_bundle_detail(bad_detail, summary)
+
+    idx_no_bundles = pluginMarketAPI.normalize_market_index({'schema_version': 1, 'plugins': []})
+    assert idx_no_bundles['bundles'] == []
+
+    idx_dedup = pluginMarketAPI.normalize_market_index({
+        'schema_version': 1,
+        'plugins': [],
+        'bundles': [
+            bundle_raw('demo-pack', name='First'),
+            bundle_raw('demo-pack', name='Second'),
+            {'bundle_id': 'INVALID'},
+            'not-dict',
+        ],
+    })
+    assert [b['name'] for b in idx_dedup['bundles']] == ['First']
+
+
+def test_catalog_bundles_merge_by_priority_and_empty_sources(host, manager, monkeypatch):
+    source_a = make_source('source-a', 'Source A', 'https://a.example/feed.json', 20)
+    source_b = make_source('source-b', 'Source B', 'https://b.example/feed.json', 5)
+    write_config(host, [source_a, source_b])
+
+    b_a = bundle_raw(
+        'shared-pack', name='Pack From A', summary='from a',
+        plugins=[{'namespace': 'PluginA', 'note': 'A', 'optional': False}],
+        detail_url='https://a.example/bundles/shared-pack.json',
+    )
+    b_b = bundle_raw(
+        'shared-pack', name='Pack From B', summary='from b',
+        plugins=[{'namespace': 'PluginB', 'note': 'B', 'optional': False}],
+        detail_url='https://b.example/bundles/shared-pack.json',
+    )
+    b_only_a = bundle_raw(
+        'extra-pack', name='Extra A',
+        detail_url='https://a.example/bundles/extra-pack.json',
+    )
+    install_fake_network(monkeypatch, {
+        'https://a.example/': FakeResponse(200, index_raw([], source_id='source-a', name='Source A',
+                                                          bundles=[b_a, b_only_a])),
+        'https://b.example/': FakeResponse(200, index_raw([], source_id='source-b', name='Source B',
+                                                          bundles=[b_b])),
+    })
+
+    catalog = manager.get_catalog()
+    assert [b['bundle_id'] for b in catalog['bundles']] == ['shared-pack', 'extra-pack']
+    counts_by_src = {s['id']: s['bundle_count'] for s in catalog['sources']}
+    assert counts_by_src == {'source-b': 1, 'source-a': 2}
+    shared = catalog['bundles'][0]
+    assert shared['source_id'] == 'source-b'
+    assert shared['name'] == 'Pack From B'
+    assert [v['source_id'] for v in shared['available_sources']] == ['source-b', 'source-a']
+    assert shared['available_sources'][1]['detail_url'] == 'https://a.example/bundles/shared-pack.json'
+    assert shared['available_sources'][1]['plugins'][0]['namespace'] == 'PluginA'
+
+    # 空启用源时 bundles 返回 []
+    write_config(host, [])
+    empty_catalog = manager.get_catalog()
+    assert empty_catalog['bundles'] == []
+    assert empty_catalog['plugins'] == []
+
+
+def test_bundle_detail_route_caching_refresh_and_validation(client, manager, monkeypatch):
+    detail_url = 'https://plugin.olivos.run/api/v1/feed/bundles/olivadice-standard.json'
+    bundle = bundle_raw('olivadice-standard', detail_url=detail_url)
+    calls = {'detail': 0}
+
+    def detail_handler(session, method, url, headers):
+        calls['detail'] += 1
+        return FakeResponse(200, {
+            'schema_version': 1,
+            'bundle_id': 'olivadice-standard',
+            'name': 'OlivaDice 常规组件',
+            'summary': '常用组件',
+            'description': f'desc-{calls["detail"]}',
+            'tags': ['olivadice'],
+            'maintainers': [{'name': 'OlivOS-Team', 'github': 'OlivOS-Team'}],
+            'links': {'homepage': 'https://plugin.olivos.run/'},
+            'plugins': [{'namespace': NAMESPACE, 'note': '核心', 'optional': False}],
+            'generated_at': '2026-12-18T00:00:00Z',
+        })
+
+    install_fake_network(monkeypatch, {
+        OFFICIAL_URL: FakeResponse(200, index_raw([entry_raw()], bundles=[bundle])),
+        detail_url: detail_handler,
+    })
+
+    first = client.get('/api/plugins/market/bundle', query_string={'bundle_id': 'olivadice-standard'})
+    assert first.status_code == 200
+    assert first.json['source_id'] == OFFICIAL_ID
+    assert first.json['description'] == 'desc-1'
+    assert calls['detail'] == 1
+
+    # 缓存命中不发二次请求
+    second = client.get('/api/plugins/market/bundle', query_string={'bundle_id': 'olivadice-standard'})
+    assert second.status_code == 200
+    assert second.json['description'] == 'desc-1'
+    assert calls['detail'] == 1
+
+    # refresh=1 强制重拉
+    refreshed = client.get('/api/plugins/market/bundle', query_string={
+        'bundle_id': 'olivadice-standard', 'refresh': '1',
+    })
+    assert refreshed.status_code == 200
+    assert refreshed.json['description'] == 'desc-2'
+    assert calls['detail'] == 2
+
+    assert client.get('/api/plugins/market/bundle', query_string={'bundle_id': 'Bad_ID'}).status_code == 400
+    assert client.get('/api/plugins/market/bundle', query_string={
+        'bundle_id': 'olivadice-standard', 'source_id': 'bad source!',
+    }).status_code == 400
+    assert client.get('/api/plugins/market/bundle', query_string={'bundle_id': 'missing-pack'}).status_code == 404
+
+
+def test_bundle_detail_rejects_cross_origin_redirect_and_missing_url(client, host, manager, monkeypatch):
+    evil_url = 'https://evil.example/bundles/evil-pack.json'
+    redir_url = 'https://plugin.olivos.run/api/v1/feed/bundles/redir-pack.json'
+    bundles = [
+        bundle_raw('evil-pack', detail_url=evil_url),
+        bundle_raw('redir-pack', detail_url=redir_url),
+        bundle_raw('no-url-pack', detail_url=''),
+    ]
+    sessions = install_fake_network(monkeypatch, {
+        OFFICIAL_URL: FakeResponse(200, index_raw([], bundles=bundles)),
+        evil_url: FakeResponse(200, {'schema_version': 1, 'bundle_id': 'evil-pack'}),
+        redir_url: FakeResponse(302, b'', headers={'Location': evil_url}),
+    })
+    manager.get_catalog()
+    with pytest.raises(pluginMarketAPI.MarketSecurityError):
+        manager.get_bundle_detail('evil-pack')
+    assert not any(call['url'] == evil_url for s in sessions for call in s.calls)
+
+    # 路由层对跨源详情和跨源重定向应返回 403，缺失 detail_url 返回 400
+    evil_resp = client.get('/api/plugins/market/bundle', query_string={'bundle_id': 'evil-pack'})
+    assert evil_resp.status_code == 403 and evil_resp.json['code'] == 'market_security_error'
+    redir_resp = client.get('/api/plugins/market/bundle', query_string={'bundle_id': 'redir-pack'})
+    assert redir_resp.status_code == 403 and redir_resp.json['code'] == 'market_security_error'
+    no_url_resp = client.get('/api/plugins/market/bundle', query_string={'bundle_id': 'no-url-pack'})
+    assert no_url_resp.status_code == 400 and no_url_resp.json['code'] == 'market_error'
+
+    with pytest.raises(pluginMarketAPI.MarketSecurityError):
+        manager.get_bundle_detail('redir-pack')
+    with pytest.raises(pluginMarketAPI.MarketError):
+        manager.get_bundle_detail('no-url-pack')
+
+
+def test_bundle_detail_oversize_upstream_errors_offline_source_and_expired_refresh(client, host, manager, monkeypatch):
+    oversize_url = 'https://plugin.olivos.run/api/v1/feed/bundles/oversize-pack.json'
+    err500_url = 'https://plugin.olivos.run/api/v1/feed/bundles/err500-pack.json'
+    timeout_url = 'https://plugin.olivos.run/api/v1/feed/bundles/timeout-pack.json'
+    tamper_url = 'https://plugin.olivos.run/api/v1/feed/bundles/tamper-pack.json'
+    new_url = 'https://plugin.olivos.run/api/v1/feed/bundles/newly-published.json'
+
+    bundles = [
+        bundle_raw('oversize-pack', detail_url=oversize_url),
+        bundle_raw('err500-pack', detail_url=err500_url),
+        bundle_raw('timeout-pack', detail_url=timeout_url),
+        bundle_raw('tamper-pack', detail_url=tamper_url),
+    ]
+    feed_state = {'bundles': list(bundles)}
+
+    def official_feed(session, method, url, headers):
+        return FakeResponse(200, index_raw([], bundles=feed_state['bundles']))
+
+    def timeout_handler(session, method, url, headers):
+        raise requests.Timeout('read timed out')
+
+    oversize_chunks = [b'x' * (1024 * 1024)] * 5
+    offline_source = make_source('offline-src', 'Offline Source', 'https://offline.example/feed.json', 30)
+    write_config(host, [copy.deepcopy(pluginMarketAPI.BUILTIN_OFFICIAL_SOURCE), offline_source])
+
+    install_fake_network(monkeypatch, {
+        OFFICIAL_URL: official_feed,
+        oversize_url: lambda *_: FakeResponse(200, b'', chunks=oversize_chunks),
+        err500_url: FakeResponse(500, b'internal error'),
+        timeout_url: timeout_handler,
+        tamper_url: FakeResponse(200, {
+            'schema_version': 1,
+            'bundle_id': 'tamper-pack',
+            'detail_url': 'https://evil.example/hijack.json',
+            'description': 'safe body',
+        }),
+        new_url: FakeResponse(200, {
+            'schema_version': 1,
+            'bundle_id': 'newly-published',
+            'description': 'freshly published',
+        }),
+        'https://offline.example/feed.json': timeout_handler,
+    })
+
+    # 超 4 MiB 必须保留 MarketError（400），不得被误吞降级为 502 格式错误
+    oversize_resp = client.get('/api/plugins/market/bundle', query_string={'bundle_id': 'oversize-pack'})
+    assert oversize_resp.status_code == 400
+    assert oversize_resp.json['code'] == 'market_error'
+
+    # 上游 500 与超时均返回 502
+    assert client.get('/api/plugins/market/bundle', query_string={'bundle_id': 'err500-pack'}).status_code == 502
+    assert client.get('/api/plugins/market/bundle', query_string={'bundle_id': 'timeout-pack'}).status_code == 502
+
+    # 详情响应体篡改 detail_url 不得生效
+    tamper_resp = client.get('/api/plugins/market/bundle', query_string={'bundle_id': 'tamper-pack'})
+    assert tamper_resp.status_code == 200
+    assert tamper_resp.json['detail_url'] == tamper_url
+
+    # 指定离线源时应返回 502 MarketUpstreamError 而非误报 404
+    offline_resp = client.get('/api/plugins/market/bundle', query_string={
+        'bundle_id': 'oversize-pack', 'source_id': 'offline-src',
+    })
+    assert offline_resp.status_code == 502
+    assert offline_resp.json['code'] == 'market_upstream_error'
+
+    # 无 source_id 且缓存过 TTL 时应刷新目录并识别新上线组合包
+    feed_state['bundles'].append(bundle_raw('newly-published', detail_url=new_url))
+    with manager.lock:
+        manager.source_caches[OFFICIAL_ID]['expires_at'] = 0.0
+    new_resp = client.get('/api/plugins/market/bundle', query_string={'bundle_id': 'newly-published'})
+    assert new_resp.status_code == 200
+    assert new_resp.json['description'] == 'freshly published'
+
+
+def test_bundle_detail_source_lock_and_mismatched_body_rejection(host, manager, monkeypatch):
+    source_a = make_source('source-a', 'Source A', 'https://a.example/feed.json', 20)
+    source_b = make_source('source-b', 'Source B', 'https://b.example/feed.json', 5)
+    write_config(host, [source_a, source_b])
+
+    b_a = bundle_raw('shared-pack', detail_url='https://a.example/bundles/shared-pack.json')
+    b_b = bundle_raw('shared-pack', detail_url='https://b.example/bundles/shared-pack.json')
+    b_only_a = bundle_raw('only-a-pack', detail_url='https://a.example/bundles/only-a-pack.json')
+    b_mismatch = bundle_raw('bad-body-pack', detail_url='https://b.example/bundles/bad-body-pack.json')
+
+    install_fake_network(monkeypatch, {
+        'https://a.example/feed.json': FakeResponse(200, index_raw([], source_id='source-a', name='Source A',
+                                                                   bundles=[b_a, b_only_a])),
+        'https://b.example/feed.json': FakeResponse(200, index_raw([], source_id='source-b', name='Source B',
+                                                                   bundles=[b_b, b_mismatch])),
+        'https://a.example/bundles/shared-pack.json': FakeResponse(200, {
+            'schema_version': 1, 'bundle_id': 'shared-pack', 'description': 'from-a',
+        }),
+        'https://b.example/bundles/shared-pack.json': FakeResponse(200, {
+            'schema_version': 1, 'bundle_id': 'shared-pack', 'description': 'from-b',
+        }),
+        'https://b.example/bundles/bad-body-pack.json': FakeResponse(200, {
+            'schema_version': 1, 'bundle_id': 'spoofed-id', 'description': 'wrong',
+        }),
+    })
+    manager.get_catalog()
+
+    assert manager.get_bundle_detail('shared-pack')['description'] == 'from-b'
+    assert manager.get_bundle_detail('shared-pack', source_id='source-a')['description'] == 'from-a'
+    # source_id 锁定，不跨源回退
+    with pytest.raises(pluginMarketAPI.MarketNotFoundError):
+        manager.get_bundle_detail('only-a-pack', source_id='source-b')
+    # 返回体 bundle_id 与请求不一致时拒绝
+    with pytest.raises(pluginMarketAPI.MarketUpstreamError):
+        manager.get_bundle_detail('bad-body-pack', source_id='source-b')
+
+
+def test_bundle_detail_invalidated_when_source_replaced(host, manager, monkeypatch):
+    old = make_source('same', 'Old', 'https://old.example/feed.json', 1)
+    new = make_source('same', 'New', 'https://new.example/feed.json', 1)
+    write_config(host, [old])
+    old_b = bundle_raw('demo-pack', detail_url='https://old.example/bundles/demo-pack.json')
+    new_b = bundle_raw('demo-pack', detail_url='https://new.example/bundles/demo-pack.json')
+    install_fake_network(monkeypatch, {
+        old['url']: FakeResponse(200, index_raw([], bundles=[old_b])),
+        new['url']: FakeResponse(200, index_raw([], bundles=[new_b])),
+        old_b['detail_url']: FakeResponse(200, {
+            'schema_version': 1, 'bundle_id': 'demo-pack', 'description': 'old-desc',
+        }),
+        new_b['detail_url']: FakeResponse(200, {
+            'schema_version': 1, 'bundle_id': 'demo-pack', 'description': 'new-desc',
+        }),
+    })
+    assert manager.get_bundle_detail('demo-pack')['description'] == 'old-desc'
+    write_config(host, [new])
+    assert manager.get_bundle_detail('demo-pack')['description'] == 'new-desc'
+
+
+# ---------------------------------------------------------------------------
+# 组合包前端逻辑与布局回归测试
+# ---------------------------------------------------------------------------
+
+def test_frontend_bundles_view_detail_and_source_switch():
+    result = run_market_frontend(r"""
+const { ctx, getEl, setFetch } = createHarness();
+const m = ctx.state.market;
+const mkVariant = (ns, sourceId, sourceName, svn = 2) => ({
+  source_id: sourceId, source_name: sourceName, status: 'active', category: 'trpg',
+  trust_tier: 'official', tags: [], name: `${ns} (${sourceName})`,
+  detail_url: `https://${sourceId}.example/plugins/${ns}.json`,
+  latest: { version: '1.0', svn, tag: `${ns}-${sourceId}-v1`, asset: { sha256: 'a'.repeat(64), size: 10 } },
+});
+const mkPlugin = (ns, variants) => ({
+  namespace: ns,
+  ...variants[0],
+  available_sources: variants,
+});
+
+// 老索引无 bundles 字段时显示空状态，不报错
+m.catalog = { plugins: [mkPlugin('P1', [mkVariant('P1', 's1', 'Source 1')])] };
+ctx.setMarketView('bundles');
+const emptyHidden = getEl('market-bundles-empty').hidden;
+
+// 多源组合包 + 5 成员预览 + 双源 P1 与跨源回退 P2
+const bVar1 = {
+  source_id: 's1', source_name: 'Source 1', priority: 10, bundle_id: 'dice-pack',
+  name: 'Dice Pack S1', summary: 'Summary 1', tags: ['dice'],
+  plugins: [
+    { namespace: 'P1', note: '核心', optional: false },
+    { namespace: 'P2', note: '仅 S1 提供', optional: true },
+    { namespace: 'P3', note: '', optional: false },
+    { namespace: 'P4', note: '', optional: false },
+    { namespace: 'P5', note: '', optional: true },
+  ],
+  detail_url: 'https://s1.example/bundles/dice-pack.json',
+};
+const bVar2 = {
+  ...bVar1, source_id: 's2', source_name: 'Source 2', priority: 20,
+  name: 'Dice Pack S2', detail_url: 'https://s2.example/bundles/dice-pack.json',
+};
+const noDetailBundle = {
+  source_id: 's1', source_name: 'Source 1', priority: 10, bundle_id: 'summary-only',
+  name: 'Summary Only', summary: 'No detail url', tags: ['dice'],
+  plugins: [{ namespace: 'P1', note: '摘要成员', optional: false }],
+  detail_url: '',
+  available_sources: [],
+};
+const catalogPayload = {
+  plugins: [
+    mkPlugin('P1', [mkVariant('P1', 's1', 'Source 1'), mkVariant('P1', 's2', 'Source 2')]),
+    mkPlugin('P2', [mkVariant('P2', 's1', 'Source 1')]),
+    mkPlugin('P3', [mkVariant('P3', 's1', 'Source 1')]),
+    mkPlugin('P4', [mkVariant('P4', 's1', 'Source 1')]),
+  ],
+  bundles: [{ ...bVar1, available_sources: [bVar1, bVar2] }, noDetailBundle],
+};
+m.catalog = catalogPayload;
+
+const fetched = [];
+let failS1Once = true;
+setFetch(async (url) => {
+  fetched.push(url);
+  if (url.startsWith('/api/plugins/market/catalog')) {
+    return { ok: true, status: 200, json: async () => catalogPayload };
+  }
+  if (url.startsWith('/api/plugins/market/runtime')) {
+    return { ok: true, status: 200, json: async () => ({ ok: true, installed: {}, folders: [{ path: '' }] }) };
+  }
+  if (url.startsWith('/api/plugins/market/detail')) {
+    return { ok: true, status: 200, json: async () => ({ namespace: 'P1', description: 'detail' }) };
+  }
+  if (url.includes('source_id=s1') && failS1Once) {
+    failS1Once = false;
+    return { ok: false, status: 502, json: async () => ({ error: 's1 temp failure' }) };
+  }
+  const srcId = url.includes('source_id=s1') ? 's1' : 's2';
+  return {
+    ok: true, status: 200,
+    json: async () => ({
+      schema_version: 1, bundle_id: 'dice-pack', source_id: srcId,
+      source_name: srcId === 's1' ? 'Source 1' : 'Source 2',
+      name: srcId === 's1' ? 'Dice Pack S1' : 'Dice Pack S2',
+      summary: `Summary ${srcId}`, description: `Long ${srcId} desc`,
+      tags: ['dice'], maintainers: [], links: {}, plugins: bVar2.plugins,
+    }),
+  };
+});
+
+ctx.renderMarketBundlesView();
+const previewMore = getEl('market-bundles-grid').querySelector('.market-bundle-preview-more')?.textContent;
+const srcSelect = getEl('market-bundles-grid').querySelector('.market-bundle-source-select');
+const selectEnhanced = Boolean(
+  srcSelect && srcSelect.dataset.customSelectReady === '1'
+  && getEl('market-bundles-grid').querySelector('.select-shell'),
+);
+
+// 切到 s2 查看详情并真实点击渲染出的成员按钮
+m.selectedSourceByBundle.set('dice-pack', 's2');
+ctx.setMarketView('bundle', { bundleId: 'dice-pack' });
+await new Promise(setImmediate);
+const detailTitle = getEl('market-bundle-content').querySelector('.market-detail-title-wrap')?.children[0]?.textContent;
+const memberRows = getEl('market-bundle-content').querySelectorAll('.market-bundle-member-row');
+const fallbackSourceBadges = getEl('market-bundle-content').querySelectorAll('.market-bundle-member-source')
+  .map((el) => el.textContent);
+
+// 真实点击 P1 成员链接，验证进入 s2 同源详情
+const p1Link = memberRows[0].querySelector('.market-bundle-member-link');
+p1Link.click();
+await new Promise(setImmediate);
+const afterMemberClick = {
+  view: m.view,
+  namespace: m.detailNamespace,
+  sourceId: m.detailSourceId,
+  originView: m.lastDetailOrigin?.view,
+  originSourceId: m.lastDetailOrigin?.sourceId,
+};
+
+// 从成员详情再跳依赖详情，应保留 lastDetailOrigin；点击返回按钮应回到 s2 bundle 且命中缓存不重发请求
+ctx.setMarketView('detail', { namespace: 'P2', sourceId: 's1' });
+await new Promise(setImmediate);
+const originPreservedAfterDep = m.lastDetailOrigin?.view === 'bundle' && m.lastDetailOrigin?.sourceId === 's2';
+const fetchCountBeforeBack = fetched.filter((u) => u.startsWith('/api/plugins/market/bundle')).length;
+getEl('market-detail-back').click();
+await new Promise(setImmediate);
+const afterBackToBundle = {
+  view: m.view,
+  bundleId: m.bundleId,
+  sourceId: m.bundleSourceId,
+  bundleFetchCountUnchanged:
+    fetched.filter((u) => u.startsWith('/api/plugins/market/bundle')).length === fetchCountBeforeBack,
+};
+
+// 切到 s1 触发加载失败，再真实点击重试按钮发 refresh=1
+await ctx.loadMarketBundleDetail('dice-pack', 's1');
+const errorShown = m.bundleError;
+const retryBtn = getEl('market-bundle-content').querySelectorAll('.market-detail-section')
+  .flatMap((sec) => sec.children)
+  .flatMap((el) => el.children || [])
+  .find((el) => el.tagName === 'BUTTON');
+retryBtn.click();
+await new Promise(setImmediate);
+const retryFetchedRefresh = fetched.some(
+  (u) => u.includes('bundle_id=dice-pack') && u.includes('source_id=s1') && u.includes('refresh=1'),
+);
+const errorClearedAfterRetry = m.bundleError === '';
+
+// catalog refresh=true 联动当前 bundle 详情重拉
+const fetchedBeforeCatalogRefresh = fetched.length;
+await ctx.loadMarketCatalog({ refresh: true });
+await new Promise(setImmediate);
+const catalogTriggeredBundleRefresh = fetched.slice(fetchedBeforeCatalogRefresh).some(
+  (u) => u.startsWith('/api/plugins/market/bundle') && u.includes('refresh=1'),
+);
+
+// 缺 detail_url 的组合包直接用 summary 渲染，不请求详情、无红框
+const fetchedBeforeNoDetail = fetched.length;
+ctx.setMarketView('bundle', { bundleId: 'summary-only', sourceId: 's1' });
+await new Promise(setImmediate);
+const noDetailResult = {
+  didNotFetch: fetched.length === fetchedBeforeNoDetail,
+  errorEmpty: m.bundleError === '',
+  loadingFalse: m.bundleLoading === false,
+  memberCount: getEl('market-bundle-content').querySelectorAll('.market-bundle-member-row').length,
+};
+
+// detail 显式 plugins: [] 不得回退 summary 成员
+const explicitEmptyEval = ctx.evaluateMarketBundle(bVar1, { plugins: [] }).members.length;
+
+// home -> bundle 返回按钮文案与返回目标
+ctx.setMarketView('home');
+ctx.setMarketView('bundle', { bundleId: 'summary-only', sourceId: 's1' });
+const backFromHomeLabel = getEl('market-bundle-back').textContent;
+getEl('market-bundle-back').click();
+const backFromHomeView = m.view;
+
+console.log(JSON.stringify({
+  emptyHidden, previewMore, selectEnhanced, detailTitle, memberCount: memberRows.length,
+  fallbackSourceBadges, afterMemberClick, originPreservedAfterDep, afterBackToBundle,
+  errorShown, retryFetchedRefresh, errorClearedAfterRetry, catalogTriggeredBundleRefresh,
+  noDetailResult, explicitEmptyEval, backFromHomeLabel, backFromHomeView,
+}));
+""")
+    assert result['emptyHidden'] is False
+    assert result['previewMore'] == '+1'
+    assert result['selectEnhanced'] is True
+    assert result['detailTitle'] == 'Dice Pack S2'
+    assert result['memberCount'] == 5
+    assert result['fallbackSourceBadges'] == ['Source 1', 'Source 1', 'Source 1']
+    assert result['afterMemberClick'] == {
+        'view': 'detail',
+        'namespace': 'P1',
+        'sourceId': 's2',
+        'originView': 'bundle',
+        'originSourceId': 's2',
+    }
+    assert result['originPreservedAfterDep'] is True
+    assert result['afterBackToBundle'] == {
+        'view': 'bundle',
+        'bundleId': 'dice-pack',
+        'sourceId': 's2',
+        'bundleFetchCountUnchanged': True,
+    }
+    assert 's1 temp failure' in result['errorShown']
+    assert result['retryFetchedRefresh'] is True
+    assert result['errorClearedAfterRetry'] is True
+    assert result['catalogTriggeredBundleRefresh'] is True
+    assert result['noDetailResult'] == {
+        'didNotFetch': True,
+        'errorEmpty': True,
+        'loadingFalse': True,
+        'memberCount': 1,
+    }
+    assert result['explicitEmptyEval'] == 0
+    assert '首页' in result['backFromHomeLabel']
+    assert result['backFromHomeView'] == 'home'
+
+
+def test_frontend_bundle_one_click_download_semantics():
+    result = run_market_frontend(r"""
+const { ctx, getEl, setFetch } = createHarness();
+const m = ctx.state.market;
+const mkPlugin = (ns, { svn = 5, status = 'active', deps = [], tag = null, sha256 = null } = {}) => ({
+  namespace: ns, name: ns, source_id: 's1', source_name: 'S1',
+  status, category: 'utility', trust_tier: 'official', tags: [],
+  latest: {
+    version: `${svn}.0`, svn,
+    tag: tag !== null ? tag : `${ns}-v${svn}`,
+    asset: {
+      sha256: sha256 !== null ? sha256 : ns.padEnd(64, '0').slice(0, 64),
+      size: 100,
+    },
+    dependencies: { plugins: deps, optional_plugins: [], conflicts: [], python: [] },
+  },
+});
+
+const stagedSha = 'AlreadyStaged'.padEnd(64, '0').slice(0, 64);
+m.config = { download_mode: 'frontend' };
+m.catalog = {
+  plugins: [
+    mkPlugin('SharedCore', { svn: 3 }),
+    mkPlugin('MissingMain', {
+      svn: 2,
+      deps: [
+        { namespace: 'SharedCore', min_svn: 2 },
+        { namespace: 'NoAssetDep', min_svn: 1 },
+      ],
+    }),
+    mkPlugin('NoAssetDep', { svn: 1, tag: '', sha256: '' }),
+    mkPlugin('UpdatableOpt', { svn: 4, deps: [{ namespace: 'SharedCore', min_svn: 2 }] }),
+    mkPlugin('AlreadyStaged', { svn: 2, sha256: stagedSha }),
+    mkPlugin('NoReleaseMember', { svn: 2, tag: '', sha256: '' }),
+    mkPlugin('UpToDate', { svn: 5 }),
+    mkPlugin('BlockedOne', { svn: 2, status: 'blocked' }),
+    mkPlugin('SourceOccupied', { svn: 2 }),
+  ],
+  bundles: [],
+};
+ctx.state.opk.inventory = {
+  folders: [{ path: '' }],
+  source_plugins: [{ namespace: 'SourceOccupied', name: 'SourceOccupied', svn: 1, path: 'SourceOccupied' }],
+  opks: [
+    {
+      namespace: 'UpdatableOpt', name: 'UpdatableOpt', version: '1.0', svn: 1,
+      path: 'UpdatableOpt.opk', parent_dir: '',
+    },
+    {
+      namespace: 'UpToDate', name: 'UpToDate', version: '5.0', svn: 5,
+      path: 'UpToDate.opk', parent_dir: '',
+    },
+  ],
+  staged: [],
+};
+ctx.state.opk.uploads.set('up-staged', {
+  target: '',
+  summary: { upload_id: 'up-staged', namespace: 'AlreadyStaged', name: 'AlreadyStaged', sha256: stagedSha },
+});
+
+const notifications = [];
+ctx.notify = (msg, opts) => { notifications.push({ msg, kind: opts?.kind || 'info' }); };
+
+let openOpkBatchCalls = 0;
+ctx.openOpkBatch = async () => { openOpkBatchCalls += 1; };
+
+// 保留真实 executeMarketInstallSpecs 和 runBackendMarketDownload，只在下载边界打桩
+const frontendDownloaded = [];
+let downloadingDuringRun = false;
+let failNamespaces = new Set();
+let pauseNextDownload = null;
+ctx.runFrontendMarketDownload = async (spec) => {
+  if (m.downloadingBundles.has('mixed-pack')) downloadingDuringRun = true;
+  if (pauseNextDownload) {
+    const wait = pauseNextDownload;
+    pauseNextDownload = null;
+    await wait;
+  }
+  frontendDownloaded.push(spec.namespace);
+  if (failNamespaces.has(spec.namespace)) return null;
+  return { namespace: spec.namespace, name: spec.name, sha256: spec.sha256 };
+};
+
+const mixedBundle = {
+  bundle_id: 'mixed-pack', source_id: 's1', name: 'Mixed Pack',
+  plugins: [
+    { namespace: 'MissingMain', note: '', optional: false },
+    { namespace: 'UpdatableOpt', note: '可选也应下载', optional: true },
+    { namespace: 'AlreadyStaged', note: '已暂存不重复下载', optional: false },
+    { namespace: 'NoReleaseMember', note: '无发布包应跳过', optional: false },
+    { namespace: 'UpToDate', note: '', optional: false },
+    { namespace: 'BlockedOne', note: '', optional: false },
+    { namespace: 'SourceOccupied', note: '', optional: false },
+    { namespace: 'NotInCatalog', note: '', optional: true },
+  ],
+};
+const mixedRes = await ctx.installMarketBundle(mixedBundle);
+
+// 前端部分失败与全部失败分支
+frontendDownloaded.length = 0;
+failNamespaces = new Set(['UpdatableOpt']);
+await ctx.installMarketBundle({
+  bundle_id: 'partial-fail', source_id: 's1', name: 'Partial Fail',
+  plugins: [
+    { namespace: 'SharedCore', optional: false },
+    { namespace: 'UpdatableOpt', optional: false },
+  ],
+});
+const partialFailNotice = notifications[notifications.length - 1];
+
+failNamespaces = new Set(['SharedCore']);
+await ctx.installMarketBundle({
+  bundle_id: 'all-fail', source_id: 's1', name: 'All Fail',
+  plugins: [{ namespace: 'SharedCore', optional: false }],
+});
+const allFailNotice = notifications[notifications.length - 1];
+failNamespaces = new Set();
+
+// 无可下载（空 / 全最新 / 全不可用 / 最新+不可用）均不触发下载
+const dlBeforeNoop = frontendDownloaded.length;
+await ctx.installMarketBundle({ bundle_id: 'empty-pack', source_id: 's1', name: 'Empty', plugins: [] });
+await ctx.installMarketBundle({
+  bundle_id: 'latest-only', source_id: 's1', name: 'Latest Only',
+  plugins: [{ namespace: 'UpToDate', optional: false }],
+});
+await ctx.installMarketBundle({
+  bundle_id: 'unavail-only', source_id: 's1', name: 'Unavailable Only',
+  plugins: [{ namespace: 'NotInCatalog', optional: false }, { namespace: 'NoReleaseMember', optional: false }],
+});
+await ctx.installMarketBundle({
+  bundle_id: 'latest-and-unavail', source_id: 's1', name: 'Latest Plus Unavail',
+  plugins: [{ namespace: 'UpToDate', optional: false }, { namespace: 'BlockedOne', optional: false }],
+});
+const noopTriggered = frontendDownloaded.length !== dlBeforeNoop;
+
+// 并发防重入 + 会话重置守卫（market !== state.market）
+let releasePaused;
+pauseNextDownload = new Promise((resolve) => { releasePaused = resolve; });
+const firstRun = ctx.installMarketBundle({
+  bundle_id: 'reentrant-pack', source_id: 's1', name: 'Reentrant',
+  plugins: [{ namespace: 'SharedCore', optional: false }],
+});
+const secondRun = await ctx.installMarketBundle({
+  bundle_id: 'reentrant-pack', source_id: 's1', name: 'Reentrant',
+  plugins: [{ namespace: 'SharedCore', optional: false }],
+});
+const oldMarket = ctx.state.market;
+const noticesBeforeAbort = notifications.length;
+ctx.state.market = { ...oldMarket, downloadingBundles: new Set(), tasks: new Map() };
+releasePaused();
+const firstRunRes = await firstRun;
+const abortedSilently = notifications.length === noticesBeforeAbort
+  && !oldMarket.downloadingBundles.has('reentrant-pack');
+ctx.state.market = oldMarket;
+
+// 英文模式下不应混入全角中文标点
+ctx.CustomEvent = class extends ctx.Event {
+  constructor(type, opts) { super(type); this.detail = opts?.detail; }
+};
+ctx.dispatchEvent = () => {};
+ctx.window.OlivOSI18N.setLanguage('en-US');
+await ctx.installMarketBundle({
+  bundle_id: 'en-punct', source_id: 's1', name: 'En Pack',
+  plugins: [
+    { namespace: 'SharedCore', optional: false },
+    { namespace: 'NotInCatalog', optional: false },
+    { namespace: 'UpToDate', optional: false },
+  ],
+});
+const enNoticeMsg = notifications[notifications.length - 1].msg;
+ctx.window.OlivOSI18N.setLanguage('zh-CN');
+
+console.log(JSON.stringify({
+  mixedSpecs: mixedRes.specs.map((s) => s.namespace),
+  mixedUnresolvable: mixedRes.unresolvableDeps,
+  frontendDownloadedInitial: mixedRes.result.pending.map((s) => s.namespace),
+  existingDeduped: mixedRes.result.existing.map((e) => e.namespace),
+  downloadingDuringRun,
+  downloadingAfter: m.downloadingBundles.size,
+  mixedNotice: notifications[0],
+  partialFailNotice,
+  allFailNotice,
+  noopTriggered,
+  secondRunAlreadyDownloading: secondRun.alreadyDownloading === true,
+  firstRunAborted: firstRunRes.aborted === true,
+  abortedSilently,
+  enNoticeMsg,
+  openOpkBatchCalls,
+}));
+""")
+    assert result['mixedSpecs'] == ['SharedCore', 'MissingMain', 'UpdatableOpt', 'AlreadyStaged']
+    # AlreadyStaged 已暂存，不进入 pending 重新下载；NoReleaseMember 不可下载不进 specs
+    assert result['frontendDownloadedInitial'] == ['SharedCore', 'MissingMain', 'UpdatableOpt']
+    assert result['existingDeduped'] == ['AlreadyStaged']
+    assert any('NoAssetDep' in item for item in result['mixedUnresolvable'])
+    assert result['downloadingDuringRun'] is True
+    assert result['downloadingAfter'] == 0
+    assert 'SharedCore' in result['mixedNotice']['msg']
+    assert 'NoReleaseMember' in result['mixedNotice']['msg']
+    assert 'NoAssetDep' in result['mixedNotice']['msg']
+    assert result['partialFailNotice']['kind'] == 'warning'
+    assert 'SharedCore' in result['partialFailNotice']['msg'] and 'UpdatableOpt' in result['partialFailNotice']['msg']
+    assert result['allFailNotice']['kind'] == 'error'
+    assert result['noopTriggered'] is False
+    assert result['secondRunAlreadyDownloading'] is True
+    assert result['firstRunAborted'] is True
+    assert result['abortedSilently'] is True
+    assert all(ch not in result['enNoticeMsg'] for ch in ('、', '；', '（', '）'))
+    assert result['openOpkBatchCalls'] == 0
+
+
+def test_frontend_bundle_backend_batching_partial_failure_and_staged_dedup():
+    result = run_market_frontend(r"""
+const { ctx, getEl, setFetch } = createHarness();
+ctx.state.token = 'tok';
+ctx.state.page = 'plugins';
+const m = ctx.state.market;
+m.config = { download_mode: 'backend' };
+
+const plugins = [];
+const members = [];
+for (let i = 1; i <= 35; i += 1) {
+  const ns = `BatchMod${i}`;
+  const sha = String(i).padStart(64, '0');
+  plugins.push({
+    namespace: ns, name: ns, source_id: 's1', source_name: 'S1',
+    status: 'active', category: 'utility', trust_tier: 'official', tags: [],
+    latest: {
+      version: '1.0', svn: 1, tag: `${ns}-v1`,
+      asset: { sha256: sha, size: 128 },
+      dependencies: { plugins: [], optional_plugins: [], conflicts: [], python: [] },
+    },
+  });
+  members.push({ namespace: ns, note: '', optional: false });
+}
+m.catalog = { plugins, bundles: [] };
+ctx.state.opk.inventory = { folders: [{ path: '' }], source_plugins: [], opks: [], staged: [] };
+
+const notifications = [];
+ctx.notify = (msg, opts) => { notifications.push({ msg, kind: opts?.kind || 'info' }); };
+let openOpkBatchCalls = 0;
+ctx.openOpkBatch = async () => { openOpkBatchCalls += 1; };
+
+// 1) 35 项分 2 批 POST（32 + 3）全部成功
+const postSizesSuccess = [];
+setFetch(async (url, opts) => {
+  if (url === '/api/plugins/market/install' && opts?.method === 'POST') {
+    const body = JSON.parse(opts.body);
+    const items = body.items || [body];
+    postSizesSuccess.push(items.length);
+    return {
+      ok: true, status: 202,
+      json: async () => ({
+        ok: true,
+        tasks: items.map((it, idx) => ({
+          task_id: `ok-${postSizesSuccess.length}-${idx}`,
+          namespace: it.namespace, name: it.namespace, tag: it.tag, status: 'queued', percent: 0,
+        })),
+      }),
+    };
+  }
+  return { ok: true, status: 200, json: async () => ({}) };
+});
+
+await ctx.installMarketBundle({ bundle_id: 'big-35', source_id: 's1', name: 'Big 35', plugins: members });
+const tasksAfterSuccess = m.tasks.size;
+const successNotice = notifications[notifications.length - 1];
+
+// 2) 35 项第 1 批（32 项）成功、第 2 批（3 项）HTTP 400 失败：已入队面板必须刷新，且汇总部分成功/失败
+m.tasks.clear();
+const postSizesPartial = [];
+let callIdx = 0;
+setFetch(async (url, opts) => {
+  if (url === '/api/plugins/market/install' && opts?.method === 'POST') {
+    callIdx += 1;
+    const body = JSON.parse(opts.body);
+    const items = body.items || [body];
+    postSizesPartial.push(items.length);
+    if (callIdx === 2) {
+      return { ok: false, status: 400, json: async () => ({ error: 'active task limit reached' }) };
+    }
+    return {
+      ok: true, status: 202,
+      json: async () => ({
+        ok: true,
+        tasks: items.map((it, idx) => ({
+          task_id: `p1-${idx}`,
+          namespace: it.namespace, name: it.namespace, tag: it.tag, status: 'queued', percent: 0,
+        })),
+      }),
+    };
+  }
+  return { ok: true, status: 200, json: async () => ({}) };
+});
+
+await ctx.installMarketBundle({ bundle_id: 'big-35-fail2', source_id: 's1', name: 'Big 35 Fail2', plugins: members });
+const tasksAfterPartialFail = m.tasks.size;
+const tasksPanelVisibleAfterPartialFail = getEl('market-tasks-panel').hidden === false;
+const partialFailNotice = notifications[notifications.length - 1];
+
+// 3) backend 模式下成员全部已在待执行变更中（pending=[] && existing>0）：不 POST 且不误报“已提交下载”
+m.tasks.clear();
+let postsWhenStaged = 0;
+setFetch(async (url, opts) => {
+  if (url === '/api/plugins/market/install') postsWhenStaged += 1;
+  return { ok: true, status: 200, json: async () => ({}) };
+});
+ctx.state.opk.uploads.set('staged-1', {
+  target: '',
+  summary: { upload_id: 'staged-1', namespace: 'BatchMod1', name: 'BatchMod1', sha256: '1'.padStart(64, '0') },
+});
+await ctx.installMarketBundle({
+  bundle_id: 'staged-only', source_id: 's1', name: 'Staged Only',
+  plugins: [{ namespace: 'BatchMod1', optional: false }],
+});
+const stagedOnlyNotice = notifications[notifications.length - 1];
+
+console.log(JSON.stringify({
+  postSizesSuccess,
+  tasksAfterSuccess,
+  successNotice,
+  postSizesPartial,
+  tasksAfterPartialFail,
+  tasksPanelVisibleAfterPartialFail,
+  partialFailNotice,
+  postsWhenStaged,
+  stagedOnlyNotice,
+  openOpkBatchCalls,
+}));
+""")
+    assert result['postSizesSuccess'] == [32, 3]
+    assert result['tasksAfterSuccess'] == 35
+    assert result['successNotice']['kind'] == 'success'
+    assert result['postSizesPartial'] == [32, 3]
+    assert result['tasksAfterPartialFail'] == 32
+    assert result['tasksPanelVisibleAfterPartialFail'] is True
+    assert result['partialFailNotice']['kind'] == 'warning'
+    assert 'BatchMod1' in result['partialFailNotice']['msg']
+    assert 'BatchMod33' in result['partialFailNotice']['msg']
+    assert result['postsWhenStaged'] == 0
+    assert result['stagedOnlyNotice']['kind'] == 'success'
+    assert '已提交下载' not in result['stagedOnlyNotice']['msg']
+    assert '待执行变更' in result['stagedOnlyNotice']['msg']
+    assert result['openOpkBatchCalls'] == 0
+
+
+def test_frontend_bundles_and_batch_layout_wiring():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    html = (root / 'OlivOS/webUI/static/index.html').read_text(encoding='utf-8')
+    app = (root / 'OlivOS/webUI/static/app.js').read_text(encoding='utf-8')
+    css = (root / 'OlivOS/webUI/static/style.css').read_text(encoding='utf-8')
+    i18n = (root / 'OlivOS/webUI/static/i18n.js').read_text(encoding='utf-8')
+
+    assert 'data-market-view="bundles"' in html
+    assert 'id="market-view-bundles"' in html
+    assert 'id="market-view-bundle"' in html
+    assert 'selectedSourceByBundle' in app
+    assert 'async function installMarketBundle(' in app
+    assert 'function evaluateMarketBundle(' in app
+    assert 'function renderMarketBundlesView(' in app
+    assert 'function renderMarketBundleDetailView(' in app
+    assert '.market-bundle-preview' in css
+    assert '.market-bundle-member-row' in css
+    assert '.opk-batch-card' in css
+    for key in (
+        'market_bundles', 'market_bundle_download_one_click', 'market_bundle_download_full',
+        'market_bundles_empty', 'market_bundle_all_up_to_date', 'opk_source_market',
+        'opk_status_ready', 'opk_batch_summary_counts',
+    ):
+        assert i18n.count(f"'{key}'") == 2, key
