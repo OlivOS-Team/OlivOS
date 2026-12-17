@@ -559,6 +559,56 @@ def test_market_mobile_layout_across_themes(browser, monkeypatch):
 
 
 @pytest.mark.browser
+def test_market_pagination_is_centered_and_supports_first_last_select(browser, monkeypatch):
+    from test_plugin_market import OFFICIAL_URL, FakeResponse, entry_raw, index_raw, install_fake_network
+
+    entries = [entry_raw(f'Demo{i}', name=f'Demo {i}') for i in range(25)]
+    install_fake_network(monkeypatch, {
+        OFFICIAL_URL: FakeResponse(200, index_raw(entries)),
+    })
+    driver = browser.driver
+    browser.click('[data-page="plugins"]')
+    browser.click('#plugin-tab-market')
+    browser.click('#market-nav-browse')
+    browser.wait.until(lambda _: driver.find_elements('css selector', '#market-browse-layout .market-plugin-card'))
+    metrics = driver.execute_script('''
+        const pag = document.querySelector('#market-pagination');
+        const select = pag.querySelector('.market-page-select');
+        const pr = pag.getBoundingClientRect();
+        const sr = select.getBoundingClientRect();
+        return {
+          centered: Math.abs((sr.left + sr.width / 2) - (pr.left + pr.width / 2)) <= 2,
+          buttons: [...pag.querySelectorAll('button')].map((b) => b.textContent.trim()),
+          options: [...select.options].map((o) => o.value),
+        };
+    ''')
+    assert metrics['centered'], metrics
+    assert metrics['buttons'] == ['首页', '上一页', '下一页', '末页'], metrics
+    assert metrics['options'] == ['1', '2'], metrics
+    driver.execute_script('''
+        const select = document.querySelector('#market-pagination .market-page-select');
+        select.value = '2';
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+    ''')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.querySelector('#market-pagination .market-page-select').value") == '2')
+    driver.execute_script('''
+        const btn = [...document.querySelectorAll('#market-pagination button')]
+          .find((node) => node.textContent.trim() === '首页');
+        btn.click();
+    ''')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.querySelector('#market-pagination .market-page-select').value") == '1')
+    driver.execute_script('''
+        const btn = [...document.querySelectorAll('#market-pagination button')]
+          .find((node) => node.textContent.trim() === '末页');
+        btn.click();
+    ''')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.querySelector('#market-pagination .market-page-select').value") == '2')
+
+
+@pytest.mark.browser
 def test_plugin_tabs_and_options_keep_actions_in_their_own_panels(browser, monkeypatch):
     from selenium.webdriver.common.keys import Keys
     from OlivOS.webUI import pluginMarketAPI

@@ -7781,6 +7781,11 @@ function marketTaskFinished(task) {
   return task?.status === 'done' || task?.status === 'failed' || task?.status === 'cancelled';
 }
 
+function activeMarketTaskForPlugin(namespace, tag = '') {
+  return [...state.market.tasks.values()].find((task) =>
+    !marketTaskFinished(task) && task.namespace === namespace && (!tag || task.tag === tag));
+}
+
 // 提交、取消和重连的 HTTP 回包都可能晚于同一任务的 WS 通知。
 function mergeMarketTaskSnapshot(task, previous, retrySpec) {
   const m = state.market;
@@ -8103,7 +8108,8 @@ async function runFrontendMarketDownload(spec) {
     retry_spec: spec,
   };
   state.market.tasks.set(taskId, task);
-  renderMarketTasksPanel();
+  if (state.page === 'plugins') renderMarketPage();
+  else renderMarketTasksPanel();
   revealMarketTasksPanel();
 
   if (
@@ -8282,6 +8288,7 @@ async function runFrontendMarketDownload(spec) {
     return null;
   } finally {
     state.market.frontendControllers.delete(taskId);
+    if (state.page === 'plugins') renderMarketPage();
   }
 }
 
@@ -8318,6 +8325,7 @@ async function runBackendMarketDownload(specs) {
     mergeMarketTaskSnapshot(task, undefined, spec);
   }
   renderMarketTasksPanel();
+  if (state.page === 'plugins') renderMarketPage();
   revealMarketTasksPanel();
   return res;
 }
@@ -8368,7 +8376,8 @@ async function executeMarketInstallSpecs(specs, { forceMode = null } = {}) {
     if (staged) results.push(staged);
   }
   if (results.length) {
-    await openOpkBatch();
+    notify(t('market_download_complete_pending_review'), { kind: 'success' });
+    renderMarketPage();
   }
 }
 
@@ -8506,15 +8515,16 @@ async function handleMarketTaskEvent(item) {
       stage_summary: summary,
     });
     // 历史事件中的摘要可能已过期、已提交或已被丢弃，以当前暂存清单为准。
-    if (item.upload_id && await loadOpkFiles() && state.opk.uploads.has(item.upload_id)) {
-      const anyActiveBackend = [...state.market.tasks.values()].some(
-        (tItem) => tItem.mode === 'backend' && (tItem.status === 'queued' || tItem.status === 'downloading'),
-      );
-      if (!anyActiveBackend && state.page === 'plugins') {
-        await openOpkBatch();
-      }
+    let stagedPresent = false;
+    if (item.upload_id) {
+      await loadOpkFiles();
+      stagedPresent = state.opk.uploads.has(item.upload_id);
     }
     renderMarketTasksPanel();
+    if (stagedPresent) {
+      notify(t('market_download_complete_pending_review'), { kind: 'success' });
+    }
+    if (state.page === 'plugins') renderMarketPage();
     return;
   }
   if (item.type === 'market_task_failed') {
@@ -8527,6 +8537,7 @@ async function handleMarketTaskEvent(item) {
       attempts: item.attempts || existing.attempts || [],
     });
     renderMarketTasksPanel();
+    if (state.page === 'plugins') renderMarketPage();
   }
 }
 
@@ -8665,7 +8676,7 @@ function renderMarketPluginCard(plugin) {
   );
   const verText = `v${latest.version || '?'}(${latest.svn ?? '?'})`;
   nameRow.append(titleBtn, rawElement('span', verText, { class: 'plugin-version' }));
-  const metaText = `${plugin.namespace} · ${plugin.author || t('market_unknown_author')}`;
+  const metaText = `${plugin.namespace} ${t('market_by_author', { 0: plugin.author || t('market_unknown_author') })}`;
   titleGroup.append(nameRow, rawElement('span', metaText, { class: 'plugin-card-namespace' }));
   head.append(titleGroup, renderMarketTrustBadge(plugin, multiSource));
   card.append(head);
@@ -8715,6 +8726,7 @@ function renderMarketPluginCard(plugin) {
   }
 
   const actions = element('div', null, { class: 'actions plugin-card-actions' });
+  const activeTask = activeMarketTaskForPlugin(plugin.namespace);
   if (plugin.status === 'blocked') {
     const blockedBtn = button('market_status_blocked', () => {});
     blockedBtn.disabled = true;
@@ -8723,6 +8735,10 @@ function renderMarketPluginCard(plugin) {
     const srcBtn = button('market_source_occupied', () => {});
     srcBtn.disabled = true;
     actions.append(srcBtn);
+  } else if (activeTask) {
+    const downloadingBtn = button('market_downloading', () => {});
+    downloadingBtn.disabled = true;
+    actions.append(downloadingBtn);
   } else if (localState.stagedItem) {
     actions.append(button('market_in_draft_review', () => openOpkBatch(), 'primary'));
   } else if (localState.isUpdatable) {
@@ -9228,6 +9244,14 @@ function renderMarketBrowseView() {
   const pagEl = $('market-pagination');
   pagEl.replaceChildren();
   if (paged.totalPages > 1) {
+    const left = element('div', null, { class: 'market-pagination-side' });
+    const center = element('div', null, { class: 'market-pagination-center' });
+    const right = element('div', null, { class: 'market-pagination-side' });
+    const firstBtn = button('market_first_page', () => {
+      f.page = 1;
+      renderMarketBrowseView();
+    });
+    firstBtn.disabled = paged.page <= 1;
     const prevBtn = button('market_prev_page', () => {
       f.page = Math.max(1, paged.page - 1);
       renderMarketBrowseView();
@@ -9238,11 +9262,27 @@ function renderMarketBrowseView() {
       renderMarketBrowseView();
     });
     nextBtn.disabled = paged.page >= paged.totalPages;
-    pagEl.append(
-      prevBtn,
-      rawElement('span', t('market_page_indicator', { 0: paged.page, 1: paged.totalPages }), { class: 'mono hint' }),
-      nextBtn,
-    );
+    const lastBtn = button('market_last_page', () => {
+      f.page = paged.totalPages;
+      renderMarketBrowseView();
+    });
+    lastBtn.disabled = paged.page >= paged.totalPages;
+    const pageSelect = rawElement('select', null, {
+      class: 'market-page-select',
+      'aria-label': t('market_page_indicator', { 0: paged.page, 1: paged.totalPages }),
+    });
+    for (let page = 1; page <= paged.totalPages; page += 1) {
+      pageSelect.append(rawElement('option', `${page} / ${paged.totalPages}`, { value: String(page) }));
+    }
+    pageSelect.value = String(paged.page);
+    pageSelect.addEventListener('change', () => {
+      f.page = Math.min(paged.totalPages, Math.max(1, Number(pageSelect.value) || 1));
+      renderMarketBrowseView();
+    });
+    left.append(firstBtn, prevBtn);
+    center.append(pageSelect);
+    right.append(nextBtn, lastBtn);
+    pagEl.append(left, center, right);
   }
 }
 
@@ -9305,7 +9345,7 @@ function renderMarketDetailView() {
     rawElement('h2', detail?.name || plugin.name),
     rawElement(
       'p',
-      `${plugin.namespace} · ${plugin.author || t('market_unknown_author')} · v${latest.version || '?'}(${latest.svn ?? '?'})` +
+      `${plugin.namespace} ${t('market_by_author', { 0: plugin.author || t('market_unknown_author') })} · v${latest.version || '?'}(${latest.svn ?? '?'})` +
       (plugin.license ? ` · ${plugin.license}` : ''),
       { class: 'mono hint' },
     ),
@@ -9348,6 +9388,7 @@ function renderMarketDetailView() {
   }
 
   const actionBar = element('div', null, { class: 'market-detail-actions' });
+  const activeTask = activeMarketTaskForPlugin(plugin.namespace);
   if (plugin.status === 'blocked') {
     const b = button('market_status_blocked', () => {});
     b.disabled = true;
@@ -9358,7 +9399,11 @@ function renderMarketDetailView() {
     actionBar.append(b);
   } else {
     const { installable } = collectMarketDependencyChain(plugin, latest);
-    if (localState.stagedItem) {
+    if (activeTask) {
+      const downloadingBtn = button('market_downloading', () => {});
+      downloadingBtn.disabled = true;
+      actionBar.append(downloadingBtn);
+    } else if (localState.stagedItem) {
       actionBar.append(button('market_in_draft_review', () => openOpkBatch(), 'primary'));
     } else if (localState.isUpdatable) {
       actionBar.append(button('market_action_update', () => installMarketPluginVersion(plugin, latest), 'primary'));
@@ -9535,7 +9580,12 @@ function renderMarketDetailView() {
       if (ver.published_at) vHead.append(rawElement('span', formatMarketDate(ver.published_at), { class: 'hint' }));
 
       const vActions = element('div', null, { class: 'market-version-actions' });
-      if (plugin.status !== 'blocked' && !localState.isSource && ver.asset?.sha256) {
+      const versionTask = activeMarketTaskForPlugin(plugin.namespace, ver.tag);
+      if (versionTask) {
+        const downloadingBtn = button('market_downloading', () => {});
+        downloadingBtn.disabled = true;
+        vActions.append(downloadingBtn);
+      } else if (plugin.status !== 'blocked' && !localState.isSource && ver.asset?.sha256) {
         let btnKey = 'market_install_this_version';
         if (localState.local && typeof ver.svn === 'number') {
           if (ver.svn < localState.local.svn) btnKey = 'market_rollback_to_version';

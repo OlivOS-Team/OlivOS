@@ -7371,20 +7371,44 @@ dialog a.button-link:focus-visible {
   font-size: 12px;
 }
 .market-pagination {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  justify-content: center;
   gap: 10px;
   min-width: 0;
 }
 .market-pagination:empty {
   display: none;
 }
-.market-pagination > :is(button, .button-link) {
+.market-pagination-side {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.market-pagination-side:last-child {
+  justify-content: flex-end;
+}
+.market-pagination-center {
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+}
+.market-pagination > :is(button, .button-link),
+.market-pagination-side > button {
   min-height: var(--control-height-sm);
   padding: 5px 11px;
   font-size: 13px;
+}
+.market-page-select {
+  min-height: var(--control-height-sm);
+  min-width: 5.5em;
+  padding: 4px 26px 4px 8px;
+  text-align: center;
+  text-align-last: center;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 .market-state-box {
   display: flex;
@@ -7900,5 +7924,20 @@ dialog a.button-link:focus-visible {
   }
   .market-section-actions {
     padding-right: 52px;
+  }
+  .market-pagination {
+    gap: 6px;
+  }
+  .market-pagination-side {
+    gap: 6px;
+  }
+  .market-pagination-side > button {
+    padding: 4px 8px;
+    font-size: 12px;
+  }
+  .market-page-select {
+    min-width: 4.5em;
+    padding: 4px 20px 4px 6px;
+    font-size: 12px;
   }
 }
