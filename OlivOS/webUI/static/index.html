@@ -1051,38 +1051,143 @@
             </section>
           </div>
           <div id="plugin-pane-market" class="plugin-pane" role="tabpanel" aria-labelledby="plugin-tab-market" hidden>
-            <section class="panel market-guide" aria-labelledby="market-guide-title">
-              <div class="market-guide-head">
-                <span class="market-guide-icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" focusable="false">
-                    <path d="M6 8h12l-1 12H7L6 8Z" />
-                    <path d="M9 8V6a3 3 0 0 1 6 0v2" />
-                  </svg>
-                </span>
-                <div class="market-guide-copy">
-                  <h2 id="market-guide-title" data-i18n="olivos_plugin_market_coming_soon">OlivOS 插件市场（即将上线）</h2>
-                  <p class="market-guide-desc" data-i18n="in_webui_browsing_installation_and_updates_for">后续将支持在 WebUI 内直接浏览、安装与更新来自官方社区的插件。在此之前，您可以前往官方论坛寻找插件，或上传本地 .opk 文件进行安装。</p>
+            <div id="market-workbench" class="market-workbench">
+              <section class="panel market-topbar" aria-label="插件市场工具栏" data-i18n-aria-label="market_toolbar">
+                <div class="market-topbar-main">
+                  <div id="market-view-switch" class="segmented-switch market-view-switch" role="tablist"
+                       aria-label="市场视图" data-i18n-aria-label="market_views">
+                    <button id="market-nav-home" type="button" role="tab" aria-selected="true" class="active"
+                            data-market-view="home" data-i18n="market_home">首页</button>
+                    <button id="market-nav-browse" type="button" role="tab" aria-selected="false"
+                            data-market-view="browse" data-i18n="market_all_plugins">插件列表</button>
+                    <button id="market-nav-about" type="button" role="tab" aria-selected="false"
+                            data-market-view="about" data-i18n="market_about">关于与来源</button>
+                  </div>
+                  <div class="market-top-actions">
+                    <div id="market-download-mode" class="segmented-switch market-mode-switch" role="group"
+                         aria-label="下载模式" data-i18n-aria-label="market_download_mode">
+                      <button id="market-mode-frontend" type="button" aria-pressed="true" class="active"
+                              data-download-mode="frontend" data-i18n="market_frontend_download">前端下载</button>
+                      <button id="market-mode-backend" type="button" aria-pressed="false"
+                              data-download-mode="backend" data-i18n="market_backend_download">后端下载</button>
+                    </div>
+                    <button id="market-probe-btn" type="button" data-i18n="market_probe_mirrors">镜像测速</button>
+                    <button id="market-refresh-btn" type="button" data-i18n="market_refresh">刷新市场</button>
+                    <button id="market-settings-btn" type="button" data-i18n="market_settings">源与镜像设置</button>
+                    <button id="market-upload-opk" type="button" data-i18n="upload_local_opk_to_install">上传本地 .opk 安装</button>
+                    <button id="market-open-files" type="button" data-i18n="manage_existing_opk_files">整理现有 OPK 文件</button>
+                    <button id="market-review-draft" type="button" class="primary" data-i18n="review_pending_changes_0">查看待执行变更 (0)</button>
+                  </div>
+                </div>
+                <div id="market-sync-meta" class="market-sync-meta" role="status"></div>
+              </section>
+
+              <div id="market-alert-banner" class="opk-callout market-alert-banner" role="status" hidden></div>
+
+              <section id="market-tasks-panel" class="panel market-tasks-panel" aria-labelledby="market-tasks-title" hidden>
+                <div class="market-tasks-head">
+                  <strong id="market-tasks-title" data-i18n="market_download_tasks">市场下载任务</strong>
+                  <button id="market-tasks-clear" type="button" data-i18n="market_clear_finished_tasks">清理已完成</button>
+                </div>
+                <div id="market-tasks-list" class="market-tasks-list" role="list"></div>
+              </section>
+
+              <div id="market-state-box" class="panel market-state-box" role="status" hidden></div>
+
+              <div id="market-view-home" class="market-view">
+                <section class="panel market-hero">
+                  <div class="market-hero-head">
+                    <h2 data-i18n="olivos_plugin_market">OlivOS 插件市场</h2>
+                    <p class="hint" data-i18n="market_hero_subtitle">浏览官方与社区审核插件，校验 SHA-256 与依赖后进入本地变更草稿。</p>
+                  </div>
+                  <form id="market-hero-form" class="market-search-bar" role="search">
+                    <input id="market-hero-search" type="search"
+                           aria-label="搜索插件" data-i18n-aria-label="search_plugins"
+                           placeholder="搜索插件名称、namespace、作者、标签或简介…"
+                           data-i18n-placeholder="market_search_placeholder" />
+                    <button type="submit" class="primary" data-i18n="search_plugins">搜索插件</button>
+                  </form>
+                </section>
+
+                <section id="market-stats-grid" class="market-stats-grid"
+                         aria-label="市场统计" data-i18n-aria-label="market_statistics"></section>
+
+                <section class="panel market-section" aria-labelledby="market-categories-heading">
+                  <div class="market-section-head">
+                    <h3 id="market-categories-heading" data-i18n="market_browse_by_category">按分类浏览</h3>
+                  </div>
+                  <div id="market-home-categories" class="market-category-grid"></div>
+                </section>
+
+                <section class="panel market-section" aria-labelledby="market-featured-heading">
+                  <div class="market-section-head">
+                    <h3 id="market-featured-heading" data-i18n="market_featured_plugins">精选插件</h3>
+                    <div class="market-section-actions">
+                      <button id="market-featured-refresh" type="button" data-i18n="market_shuffle_featured">换一批</button>
+                      <button id="market-featured-all" type="button" class="primary" data-i18n="market_view_all_plugins">查看全部插件</button>
+                    </div>
+                  </div>
+                  <div id="market-featured-grid" class="plugin-grid" role="list"></div>
+                </section>
+              </div>
+
+              <div id="market-view-browse" class="market-view" hidden>
+                <div id="market-browse-layout" class="market-browse-layout">
+                  <aside id="market-filters-aside" class="panel market-filters"
+                         aria-label="筛选条件" data-i18n-aria-label="market_filter_conditions">
+                    <div class="market-filters-top">
+                      <input id="market-filter-query" type="search"
+                             aria-label="搜索筛选条件" data-i18n-aria-label="market_search_filters"
+                             placeholder="搜索筛选条件…" data-i18n-placeholder="market_search_filters_placeholder" />
+                      <button id="market-filter-reset" type="button" data-i18n="market_reset_filters">重置</button>
+                    </div>
+                    <div id="market-filter-groups" class="market-filter-groups"></div>
+                  </aside>
+
+                  <section class="market-results" aria-label="插件检索结果" data-i18n-aria-label="market_search_results">
+                    <div class="panel market-results-head">
+                      <div class="market-results-toolbar">
+                        <button id="market-mobile-filter-btn" type="button" class="market-mobile-filter-btn"
+                                aria-expanded="false" aria-controls="market-filters-aside"
+                                data-i18n="market_filters_toggle">筛选</button>
+                        <form id="market-browse-search-form" class="market-search-bar" role="search">
+                          <input id="market-browse-search" type="search"
+                                 aria-label="搜索插件" data-i18n-aria-label="search_plugins"
+                                 placeholder="搜索插件名称、namespace、作者、标签或简介…"
+                                 data-i18n-placeholder="market_search_placeholder" />
+                          <button type="submit" data-i18n="market_search_btn">搜索</button>
+                        </form>
+                        <label class="market-sort-label">
+                          <span data-i18n="market_sort_by">排序</span>
+                          <select id="market-sort-select" aria-label="排序方式" data-i18n-aria-label="market_sort_by"></select>
+                        </label>
+                        <button id="market-update-all-btn" type="button" class="primary" hidden></button>
+                      </div>
+                      <div class="market-results-meta">
+                        <span id="market-result-count" class="hint" aria-live="polite"></span>
+                        <div id="market-active-chips" class="market-active-chips"></div>
+                      </div>
+                    </div>
+
+                    <div id="market-plugin-grid" class="plugin-grid" role="list"></div>
+                    <div id="market-browse-empty" class="panel market-state-box" hidden></div>
+                    <div id="market-pagination" class="market-pagination"></div>
+                  </section>
                 </div>
               </div>
-              <div class="market-actions">
-                <button id="market-upload-opk" class="primary" type="button" data-i18n="upload_local_opk_to_install">上传本地 .opk 安装</button>
-                <button id="market-open-files" type="button" data-i18n="manage_existing_opk_files">整理现有 OPK 文件</button>
-                <a class="button-link" href="https://forum.olivos.run/" target="_blank" rel="noopener noreferrer">
-                  <span data-i18n="browse_plugins_on_the_official_olivos_forum">前往 OlivOS 官方论坛找插件</span>
-                  <svg class="button-link-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                    <path d="M14 5h5v5M10 14 19 5M19 13v6H5V5h6" />
-                  </svg>
-                </a>
+
+              <div id="market-view-detail" class="market-view" hidden>
+                <div class="market-detail-topbar">
+                  <button id="market-detail-back" class="market-detail-back" type="button" data-i18n="market_back_to_list">← 返回插件列表</button>
+                  <div id="market-detail-sources" class="market-detail-sources" hidden></div>
+                </div>
+                <div id="market-detail-content" class="market-detail-content"></div>
               </div>
-              <div class="market-roadmap">
-                <strong data-i18n="manual_installation_steps">手动安装步骤</strong>
-                <ol>
-                  <li><code>.opk</code> <span data-i18n="packages_can_be_obtained_from_the_official">插件包可从 OlivOS 官方论坛或可信作者处获取</span></li>
-                  <li><span data-i18n="click_upload_plugin_opk_above_to_select">点击上方「上传插件 (.opk)」选择并校验文件，确认后提交写入</span></li>
-                  <li><span data-i18n="click_reload_plugins_on_the_loaded_tab_to">在「已加载」标签页点击「重载插件」使新插件立即生效</span></li>
-                </ol>
+
+              <div id="market-view-about" class="market-view" hidden>
+                <div id="market-about-content" class="market-about-content"></div>
               </div>
-            </section>
+            </div>
           </div>
         </section>
         <section id="themes" class="page" hidden>
@@ -1415,6 +1520,103 @@
           <button id="account-plugins-save" type="button" class="primary" data-i18n="save">保存</button>
         </div>
       </div>
+    </dialog>
+    <dialog id="plugin-market-settings-dialog" class="market-settings-dialog" aria-labelledby="plugin-market-settings-title">
+      <form id="plugin-market-settings-form">
+        <div class="dialog-title">
+          <h2 id="plugin-market-settings-title" data-i18n="market_settings">源与镜像设置</h2>
+          <button type="button" data-close="plugin-market-settings-dialog" aria-label="关闭" data-i18n-aria-label="close">×</button>
+        </div>
+        <div class="market-settings-body">
+          <p id="market-settings-override-note" class="hint" hidden></p>
+          <section class="market-settings-section" aria-labelledby="market-settings-general-title">
+            <h3 id="market-settings-general-title" data-i18n="market_general_settings">下载与常规偏好</h3>
+            <div class="form-grid">
+              <label>
+                <span data-i18n="market_download_mode">下载模式</span>
+                <select id="market-cfg-download-mode">
+                  <option value="frontend" data-i18n="market_frontend_download">前端下载</option>
+                  <option value="backend" data-i18n="market_backend_download">后端下载</option>
+                </select>
+              </label>
+              <label>
+                <span data-i18n="market_default_target_dir">默认上传目录</span>
+                <select id="market-cfg-target-dir"></select>
+              </label>
+              <label class="check">
+                <input id="market-cfg-prerelease" type="checkbox" />
+                <span data-i18n="market_allow_prerelease">默认展示测试版渠道</span>
+              </label>
+              <label class="check">
+                <input id="market-cfg-suggest-fallback" type="checkbox" />
+                <span data-i18n="market_auto_suggest_fallback">下载失败时提示切换前后端模式</span>
+              </label>
+            </div>
+          </section>
+
+          <section class="market-settings-section" aria-labelledby="market-settings-mirror-title">
+            <div class="market-settings-section-head">
+              <h3 id="market-settings-mirror-title" data-i18n="market_mirror_strategy">镜像与加速策略</h3>
+              <button id="market-cfg-probe-btn" type="button" data-i18n="market_probe_mirrors">镜像测速</button>
+            </div>
+            <div class="form-grid">
+              <label>
+                <span data-i18n="market_mirror_mode">选择策略</span>
+                <select id="market-cfg-mirror-strategy">
+                  <option value="auto" data-i18n="market_mirror_auto">自动择优（RTT 优先，80ms 内按优先级）</option>
+                  <option value="manual" data-i18n="market_mirror_manual">手动指定优先镜像</option>
+                  <option value="direct" data-i18n="market_mirror_direct">仅直连（不走公共镜像代理）</option>
+                </select>
+              </label>
+              <label id="market-cfg-selected-mirror-wrap">
+                <span data-i18n="market_selected_mirror">指定镜像</span>
+                <select id="market-cfg-mirror-selected"></select>
+              </label>
+            </div>
+            <div id="market-cfg-probe-results" class="market-probe-list"></div>
+          </section>
+
+          <section class="market-settings-section" aria-labelledby="market-settings-sources-title">
+            <div class="market-settings-section-head">
+              <h3 id="market-settings-sources-title" data-i18n="market_sources_list">插件市场源</h3>
+              <button id="market-cfg-add-source" type="button" data-i18n="market_add_custom_source">新增自定义源</button>
+            </div>
+            <p class="hint" data-i18n="market_sources_hint">按优先级数字从小到大合并；同名插件默认采用最高优先级源，可在详情页切换来源。</p>
+            <div id="market-cfg-sources-rows" class="market-sources-editor"></div>
+          </section>
+
+          <details class="options-disclosure">
+            <summary data-i18n="market_backend_network_settings">后端网络与自定义镜像</summary>
+            <div class="form-grid">
+              <label>
+                <span data-i18n="market_backend_proxy_mode">后端代理模式</span>
+                <select id="market-cfg-proxy-mode">
+                  <option value="system" data-i18n="market_proxy_system">跟随系统环境变量</option>
+                  <option value="direct" data-i18n="market_proxy_direct">直连（忽略系统代理）</option>
+                  <option value="custom" data-i18n="market_proxy_custom">自定义代理地址</option>
+                </select>
+              </label>
+              <label>
+                <span data-i18n="market_backend_custom_proxy">自定义代理 URL</span>
+                <input id="market-cfg-custom-proxy" type="url" placeholder="http://127.0.0.1:7890" />
+              </label>
+              <label>
+                <span data-i18n="market_backend_timeout">请求超时（秒）</span>
+                <input id="market-cfg-timeout" type="number" min="1" max="300" step="any" />
+              </label>
+            </div>
+            <label class="market-custom-mirrors-field">
+              <span data-i18n="market_custom_mirrors_json">自定义下载镜像（JSON 数组，可选）</span>
+              <textarea id="market-cfg-custom-mirrors" rows="4" spellcheck="false"></textarea>
+            </label>
+          </details>
+          <p id="market-settings-error" class="opk-errors" role="alert" hidden></p>
+        </div>
+        <div class="dialog-actions">
+          <button type="button" data-close="plugin-market-settings-dialog" data-i18n="cancel">取消</button>
+          <button id="market-settings-save" type="submit" class="primary" data-i18n="save">保存</button>
+        </div>
+      </form>
     </dialog>
     <dialog id="qr-dialog" aria-labelledby="qr-title">
       <div class="dialog-title">

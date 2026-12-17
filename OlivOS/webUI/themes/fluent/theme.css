@@ -97,3 +97,25 @@
   border-color: var(--line);
   border-left: 3px solid var(--accent);
 }
+
+/* ===== 插件市场 ===== */
+:root[data-theme-id='fluent'] :is(
+  .market-stat-card,
+  .market-task-card,
+  .market-version-item,
+  .market-filter-group,
+  .market-detail-header-card
+) {
+  border-color: var(--line);
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='fluent'] :is(
+  .market-meta-item.mono,
+  .market-stat-value,
+  .market-chip-count,
+  .market-version-head .mono
+) {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}

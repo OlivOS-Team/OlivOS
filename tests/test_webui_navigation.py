@@ -473,8 +473,45 @@ def test_plugin_menu_priority_refreshes_while_dialog_open(browser):
 
 
 @pytest.mark.browser
-def test_plugin_tabs_and_options_keep_actions_in_their_own_panels(browser):
+def test_market_title_and_settings_use_theme_and_valid_fractional_timeout(browser, monkeypatch):
+    from test_plugin_market import OFFICIAL_URL, FakeResponse, entry_raw, index_raw, install_fake_network
+
+    install_fake_network(monkeypatch, {
+        OFFICIAL_URL: FakeResponse(200, index_raw([entry_raw()])),
+    })
+    browser.click('[data-page="themes"]')
+    browser.click('#theme-list .theme-card[data-theme-id="fluent"]')
+    browser.click('#theme-mode-switch button:nth-child(2)')
+    browser.click('[data-page="plugins"]')
+    browser.click('#plugin-tab-market')
+    title = '#market-featured-grid .market-card-title-btn'
+    browser.wait.until(lambda _: browser.driver.find_elements('css selector', title))
+    browser.hover(title)
+    assert browser.driver.execute_script('''
+        const button = document.querySelector(arguments[0]);
+        return button.matches(':hover') && getComputedStyle(button).color !==
+          getComputedStyle(button.closest('.plugin-card')).backgroundColor;
+    ''', title)
+    browser.click(title)
+    assert browser.find('#market-detail-back.market-detail-back').is_displayed()
+    browser.click('#market-detail-back')
+    browser.click('#market-settings-btn')
+    browser.click('#plugin-market-settings-dialog details:has(#market-cfg-timeout) > summary')
+    timeout = browser.find('#market-cfg-timeout')
+    timeout.raw().clear()
+    timeout.send_keys('1.5')
+    assert browser.driver.execute_script("return document.querySelector('#market-cfg-timeout').checkValidity()")
+
+
+@pytest.mark.browser
+def test_plugin_tabs_and_options_keep_actions_in_their_own_panels(browser, monkeypatch):
     from selenium.webdriver.common.keys import Keys
+    from OlivOS.webUI import pluginMarketAPI
+
+    def offline(hostname, port):
+        raise pluginMarketAPI.MarketUpstreamError('offline')
+
+    monkeypatch.setattr(pluginMarketAPI, 'resolve_host_ips', offline)
 
     browser.click('[data-page="plugins"]')
     first_card = '#plugin-rows .plugin-card'
@@ -500,10 +537,13 @@ def test_plugin_tabs_and_options_keep_actions_in_their_own_panels(browser):
     browser.find(tabs[1]).send_keys(Keys.END)
     expect_tab(tabs[2], '#plugin-pane-market')
     assert not browser.find(first_card).is_displayed()
-    assert browser.attribute('.market-actions a', 'href') == 'https://forum.olivos.run/'
     browser.click('#market-upload-opk')
     assert browser.find('#plugin-batch-dialog').is_displayed()
     browser.click('#plugin-batch-dialog .dialog-title [data-close="plugin-batch-dialog"]')
+    browser.click('#market-nav-about')
+    forum_link = '#market-view-about .market-detail-actions a[href="https://forum.olivos.run/"]'
+    assert browser.find(forum_link).is_displayed()
+    assert browser.attribute(forum_link, 'href') == 'https://forum.olivos.run/'
     browser.click('#market-open-files')
     expect_tab(tabs[1], '#plugin-pane-files')
     browser.find(tabs[1]).send_keys(Keys.HOME)

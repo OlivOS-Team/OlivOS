@@ -114,3 +114,24 @@
   background: var(--selected-bg);
   color: var(--selected-text);
 }
+
+/* ===== 插件市场 ===== */
+:root[data-theme-id='classic'] :is(
+  .market-meta-item.mono,
+  .market-stat-value,
+  .market-version-head .mono,
+  .market-chip-count
+) {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-theme-id='classic'] :is(
+  .market-stat-card,
+  .market-task-card,
+  .market-version-item,
+  .market-filter-group,
+  .market-detail-header-card
+) {
+  border-color: var(--line);
+}

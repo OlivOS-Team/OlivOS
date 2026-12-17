@@ -685,3 +685,42 @@ color: rgba(255, 255, 255, 0.72);
   transform: none;
   cursor: not-allowed;
 }
+
+/* ===== 插件市场 ===== */
+:root[data-theme-id='olivos-avant-garde'] :is(
+  .market-stat-card,
+  .market-task-card,
+  .market-version-item,
+  .market-filter-group
+) {
+  border-color: transparent;
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='olivos-avant-garde'] :is(
+  .market-card-title-btn,
+  .market-detail-title-wrap h2,
+  .market-hero-head h2,
+  .market-section-head h3
+) {
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
+:root[data-theme-id='olivos-avant-garde'] :is(
+  .market-meta-item.mono,
+  .market-stat-value,
+  .market-chip-count,
+  .market-version-head .mono
+) {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-theme-id='olivos-avant-garde'] .market-detail-back {
+  box-shadow: var(--button-glow);
+}
+
+:root[data-theme-id='olivos-avant-garde'] .market-detail-back:hover:not(:disabled) {
+  box-shadow: var(--button-glow-hover);
+}

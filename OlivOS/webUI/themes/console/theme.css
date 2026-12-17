@@ -185,3 +185,32 @@
   background: var(--hover);
   color: var(--accent);
 }
+
+/* ===== 插件市场 ===== */
+:root[data-theme-id='console'] :is(
+  .market-stat-value,
+  .market-meta-item.mono,
+  .market-version-head .mono,
+  .market-chip-count
+) {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-theme-id='console'] .market-stat-label,
+:root[data-theme-id='console'] .market-filter-group-toggle {
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+:root[data-theme-id='console'] :is(
+  .market-stat-card,
+  .market-task-card,
+  .market-version-item,
+  .market-filter-group,
+  .market-detail-header-card
+) {
+  border-color: var(--line);
+  background-color: var(--panel);
+  box-shadow: none;
+}

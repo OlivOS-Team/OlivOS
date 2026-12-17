@@ -1630,3 +1630,52 @@
   background: #111318;
   color: #1cc3e6;
 }
+
+/* ===== 插件市场 ===== */
+:root[data-theme-id='tactical-terminal'] :is(
+  .market-stat-card,
+  .market-task-card,
+  .market-version-item,
+  .market-filter-group,
+  .market-detail-header-card
+) {
+  border-color: var(--line);
+  border-radius: var(--radius-surface);
+  background-color: var(--bg);
+  background-image: none;
+}
+
+:root[data-theme-id='tactical-terminal'] .market-filter-row.is-active {
+  border-color: var(--accent);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+:root[data-theme-id='tactical-terminal'] :is(
+  .market-card-title-btn,
+  .market-detail-title-wrap h2,
+  .market-hero-head h2,
+  .market-section-head h3
+) {
+  color: var(--text);
+  font-family: var(--font-display);
+  font-weight: 800;
+  letter-spacing: 0.01em;
+}
+
+:root[data-theme-id='tactical-terminal'] :is(
+  .market-meta-item.mono,
+  .market-stat-value,
+  .market-chip-count,
+  .market-version-head .mono
+) {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-theme-id='tactical-terminal'] .market-stat-label,
+:root[data-theme-id='tactical-terminal'] .market-filter-group-toggle {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
