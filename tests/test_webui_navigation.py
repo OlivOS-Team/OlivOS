@@ -514,14 +514,13 @@ def test_market_mobile_layout_across_themes(browser, monkeypatch):
     browser.click('[data-page="plugins"]')
     browser.click('#plugin-tab-market')
     browser.wait.until(lambda _: driver.find_elements('css selector', '#market-featured-grid .market-card-title-btn'))
-    original = driver.get_window_size()
     themes = [
         'classic', 'console', 'dashboard', 'dense-ai', 'dense-ai-plus', 'fluent',
         'metro', 'olivos-avant-garde', 'olivos-neo-brutalism', 'olivos-tech',
         'prts', 'tactical-terminal',
     ]
     try:
-        driver.set_window_size(390, 844)
+        set_viewport(browser, 390, 844, mobile_device=True)
         for theme in themes:
             driver.execute_script('OlivOSThemes.apply(arguments[0])', theme)
             browser.wait.until(
@@ -575,7 +574,7 @@ def test_market_mobile_layout_across_themes(browser, monkeypatch):
             assert not metrics['overlapTop'], (theme, metrics)
             assert metrics['overflow'] <= 1, (theme, metrics)
     finally:
-        driver.set_window_size(original['width'], original['height'])
+        set_viewport(browser, 1440, 900)
 
 
 @pytest.mark.browser
@@ -616,18 +615,10 @@ def test_market_pagination_is_centered_and_supports_first_last_select(browser, m
     ''')
     browser.wait.until(lambda _: driver.execute_script(
         "return document.querySelector('#market-pagination .market-page-input').value") == '2')
-    driver.execute_script('''
-        const btn = [...document.querySelectorAll('#market-pagination button')]
-          .find((node) => node.textContent.trim() === '首页');
-        btn.click();
-    ''')
+    browser.click('#market-pagination .market-pagination-side:first-child button:first-child')
     browser.wait.until(lambda _: driver.execute_script(
         "return document.querySelector('#market-pagination .market-page-input').value") == '1')
-    driver.execute_script('''
-        const btn = [...document.querySelectorAll('#market-pagination button')]
-          .find((node) => node.textContent.trim() === '末页');
-        btn.click();
-    ''')
+    browser.click('#market-pagination .market-pagination-side:last-child button:last-child')
     browser.wait.until(lambda _: driver.execute_script(
         "return document.querySelector('#market-pagination .market-page-input').value") == '2')
 
