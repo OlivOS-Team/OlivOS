@@ -2291,4 +2291,8 @@ def test_frontend_dependency_links_and_persistent_source_preferences_are_wired()
     assert 'scrollToMarketPendingChanges' in app
     assert 'revealMarketTasksPanel' not in app
     assert "button('market_in_draft_review', () => scrollToMarketPendingChanges()" in app
+    assert "button('market_in_draft_review', () => openOpkBatch(), 'primary')" not in app
+    html = (root / 'OlivOS/webUI/static/index.html').read_text(encoding='utf-8')
+    assert 'id="market-tasks-review"' in html
+    assert "bind('market-tasks-review', () => openOpkBatch())" in app
     assert '.market-stats-grid' in css and 'margin: 16px 0;' in css

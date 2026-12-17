@@ -7392,7 +7392,9 @@ dialog a.button-link:focus-visible {
 }
 .market-pagination-center {
   display: flex;
+  align-items: center;
   justify-content: center;
+  gap: 6px;
   min-width: 0;
 }
 .market-pagination > :is(button, .button-link),
@@ -7401,12 +7403,16 @@ dialog a.button-link:focus-visible {
   padding: 5px 11px;
   font-size: 13px;
 }
-.market-page-select {
+.market-page-input {
+  width: 3.4em;
   min-height: var(--control-height-sm);
-  min-width: 5.5em;
-  padding: 4px 26px 4px 8px;
+  padding: 4px 6px;
   text-align: center;
-  text-align-last: center;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.market-page-total {
+  white-space: nowrap;
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
@@ -7453,6 +7459,17 @@ dialog a.button-link:focus-visible {
   flex-direction: column;
   gap: 10px;
   min-width: 0;
+}
+.market-tasks-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+.market-tasks-footer > button {
+  min-height: var(--control-height-sm);
+  padding: 5px 11px;
+  font-size: 13px;
 }
 .market-task-card {
   display: flex;
@@ -7935,9 +7952,9 @@ dialog a.button-link:focus-visible {
     padding: 4px 8px;
     font-size: 12px;
   }
-  .market-page-select {
-    min-width: 4.5em;
-    padding: 4px 20px 4px 6px;
+  .market-page-input {
+    width: 3em;
+    padding: 4px 4px;
     font-size: 12px;
   }
 }

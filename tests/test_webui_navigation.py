@@ -573,39 +573,43 @@ def test_market_pagination_is_centered_and_supports_first_last_select(browser, m
     browser.wait.until(lambda _: driver.find_elements('css selector', '#market-browse-layout .market-plugin-card'))
     metrics = driver.execute_script('''
         const pag = document.querySelector('#market-pagination');
-        const select = pag.querySelector('.market-page-select');
+        const input = pag.querySelector('.market-page-input');
+        const total = pag.querySelector('.market-page-total');
+        const center = pag.querySelector('.market-pagination-center');
         const pr = pag.getBoundingClientRect();
-        const sr = select.getBoundingClientRect();
+        const cr = center.getBoundingClientRect();
         return {
-          centered: Math.abs((sr.left + sr.width / 2) - (pr.left + pr.width / 2)) <= 2,
+          centered: Math.abs((cr.left + cr.width / 2) - (pr.left + pr.width / 2)) <= 2,
           buttons: [...pag.querySelectorAll('button')].map((b) => b.textContent.trim()),
-          options: [...select.options].map((o) => o.value),
+          value: input.value,
+          total: total ? total.textContent.trim() : '',
         };
     ''')
     assert metrics['centered'], metrics
     assert metrics['buttons'] == ['首页', '上一页', '下一页', '末页'], metrics
-    assert metrics['options'] == ['1', '2'], metrics
+    assert metrics['value'] == '1', metrics
+    assert metrics['total'] == '/ 2', metrics
     driver.execute_script('''
-        const select = document.querySelector('#market-pagination .market-page-select');
-        select.value = '2';
-        select.dispatchEvent(new Event('change', { bubbles: true }));
+        const input = document.querySelector('#market-pagination .market-page-input');
+        input.value = '2';
+        input.dispatchEvent(new Event('change', { bubbles: true }));
     ''')
     browser.wait.until(lambda _: driver.execute_script(
-        "return document.querySelector('#market-pagination .market-page-select').value") == '2')
+        "return document.querySelector('#market-pagination .market-page-input').value") == '2')
     driver.execute_script('''
         const btn = [...document.querySelectorAll('#market-pagination button')]
           .find((node) => node.textContent.trim() === '首页');
         btn.click();
     ''')
     browser.wait.until(lambda _: driver.execute_script(
-        "return document.querySelector('#market-pagination .market-page-select').value") == '1')
+        "return document.querySelector('#market-pagination .market-page-input').value") == '1')
     driver.execute_script('''
         const btn = [...document.querySelectorAll('#market-pagination button')]
           .find((node) => node.textContent.trim() === '末页');
         btn.click();
     ''')
     browser.wait.until(lambda _: driver.execute_script(
-        "return document.querySelector('#market-pagination .market-page-select').value") == '2')
+        "return document.querySelector('#market-pagination .market-page-input').value") == '2')
 
 
 @pytest.mark.browser

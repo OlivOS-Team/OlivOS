@@ -8861,6 +8861,11 @@ function renderMarketTasksPanel() {
   panel.hidden = tasks.length === 0;
   list.replaceChildren();
   if (!tasks.length) return;
+  if ($('market-tasks-review')) {
+    const pendingCount = state.opk.uploads.size + state.opk.deletes.size;
+    $('market-tasks-review').hidden = pendingCount === 0;
+    $('market-tasks-review').textContent = t('review_pending_changes', { 0: pendingCount });
+  }
 
   const hasFinished = tasks.some(marketTaskFinished);
   if ($('market-tasks-clear')) $('market-tasks-clear').disabled = !hasFinished;
@@ -8898,10 +8903,7 @@ function renderMarketTasksPanel() {
       row.append(progWrap);
     } else if (task.status === 'done') {
       const doneRow = element('div', null, { class: 'market-task-actions' });
-      doneRow.append(
-        element('span', 'market_task_staged_ready', { class: 'hint' }),
-        button('market_in_draft_review', () => scrollToMarketPendingChanges(), 'primary'),
-      );
+      doneRow.append(element('span', 'market_task_staged_ready', { class: 'hint' }));
       row.append(doneRow);
     } else {
       row.append(rawElement('p', task.error || t('operation_failed'), { class: 'opk-errors' }));
@@ -9256,20 +9258,36 @@ function renderMarketBrowseView() {
       renderMarketBrowseView();
     });
     lastBtn.disabled = paged.page >= paged.totalPages;
-    const pageSelect = rawElement('select', null, {
-      class: 'market-page-select',
+    const pageInput = rawElement('input', null, {
+      type: 'text',
+      inputmode: 'numeric',
+      pattern: '[0-9]*',
+      maxlength: '6',
+      value: String(paged.page),
+      class: 'market-page-input',
       'aria-label': t('market_page_indicator', { 0: paged.page, 1: paged.totalPages }),
     });
-    for (let page = 1; page <= paged.totalPages; page += 1) {
-      pageSelect.append(rawElement('option', `${page} / ${paged.totalPages}`, { value: String(page) }));
-    }
-    pageSelect.value = String(paged.page);
-    pageSelect.addEventListener('change', () => {
-      f.page = Math.min(paged.totalPages, Math.max(1, Number(pageSelect.value) || 1));
-      renderMarketBrowseView();
+    const commitPage = () => {
+      const parsed = Number.parseInt(pageInput.value, 10);
+      if (!Number.isFinite(parsed)) {
+        pageInput.value = String(paged.page);
+        return;
+      }
+      f.page = Math.min(paged.totalPages, Math.max(1, parsed));
+      if (f.page === paged.page) pageInput.value = String(paged.page);
+      else renderMarketBrowseView();
+    };
+    pageInput.addEventListener('change', commitPage);
+    pageInput.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        commitPage();
+      }
     });
     left.append(firstBtn, prevBtn);
-    center.append(pageSelect);
+    center.append(pageInput, rawElement('span', `/ ${paged.totalPages}`, {
+      class: 'market-page-total mono hint',
+    }));
     right.append(nextBtn, lastBtn);
     pagEl.append(left, center, right);
   }
@@ -9944,6 +9962,7 @@ if ($('market-refresh-btn')) bind('market-refresh-btn', () => loadMarketCatalog(
 if ($('market-check-update-btn')) bind('market-check-update-btn', () => checkMarketUpdates());
 if ($('market-settings-btn')) bind('market-settings-btn', () => openMarketSettingsDialog());
 if ($('market-review-draft')) bind('market-review-draft', () => openOpkBatch());
+if ($('market-tasks-review')) bind('market-tasks-review', () => openOpkBatch());
 if ($('market-tasks-clear')) {
   bind('market-tasks-clear', () => {
     for (const [tid, task] of state.market.tasks.entries()) {
