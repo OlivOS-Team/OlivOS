@@ -146,6 +146,7 @@ DEFAULT_MARKET_CONFIG = {
     'auto_suggest_fallback': True,
     'default_target_dir': '',
     'sources': [copy.deepcopy(BUILTIN_OFFICIAL_SOURCE)],
+    'source_preferences': {},
     'mirror': {
         'strategy': 'auto',
         'selected_id': '',
@@ -888,6 +889,18 @@ def validate_and_normalize_market_config(raw, *, restore_missing_builtin=False):
         else:
             raise MarketError(L10NAPI.t('Built-in official market source olivos-official cannot be removed'))
 
+    raw_preferences = raw.get('source_preferences', {})
+    source_preferences = {}
+    if isinstance(raw_preferences, dict):
+        for namespace, source_id in list(raw_preferences.items())[:1000]:
+            if (
+                isinstance(namespace, str)
+                and NAMESPACE_RE.fullmatch(namespace)
+                and isinstance(source_id, str)
+                and source_id in seen_ids
+            ):
+                source_preferences[namespace] = source_id
+
     mirror_raw = raw.get('mirror', {})
     if not isinstance(mirror_raw, dict):
         raise MarketError(L10NAPI.t('Market mirror config must be an object'))
@@ -933,6 +946,7 @@ def validate_and_normalize_market_config(raw, *, restore_missing_builtin=False):
         'auto_suggest_fallback': auto_suggest_fallback,
         'default_target_dir': default_target_dir,
         'sources': sources,
+        'source_preferences': source_preferences,
         'mirror': {
             'strategy': strategy,
             'selected_id': selected_id.strip(),

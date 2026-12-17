@@ -7750,6 +7750,19 @@ function applyMarketConfig(res) {
   m.configRevision = res.revision;
   m.overrides = res.overrides || {};
   m.configError = res.config_error || null;
+  m.selectedSourceByPlugin = new Map(Object.entries(res.config.source_preferences || {}));
+}
+
+async function persistMarketSourcePreferences() {
+  const m = state.market;
+  if (!m.persistedConfig || !m.configRevision) return;
+  const updated = clone(m.persistedConfig);
+  updated.source_preferences = Object.fromEntries(m.selectedSourceByPlugin);
+  const saved = await api('/api/plugins/market/config', {
+    method: 'PUT',
+    body: { revision: m.configRevision, config: updated },
+  });
+  applyMarketConfig(saved);
 }
 
 async function loadMarketConfig() {
@@ -9236,6 +9249,7 @@ function renderMarketDetailView() {
       const active = v.source_id === plugin.source_id;
       const btn = rawButton(`${v.source_name || v.source_id} (${marketTrustLabel(v.trust_tier)})`, () => {
         m.selectedSourceByPlugin.set(plugin.namespace, v.source_id);
+        persistMarketSourcePreferences().catch(notifyError);
         loadMarketDetail(plugin.namespace, v.source_id).catch(notifyError);
       }, active ? 'active' : '');
       btn.setAttribute('aria-pressed', String(active));
@@ -9413,29 +9427,44 @@ function renderMarketDetailView() {
     const installedMap = getMarketInstalledMap();
     const missingFixable = [];
     const list = element('ul', null, { class: 'market-info-list' });
+    const appendDependencyName = (li, namespace, suffix) => {
+      const target = findMarketPluginByNamespace(namespace, plugin.source_id) || findMarketPluginByNamespace(namespace);
+      if (target && target.status !== 'blocked') {
+        li.append(rawButton(namespace, () => {
+          setMarketView('detail', { namespace: target.namespace, sourceId: target.source_id });
+        }, 'market-dep-link'));
+      } else {
+        li.append(namespace);
+      }
+      if (suffix) li.append(suffix);
+    };
     for (const req of deps.plugins || []) {
       const inst = installedMap.get(req.namespace);
       const ok = inst && (!req.min_svn || inst.svn >= req.min_svn) && (!req.max_svn || inst.svn <= req.max_svn);
       if (!ok && findMarketPluginByNamespace(req.namespace, plugin.source_id)) missingFixable.push(req.namespace);
-      const line = `${t('market_dep_required')}: ${req.namespace}` +
-        (req.min_svn ? ` (SVN >= ${req.min_svn})` : '') +
+      const suffix = (req.min_svn ? ` (SVN >= ${req.min_svn})` : '') +
         (req.reason ? ` — ${req.reason}` : '');
-      const li = rawElement('li', line);
+      const li = rawElement('li');
+      li.append(`${t('market_dep_required')}: `);
+      appendDependencyName(li, req.namespace, suffix);
       li.append(' ', element('span', ok ? 'market_dep_satisfied' : 'market_dep_missing', {
         class: `market-flag ${ok ? 'is-success' : 'is-warning'}`,
       }));
       list.append(li);
     }
     for (const opt of deps.optional_plugins || []) {
-      const line = `${t('market_dep_optional')}: ${opt.namespace}` +
-        (opt.min_svn ? ` (SVN >= ${opt.min_svn})` : '') +
+      const suffix = (opt.min_svn ? ` (SVN >= ${opt.min_svn})` : '') +
         (opt.reason ? ` — ${opt.reason}` : '');
-      list.append(rawElement('li', line));
+      const li = rawElement('li');
+      li.append(`${t('market_dep_optional')}: `);
+      appendDependencyName(li, opt.namespace, suffix);
+      list.append(li);
     }
     for (const conf of deps.conflicts || []) {
       const hit = installedMap.has(conf.namespace);
-      const line = `${t('market_dep_conflict')}: ${conf.namespace}` + (conf.reason ? ` — ${conf.reason}` : '');
-      const li = rawElement('li', line);
+      const li = rawElement('li');
+      li.append(`${t('market_dep_conflict')}: `);
+      appendDependencyName(li, conf.namespace, conf.reason ? ` — ${conf.reason}` : '');
       if (hit) li.append(' ', element('span', 'market_conflict_detected', { class: 'market-flag is-danger' }));
       list.append(li);
     }
@@ -9794,6 +9823,7 @@ async function saveMarketSettingsDialog(ev) {
     auto_suggest_fallback: $('market-cfg-suggest-fallback').checked,
     default_target_dir: $('market-cfg-target-dir').value,
     sources: state.market.settingsDraftSources,
+    source_preferences: Object.fromEntries(state.market.selectedSourceByPlugin),
     mirror: {
       strategy: $('market-cfg-mirror-strategy').value,
       selected_id: $('market-cfg-mirror-selected').value,

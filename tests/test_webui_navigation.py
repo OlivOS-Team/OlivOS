@@ -504,6 +504,58 @@ def test_market_title_and_settings_use_theme_and_valid_fractional_timeout(browse
 
 
 @pytest.mark.browser
+def test_market_mobile_layout_across_themes(browser, monkeypatch):
+    from test_plugin_market import OFFICIAL_URL, FakeResponse, entry_raw, index_raw, install_fake_network
+
+    install_fake_network(monkeypatch, {
+        OFFICIAL_URL: FakeResponse(200, index_raw([entry_raw()])),
+    })
+    driver = browser.driver
+    browser.click('[data-page="plugins"]')
+    browser.click('#plugin-tab-market')
+    browser.wait.until(lambda _: driver.find_elements('css selector', '#market-featured-grid .market-card-title-btn'))
+    original = driver.get_window_size()
+    themes = [
+        'classic', 'console', 'dashboard', 'dense-ai', 'dense-ai-plus', 'fluent',
+        'metro', 'olivos-avant-garde', 'olivos-neo-brutalism', 'olivos-tech',
+        'prts', 'tactical-terminal',
+    ]
+    try:
+        driver.set_window_size(390, 844)
+        for theme in themes:
+            driver.execute_script('OlivOSThemes.apply(arguments[0])', theme)
+            browser.wait.until(
+                lambda _, target=theme: driver.execute_script(
+                    'return document.documentElement.dataset.themeId === arguments[0]', target))
+            metrics = driver.execute_script('''
+                const form = document.querySelector('#market-hero-form');
+                const input = document.querySelector('#market-hero-search');
+                const button = form.querySelector('button[type="submit"]');
+                const actions = document.querySelector('#market-view-home .market-section-actions');
+                const fr = form.getBoundingClientRect();
+                const br = button.getBoundingClientRect();
+                const ir = input.getBoundingClientRect();
+                const ar = actions.getBoundingClientRect();
+                const top = document.getElementById('back-to-top');
+                const tr = top && !top.hidden ? top.getBoundingClientRect() : null;
+                return {
+                  btnAtRight: fr.right - br.right <= 18,
+                  btnBelowInput: br.top >= ir.bottom - 1,
+                  actionsPadding: getComputedStyle(actions).paddingRight,
+                  overlapTop: Boolean(tr && !(ar.right < tr.left || ar.left > tr.right ||
+                    ar.bottom < tr.top || ar.top > tr.bottom)),
+                  overflow: document.documentElement.scrollWidth - window.innerWidth,
+                };
+            ''')
+            assert metrics['btnAtRight'] and metrics['btnBelowInput'], (theme, metrics)
+            assert metrics['actionsPadding'] == '52px', (theme, metrics)
+            assert not metrics['overlapTop'], (theme, metrics)
+            assert metrics['overflow'] <= 1, (theme, metrics)
+    finally:
+        driver.set_window_size(original['width'], original['height'])
+
+
+@pytest.mark.browser
 def test_plugin_tabs_and_options_keep_actions_in_their_own_panels(browser, monkeypatch):
     from selenium.webdriver.common.keys import Keys
     from OlivOS.webUI import pluginMarketAPI

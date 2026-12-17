@@ -7612,6 +7612,21 @@ dialog a.button-link:focus-visible {
 .market-info-list a {
   overflow-wrap: anywhere;
 }
+.market-dep-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.market-dep-link:hover:not(:disabled) {
+  color: var(--brand);
+}
 .market-deps-box {
   display: flex;
   flex-direction: column;
@@ -7872,5 +7887,17 @@ dialog a.button-link:focus-visible {
   .market-about-hero {
     flex-direction: column;
     align-items: flex-start;
+  }
+  .market-hero .market-search-bar {
+    justify-content: flex-end;
+  }
+  .market-hero .market-search-bar > input {
+    flex-basis: 100%;
+  }
+  .market-hero .market-search-bar > button {
+    margin-left: auto;
+  }
+  .market-section-actions {
+    padding-right: 52px;
   }
 }

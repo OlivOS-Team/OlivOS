@@ -2248,3 +2248,33 @@ def test_frontend_has_separate_market_check_update_button_and_copy():
     for key in ('market_check_updates', 'market_update_check_none',
                 'market_update_check_found', 'market_update_check_failed'):
         assert i18n.count(f"'{key}'") == 2
+
+
+def test_config_keeps_only_known_source_preferences():
+    config = pluginMarketAPI.validate_and_normalize_market_config({
+        'sources': [
+            pluginMarketAPI.BUILTIN_OFFICIAL_SOURCE,
+            {'id': 'alt', 'url': 'https://alt.example/feed.json'},
+        ],
+        'source_preferences': {
+            'Demo': 'alt',
+            'MissingSource': 'gone',
+            '../Bad': 'alt',
+        },
+    })
+    assert config['source_preferences'] == {'Demo': 'alt'}
+
+
+def test_frontend_dependency_links_and_persistent_source_preferences_are_wired():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    app = (root / 'OlivOS/webUI/static/app.js').read_text(encoding='utf-8')
+    css = (root / 'OlivOS/webUI/static/style.css').read_text(encoding='utf-8')
+    assert "appendDependencyName" in app
+    assert "setMarketView('detail', { namespace: target.namespace, sourceId: target.source_id })" in app
+    assert 'persistMarketSourcePreferences()' in app
+    assert 'updated.source_preferences = Object.fromEntries(m.selectedSourceByPlugin)' in app
+    assert '.market-dep-link' in css
+    assert "flex-basis: 100%;" in css
+    assert "margin-left: auto;" in css
