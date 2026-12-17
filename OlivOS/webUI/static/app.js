@@ -8965,7 +8965,7 @@ function renderMarketHomeView() {
   statsGrid.replaceChildren();
   const statItems = [
     [String(plugins.length), t('market_stat_total_plugins')],
-    [String(officialCount + verifiedCount + communityCount), t('market_stat_official_verified', { 0: officialCount, 1: verifiedCount, 2: communityCount })],
+    [`${officialCount} / ${verifiedCount} / ${communityCount}`, t('market_stat_official_verified')],
     [`${installedCount} / ${updatableCount}`, t('market_stat_installed_updatable')],
     [formatMarketDate(cat.generated_at), t('market_index_generated_at')],
   ];
