@@ -315,3 +315,41 @@ min-width: 0;
   background: var(--accent);
   color: var(--on-accent);
 }
+
+/* ===== 插件市场 ===== */
+:root[data-theme-id='olivos-neo-brutalism'] :is(
+  .market-stat-card,
+  .market-task-card,
+  .market-version-item,
+  .market-filter-group,
+  .market-detail-header-card
+) {
+  border-color: var(--text);
+  box-shadow: var(--shadow-small), inset 0 0 0 1px var(--text);
+}
+
+:root[data-theme-id='olivos-neo-brutalism'] :is(
+  .market-card-title-btn,
+  .market-detail-title-wrap h2,
+  .market-hero-head h2,
+  .market-section-head h3
+) {
+  font-family: var(--font-display);
+  font-weight: 800;
+}
+
+:root[data-theme-id='olivos-neo-brutalism'] :is(
+  .market-meta-item.mono,
+  .market-stat-value,
+  .market-chip-count,
+  .market-version-head .mono
+) {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-theme-id='olivos-neo-brutalism'] .market-category-chip:hover:not(:disabled),
+:root[data-theme-id='olivos-neo-brutalism'] .market-filter-chip:hover:not(:disabled) {
+  border-color: var(--text);
+  box-shadow: var(--shadow-small);
+}

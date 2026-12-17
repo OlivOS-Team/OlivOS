@@ -141,3 +141,25 @@ display: none;
     0 0 12px color-mix(in srgb, var(--accent) 24%, transparent),
     var(--shadow-dialog);
 }
+
+/* ===== 插件市场 ===== */
+:root[data-theme-id='dashboard'] :is(
+  .market-stat-card,
+  .market-task-card,
+  .market-version-item,
+  .market-filter-group,
+  .market-detail-header-card
+) {
+  border-color: color-mix(in srgb, var(--accent) 16%, var(--line));
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='dashboard'] :is(
+  .market-meta-item.mono,
+  .market-stat-value,
+  .market-chip-count,
+  .market-version-head .mono
+) {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}

@@ -476,3 +476,43 @@ background: rgba(2,4,12,.58);
   background-color: rgba(21,26,48,.86);
   color: #22d3ee;
 }
+
+/* ===== 插件市场 ===== */
+:root[data-theme-id='dense-ai'] :is(
+  .market-stat-card,
+  .market-task-card,
+  .market-version-item,
+  .market-filter-group,
+  .market-detail-header-card
+) {
+  border-color: var(--line);
+  background: var(--control-bg);
+}
+
+:root[data-theme-id='dense-ai'] :is(
+  .market-meta-item.mono,
+  .market-stat-value,
+  .market-chip-count,
+  .market-version-head .mono
+) {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-theme-id='dense-ai'] :is(
+  .market-card-title-btn,
+  .market-detail-title-wrap h2,
+  .market-hero-head h2,
+  .market-section-head h3
+) {
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
+:root[data-theme-id='dense-ai'] .market-card-title-btn {
+  color: var(--text);
+}
+
+:root[data-theme-id='dense-ai'] .market-card-title-btn:hover:not(:disabled) {
+  color: var(--accent);
+}
