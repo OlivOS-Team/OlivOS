@@ -2232,3 +2232,19 @@ console.log(JSON.stringify({ update: ctx.marketLocalPluginState(plugin).isUpdata
   dir: ctx.buildMarketInstallSpec(plugin).target_dir, invalid: ctx.getMarketInstalledMap().has('Bad') }));
 """)
     assert result == {'update': True, 'dir': '', 'invalid': False}
+
+
+def test_frontend_has_separate_market_check_update_button_and_copy():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    html = (root / 'OlivOS/webUI/static/index.html').read_text(encoding='utf-8')
+    app = (root / 'OlivOS/webUI/static/app.js').read_text(encoding='utf-8')
+    i18n = (root / 'OlivOS/webUI/static/i18n.js').read_text(encoding='utf-8')
+    assert 'id="market-check-update-btn"' in html
+    assert 'data-i18n="market_check_updates"' in html
+    assert "bind('market-check-update-btn', () => checkMarketUpdates())" in app
+    assert 'async function checkMarketUpdates()' in app
+    for key in ('market_check_updates', 'market_update_check_none',
+                'market_update_check_found', 'market_update_check_failed'):
+        assert i18n.count(f"'{key}'") == 2

@@ -8369,6 +8369,19 @@ async function installMarketNamespaces(namespaces, preferredSourceId = '') {
   await executeMarketInstallSpecs(specs);
 }
 
+async function checkMarketUpdates() {
+  const ok = await loadMarketCatalog({ refresh: true });
+  if (!ok) {
+    if (state.market.error) notify(t('market_update_check_failed'), { kind: 'error' });
+    return;
+  }
+  const plugins = (state.market.catalog?.plugins || []).map((p) => resolveMarketPluginVariant(p));
+  const count = plugins
+    .filter((p) => p.status !== 'blocked' && marketLocalPluginState(p).isUpdatable).length;
+  if (count > 0) notify(t('market_update_check_found', { 0: count }), { kind: 'success' });
+  else notify(t('market_update_check_none'), { kind: 'success' });
+}
+
 async function installAllUpdatableMarketPlugins() {
   const plugins = (state.market.catalog?.plugins || []).map((p) => resolveMarketPluginVariant(p));
   const updatable = plugins.filter((p) => p.status !== 'blocked' && marketLocalPluginState(p).isUpdatable);
@@ -8730,6 +8743,9 @@ function renderMarketTopbar() {
 
   if ($('market-refresh-btn')) {
     $('market-refresh-btn').disabled = m.loading;
+  }
+  if ($('market-check-update-btn')) {
+    $('market-check-update-btn').disabled = m.loading;
   }
   if ($('market-review-draft')) {
     $('market-review-draft').textContent = t('review_pending_changes', {
@@ -9823,6 +9839,7 @@ if ($('market-cfg-probe-btn')) {
   bind('market-cfg-download-mode', renderMarketProbeResultsInDialog, 'change');
 }
 if ($('market-refresh-btn')) bind('market-refresh-btn', () => loadMarketCatalog({ refresh: true }));
+if ($('market-check-update-btn')) bind('market-check-update-btn', () => checkMarketUpdates());
 if ($('market-settings-btn')) bind('market-settings-btn', () => openMarketSettingsDialog());
 if ($('market-review-draft')) bind('market-review-draft', () => openOpkBatch());
 if ($('market-tasks-clear')) {
