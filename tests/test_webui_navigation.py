@@ -586,6 +586,7 @@ def test_market_pagination_is_centered_and_supports_first_last_select(browser, m
         OFFICIAL_URL: FakeResponse(200, index_raw(entries)),
     })
     driver = browser.driver
+    set_viewport(browser, 1440, 900)
     browser.click('[data-page="plugins"]')
     browser.click('#plugin-tab-market')
     browser.click('#market-nav-browse')
@@ -615,9 +616,11 @@ def test_market_pagination_is_centered_and_supports_first_last_select(browser, m
     ''')
     browser.wait.until(lambda _: driver.execute_script(
         "return document.querySelector('#market-pagination .market-page-input').value") == '2')
+    driver.execute_script('document.querySelector(arguments[0]).scrollIntoView({block: "center"})', '#market-pagination')
     browser.click('#market-pagination .market-pagination-side:first-child button:first-child')
     browser.wait.until(lambda _: driver.execute_script(
         "return document.querySelector('#market-pagination .market-page-input').value") == '1')
+    driver.execute_script('document.querySelector(arguments[0]).scrollIntoView({block: "center"})', '#market-pagination')
     browser.click('#market-pagination .market-pagination-side:last-child button:last-child')
     browser.wait.until(lambda _: driver.execute_script(
         "return document.querySelector('#market-pagination .market-page-input').value") == '2')

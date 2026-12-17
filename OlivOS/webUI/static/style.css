@@ -7388,6 +7388,7 @@ dialog a.button-link:focus-visible {
   align-items: center;
   gap: 10px;
   min-width: 0;
+  padding-inline: 72px;
 }
 .market-pagination:empty {
   display: none;
@@ -7956,6 +7957,7 @@ dialog a.button-link:focus-visible {
   }
   .market-pagination {
     gap: 6px;
+    padding-inline: 0;
   }
   .market-pagination-side {
     gap: 6px;
