@@ -107,7 +107,7 @@ def entry_raw(namespace=NAMESPACE, *, name='Market Fixture', version='1.0', svn=
         'links': {'repository': f'https://github.com/OlivOS-Team/{namespace}'},
         'detail_url': detail_url
         if detail_url is not None
-        else f'https://plugin.olivos.run/api/v1/feed/details/{namespace}.json',
+        else f'https://plugin.olivos.run/api/v1/feed/plugins/{namespace}.json',
         'latest': latest,
         'versions': versions or [latest],
     }
@@ -552,13 +552,13 @@ def test_catalog_merges_multiple_sources_by_priority_with_available_sources(host
 
     doc_a = index_raw(
         [entry_raw(asset=market_asset(raw_a, version='1.0', svn=1), version='1.0', svn=1,
-                   detail_url='https://a.example/details/MarketFixture.json',
+                   detail_url='https://a.example/plugins/MarketFixture.json',
                    trust_tier='community')],
         source_id='source-a', name='Source A',
     )
     doc_b = index_raw(
         [entry_raw(asset=market_asset(raw_b, version='2.0', svn=2), version='2.0', svn=2,
-                   detail_url='https://b.example/details/MarketFixture.json',
+                   detail_url='https://b.example/plugins/MarketFixture.json',
                    trust_tier='verified')],
         source_id='source-b', name='Source B',
     )
@@ -653,7 +653,7 @@ def test_mirrors_follow_source_priority_not_completion_order(host, manager, monk
 
 def test_detail_allows_only_cached_catalog_url(host, manager, monkeypatch):
     raw = zip_bytes(plugin_members())
-    detail_url = 'https://plugin.olivos.run/api/v1/feed/details/MarketFixture.json'
+    detail_url = 'https://plugin.olivos.run/api/v1/feed/plugins/MarketFixture.json'
     body = index_raw([entry_raw(asset=market_asset(raw))])
     detail = {
         'namespace': NAMESPACE,
@@ -701,12 +701,12 @@ def test_detail_and_install_source_lock_prevents_mixing_sources(host, manager, m
     ])
     doc_a = index_raw(
         [entry_raw(asset=market_asset(raw_a, version='1.0', svn=1), version='1.0', svn=1,
-                   detail_url='https://a.example/details/MarketFixture.json')],
+                   detail_url='https://a.example/plugins/MarketFixture.json')],
         source_id='source-a', name='Source A',
     )
     doc_b = index_raw(
         [entry_raw(asset=market_asset(raw_b, version='2.0', svn=2), version='2.0', svn=2,
-                   detail_url='https://b.example/details/MarketFixture.json')],
+                   detail_url='https://b.example/plugins/MarketFixture.json')],
         source_id='source-b', name='Source B',
     )
     install_fake_network(monkeypatch, {
