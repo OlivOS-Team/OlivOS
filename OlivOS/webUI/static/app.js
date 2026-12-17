@@ -8948,6 +8948,7 @@ function renderMarketHomeView() {
   const plugins = (cat.plugins || []).map((p) => resolveMarketPluginVariant(p));
   const officialCount = plugins.filter((p) => p.trust_tier === 'official').length;
   const verifiedCount = plugins.filter((p) => p.trust_tier === 'verified').length;
+  const communityCount = Math.max(0, plugins.length - officialCount - verifiedCount);
   let updatableCount = 0;
   let installedCount = 0;
   const categoryCounts = new Map();
@@ -8964,7 +8965,7 @@ function renderMarketHomeView() {
   statsGrid.replaceChildren();
   const statItems = [
     [String(plugins.length), t('market_stat_total_plugins')],
-    [String(officialCount + verifiedCount), t('market_stat_official_verified', { 0: officialCount, 1: verifiedCount })],
+    [String(officialCount + verifiedCount + communityCount), t('market_stat_official_verified', { 0: officialCount, 1: verifiedCount, 2: communityCount })],
     [`${installedCount} / ${updatableCount}`, t('market_stat_installed_updatable')],
     [formatMarketDate(cat.generated_at), t('market_index_generated_at')],
   ];
