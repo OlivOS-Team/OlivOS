@@ -2142,6 +2142,7 @@ class MarketManager:
 
         specs = [self._resolve_install_spec(item) for item in raw_items]
         created = []
+        new_tasks = []
         now_iso = utc_now_iso()
         with self.lock:
             if self.closed:
@@ -2157,6 +2158,19 @@ class MarketManager:
                     del self.tasks[task_id]
 
             for spec in specs:
+                existing_task = next(
+                    (
+                        task for task in self.tasks.values()
+                        if task['status'] in ('queued', 'downloading', 'staging')
+                        and task['namespace'] == spec['namespace']
+                        and task['tag'] == spec['tag']
+                        and task['source_id'] == spec['source_id']
+                    ),
+                    None,
+                )
+                if existing_task is not None:
+                    created.append(existing_task)
+                    continue
                 task_id = secrets.token_hex(16)
                 task = {
                     'task_id': task_id,
@@ -2188,9 +2202,10 @@ class MarketManager:
                 }
                 self.tasks[task_id] = task
                 created.append(task)
+                new_tasks.append(task)
 
             snapshots = [self._task_public_dict(task) for task in created]
-            for task in created:
+            for task in new_tasks:
                 self.executor.submit(self._run_download_task, task['task_id'])
         return {
             'ok': True,

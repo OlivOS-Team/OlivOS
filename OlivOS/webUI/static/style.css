@@ -7000,6 +7000,7 @@ dialog a.button-link:focus-visible {
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
   gap: 12px;
   min-width: 0;
+  margin: 16px 0;
 }
 .market-stat-card {
   display: flex;

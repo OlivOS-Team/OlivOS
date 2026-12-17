@@ -437,6 +437,19 @@ def _stage_stream(host, stream, filename, target, source='manual', market_meta=N
     item = {'upload_id': upload_id, 'summary': data, 'deadline': time.monotonic() + STAGE_TTL,
             'stamp': _stamp(path.lstat()), 'size': size, 'sha256': sha256_hex, 'validation_code': validation_code,
             'manifest': {key: manifest.get(key) for key in ('namespace', 'version', 'svn')}}
+    for existing in host.plugin_stage.items.values():
+        existing_summary = existing.get('summary') or {}
+        if (
+            existing.get('sha256') == sha256_hex
+            and existing_summary.get('filename') == filename
+            and existing_summary.get('target_dir') == target
+            and existing_summary.get('source') == source
+            and existing_summary.get('market_meta') == normalized_meta
+        ):
+            existing['deadline'] = time.monotonic() + STAGE_TTL
+            host.plugin_stage._cleanup(upload_id)
+            files, _ = _scan(host)
+            return _stage_summary(existing, files)
     host.plugin_stage.items[upload_id] = item
     files, _ = _scan(host)
     return _stage_summary(item, files)

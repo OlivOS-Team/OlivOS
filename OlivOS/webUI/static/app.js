@@ -8104,6 +8104,7 @@ async function runFrontendMarketDownload(spec) {
   };
   state.market.tasks.set(taskId, task);
   renderMarketTasksPanel();
+  revealMarketTasksPanel();
 
   if (
     Date.now() >= state.market.frontendProbeExpiresAt &&
@@ -8317,19 +8318,51 @@ async function runBackendMarketDownload(specs) {
     mergeMarketTaskSnapshot(task, undefined, spec);
   }
   renderMarketTasksPanel();
+  revealMarketTasksPanel();
   return res;
+}
+
+function revealMarketTasksPanel() {
+  const panel = $('market-tasks-panel');
+  if (!panel || panel.hidden) return;
+  const rect = panel.getBoundingClientRect();
+  if (rect.top < 0 || rect.bottom > window.innerHeight) {
+    panel.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
 }
 
 async function executeMarketInstallSpecs(specs, { forceMode = null } = {}) {
   if (!specs.length) return;
+  const seen = new Set();
+  const pending = [];
+  const existing = [];
+  for (const spec of specs) {
+    const key = `${spec.namespace}:${spec.tag}:${spec.sha256}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const staged = [...state.opk.uploads.values()].find((u) =>
+      u.summary?.namespace === spec.namespace && u.summary?.sha256 === spec.sha256);
+    if (staged) {
+      existing.push(staged.summary);
+      continue;
+    }
+    const active = [...state.market.tasks.values()].find((t) =>
+      !marketTaskFinished(t) && t.namespace === spec.namespace && t.tag === spec.tag);
+    if (active) continue;
+    pending.push(spec);
+  }
+  if (!pending.length) {
+    if (existing.length) await openOpkBatch();
+    return;
+  }
   const mode = forceMode || currentMarketDownloadMode();
   if (mode === 'backend') {
-    await runBackendMarketDownload(specs);
+    await runBackendMarketDownload(pending);
     return;
   }
   const market = state.market;
-  const results = [];
-  for (const spec of specs) {
+  const results = [...existing];
+  for (const spec of pending) {
     const staged = await runFrontendMarketDownload(spec);
     if (market !== state.market) return;
     if (staged) results.push(staged);

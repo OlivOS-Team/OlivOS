@@ -532,6 +532,7 @@ def test_market_mobile_layout_across_themes(browser, monkeypatch):
                 const input = document.querySelector('#market-hero-search');
                 const button = form.querySelector('button[type="submit"]');
                 const actions = document.querySelector('#market-view-home .market-section-actions');
+                const stats = document.querySelector('#market-stats-grid');
                 const fr = form.getBoundingClientRect();
                 const br = button.getBoundingClientRect();
                 const ir = input.getBoundingClientRect();
@@ -542,6 +543,7 @@ def test_market_mobile_layout_across_themes(browser, monkeypatch):
                   btnAtRight: fr.right - br.right <= 18,
                   btnBelowInput: br.top >= ir.bottom - 1,
                   actionsPadding: getComputedStyle(actions).paddingRight,
+                  statsMargin: getComputedStyle(stats).marginTop,
                   overlapTop: Boolean(tr && !(ar.right < tr.left || ar.left > tr.right ||
                     ar.bottom < tr.top || ar.top > tr.bottom)),
                   overflow: document.documentElement.scrollWidth - window.innerWidth,
@@ -549,6 +551,7 @@ def test_market_mobile_layout_across_themes(browser, monkeypatch):
             ''')
             assert metrics['btnAtRight'] and metrics['btnBelowInput'], (theme, metrics)
             assert metrics['actionsPadding'] == '52px', (theme, metrics)
+            assert metrics['statsMargin'] == '16px', (theme, metrics)
             assert not metrics['overlapTop'], (theme, metrics)
             assert metrics['overflow'] <= 1, (theme, metrics)
     finally:

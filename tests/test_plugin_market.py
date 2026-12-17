@@ -1293,6 +1293,16 @@ def test_market_meta_requires_sha256_for_market_uploads(client):
     assert manual.status_code == 200
 
 
+def test_repeated_market_stage_reuses_upload_id(client):
+    raw = zip_bytes(plugin_members())
+    meta = build_market_meta(raw)
+    first = stage_market_opk(client, raw, meta)
+    second = stage_market_opk(client, raw, meta)
+    assert first.status_code == 200 and second.status_code == 200
+    assert second.json['upload_id'] == first.json['upload_id']
+    assert len(inventory(client)['staged']) == 1
+
+
 def test_market_validate_checks_sha256_and_detects_mismatch(client, host):
     raw = zip_bytes(plugin_members())
     meta = build_market_meta(raw)
@@ -2278,3 +2288,5 @@ def test_frontend_dependency_links_and_persistent_source_preferences_are_wired()
     assert '.market-dep-link' in css
     assert "flex-basis: 100%;" in css
     assert "margin-left: auto;" in css
+    assert 'revealMarketTasksPanel' in app
+    assert '.market-stats-grid' in css and 'margin: 16px 0;' in css
