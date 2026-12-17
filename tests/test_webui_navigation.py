@@ -533,6 +533,23 @@ def test_market_mobile_layout_across_themes(browser, monkeypatch):
                 const button = form.querySelector('button[type="submit"]');
                 const actions = document.querySelector('#market-view-home .market-section-actions');
                 const stats = document.querySelector('#market-stats-grid');
+                const probe = document.createElement('span');
+                probe.style.color = 'var(--toast-warning)';
+                document.body.append(probe);
+                const warningColor = getComputedStyle(probe).color;
+                probe.remove();
+                const fileReload = document.getElementById('plugin-files-pending');
+                const marketBanner = document.getElementById('market-alert-banner');
+                const fileHidden = fileReload.hidden;
+                const bannerHidden = marketBanner.hidden;
+                fileReload.hidden = false;
+                marketBanner.hidden = false;
+                marketBanner.classList.add('market-reload-callout');
+                const fileReloadBorder = getComputedStyle(fileReload).borderLeftColor;
+                const marketReloadBorder = getComputedStyle(marketBanner).borderLeftColor;
+                fileReload.hidden = fileHidden;
+                marketBanner.hidden = bannerHidden;
+                marketBanner.classList.remove('market-reload-callout');
                 const fr = form.getBoundingClientRect();
                 const br = button.getBoundingClientRect();
                 const ir = input.getBoundingClientRect();
@@ -544,6 +561,8 @@ def test_market_mobile_layout_across_themes(browser, monkeypatch):
                   btnBelowInput: br.top >= ir.bottom - 1,
                   actionsPadding: getComputedStyle(actions).paddingRight,
                   statsMargin: getComputedStyle(stats).marginTop,
+                  reloadYellow: fileReloadBorder === warningColor && marketReloadBorder === warningColor,
+                  reloadBorders: [fileReloadBorder, marketReloadBorder, warningColor],
                   overlapTop: Boolean(tr && !(ar.right < tr.left || ar.left > tr.right ||
                     ar.bottom < tr.top || ar.top > tr.bottom)),
                   overflow: document.documentElement.scrollWidth - window.innerWidth,
@@ -552,6 +571,7 @@ def test_market_mobile_layout_across_themes(browser, monkeypatch):
             assert metrics['btnAtRight'] and metrics['btnBelowInput'], (theme, metrics)
             assert metrics['actionsPadding'] == '52px', (theme, metrics)
             assert metrics['statsMargin'] == '16px', (theme, metrics)
+            assert metrics['reloadYellow'], (theme, metrics)
             assert not metrics['overlapTop'], (theme, metrics)
             assert metrics['overflow'] <= 1, (theme, metrics)
     finally:

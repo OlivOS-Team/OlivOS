@@ -4058,6 +4058,18 @@ body.account-dragging-active {
   gap: 10px;
   border-inline-start: 4px solid var(--danger);
 }
+:root[data-theme-id] .opk-callout.reload-callout,
+:root[data-theme-id] .opk-callout.opk-pending,
+:root[data-theme-id] .opk-callout.market-reload-callout {
+  border-color: color-mix(in srgb, var(--toast-warning) 55%, var(--line));
+  border-inline-start-color: var(--toast-warning);
+  background: color-mix(in srgb, var(--toast-warning) 14%, var(--panel));
+}
+:root[data-theme-id] .opk-callout.reload-callout :is(h2, strong),
+:root[data-theme-id] .opk-callout.opk-pending :is(h2, strong),
+:root[data-theme-id] .opk-callout.market-reload-callout :is(h2, strong) {
+  color: color-mix(in srgb, var(--toast-warning) 65%, var(--text));
+}
 .opk-callout h2,
 .opk-management h2 {
   margin: 0 0 8px;

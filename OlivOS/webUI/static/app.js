@@ -8371,7 +8371,8 @@ async function executeMarketInstallSpecs(specs, { forceMode = null } = {}) {
     if (staged) results.push(staged);
   }
   if (results.length) {
-    notify(t('market_download_complete_pending_review'), { kind: 'success' });
+    const names = [...new Set(results.map((item) => item.name || item.namespace).filter(Boolean))].join('、');
+    notify(t('market_download_complete_pending_review', { 0: names }), { kind: 'success' });
     renderMarketPage();
   }
 }
@@ -8512,7 +8513,8 @@ async function handleMarketTaskEvent(item) {
     // 历史事件中的摘要可能已过期、已提交或已被丢弃，以当前暂存清单为准。
     if (item.upload_id) await loadOpkFiles();
     renderMarketTasksPanel();
-    notify(t('market_download_complete_pending_review'), { kind: 'success' });
+    const completedName = existing.name || item.name || item.namespace || existing.namespace || '';
+    notify(t('market_download_complete_pending_review', { 0: completedName }), { kind: 'success' });
     if (state.page === 'plugins') renderMarketPage();
     return;
   }
@@ -8834,7 +8836,9 @@ function renderMarketAlertBanner() {
   if (!banner) return;
   banner.replaceChildren();
   const messages = [];
-  if (state.opk.inventory?.reload_required ?? state.market.runtime?.reload_required) {
+  const reloadRequired = Boolean(state.opk.inventory?.reload_required ?? state.market.runtime?.reload_required);
+  banner.classList.toggle('market-reload-callout', reloadRequired);
+  if (reloadRequired) {
     const row = element('div', null, { class: 'market-alert-row' });
     row.append(
       element('strong', 'plugin_files_changed_reload_plugins_to_apply'),
