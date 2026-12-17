@@ -8110,7 +8110,6 @@ async function runFrontendMarketDownload(spec) {
   state.market.tasks.set(taskId, task);
   if (state.page === 'plugins') renderMarketPage();
   else renderMarketTasksPanel();
-  revealMarketTasksPanel();
 
   if (
     Date.now() >= state.market.frontendProbeExpiresAt &&
@@ -8326,17 +8325,13 @@ async function runBackendMarketDownload(specs) {
   }
   renderMarketTasksPanel();
   if (state.page === 'plugins') renderMarketPage();
-  revealMarketTasksPanel();
   return res;
 }
 
-function revealMarketTasksPanel() {
-  const panel = $('market-tasks-panel');
-  if (!panel || panel.hidden) return;
-  const rect = panel.getBoundingClientRect();
-  if (rect.top < 0 || rect.bottom > window.innerHeight) {
-    panel.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  }
+function scrollToMarketPendingChanges() {
+  const target = $('market-workbench');
+  if (!target) return;
+  target.scrollIntoView({ block: 'start', behavior: 'smooth' });
 }
 
 async function executeMarketInstallSpecs(specs, { forceMode = null } = {}) {
@@ -8360,7 +8355,7 @@ async function executeMarketInstallSpecs(specs, { forceMode = null } = {}) {
     pending.push(spec);
   }
   if (!pending.length) {
-    if (existing.length) await openOpkBatch();
+    if (existing.length) scrollToMarketPendingChanges();
     return;
   }
   const mode = forceMode || currentMarketDownloadMode();
@@ -8740,7 +8735,7 @@ function renderMarketPluginCard(plugin) {
     downloadingBtn.disabled = true;
     actions.append(downloadingBtn);
   } else if (localState.stagedItem) {
-    actions.append(button('market_in_draft_review', () => openOpkBatch(), 'primary'));
+    actions.append(button('market_in_draft_review', () => scrollToMarketPendingChanges(), 'primary'));
   } else if (localState.isUpdatable) {
     actions.append(button('market_action_update', () => installMarketPluginVersion(plugin), 'primary'));
   } else if (localState.isInstalled) {
@@ -8911,7 +8906,7 @@ function renderMarketTasksPanel() {
       const doneRow = element('div', null, { class: 'market-task-actions' });
       doneRow.append(
         element('span', 'market_task_staged_ready', { class: 'hint' }),
-        button('market_in_draft_review', () => openOpkBatch(), 'primary'),
+        button('market_in_draft_review', () => scrollToMarketPendingChanges(), 'primary'),
       );
       row.append(doneRow);
     } else {
@@ -9404,7 +9399,7 @@ function renderMarketDetailView() {
       downloadingBtn.disabled = true;
       actionBar.append(downloadingBtn);
     } else if (localState.stagedItem) {
-      actionBar.append(button('market_in_draft_review', () => openOpkBatch(), 'primary'));
+      actionBar.append(button('market_in_draft_review', () => scrollToMarketPendingChanges(), 'primary'));
     } else if (localState.isUpdatable) {
       actionBar.append(button('market_action_update', () => installMarketPluginVersion(plugin, latest), 'primary'));
     } else if (localState.isInstalled) {

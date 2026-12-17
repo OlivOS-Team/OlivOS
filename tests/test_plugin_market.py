@@ -2288,5 +2288,7 @@ def test_frontend_dependency_links_and_persistent_source_preferences_are_wired()
     assert '.market-dep-link' in css
     assert "flex-basis: 100%;" in css
     assert "margin-left: auto;" in css
-    assert 'revealMarketTasksPanel' in app
+    assert 'scrollToMarketPendingChanges' in app
+    assert 'revealMarketTasksPanel' not in app
+    assert "button('market_in_draft_review', () => scrollToMarketPendingChanges()" in app
     assert '.market-stats-grid' in css and 'margin: 16px 0;' in css
