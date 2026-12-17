@@ -2496,6 +2496,7 @@ _get_message_attachments = _message._get_message_attachments
 _append_qq_message_attachments = _message._append_qq_message_attachments
 _get_qq_message_type = _message._get_qq_message_type
 _get_qq_attachment_message_segment = _message._get_qq_attachment_message_segment
+_get_qq_forward_segment = _message._get_qq_forward_segment
 _get_qq_forward_element_content = _message._get_qq_forward_element_content
 _get_qq_forward_node = _message._get_qq_forward_node
 _get_qq_forward_nodes_from_elements = _message._get_qq_forward_nodes_from_elements
