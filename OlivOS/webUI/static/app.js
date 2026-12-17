@@ -8510,15 +8510,9 @@ async function handleMarketTaskEvent(item) {
       stage_summary: summary,
     });
     // 历史事件中的摘要可能已过期、已提交或已被丢弃，以当前暂存清单为准。
-    let stagedPresent = false;
-    if (item.upload_id) {
-      await loadOpkFiles();
-      stagedPresent = state.opk.uploads.has(item.upload_id);
-    }
+    if (item.upload_id) await loadOpkFiles();
     renderMarketTasksPanel();
-    if (stagedPresent) {
-      notify(t('market_download_complete_pending_review'), { kind: 'success' });
-    }
+    notify(t('market_download_complete_pending_review'), { kind: 'success' });
     if (state.page === 'plugins') renderMarketPage();
     return;
   }
