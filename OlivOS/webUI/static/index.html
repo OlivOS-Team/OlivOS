@@ -1582,6 +1582,10 @@
                 <span data-i18n="market_default_target_dir">默认上传目录</span>
                 <select id="market-cfg-target-dir"></select>
               </label>
+              <label>
+                <span data-i18n="market_frontend_timeout">前端网络超时（秒）</span>
+                <input id="market-cfg-frontend-timeout" type="number" min="1" max="300" step="any" />
+              </label>
               <label class="check">
                 <input id="market-cfg-prerelease" type="checkbox" />
                 <span data-i18n="market_allow_prerelease">默认展示测试版渠道</span>
@@ -1591,6 +1595,8 @@
                 <span data-i18n="market_auto_suggest_fallback">下载失败时提示切换前后端模式</span>
               </label>
             </div>
+            <p class="hint" data-i18n="market_download_mode_hint">前端下载模式下，市场源目录、插件详情与组合包详情由浏览器直接请求，需要源站允许跨域访问（CORS）；后端下载模式下，所有市场网络请求由 OlivOS 后端发出，使用下方“后端下载网络与代理”设置。</p>
+            <p class="hint" data-i18n="market_frontend_timeout_hint">前端下载模式下，市场目录、插件详情和组合包详情由浏览器直接请求，使用此超时；仅前端模式生效。</p>
           </section>
 
           <section class="market-settings-section" aria-labelledby="market-settings-mirror-title">

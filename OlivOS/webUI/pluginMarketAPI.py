@@ -41,7 +41,13 @@ MARKET_CONFIG_PATH = 'conf/plugin_market.json'
 MARKET_DOWNLOAD_DIR = 'plugin/tmp/webui-market-dl'
 OFFICIAL_SOURCE_ID = 'olivos-official'
 OFFICIAL_SOURCE_URL = 'https://plugin.olivos.run/api/v1/feed/index.html'
-OFFICIAL_FALLBACK_URL = 'https://olivos-team.github.io/OlivOSPluginHub/api/v1/feed/index.html'
+OFFICIAL_FALLBACK_URLS = [
+    'https://cdn.jsdelivr.net/gh/OlivOS-Team/OlivOSPluginHub@market-index-jsdelivr/api/v1/feed/index.html',
+    'https://raw.githubusercontent.com/OlivOS-Team/OlivOSPluginHub/market-index/api/v1/feed/index.html',
+]
+# Backward-compatible alias; new code should use OFFICIAL_FALLBACK_URLS.
+OFFICIAL_FALLBACK_URL = OFFICIAL_FALLBACK_URLS[0]
+LEGACY_OFFICIAL_FALLBACK_URL = 'https://olivos-team.github.io/OlivOSPluginHub/api/v1/feed/index.html'
 PROVIDER_SOURCE_ID = 'provider-override'
 ENV_DOWNLOAD_MODE = 'OLIVOS_MARKET_DOWNLOAD_MODE'
 ENV_PROVIDER_SOURCE_URL = 'OLIVOS_MARKET_PROVIDER_SOURCE_URL'
@@ -87,11 +93,12 @@ BUILTIN_OFFICIAL_SOURCE = {
     'id': OFFICIAL_SOURCE_ID,
     'name': 'OlivOS 官方插件源',
     'url': OFFICIAL_SOURCE_URL,
-    'fallback_urls': [OFFICIAL_FALLBACK_URL],
+    'fallback_urls': list(OFFICIAL_FALLBACK_URLS),
     'builtin': True,
     'enabled': True,
     'priority': 10,
     'allow_private_network': False,
+    'allow_proxy_rewrite': True,
 }
 
 BUILTIN_MIRRORS_DOC = {
@@ -161,6 +168,9 @@ DEFAULT_MARKET_CONFIG = {
     'backend_network': {
         'proxy_mode': 'system',
         'custom_proxy': '',
+        'timeout_seconds': 30,
+    },
+    'frontend_network': {
         'timeout_seconds': 30,
     },
 }
@@ -1051,14 +1061,32 @@ def validate_and_normalize_market_config(raw, *, restore_missing_builtin=False):
             cleaned_fb = validate_https_url(fb)
             if cleaned_fb != url and cleaned_fb not in fallbacks:
                 fallbacks.append(cleaned_fb)
+        is_official = source_id == OFFICIAL_SOURCE_ID
+        if is_official:
+            if not fallbacks or fallbacks == [LEGACY_OFFICIAL_FALLBACK_URL]:
+                fallbacks = [fb for fb in OFFICIAL_FALLBACK_URLS if fb != url]
+            elif LEGACY_OFFICIAL_FALLBACK_URL in fallbacks:
+                migrated = []
+                for fb in fallbacks:
+                    if fb == LEGACY_OFFICIAL_FALLBACK_URL:
+                        for default_fb in OFFICIAL_FALLBACK_URLS:
+                            if default_fb != url and default_fb not in migrated:
+                                migrated.append(default_fb)
+                    elif fb not in migrated:
+                        migrated.append(fb)
+                fallbacks = migrated[:10]
         enabled = item.get('enabled', True)
         allow_private = item.get('allow_private_network', False)
-        if not isinstance(enabled, bool) or not isinstance(allow_private, bool):
+        allow_proxy = item.get('allow_proxy_rewrite', is_official)
+        if (
+            not isinstance(enabled, bool)
+            or not isinstance(allow_private, bool)
+            or not isinstance(allow_proxy, bool)
+        ):
             raise MarketError(L10NAPI.t('Source enabled and allow_private_network must be booleans'))
         priority = item.get('priority', 100)
         if type(priority) is not int or not -10000 <= priority <= 100000:
             raise MarketError(L10NAPI.t('Source priority must be an integer'))
-        is_official = source_id == OFFICIAL_SOURCE_ID
         if is_official:
             has_official = True
         sources.append({
@@ -1070,6 +1098,7 @@ def validate_and_normalize_market_config(raw, *, restore_missing_builtin=False):
             'enabled': enabled,
             'priority': priority,
             'allow_private_network': allow_private,
+            'allow_proxy_rewrite': allow_proxy,
         })
 
     if not has_official:
@@ -1128,6 +1157,17 @@ def validate_and_normalize_market_config(raw, *, restore_missing_builtin=False):
     ):
         raise MarketError(L10NAPI.t('backend_network.timeout_seconds must be between 1 and 300'))
 
+    frontend_net_raw = raw.get('frontend_network', {})
+    if not isinstance(frontend_net_raw, dict):
+        raise MarketError(L10NAPI.t('frontend_network must be an object'))
+    frontend_timeout_seconds = frontend_net_raw.get('timeout_seconds', 30)
+    if (
+        isinstance(frontend_timeout_seconds, bool)
+        or not isinstance(frontend_timeout_seconds, (int, float))
+        or not 1 <= frontend_timeout_seconds <= 300
+    ):
+        raise MarketError(L10NAPI.t('frontend_network.timeout_seconds must be between 1 and 300'))
+
     return {
         'schema_version': 1,
         'download_mode': download_mode,
@@ -1145,6 +1185,12 @@ def validate_and_normalize_market_config(raw, *, restore_missing_builtin=False):
             'proxy_mode': proxy_mode,
             'custom_proxy': custom_proxy,
             'timeout_seconds': int(timeout_seconds) if float(timeout_seconds).is_integer() else float(timeout_seconds),
+        },
+        'frontend_network': {
+            'timeout_seconds': (
+                int(frontend_timeout_seconds)
+                if float(frontend_timeout_seconds).is_integer() else float(frontend_timeout_seconds)
+            ),
         },
     }
 
@@ -1221,6 +1267,7 @@ def apply_market_env_overrides(document):
                     'enabled': True,
                     'priority': 0,
                     'allow_private_network': False,
+                    'allow_proxy_rewrite': False,
                 },
                 *effective['sources'],
             ]
@@ -1299,6 +1346,208 @@ def merge_mirrors_list(mirrors_doc, custom_mirrors):
         if isinstance(item, dict) and isinstance(item.get('id'), str):
             by_id[item['id']] = copy.deepcopy(item)
     return list(by_id.values())
+
+
+def _source_urls(source):
+    return [source['url'], *(source.get('fallback_urls') or [])]
+
+
+def _source_configured_origins(source):
+    return {origin_of(url) for url in _source_urls(source) if origin_of(url)}
+
+
+def normalize_mirrors_doc(raw):
+    """校验并归一化 mirrors.json 文档，供后端抓取与前端 ingest 共用。"""
+    if not isinstance(raw, dict) or raw.get('schema_version') != 1 or not isinstance(raw.get('mirrors'), list):
+        return None
+    mirrors = []
+    for item in raw['mirrors']:
+        try:
+            mirrors.append(_validate_mirror_entry(item))
+        except MarketError:
+            continue
+    if not mirrors:
+        return None
+    probe = raw.get('probe') if isinstance(raw.get('probe'), dict) else BUILTIN_MIRRORS_DOC['probe']
+    expected = probe.get('expected_sha256', '').lower() if isinstance(probe.get('expected_sha256'), str) else ''
+    return {
+        'schema_version': 1,
+        'updated_at': raw.get('updated_at') if isinstance(raw.get('updated_at'), str) else '',
+        'probe': {
+            'github_raw_target': (
+                _safe_https_or_empty(probe.get('github_raw_target'))
+                or BUILTIN_MIRRORS_DOC['probe']['github_raw_target']
+            ),
+            'github_release_target': (
+                _safe_https_or_empty(probe.get('github_release_target'))
+                or BUILTIN_MIRRORS_DOC['probe']['github_release_target']
+            ),
+            'expected_sha256': (
+                expected if SHA256_RE.fullmatch(expected)
+                else BUILTIN_MIRRORS_DOC['probe']['expected_sha256']
+            ),
+            'max_bytes': (
+                probe['max_bytes']
+                if type(probe.get('max_bytes')) is int and 64 <= probe['max_bytes'] <= 65536
+                else 4096
+            ),
+            'timeout_ms': (
+                probe['timeout_ms']
+                if type(probe.get('timeout_ms')) is int and 500 <= probe['timeout_ms'] <= 30000
+                else 4000
+            ),
+        },
+        'mirrors': mirrors,
+    }
+
+
+def _is_proxy_candidate_url(origin_url, source, candidate_url, effective, mirrors_doc=None):
+    if candidate_url == origin_url:
+        return True
+    if not source.get('allow_proxy_rewrite'):
+        return False
+    mirror_cfg = effective.get('mirror') or {}
+    if (mirror_cfg.get('strategy') or 'auto') == 'direct':
+        return False
+    origin_host = (urlsplit(origin_url).hostname or '').lower()
+    doc = mirrors_doc or BUILTIN_MIRRORS_DOC
+    for mirror in merge_mirrors_list(doc, mirror_cfg.get('custom_mirrors')):
+        if not mirror.get('enabled', True):
+            continue
+        applies_to = [h.lower() for h in mirror.get('applies_to', [])]
+        if origin_host not in applies_to:
+            continue
+        if mirror.get('type') == 'direct':
+            continue
+        if rewrite_url_with_mirror(origin_url, mirror) == candidate_url:
+            return True
+    return False
+
+
+def _build_source_entry(
+    source,
+    raw_index,
+    *,
+    origin_url='',
+    candidate_url='',
+    final_url='',
+    mirrors_doc=None,
+    previous_entry=None,
+    etag='',
+    last_modified='',
+    mirror_id='',
+    trusted_final_origin=False,
+    index=None,
+):
+    source_id = source['id']
+    allow_private = bool(source.get('allow_private_network', False))
+    base_url = origin_url or candidate_url or source['url']
+    candidate_url = candidate_url or base_url
+    final_url = final_url or candidate_url
+    if index is None:
+        index = normalize_market_index(raw_index, fallback_source_id=source_id, fallback_name=source['name'])
+    configured_origins = _source_configured_origins(source)
+    allowed_origins = set(configured_origins)
+    origin = origin_of(base_url)
+    if origin:
+        allowed_origins.add(origin)
+    if candidate_url == base_url:
+        final_origin = origin_of(final_url)
+        if final_origin and (trusted_final_origin or final_origin in configured_origins):
+            allowed_origins.add(final_origin)
+
+    detail_urls = {}
+    plugins_by_ns = {}
+    for plugin in index['plugins']:
+        plugins_by_ns[plugin['namespace']] = plugin
+        d_url = plugin.get('detail_url', '')
+        if d_url and origin_of(d_url) in allowed_origins:
+            detail_urls[plugin['namespace']] = d_url
+
+    bundle_detail_urls = {}
+    bundles_by_id = {}
+    for bundle in index.get('bundles') or []:
+        bundles_by_id[bundle['bundle_id']] = bundle
+        b_url = bundle.get('detail_url', '')
+        if b_url and origin_of(b_url) in allowed_origins:
+            bundle_detail_urls[bundle['bundle_id']] = b_url
+
+    if (
+        mirrors_doc is None
+        and previous_entry
+        and index.get('mirrors_url')
+        and index['mirrors_url'] == (previous_entry.get('index') or {}).get('mirrors_url')
+    ):
+        mirrors_doc = previous_entry.get('mirrors_doc')
+
+    now_iso = utc_now_iso()
+    now_ts = time.time()
+    ttl = index.get('ttl_seconds', DEFAULT_TTL_SECONDS)
+    return {
+        'source_id': source_id,
+        'source_name': source['name'],
+        'priority': source['priority'],
+        'allow_private_network': allow_private,
+        'allow_proxy_rewrite': bool(source.get('allow_proxy_rewrite')),
+        'index': index,
+        'plugins_by_ns': plugins_by_ns,
+        'detail_urls': detail_urls,
+        'bundles_by_id': bundles_by_id,
+        'bundle_detail_urls': bundle_detail_urls,
+        'allowed_origins': allowed_origins,
+        'mirrors_doc': mirrors_doc,
+        'etag': etag or '',
+        'last_modified': last_modified or '',
+        'origin_url': base_url,
+        'candidate_url': candidate_url,
+        'mirror_id': mirror_id or '',
+        'fetched_at': now_iso,
+        'fetched_at_ts': now_ts,
+        'expires_at': time.monotonic() + ttl,
+        'stale': False,
+        'last_error': None,
+        'used_url': final_url,
+    }
+
+
+def _source_failure_entry(source, error, cached=None):
+    configured_origins = _source_configured_origins(source)
+    if cached and cached.get('index') is not None:
+        stale = cached.copy()
+        stale.update({
+            'source_name': source['name'],
+            'priority': source['priority'],
+            'allow_private_network': bool(source.get('allow_private_network', False)),
+            'allow_proxy_rewrite': bool(source.get('allow_proxy_rewrite')),
+            'stale': True,
+            'last_error': error,
+        })
+        return stale
+    return {
+        'source_id': source['id'],
+        'source_name': source['name'],
+        'priority': source['priority'],
+        'allow_private_network': bool(source.get('allow_private_network', False)),
+        'allow_proxy_rewrite': bool(source.get('allow_proxy_rewrite')),
+        'index': None,
+        'plugins_by_ns': {},
+        'detail_urls': {},
+        'bundles_by_id': {},
+        'bundle_detail_urls': {},
+        'allowed_origins': configured_origins,
+        'mirrors_doc': None,
+        'etag': '',
+        'last_modified': '',
+        'origin_url': '',
+        'candidate_url': '',
+        'mirror_id': '',
+        'fetched_at': '',
+        'fetched_at_ts': 0,
+        'expires_at': 0.0,
+        'stale': False,
+        'last_error': error,
+        'used_url': '',
+    }
 
 
 def assemble_download_candidates(
@@ -1505,206 +1754,238 @@ class MarketManager:
                 resp.close()
                 return None
             raw = json.loads(_read_bounded_bytes(resp, 1024 * 1024).decode('utf-8'))
-            if not isinstance(raw, dict) or raw.get('schema_version') != 1 or not isinstance(raw.get('mirrors'), list):
-                return None
-            mirrors = []
-            for item in raw['mirrors']:
-                try:
-                    mirrors.append(_validate_mirror_entry(item))
-                except MarketError:
-                    continue
-            if not mirrors:
-                return None
-            probe = raw.get('probe') if isinstance(raw.get('probe'), dict) else BUILTIN_MIRRORS_DOC['probe']
-            return {
-                'schema_version': 1,
-                'updated_at': raw.get('updated_at') if isinstance(raw.get('updated_at'), str) else '',
-                'probe': {
-                    'github_raw_target': (
-                        _safe_https_or_empty(probe.get('github_raw_target'))
-                        or BUILTIN_MIRRORS_DOC['probe']['github_raw_target']
-                    ),
-                    'github_release_target': (
-                        _safe_https_or_empty(probe.get('github_release_target'))
-                        or BUILTIN_MIRRORS_DOC['probe']['github_release_target']
-                    ),
-                    'expected_sha256': (
-                        probe.get('expected_sha256', '').lower()
-                        if isinstance(probe.get('expected_sha256'), str)
-                        and SHA256_RE.fullmatch(probe.get('expected_sha256', '').lower())
-                        else BUILTIN_MIRRORS_DOC['probe']['expected_sha256']
-                    ),
-                    'max_bytes': (
-                        probe['max_bytes']
-                        if type(probe.get('max_bytes')) is int and 64 <= probe['max_bytes'] <= 65536
-                        else 4096
-                    ),
-                    'timeout_ms': (
-                        probe['timeout_ms']
-                        if type(probe.get('timeout_ms')) is int and 500 <= probe['timeout_ms'] <= 30000
-                        else 4000
-                    ),
-                },
-                'mirrors': mirrors,
-            }
+            return normalize_mirrors_doc(raw)
         except Exception:
             return None
 
-    def _do_fetch_source(self, source, cached, network_conf):
+    def _active_probe_map(self):
+        with self.lock:
+            if time.monotonic() < self.probe_expires_at:
+                return copy.deepcopy(self.probe_cache)
+        return {}
+
+    def _source_candidates(self, origin_url, source, effective):
+        asset = {
+            'origin_url': origin_url,
+            'allow_proxy_rewrite': bool(source.get('allow_proxy_rewrite')),
+            'direct_urls': [],
+        }
+        return assemble_download_candidates(
+            asset,
+            mode='backend',
+            mirror_config=effective.get('mirror') or {},
+            mirrors_doc=self._mirrors_for_config(effective),
+            probe_results=self._active_probe_map(),
+            is_broken=self.is_node_broken,
+        )
+
+    def _trip_candidate(self, candidate):
+        if candidate.get('mirror_id') not in ('', 'direct'):
+            self.trip_node(candidate.get('breaker_key', ''))
+
+    def _clear_candidate(self, candidate):
+        if candidate.get('mirror_id') not in ('', 'direct'):
+            self.clear_node(candidate.get('breaker_key', ''))
+
+    def _detail_candidates(self, detail_url, entry, effective):
+        asset = {
+            'origin_url': detail_url,
+            'allow_proxy_rewrite': bool(entry.get('allow_proxy_rewrite')),
+            'direct_urls': [],
+        }
+        return assemble_download_candidates(
+            asset,
+            mode='backend',
+            mirror_config=effective.get('mirror') or {},
+            mirrors_doc=self._mirrors_for_config(effective),
+            probe_results=self._active_probe_map(),
+            is_broken=self.is_node_broken,
+        )
+
+    def _fetch_detail_json(self, session, detail_url, entry, effective, *, allow_private, timeout, kind):
+        candidates = self._detail_candidates(detail_url, entry, effective)
+        errors = []
+        last_kind = ''
+        format_message = (
+            L10NAPI.t('Market plugin detail format is invalid')
+            if kind == 'plugin'
+            else L10NAPI.t('Market bundle detail format is invalid')
+        )
+        allowed_origins = set(entry.get('allowed_origins') or ())
+
+        for candidate in candidates:
+            candidate_url = candidate['url']
+            request_origins = set(allowed_origins)
+            if candidate_url != detail_url:
+                candidate_origin = origin_of(candidate_url)
+                if candidate_origin:
+                    request_origins.add(candidate_origin)
+            try:
+                resp, _ = request_with_redirects(
+                    session,
+                    'GET',
+                    candidate_url,
+                    headers={'Accept': 'application/json'},
+                    timeout=timeout,
+                    allow_private_network=allow_private,
+                    allowed_origins=request_origins,
+                )
+            except requests.RequestException as exc:
+                errors.append(str(exc))
+                last_kind = 'network'
+                self._trip_candidate(candidate)
+                continue
+
+            if resp.status_code != 200:
+                code = resp.status_code
+                resp.close()
+                errors.append(f'HTTP {code}')
+                last_kind = 'http'
+                self._trip_candidate(candidate)
+                continue
+
+            try:
+                body = _read_bounded_bytes(resp, MAX_DETAIL_BYTES)
+            except requests.RequestException as exc:
+                errors.append(str(exc))
+                last_kind = 'network'
+                self._trip_candidate(candidate)
+                continue
+            except MarketError:
+                raise
+            try:
+                raw = json.loads(body.decode('utf-8'))
+            except (ValueError, UnicodeDecodeError):
+                raw = None
+            if not isinstance(raw, dict):
+                errors.append('invalid JSON')
+                last_kind = 'format'
+                self._trip_candidate(candidate)
+                continue
+            self._clear_candidate(candidate)
+            return raw
+
+        if last_kind == 'format' and errors and all(item == 'invalid JSON' for item in errors):
+            raise MarketUpstreamError(format_message)
+        joined = '; '.join(errors) if errors else L10NAPI.t('Market source request failed')
+        if kind == 'plugin':
+            raise MarketUpstreamError(L10NAPI.t('Failed to fetch plugin detail: {0}', joined))
+        raise MarketUpstreamError(L10NAPI.t('Failed to fetch bundle detail: {0}', joined))
+
+    def _do_fetch_source(self, source, cached, network_conf, effective=None):
         source_id = source['id']
         allow_private = bool(source.get('allow_private_network', False))
         timeout = network_conf.get('timeout_seconds', 30)
-        urls = [source['url'], *(source.get('fallback_urls') or [])]
-        configured_origins = {origin_of(u) for u in urls if origin_of(u)}
+        if effective is None:
+            _, effective, _, _, _ = self.get_effective_config()
+        urls = _source_urls(source)
+        configured_origins = _source_configured_origins(source)
         url_errors = []
+        seen_candidates = set()
 
         with create_http_session(network_conf) as session:
-            for candidate_url in urls:
-                cond_headers = {'Accept': 'application/json'}
-                if cached and cached.get('index') is not None and cached.get('candidate_url') == candidate_url:
-                    etag = cached.get('etag')
-                    last_mod = cached.get('last_modified')
-                    if etag:
-                        cond_headers['If-None-Match'] = etag
-                    if last_mod:
-                        cond_headers['If-Modified-Since'] = last_mod
-                try:
-                    resp, final_url = request_with_redirects(
-                        session,
-                        'GET',
-                        candidate_url,
-                        headers=cond_headers,
-                        timeout=timeout,
-                        allow_private_network=allow_private,
+            for origin_url in urls:
+                for candidate in self._source_candidates(origin_url, source, effective):
+                    candidate_url = candidate['url']
+                    mirror_id = candidate.get('mirror_id', '')
+                    if candidate_url in seen_candidates:
+                        continue
+                    seen_candidates.add(candidate_url)
+                    cond_headers = {'Accept': 'application/json'}
+                    if cached and cached.get('index') is not None and cached.get('candidate_url') == candidate_url:
+                        etag = cached.get('etag')
+                        last_mod = cached.get('last_modified')
+                        if etag:
+                            cond_headers['If-None-Match'] = etag
+                        if last_mod:
+                            cond_headers['If-Modified-Since'] = last_mod
+                    try:
+                        resp, final_url = request_with_redirects(
+                            session,
+                            'GET',
+                            candidate_url,
+                            headers=cond_headers,
+                            timeout=timeout,
+                            allow_private_network=allow_private,
+                        )
+                    except (MarketError, requests.RequestException) as exc:
+                        url_errors.append(f'{sanitize_url_host(candidate_url)}: {exc}')
+                        self._trip_candidate(candidate)
+                        continue
+
+                    if (resp.status_code == 304 and cached and cached.get('candidate_url') == candidate_url
+                            and cached.get('used_url') == final_url
+                            and (cached.get('etag') or cached.get('last_modified'))):
+                        resp.close()
+                        self._clear_candidate(candidate)
+                        now_iso = utc_now_iso()
+                        now_ts = time.time()
+                        ttl = cached['index'].get('ttl_seconds', DEFAULT_TTL_SECONDS)
+                        updated = cached.copy()
+                        updated.update(
+                            source_name=source['name'],
+                            priority=source['priority'],
+                            allow_private_network=allow_private,
+                            allow_proxy_rewrite=bool(source.get('allow_proxy_rewrite')),
+                            fetched_at=now_iso,
+                            fetched_at_ts=now_ts,
+                            expires_at=time.monotonic() + ttl,
+                            stale=False,
+                            last_error=None,
+                            used_url=final_url,
+                            mirror_id=mirror_id,
+                        )
+                        return updated
+
+                    if resp.status_code != 200:
+                        status_code = resp.status_code
+                        resp.close()
+                        url_errors.append(f'{sanitize_url_host(candidate_url)}: HTTP {status_code}')
+                        self._trip_candidate(candidate)
+                        continue
+
+                    etag = resp.headers.get('ETag', '').strip()
+                    last_modified = resp.headers.get('Last-Modified', '').strip()
+                    try:
+                        body = _read_bounded_bytes(resp, MAX_INDEX_BYTES)
+                        raw_json = json.loads(body.decode('utf-8'))
+                        index = normalize_market_index(
+                            raw_json, fallback_source_id=source_id, fallback_name=source['name']
+                        )
+                    except (ValueError, requests.RequestException) as exc:
+                        url_errors.append(f'{sanitize_url_host(candidate_url)}: {exc}')
+                        self._trip_candidate(candidate)
+                        continue
+
+                    mirrors_allowed = set(configured_origins)
+                    origin = origin_of(origin_url)
+                    if origin:
+                        mirrors_allowed.add(origin)
+                    mirrors_doc = None
+                    if index.get('mirrors_url') and origin_of(index['mirrors_url']) in mirrors_allowed:
+                        mirrors_doc = self._fetch_mirrors_doc(
+                            session, index['mirrors_url'], mirrors_allowed, allow_private, timeout
+                        )
+                    self._clear_candidate(candidate)
+                    return _build_source_entry(
+                        source,
+                        raw_json,
+                        origin_url=origin_url,
+                        candidate_url=candidate_url,
+                        final_url=final_url,
+                        mirrors_doc=mirrors_doc,
+                        previous_entry=cached,
+                        etag=etag,
+                        last_modified=last_modified,
+                        mirror_id=mirror_id,
+                        trusted_final_origin=candidate_url == origin_url,
+                        index=index,
                     )
-                except (MarketError, requests.RequestException) as exc:
-                    url_errors.append(f'{sanitize_url_host(candidate_url)}: {exc}')
-                    continue
-
-                if (resp.status_code == 304 and cached and cached.get('candidate_url') == candidate_url
-                        and cached.get('used_url') == final_url
-                        and (cached.get('etag') or cached.get('last_modified'))):
-                    resp.close()
-                    now_iso = utc_now_iso()
-                    now_ts = time.time()
-                    ttl = cached['index'].get('ttl_seconds', DEFAULT_TTL_SECONDS)
-                    updated = cached.copy()
-                    updated.update(
-                        fetched_at=now_iso,
-                        fetched_at_ts=now_ts,
-                        expires_at=time.monotonic() + ttl,
-                        stale=False,
-                        last_error=None,
-                        used_url=final_url,
-                        allow_private_network=allow_private,
-                    )
-                    return updated
-
-                if resp.status_code != 200:
-                    status_code = resp.status_code
-                    resp.close()
-                    url_errors.append(f'{sanitize_url_host(candidate_url)}: HTTP {status_code}')
-                    continue
-
-                etag = resp.headers.get('ETag', '').strip()
-                last_modified = resp.headers.get('Last-Modified', '').strip()
-                try:
-                    body = _read_bounded_bytes(resp, MAX_INDEX_BYTES)
-                    raw_json = json.loads(body.decode('utf-8'))
-                    index = normalize_market_index(raw_json, fallback_source_id=source_id, fallback_name=source['name'])
-                except (ValueError, requests.RequestException) as exc:
-                    url_errors.append(f'{sanitize_url_host(candidate_url)}: {exc}')
-                    continue
-
-                allowed_origins = set(configured_origins)
-                for extra_u in (candidate_url, final_url):
-                    orig = origin_of(extra_u)
-                    if orig:
-                        allowed_origins.add(orig)
-
-                detail_urls = {}
-                plugins_by_ns = {}
-                for plugin in index['plugins']:
-                    plugins_by_ns[plugin['namespace']] = plugin
-                    d_url = plugin.get('detail_url', '')
-                    if d_url and origin_of(d_url) in allowed_origins:
-                        detail_urls[plugin['namespace']] = d_url
-
-                bundle_detail_urls = {}
-                bundles_by_id = {}
-                for bundle in index.get('bundles') or []:
-                    bundles_by_id[bundle['bundle_id']] = bundle
-                    b_url = bundle.get('detail_url', '')
-                    if b_url and origin_of(b_url) in allowed_origins:
-                        bundle_detail_urls[bundle['bundle_id']] = b_url
-
-                mirrors_doc = None
-                if index.get('mirrors_url') and origin_of(index['mirrors_url']) in allowed_origins:
-                    mirrors_doc = self._fetch_mirrors_doc(
-                        session, index['mirrors_url'], allowed_origins, allow_private, timeout
-                    )
-                if mirrors_doc is None and cached and index['mirrors_url'] == (cached.get('index') or {}).get(
-                    'mirrors_url'
-                ):
-                    mirrors_doc = cached.get('mirrors_doc')
-
-                now_iso = utc_now_iso()
-                now_ts = time.time()
-                return {
-                    'source_id': source_id,
-                    'source_name': source['name'],
-                    'priority': source['priority'],
-                    'allow_private_network': allow_private,
-                    'index': index,
-                    'plugins_by_ns': plugins_by_ns,
-                    'detail_urls': detail_urls,
-                    'bundles_by_id': bundles_by_id,
-                    'bundle_detail_urls': bundle_detail_urls,
-                    'allowed_origins': allowed_origins,
-                    'mirrors_doc': mirrors_doc,
-                    'etag': etag,
-                    'candidate_url': candidate_url,
-                    'last_modified': last_modified,
-                    'fetched_at': now_iso,
-                    'fetched_at_ts': now_ts,
-                    'expires_at': time.monotonic() + index['ttl_seconds'],
-                    'stale': False,
-                    'last_error': None,
-                    'used_url': final_url,
-                }
 
         joined_error = '; '.join(url_errors) if url_errors else L10NAPI.t('Market source request failed')
-        if cached and cached.get('index') is not None:
-            stale_entry = cached.copy()
-            stale_entry.update(
-                source_name=source['name'],
-                priority=source['priority'],
-                allow_private_network=allow_private,
-                stale=True,
-                last_error=joined_error,
-            )
-            return stale_entry
-        return {
-            'source_id': source_id,
-            'source_name': source['name'],
-            'priority': source['priority'],
-            'allow_private_network': allow_private,
-            'index': None,
-            'plugins_by_ns': {},
-            'detail_urls': {},
-            'bundles_by_id': {},
-            'bundle_detail_urls': {},
-            'allowed_origins': configured_origins,
-            'mirrors_doc': None,
-            'fetched_at': '',
-            'fetched_at_ts': 0,
-            'expires_at': 0.0,
-            'stale': False,
-            'last_error': joined_error,
-            'used_url': '',
-        }
+        return _source_failure_entry(source, joined_error, cached=cached)
 
-    def fetch_source(self, source, *, refresh=False, network_conf=None):
+    def fetch_source(self, source, *, refresh=False, network_conf=None, effective=None):
         """对单个源执行带 TTL 与 single-flight 并发合并的索引获取。"""
         source_id = source['id']
         cond = self._source_condition(source_id)
@@ -1727,19 +2008,21 @@ class MarketManager:
                     cached.get('source_name') != source['name']
                     or cached.get('priority') != source['priority']
                     or cached.get('allow_private_network') != bool(source.get('allow_private_network', False))
+                    or cached.get('allow_proxy_rewrite', False) != bool(source.get('allow_proxy_rewrite'))
                 ):
                     cached = dict(
                         cached,
                         source_name=source['name'],
                         priority=source['priority'],
                         allow_private_network=bool(source.get('allow_private_network', False)),
+                        allow_proxy_rewrite=bool(source.get('allow_proxy_rewrite')),
                     )
                     self.source_caches[source_id] = cached
                 return cached
             self.inflight_sources.add(source_id)
 
         try:
-            updated = self._do_fetch_source(source, cached, network_conf or {})
+            updated = self._do_fetch_source(source, cached, network_conf or {}, effective=effective)
             updated['source_key'] = _source_key(source)
             with self.lock:
                 self.source_caches[source_id] = updated
@@ -1750,16 +2033,53 @@ class MarketManager:
                 self.inflight_sources.discard(source_id)
                 cond.notify_all()
 
-    def get_catalog(self, *, refresh=False):
-        _, effective, _, overrides, config_error = self.get_effective_config()
+    def _ordered_enabled_sources(self, effective):
         enabled_sources = [
             (index, src)
             for index, src in enumerate(effective['sources'])
             if src.get('enabled', True)
         ]
         enabled_sources.sort(key=lambda pair: (pair[1].get('priority', 100), pair[0]))
-        ordered_sources = [pair[1] for pair in enabled_sources]
+        return [pair[1] for pair in enabled_sources]
 
+    def _fresh_source_entry(self, source):
+        desired_name = source['name']
+        desired_priority = source['priority']
+        desired_private = bool(source.get('allow_private_network', False))
+        desired_proxy = bool(source.get('allow_proxy_rewrite'))
+        with self.lock:
+            entry = self.source_caches.get(source['id'])
+            if (
+                entry is not None
+                and entry.get('index') is not None
+                and entry.get('source_key') == _source_key(source)
+                and not entry.get('stale')
+                and time.monotonic() < entry.get('expires_at', 0.0)
+            ):
+                if (
+                    entry.get('source_name') != desired_name
+                    or entry.get('priority') != desired_priority
+                    or entry.get('allow_private_network') != desired_private
+                    or entry.get('allow_proxy_rewrite', False) != desired_proxy
+                ):
+                    entry = dict(
+                        entry,
+                        source_name=desired_name,
+                        priority=desired_priority,
+                        allow_private_network=desired_private,
+                        allow_proxy_rewrite=desired_proxy,
+                    )
+                    self.source_caches[source['id']] = entry
+                return entry
+        return None
+
+    def _store_source_entry(self, source, entry):
+        entry['source_key'] = _source_key(source)
+        with self.lock:
+            self.source_caches[source['id']] = entry
+            self.source_versions[source['id']] = self.source_versions.get(source['id'], 0) + 1
+
+    def _compose_catalog(self, effective, ordered_sources, entries, overrides, config_error):
         if not ordered_sources:
             return {
                 'ok': True,
@@ -1778,17 +2098,6 @@ class MarketManager:
                 'overrides': overrides,
                 'config_error': config_error,
             }
-
-        net_conf = effective.get('backend_network', {})
-        if len(ordered_sources) == 1:
-            entries = [self.fetch_source(ordered_sources[0], refresh=refresh, network_conf=net_conf)]
-        else:
-            with ThreadPoolExecutor(max_workers=min(4, len(ordered_sources))) as pool:
-                futures = [
-                    pool.submit(self.fetch_source, src, refresh=refresh, network_conf=net_conf)
-                    for src in ordered_sources
-                ]
-                entries = [future.result() for future in futures]
 
         any_usable = any(entry.get('index') is not None for entry in entries)
         errors = []
@@ -1907,6 +2216,180 @@ class MarketManager:
             'config_error': config_error,
         }
 
+    def get_catalog(self, *, refresh=False):
+        _, effective, _, overrides, config_error = self.get_effective_config()
+        ordered_sources = self._ordered_enabled_sources(effective)
+        if not ordered_sources:
+            return self._compose_catalog(effective, ordered_sources, [], overrides, config_error)
+
+        net_conf = effective.get('backend_network', {})
+        if len(ordered_sources) == 1:
+            entries = [
+                self.fetch_source(
+                    ordered_sources[0], refresh=refresh, network_conf=net_conf, effective=effective
+                )
+            ]
+        else:
+            with ThreadPoolExecutor(max_workers=min(4, len(ordered_sources))) as pool:
+                futures = [
+                    pool.submit(
+                        self.fetch_source,
+                        src,
+                        refresh=refresh,
+                        network_conf=net_conf,
+                        effective=effective,
+                    )
+                    for src in ordered_sources
+                ]
+                entries = [future.result() for future in futures]
+        return self._compose_catalog(effective, ordered_sources, entries, overrides, config_error)
+
+    def get_catalog_cache_state(self):
+        _, effective, _, overrides, config_error = self.get_effective_config()
+        ordered_sources = self._ordered_enabled_sources(effective)
+        sources = []
+        entries = []
+        needs_fetch = []
+        for src in ordered_sources:
+            descriptor = {
+                'id': src['id'],
+                'name': src['name'],
+                'url': src['url'],
+                'fallback_urls': list(src.get('fallback_urls') or []),
+                'priority': src['priority'],
+                'builtin': bool(src.get('builtin')),
+                'allow_proxy_rewrite': bool(src.get('allow_proxy_rewrite')),
+            }
+            if src.get('ephemeral'):
+                descriptor['ephemeral'] = True
+            sources.append(descriptor)
+            entry = self._fresh_source_entry(src)
+            if entry is None:
+                needs_fetch.append(src['id'])
+            else:
+                entries.append(entry)
+        fresh = not needs_fetch
+        catalog = (
+            self._compose_catalog(effective, ordered_sources, entries, overrides, config_error)
+            if fresh else None
+        )
+        return {
+            'ok': True,
+            'fresh': fresh,
+            'catalog': catalog,
+            'sources': sources,
+            'mirrors': self._effective_mirrors_payload(effective),
+            'needs_fetch': needs_fetch,
+        }
+
+    def ingest_catalog(self, payload):
+        if not isinstance(payload, dict):
+            raise MarketError(L10NAPI.t('Market ingest payload must be an object'))
+        raw_sources = payload.get('sources')
+        if not isinstance(raw_sources, list):
+            raise MarketError(L10NAPI.t('Market ingest sources must be a list'))
+        _, effective, _, overrides, config_error = self.get_effective_config()
+        ordered_sources = self._ordered_enabled_sources(effective)
+        enabled_by_id = {src['id']: src for src in ordered_sources}
+        mirrors_doc = self._mirrors_for_config(effective) or self.mirrors_doc
+        updated_ids = set()
+
+        for item in raw_sources[:200]:
+            if not isinstance(item, dict):
+                raise MarketError(L10NAPI.t('Market ingest source entry must be an object'))
+            source_id = item.get('source_id')
+            if not isinstance(source_id, str) or source_id not in enabled_by_id or source_id in updated_ids:
+                continue
+            updated_ids.add(source_id)
+            src = enabled_by_id[source_id]
+            with self.lock:
+                cached = self.source_caches.get(source_id)
+                if cached is not None and cached.get('source_key') != _source_key(src):
+                    cached = None
+            ok = item.get('ok')
+            if not isinstance(ok, bool):
+                raise MarketError(L10NAPI.t('Market ingest source ok must be a boolean'))
+            if not ok:
+                raw_error = item.get('error')
+                error_text = (
+                    raw_error.strip()[:1000]
+                    if isinstance(raw_error, str) and raw_error.strip()
+                    else L10NAPI.t('Market source request failed')
+                )
+                self._store_source_entry(src, _source_failure_entry(src, error_text, cached=cached))
+                continue
+
+            origin_url = item.get('origin_url')
+            if not isinstance(origin_url, str) or origin_url not in _source_urls(src):
+                raise MarketError(L10NAPI.t('Market source origin URL is not configured'))
+            candidate_url = item.get('candidate_url') or origin_url
+            if not isinstance(candidate_url, str):
+                raise MarketError(L10NAPI.t('Market source candidate URL is invalid'))
+            candidate_url = validate_https_url(candidate_url)
+            if not _is_proxy_candidate_url(origin_url, src, candidate_url, effective, mirrors_doc=mirrors_doc):
+                raise MarketSecurityError(L10NAPI.t('Market source candidate URL is outside the allowed mirror rules'))
+            final_url = item.get('final_url') or candidate_url
+            if not isinstance(final_url, str):
+                raise MarketError(L10NAPI.t('Market source final URL is invalid'))
+            final_url = validate_https_url(final_url)
+            mirror_id = item.get('mirror_id') if isinstance(item.get('mirror_id'), str) else ''
+
+            body = item.get('body')
+            try:
+                if not isinstance(body, dict):
+                    raise MarketUpstreamError(L10NAPI.t('Market feed format is invalid'))
+                encoded = json.dumps(body, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+                if len(encoded) > MAX_INDEX_BYTES:
+                    raise MarketError(L10NAPI.t('Market response exceeded the size limit'))
+                parsed_mirrors_doc = None
+                raw_mirrors = item.get('mirrors_doc')
+                if isinstance(raw_mirrors, dict) and raw_mirrors.get('ok', True):
+                    mirrors_body = raw_mirrors.get('body')
+                    if isinstance(mirrors_body, dict):
+                        mirrors_encoded = json.dumps(
+                            mirrors_body, ensure_ascii=False, separators=(',', ':')
+                        ).encode('utf-8')
+                        if len(mirrors_encoded) <= 1024 * 1024:
+                            mirrors_origins = set(_source_configured_origins(src))
+                            origin_origin = origin_of(origin_url)
+                            if origin_origin:
+                                mirrors_origins.add(origin_origin)
+                            mirrors_url = _safe_https_or_empty(body.get('mirrors_url'))
+                            if not mirrors_url or origin_of(mirrors_url) in mirrors_origins:
+                                parsed_mirrors_doc = normalize_mirrors_doc(mirrors_body)
+                entry = _build_source_entry(
+                    src,
+                    body,
+                    origin_url=origin_url,
+                    candidate_url=candidate_url,
+                    final_url=final_url,
+                    mirrors_doc=parsed_mirrors_doc,
+                    previous_entry=cached,
+                    mirror_id=mirror_id,
+                    trusted_final_origin=False,
+                )
+            except (ValueError, MarketError) as exc:
+                entry = _source_failure_entry(src, str(exc), cached=cached)
+            self._store_source_entry(src, entry)
+
+        entries = []
+        for src in ordered_sources:
+            entry = self.source_caches.get(src['id'])
+            if src['id'] in updated_ids and entry is not None and entry.get('source_key') == _source_key(src):
+                entries.append(entry)
+                continue
+            fresh = self._fresh_source_entry(src)
+            if fresh is not None:
+                entries.append(fresh)
+                continue
+            with self.lock:
+                cached = self.source_caches.get(src['id'])
+                if cached is not None and cached.get('source_key') != _source_key(src):
+                    cached = None
+            error_text = (cached or {}).get('last_error') or L10NAPI.t('Market source request failed')
+            entries.append(_source_failure_entry(src, error_text, cached=cached))
+        return self._compose_catalog(effective, ordered_sources, entries, overrides, config_error)
+
     def _mirrors_for_config(self, effective):
         # 按源优先级选择，不能由并发请求完成顺序决定。
         with self.lock:
@@ -1936,21 +2419,23 @@ class MarketManager:
             'tested_at': tested_at,
         }
 
-    def _resolve_cached_source_entry(self, namespace, source_id=None):
+    def _resolve_cached_source_entry(self, namespace, source_id=None, *, allow_fetch=True):
         _, effective, _, _, _ = self.get_effective_config()
         enabled_sources = [
             (idx, src) for idx, src in enumerate(effective['sources']) if src.get('enabled', True)
         ]
         enabled_sources.sort(key=lambda pair: (pair[1].get('priority', 100), pair[0]))
 
-        with self.lock:
-            needs_catalog = not source_id and any(
-                self.source_caches.get(src['id'], {}).get('source_key') != _source_key(src)
-                for _, src in enabled_sources
-            )
-        if needs_catalog:
-            self.get_catalog(refresh=False)
+        if allow_fetch:
+            with self.lock:
+                needs_catalog = not source_id and any(
+                    self.source_caches.get(src['id'], {}).get('source_key') != _source_key(src)
+                    for _, src in enabled_sources
+                )
+            if needs_catalog:
+                self.get_catalog(refresh=False)
 
+        catalog_incomplete = False
         with self.lock:
             if source_id:
                 src_cfg = next((src for _, src in enabled_sources if src['id'] == source_id), None)
@@ -1966,16 +2451,26 @@ class MarketManager:
                 entry = None
                 for _, candidate_src in enabled_sources:
                     cand_entry = self.source_caches.get(candidate_src['id'])
-                    if (cand_entry and cand_entry['source_key'] == _source_key(candidate_src)
-                            and namespace in cand_entry['plugins_by_ns']):
+                    if (
+                        cand_entry is None
+                        or cand_entry.get('index') is None
+                        or cand_entry.get('source_key') != _source_key(candidate_src)
+                    ):
+                        catalog_incomplete = True
+                        continue
+                    if namespace in cand_entry['plugins_by_ns']:
                         src_cfg = candidate_src
                         entry = cand_entry
                         break
 
-        if source_id and entry is None and src_cfg is not None:
+        if allow_fetch and source_id and entry is None and src_cfg is not None:
             entry = self.fetch_source(src_cfg, refresh=False, network_conf=effective.get('backend_network'))
 
         if entry is None or entry.get('index') is None:
+            if not allow_fetch and (source_id or catalog_incomplete):
+                raise MarketNotFoundError(
+                    L10NAPI.t('Market catalog is not cached; refresh the market catalog first')
+                )
             raise MarketNotFoundError(L10NAPI.t('Plugin {0} was not found in the market catalog', namespace))
         plugin = (entry.get('plugins_by_ns') or {}).get(namespace)
         if plugin is None:
@@ -2016,35 +2511,18 @@ class MarketManager:
             if src_cfg
             else bool(entry.get('allow_private_network'))
         )
-        allowed_origins = entry.get('allowed_origins')
         summary_with_source = dict(plugin, source_id=resolved_source_id, source_name=entry['source_name'])
 
         with create_http_session(net_conf) as session:
-            try:
-                resp, _ = request_with_redirects(
-                    session,
-                    'GET',
-                    detail_url,
-                    headers={'Accept': 'application/json'},
-                    timeout=net_conf.get('timeout_seconds', 30),
-                    allow_private_network=allow_private,
-                    allowed_origins=allowed_origins,
-                )
-            except requests.RequestException as exc:
-                raise MarketUpstreamError(L10NAPI.t('Failed to fetch plugin detail: {0}', str(exc))) from exc
-
-            if resp.status_code != 200:
-                code = resp.status_code
-                resp.close()
-                raise MarketUpstreamError(L10NAPI.t('Failed to fetch plugin detail: HTTP {0}', code))
-
-            try:
-                body = _read_bounded_bytes(resp, MAX_DETAIL_BYTES)
-                raw_detail = json.loads(body.decode('utf-8'))
-            except requests.RequestException as exc:
-                raise MarketUpstreamError(L10NAPI.t('Failed to fetch plugin detail: {0}', str(exc))) from exc
-            except (ValueError, UnicodeDecodeError) as exc:
-                raise MarketUpstreamError(L10NAPI.t('Market plugin detail format is invalid')) from exc
+            raw_detail = self._fetch_detail_json(
+                session,
+                detail_url,
+                entry,
+                effective,
+                allow_private=allow_private,
+                timeout=net_conf.get('timeout_seconds', 30),
+                kind='plugin',
+            )
 
         normalized = normalize_plugin_detail(raw_detail, summary_with_source)
         ttl = entry['index'].get('ttl_seconds', DEFAULT_TTL_SECONDS)
@@ -2056,20 +2534,95 @@ class MarketManager:
             }
         return normalized
 
-    def _resolve_cached_bundle_source_entry(self, bundle_id, source_id=None):
+    def _validate_ingested_detail_final_url(self, effective, entry, detail_url, payload):
+        candidate_url = payload.get('candidate_url')
+        if candidate_url not in (None, ''):
+            candidate_url = validate_https_url(candidate_url)
+            src_like = {'allow_proxy_rewrite': bool(entry.get('allow_proxy_rewrite'))}
+            if candidate_url != detail_url and not _is_proxy_candidate_url(
+                detail_url,
+                src_like,
+                candidate_url,
+                effective,
+                mirrors_doc=self._mirrors_for_config(effective),
+            ):
+                raise MarketSecurityError(L10NAPI.t('Market detail URL is outside the allowed source origin'))
+        else:
+            candidate_url = ''
+        final_url = payload.get('final_url')
+        if final_url in (None, ''):
+            final_url = detail_url
+        if not isinstance(final_url, str):
+            raise MarketError(L10NAPI.t('Market source final URL is invalid'))
+        final_url = validate_https_url(final_url)
+        allowed_origins = set(entry.get('allowed_origins') or ())
+        if origin_of(final_url) in allowed_origins:
+            return final_url
+        if candidate_url and final_url == candidate_url:
+            return final_url
+        src_like = {'allow_proxy_rewrite': bool(entry.get('allow_proxy_rewrite'))}
+        if _is_proxy_candidate_url(
+            detail_url,
+            src_like,
+            final_url,
+            effective,
+            mirrors_doc=self._mirrors_for_config(effective),
+        ):
+            return final_url
+        raise MarketSecurityError(L10NAPI.t('Market detail URL is outside the allowed source origin'))
+
+    def ingest_detail(self, payload):
+        if not isinstance(payload, dict):
+            raise MarketError(L10NAPI.t('Market ingest payload must be an object'))
+        namespace = payload.get('namespace')
+        if not isinstance(namespace, str) or not namespace.strip() or not NAMESPACE_RE.fullmatch(namespace.strip()):
+            raise MarketError(L10NAPI.t('Invalid plugin namespace'))
+        namespace = namespace.strip()
+        source_id = payload.get('source_id') or None
+        if source_id is not None and (not isinstance(source_id, str) or not SOURCE_ID_RE.fullmatch(source_id)):
+            raise MarketError(L10NAPI.t('Invalid market source id'))
+        raw_body = payload.get('body')
+        if not isinstance(raw_body, dict):
+            raise MarketUpstreamError(L10NAPI.t('Market plugin detail format is invalid'))
+
+        effective, _, entry, plugin = self._resolve_cached_source_entry(
+            namespace, source_id, allow_fetch=False
+        )
+        resolved_source_id = entry['source_id']
+        detail_url = (entry.get('detail_urls') or {}).get(namespace)
+        raw_detail_url = plugin.get('detail_url', '')
+        if not raw_detail_url:
+            raise MarketError(L10NAPI.t('Plugin {0} does not declare a valid detail_url', namespace))
+        if not detail_url or detail_url != raw_detail_url:
+            raise MarketSecurityError(L10NAPI.t('Market detail URL is outside the allowed source origin'))
+        self._validate_ingested_detail_final_url(effective, entry, detail_url, payload)
+
+        summary_with_source = dict(plugin, source_id=resolved_source_id, source_name=entry['source_name'])
+        normalized = normalize_plugin_detail(raw_body, summary_with_source)
+        ttl = entry['index'].get('ttl_seconds', DEFAULT_TTL_SECONDS)
+        with self.lock:
+            self.detail_caches[(resolved_source_id, namespace)] = {
+                'plugin': plugin,
+                'expires_at': time.monotonic() + max(60, ttl),
+                'data': normalized,
+            }
+        return normalized
+
+    def _resolve_cached_bundle_source_entry(self, bundle_id, source_id=None, *, allow_fetch=True):
         _, effective, _, _, _ = self.get_effective_config()
         enabled_sources = [
             (idx, src) for idx, src in enumerate(effective['sources']) if src.get('enabled', True)
         ]
         enabled_sources.sort(key=lambda pair: (pair[1].get('priority', 100), pair[0]))
 
-        with self.lock:
-            needs_catalog = not source_id and any(
-                self.source_caches.get(src['id'], {}).get('source_key') != _source_key(src)
-                for _, src in enabled_sources
-            )
-        if needs_catalog:
-            self.get_catalog(refresh=False)
+        if allow_fetch:
+            with self.lock:
+                needs_catalog = not source_id and any(
+                    self.source_caches.get(src['id'], {}).get('source_key') != _source_key(src)
+                    for _, src in enabled_sources
+                )
+            if needs_catalog:
+                self.get_catalog(refresh=False)
 
         def _lookup_unlocked():
             now = time.monotonic()
@@ -2109,19 +2662,34 @@ class MarketManager:
         with self.lock:
             src_cfg, entry, needs_refresh = _lookup_unlocked()
 
-        if not source_id and needs_refresh and enabled_sources:
+        if allow_fetch and not source_id and needs_refresh and enabled_sources:
             self.get_catalog(refresh=False)
             with self.lock:
                 src_cfg, entry, _ = _lookup_unlocked()
 
-        if source_id and entry is None and src_cfg is not None:
+        if allow_fetch and source_id and entry is None and src_cfg is not None:
             entry = self.fetch_source(src_cfg, refresh=False, network_conf=effective.get('backend_network'))
 
         if entry is None or entry.get('index') is None:
-            if source_id and entry is not None and entry.get('last_error'):
+            if allow_fetch and source_id and entry is not None and entry.get('last_error'):
                 raise MarketUpstreamError(
                     L10NAPI.t('Failed to fetch bundle detail: {0}', entry['last_error'])
                 )
+            if not allow_fetch:
+                if source_id:
+                    raise MarketNotFoundError(
+                        L10NAPI.t('Market catalog is not cached; refresh the market catalog first')
+                    )
+                with self.lock:
+                    catalog_incomplete = any(
+                        (self.source_caches.get(src['id']) or {}).get('index') is None
+                        or (self.source_caches.get(src['id']) or {}).get('source_key') != _source_key(src)
+                        for _, src in enabled_sources
+                    )
+                if catalog_incomplete:
+                    raise MarketNotFoundError(
+                        L10NAPI.t('Market catalog is not cached; refresh the market catalog first')
+                    )
             raise MarketNotFoundError(L10NAPI.t('Bundle {0} was not found in the market catalog', bundle_id))
         bundle = (entry.get('bundles_by_id') or {}).get(bundle_id)
         if bundle is None:
@@ -2164,42 +2732,60 @@ class MarketManager:
             if src_cfg
             else bool(entry.get('allow_private_network'))
         )
-        allowed_origins = entry.get('allowed_origins')
         summary_with_source = dict(bundle, source_id=resolved_source_id, source_name=entry['source_name'])
 
         with create_http_session(net_conf) as session:
-            try:
-                resp, _ = request_with_redirects(
-                    session,
-                    'GET',
-                    detail_url,
-                    headers={'Accept': 'application/json'},
-                    timeout=net_conf.get('timeout_seconds', 30),
-                    allow_private_network=allow_private,
-                    allowed_origins=allowed_origins,
-                )
-            except requests.RequestException as exc:
-                raise MarketUpstreamError(L10NAPI.t('Failed to fetch bundle detail: {0}', str(exc))) from exc
-
-            if resp.status_code != 200:
-                code = resp.status_code
-                resp.close()
-                raise MarketUpstreamError(L10NAPI.t('Failed to fetch bundle detail: HTTP {0}', code))
-
-            try:
-                body = _read_bounded_bytes(resp, MAX_DETAIL_BYTES)
-                raw_detail = json.loads(body.decode('utf-8'))
-            except MarketError:
-                raise
-            except requests.RequestException as exc:
-                raise MarketUpstreamError(L10NAPI.t('Failed to fetch bundle detail: {0}', str(exc))) from exc
-            except (ValueError, UnicodeDecodeError) as exc:
-                raise MarketUpstreamError(L10NAPI.t('Market bundle detail format is invalid')) from exc
+            raw_detail = self._fetch_detail_json(
+                session,
+                detail_url,
+                entry,
+                effective,
+                allow_private=allow_private,
+                timeout=net_conf.get('timeout_seconds', 30),
+                kind='bundle',
+            )
 
         normalized = normalize_bundle_detail(raw_detail, summary_with_source)
         ttl = entry['index'].get('ttl_seconds', DEFAULT_TTL_SECONDS)
         with self.lock:
             self.bundle_detail_caches[cache_key] = {
+                'bundle': bundle,
+                'expires_at': time.monotonic() + max(60, ttl),
+                'data': normalized,
+            }
+        return normalized
+
+    def ingest_bundle_detail(self, payload):
+        if not isinstance(payload, dict):
+            raise MarketError(L10NAPI.t('Market ingest payload must be an object'))
+        bundle_id = payload.get('bundle_id')
+        if not isinstance(bundle_id, str) or not bundle_id.strip() or not BUNDLE_ID_RE.fullmatch(bundle_id.strip()):
+            raise MarketError(L10NAPI.t('Invalid market bundle id'))
+        bundle_id = bundle_id.strip()
+        source_id = payload.get('source_id') or None
+        if source_id is not None and (not isinstance(source_id, str) or not SOURCE_ID_RE.fullmatch(source_id)):
+            raise MarketError(L10NAPI.t('Invalid market source id'))
+        raw_body = payload.get('body')
+        if not isinstance(raw_body, dict):
+            raise MarketUpstreamError(L10NAPI.t('Market bundle detail format is invalid'))
+
+        effective, _, entry, bundle = self._resolve_cached_bundle_source_entry(
+            bundle_id, source_id, allow_fetch=False
+        )
+        resolved_source_id = entry['source_id']
+        detail_url = (entry.get('bundle_detail_urls') or {}).get(bundle_id)
+        raw_detail_url = bundle.get('detail_url', '')
+        if not raw_detail_url:
+            raise MarketError(L10NAPI.t('Bundle {0} does not declare a valid detail_url', bundle_id))
+        if not detail_url or detail_url != raw_detail_url:
+            raise MarketSecurityError(L10NAPI.t('Market detail URL is outside the allowed source origin'))
+        self._validate_ingested_detail_final_url(effective, entry, detail_url, payload)
+
+        summary_with_source = dict(bundle, source_id=resolved_source_id, source_name=entry['source_name'])
+        normalized = normalize_bundle_detail(raw_body, summary_with_source)
+        ttl = entry['index'].get('ttl_seconds', DEFAULT_TTL_SECONDS)
+        with self.lock:
+            self.bundle_detail_caches[(resolved_source_id, bundle_id)] = {
                 'bundle': bundle,
                 'expires_at': time.monotonic() + max(60, ttl),
                 'data': normalized,
@@ -3096,13 +3682,34 @@ def register_routes(host):
         refresh = request.args.get('refresh') in ('1', 'true', 'yes')
         return jsonify(manager.get_catalog(refresh=refresh))
 
-    @app.get('/api/plugins/market/detail')
-    def market_detail_get():
+    @app.get('/api/plugins/market/catalog/cache')
+    def market_catalog_cache_get():
+        check_auth_revision()
+        return jsonify(manager.get_catalog_cache_state())
+
+    @app.post('/api/plugins/market/catalog/ingest')
+    def market_catalog_ingest_post():
+        check_auth_revision()
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict):
+            raise MarketError(L10NAPI.t('Market ingest payload must be an object'))
+        return jsonify(manager.ingest_catalog(body))
+
+    @app.get('/api/plugins/market/plugin')
+    def market_plugin_get():
         check_auth_revision()
         namespace = request.args.get('namespace', '')
         source_id = request.args.get('source_id') or None
         refresh = request.args.get('refresh') in ('1', 'true', 'yes')
         return jsonify(manager.get_detail(namespace, source_id=source_id, refresh=refresh))
+
+    @app.post('/api/plugins/market/plugin/ingest')
+    def market_plugin_ingest_post():
+        check_auth_revision()
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict):
+            raise MarketError(L10NAPI.t('Market ingest payload must be an object'))
+        return jsonify(manager.ingest_detail(body))
 
     @app.get('/api/plugins/market/bundle')
     def market_bundle_get():
@@ -3111,6 +3718,14 @@ def register_routes(host):
         source_id = request.args.get('source_id') or None
         refresh = request.args.get('refresh') in ('1', 'true', 'yes')
         return jsonify(manager.get_bundle_detail(bundle_id, source_id=source_id, refresh=refresh))
+
+    @app.post('/api/plugins/market/bundle/ingest')
+    def market_bundle_ingest_post():
+        check_auth_revision()
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict):
+            raise MarketError(L10NAPI.t('Market ingest payload must be an object'))
+        return jsonify(manager.ingest_bundle_detail(body))
 
     @app.post('/api/plugins/market/mirrors/probe')
     def market_mirrors_probe():

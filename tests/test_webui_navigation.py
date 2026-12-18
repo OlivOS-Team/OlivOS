@@ -472,10 +472,25 @@ def test_plugin_menu_priority_refreshes_while_dialog_open(browser):
     assert browser.attribute(field, 'value') == '75'
 
 
+def configure_backend_market(host, extra_sources=None):
+    import copy
+    from OlivOS.webUI import pluginMarketAPI
+
+    sources = [copy.deepcopy(pluginMarketAPI.BUILTIN_OFFICIAL_SOURCE)]
+    if extra_sources:
+        sources.extend(copy.deepcopy(extra_sources))
+    config = pluginMarketAPI.validate_and_normalize_market_config({
+        'download_mode': 'backend',
+        'sources': sources,
+    })
+    pluginMarketAPI.save_market_config_document(host.root, config)
+
+
 @pytest.mark.browser
 def test_market_title_and_settings_use_theme_and_valid_fractional_timeout(browser, monkeypatch):
     from test_plugin_market import OFFICIAL_URL, FakeResponse, entry_raw, index_raw, install_fake_network
 
+    configure_backend_market(browser.host)
     install_fake_network(monkeypatch, {
         OFFICIAL_URL: FakeResponse(200, index_raw([entry_raw()])),
     })
@@ -507,6 +522,7 @@ def test_market_title_and_settings_use_theme_and_valid_fractional_timeout(browse
 def test_market_mobile_layout_across_themes(browser, monkeypatch):
     from test_plugin_market import OFFICIAL_URL, FakeResponse, entry_raw, index_raw, install_fake_network
 
+    configure_backend_market(browser.host)
     install_fake_network(monkeypatch, {
         OFFICIAL_URL: FakeResponse(200, index_raw([entry_raw()])),
     })
@@ -581,6 +597,7 @@ def test_market_mobile_layout_across_themes(browser, monkeypatch):
 def test_market_pagination_is_centered_and_supports_first_last_select(browser, monkeypatch):
     from test_plugin_market import OFFICIAL_URL, FakeResponse, entry_raw, index_raw, install_fake_network
 
+    configure_backend_market(browser.host)
     entries = [entry_raw(f'Demo{i}', name=f'Demo {i}') for i in range(25)]
     install_fake_network(monkeypatch, {
         OFFICIAL_URL: FakeResponse(200, index_raw(entries)),
@@ -629,6 +646,63 @@ def test_market_pagination_is_centered_and_supports_first_last_select(browser, m
 
 
 @pytest.mark.browser
+def test_market_frontend_mode_fetches_from_browser_and_surfaces_errors(browser):
+    from test_plugin_market import entry_raw, index_raw
+
+    driver = browser.driver
+    index_text = index_raw([
+        entry_raw('FrontendDemo', name='Frontend Demo', detail_url=(
+            'https://plugin.olivos.run/api/v1/feed/plugins/FrontendDemo.json'
+        )),
+    ]).decode('utf-8')
+    browser.click('[data-page="plugins"]')
+    driver.execute_script('''
+        const originalFetch = window.fetch.bind(window);
+        const indexBody = arguments[0];
+        window.__marketSourceCalls = [];
+        window.__marketSourceFail = false;
+        window.fetch = async (url, opts) => {
+            const target = typeof url === 'string' ? url : url.url;
+            if (/^https:\\/\\//.test(target) && !target.startsWith(location.origin)) {
+                window.__marketSourceCalls.push(target);
+                if (window.__marketSourceFail) throw new TypeError('Failed to fetch');
+                return new Response(indexBody, {
+                    status: 200,
+                    headers: { 'Content-Type': 'application/json' },
+                });
+            }
+            return originalFetch(url, opts);
+        };
+    ''', index_text)
+    browser.click('#plugin-tab-market')
+    title = '#market-featured-grid .market-card-title-btn'
+    browser.wait.until(lambda _: driver.find_elements('css selector', title))
+    initial_calls = driver.execute_script('return window.__marketSourceCalls.slice()')
+    assert any('plugin.olivos.run' in url for url in initial_calls), initial_calls
+
+    driver.execute_script('window.__marketSourceCalls = [];')
+    browser.click('#market-refresh-btn')
+    browser.wait.until(lambda _: driver.execute_script('return window.__marketSourceCalls.length') > 0)
+    assert any('plugin.olivos.run' in url for url in driver.execute_script(
+        'return window.__marketSourceCalls.slice()'))
+
+    with browser.host.plugin_market.lock:
+        browser.host.plugin_market.source_caches.clear()
+    driver.execute_script('''
+        window.__marketSourceCalls = [];
+        window.__marketSourceFail = true;
+    ''')
+    browser.click('#market-refresh-btn')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return (state.market.error || '').includes('后端下载')"))
+    error_text = driver.execute_script('return state.market.error')
+    assert '无法从浏览器获取市场源' in error_text
+    assert '跨域' in error_text
+    assert driver.execute_script(
+        "return document.getElementById('market-alert-banner').textContent").strip()
+
+
+@pytest.mark.browser
 def test_market_bundles_and_batch_dialog_layout_across_themes(browser, navigation_host, monkeypatch):
     import copy
     from OlivOS.webUI import pluginMarketAPI
@@ -652,6 +726,7 @@ def test_market_bundles_and_batch_dialog_layout_across_themes(browser, navigatio
     write_config(
         navigation_host,
         [copy.deepcopy(pluginMarketAPI.BUILTIN_OFFICIAL_SOURCE), mirror_source],
+        download_mode='backend',
     )
 
     members = [
@@ -870,6 +945,8 @@ def test_market_bundles_and_batch_dialog_layout_across_themes(browser, navigatio
 def test_plugin_tabs_and_options_keep_actions_in_their_own_panels(browser, monkeypatch):
     from selenium.webdriver.common.keys import Keys
     from OlivOS.webUI import pluginMarketAPI
+
+    configure_backend_market(browser.host)
 
     def offline(hostname, port):
         raise pluginMarketAPI.MarketUpstreamError('offline')

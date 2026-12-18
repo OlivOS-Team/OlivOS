@@ -391,6 +391,123 @@ def test_config_get_recovers_corrupted_file(host, client):
     assert response.json['config']['download_mode'] == 'frontend'
 
 
+def test_config_frontend_timeout_and_official_fallback_defaults():
+    official = pluginMarketAPI.BUILTIN_OFFICIAL_SOURCE
+    assert official['fallback_urls'] == pluginMarketAPI.OFFICIAL_FALLBACK_URLS
+    assert official['fallback_urls'][0].startswith('https://cdn.jsdelivr.net/gh/OlivOS-Team/OlivOSPluginHub@')
+    assert official['fallback_urls'][1].startswith('https://raw.githubusercontent.com/OlivOS-Team/OlivOSPluginHub/')
+    assert official['allow_proxy_rewrite'] is True
+    normalized = pluginMarketAPI.validate_and_normalize_market_config({
+        'sources': [copy.deepcopy(official)],
+    })
+    assert normalized['frontend_network'] == {'timeout_seconds': 30}
+    assert normalized['sources'][0]['allow_proxy_rewrite'] is True
+    # 旧配置缺失新字段时补默认值；自定义源默认不允许代理重写
+    legacy = pluginMarketAPI.validate_and_normalize_market_config({
+        'sources': [
+            {'id': OFFICIAL_ID, 'url': OFFICIAL_URL, 'fallback_urls': []},
+            {'id': 'custom', 'name': 'Custom', 'url': 'https://custom.example/feed.json'},
+        ],
+    })
+    assert legacy['frontend_network']['timeout_seconds'] == 30
+    assert legacy['sources'][0]['fallback_urls'] == pluginMarketAPI.OFFICIAL_FALLBACK_URLS
+    assert legacy['sources'][0]['allow_proxy_rewrite'] is True
+    assert legacy['sources'][1]['allow_proxy_rewrite'] is False
+    # 显式值保留；整浮点归一化为整数
+    explicit = pluginMarketAPI.validate_and_normalize_market_config({
+        'sources': [
+            dict(copy.deepcopy(official), allow_proxy_rewrite=False),
+            {'id': 'custom', 'name': 'Custom', 'url': 'https://custom.example/feed.json',
+             'allow_proxy_rewrite': True},
+        ],
+        'frontend_network': {'timeout_seconds': 12.0},
+    })
+    assert explicit['frontend_network']['timeout_seconds'] == 12
+    assert type(explicit['frontend_network']['timeout_seconds']) is int
+    assert explicit['sources'][0]['allow_proxy_rewrite'] is False
+    assert explicit['sources'][1]['allow_proxy_rewrite'] is True
+
+
+@pytest.mark.parametrize('value', [True, '30', 0, 301, -1, None])
+def test_config_frontend_timeout_and_proxy_flag_reject_invalid_values(value):
+    with pytest.raises(pluginMarketAPI.MarketError):
+        pluginMarketAPI.validate_and_normalize_market_config({
+            'sources': [copy.deepcopy(pluginMarketAPI.BUILTIN_OFFICIAL_SOURCE)],
+            'frontend_network': {'timeout_seconds': value},
+        })
+    if isinstance(value, bool):
+        return
+    with pytest.raises(pluginMarketAPI.MarketError):
+        pluginMarketAPI.validate_and_normalize_market_config({
+            'sources': [
+                {'id': OFFICIAL_ID, 'url': OFFICIAL_URL, 'allow_proxy_rewrite': value},
+            ],
+        })
+    with pytest.raises(pluginMarketAPI.MarketError):
+        pluginMarketAPI.validate_and_normalize_market_config({
+            'sources': [
+                {'id': OFFICIAL_ID, 'url': OFFICIAL_URL},
+                {'id': 'custom', 'name': 'Custom', 'url': 'https://custom.example/feed.json',
+                 'allow_proxy_rewrite': value},
+            ],
+        })
+    with pytest.raises(pluginMarketAPI.MarketError):
+        pluginMarketAPI.validate_and_normalize_market_config({
+            'sources': [copy.deepcopy(pluginMarketAPI.BUILTIN_OFFICIAL_SOURCE)],
+            'frontend_network': [],
+        })
+
+
+def test_config_migrates_legacy_official_fallback_and_preserves_custom():
+    legacy = pluginMarketAPI.LEGACY_OFFICIAL_FALLBACK_URL
+    normalized = pluginMarketAPI.validate_and_normalize_market_config({
+        'sources': [{
+            'id': OFFICIAL_ID,
+            'url': OFFICIAL_URL,
+            'fallback_urls': [legacy, 'https://custom.example/feed.json'],
+        }],
+    })
+    assert normalized['sources'][0]['fallback_urls'] == [
+        *pluginMarketAPI.OFFICIAL_FALLBACK_URLS,
+        'https://custom.example/feed.json',
+    ]
+    reversed_order = pluginMarketAPI.validate_and_normalize_market_config({
+        'sources': [{
+            'id': OFFICIAL_ID,
+            'url': OFFICIAL_URL,
+            'fallback_urls': ['https://custom.example/feed.json', legacy, legacy],
+        }],
+    })
+    assert reversed_order['sources'][0]['fallback_urls'] == [
+        'https://custom.example/feed.json',
+        *pluginMarketAPI.OFFICIAL_FALLBACK_URLS,
+    ]
+
+
+def test_config_roundtrip_persists_frontend_timeout_and_source_proxy(client, host):
+    initial = client.get('/api/plugins/market/config').json
+    payload = copy.deepcopy(initial['persisted_config'])
+    payload['frontend_network'] = {'timeout_seconds': 45}
+    payload['sources'][0]['allow_proxy_rewrite'] = False
+    payload['sources'].append({
+        'id': 'custom',
+        'name': 'Custom',
+        'url': 'https://custom.example/feed.json',
+        'allow_proxy_rewrite': True,
+    })
+    saved = client.put('/api/plugins/market/config', json={
+        'revision': initial['revision'],
+        'config': payload,
+    })
+    assert saved.status_code == 200
+    assert saved.json['config']['frontend_network']['timeout_seconds'] == 45
+    assert saved.json['persisted_config']['sources'][0]['allow_proxy_rewrite'] is False
+    assert saved.json['persisted_config']['sources'][1]['allow_proxy_rewrite'] is True
+    persisted = json.loads((host.root / 'conf/plugin_market.json').read_text(encoding='utf-8'))
+    assert persisted['frontend_network']['timeout_seconds'] == 45
+    assert persisted['sources'][1]['allow_proxy_rewrite'] is True
+
+
 # ---------------------------------------------------------------------------
 # 目录 / 多源 / 缓存
 # ---------------------------------------------------------------------------
@@ -551,7 +668,7 @@ def test_detail_stream_disconnect_returns_upstream_error(client, monkeypatch):
     sessions = install_fake_network(monkeypatch, {
         OFFICIAL_URL: FakeResponse(200, index_raw([entry])), entry['detail_url']: detail,
     })
-    response = client.get('/api/plugins/market/detail', query_string={'namespace': NAMESPACE})
+    response = client.get('/api/plugins/market/plugin', query_string={'namespace': NAMESPACE})
     assert response.status_code == 502 and response.json['code'] == 'market_upstream_error'
     assert detail.closed and sessions[-1].calls[0]['stream']
 
@@ -751,6 +868,397 @@ def test_detail_and_install_source_lock_prevents_mixing_sources(host, manager, m
         manager._resolve_install_spec({'namespace': NAMESPACE, 'sha256': '0' * 64})
     with pytest.raises(pluginMarketAPI.MarketSecurityError):
         manager._resolve_install_spec({'namespace': NAMESPACE, 'size': 1})
+
+
+# ---------------------------------------------------------------------------
+# 前端模式：catalog cache / ingest / 详情与组合包 ingest
+# ---------------------------------------------------------------------------
+
+def index_body(plugins=None, **kwargs):
+    raw = index_raw([entry_raw()] if plugins is None else plugins, **kwargs)
+    return json.loads(raw.decode('utf-8'))
+
+
+def catalog_ingest_item(source_id=OFFICIAL_ID, *, origin_url=OFFICIAL_URL, candidate_url=None,
+                        final_url=None, mirror_id='', ok=True, body=None, mirrors_doc=None, error=''):
+    item = {
+        'source_id': source_id,
+        'origin_url': origin_url,
+        'candidate_url': candidate_url or origin_url,
+        'final_url': final_url or candidate_url or origin_url,
+        'mirror_id': mirror_id,
+        'ok': ok,
+        'error': error,
+    }
+    if body is not None:
+        item['body'] = body
+    if mirrors_doc is not None:
+        item['mirrors_doc'] = mirrors_doc
+    return item
+
+
+def test_catalog_cache_is_read_only_and_requires_no_backend_network(client, monkeypatch):
+    def fail_session(*args, **kwargs):
+        raise AssertionError('catalog/cache must not open a network session')
+
+    monkeypatch.setattr(pluginMarketAPI, 'create_http_session', fail_session)
+    response = client.get('/api/plugins/market/catalog/cache')
+    assert response.status_code == 200
+    data = response.json
+    assert data['ok'] is True
+    assert data['fresh'] is False
+    assert data['catalog'] is None
+    assert data['needs_fetch'] == [OFFICIAL_ID]
+    source = data['sources'][0]
+    assert source['id'] == OFFICIAL_ID
+    assert source['url'] == OFFICIAL_URL
+    assert source['fallback_urls'] == pluginMarketAPI.OFFICIAL_FALLBACK_URLS
+    assert source['allow_proxy_rewrite'] is True
+    assert data['mirrors']['mirrors']
+    assert any(item['id'] == 'gh-proxy-com' for item in data['mirrors']['mirrors'])
+
+
+def test_catalog_cache_fresh_after_ingest_and_invalidated_by_source_change(host, client, manager, monkeypatch):
+    payload = {
+        'refresh': True,
+        'sources': [catalog_ingest_item(body=index_body(bundles=[bundle_raw()]))],
+    }
+    ingested = client.post('/api/plugins/market/catalog/ingest', json=payload)
+    assert ingested.status_code == 200
+    catalog = ingested.json
+    assert catalog['source_id'] == OFFICIAL_ID
+    assert catalog['plugins'][0]['namespace'] == NAMESPACE
+    assert catalog['bundles'][0]['bundle_id'] == 'olivadice-standard'
+
+    def fail_session(*args, **kwargs):
+        raise AssertionError('fresh cache must not open a network session')
+
+    monkeypatch.setattr(pluginMarketAPI, 'create_http_session', fail_session)
+    cache = client.get('/api/plugins/market/catalog/cache')
+    assert cache.status_code == 200
+    state = cache.json
+    assert state['fresh'] is True
+    assert state['needs_fetch'] == []
+    assert state['catalog']['ok'] is True
+    assert state['catalog']['plugins'][0]['namespace'] == NAMESPACE
+    assert state['catalog']['bundles'][0]['bundle_id'] == 'olivadice-standard'
+
+    # 修改源配置后旧缓存不再新鲜
+    write_config(host, [make_source('custom', 'Custom', 'https://custom.example/feed.json', 1)])
+    state_changed = client.get('/api/plugins/market/catalog/cache').json
+    assert state_changed['fresh'] is False
+    assert state_changed['needs_fetch'] == ['custom']
+
+
+def test_catalog_ingest_accepts_mirror_rewrite_without_adding_mirror_origin(client, manager):
+    raw_url = pluginMarketAPI.OFFICIAL_FALLBACK_URLS[1]
+    mirror_url = 'https://gh-proxy.com/' + raw_url
+    raw_detail = (
+        'https://raw.githubusercontent.com/OlivOS-Team/OlivOSPluginHub/market-index/api/v1/feed/'
+        'plugins/MarketFixture.json'
+    )
+    body = index_body([entry_raw(detail_url=raw_detail)])
+    response = client.post('/api/plugins/market/catalog/ingest', json={
+        'refresh': True,
+        'sources': [catalog_ingest_item(
+            origin_url=raw_url,
+            candidate_url=mirror_url,
+            final_url=mirror_url,
+            mirror_id='gh-proxy-com',
+            body=body,
+        )],
+    })
+    assert response.status_code == 200
+    entry = manager.source_caches[OFFICIAL_ID]
+    assert entry['origin_url'] == raw_url
+    assert entry['candidate_url'] == mirror_url
+    assert entry['mirror_id'] == 'gh-proxy-com'
+    assert 'https://gh-proxy.com' not in entry['allowed_origins']
+    assert 'https://raw.githubusercontent.com' in entry['allowed_origins']
+    assert entry['detail_urls'][NAMESPACE] == raw_detail
+    assert response.json['plugins'][0]['namespace'] == NAMESPACE
+
+    rejected = client.post('/api/plugins/market/catalog/ingest', json={
+        'sources': [catalog_ingest_item(
+            origin_url=raw_url,
+            candidate_url='https://evil.example/feed.json',
+            body=body,
+        )],
+    })
+    assert rejected.status_code == 403
+    assert rejected.json['code'] == 'market_security_error'
+
+
+def test_catalog_ingest_rejects_mirror_rewrite_when_source_disallows_or_strategy_direct(host, client, manager):
+    raw_url = 'https://raw.githubusercontent.com/OlivOS-Team/OlivOSPluginHub/market-index/api/v1/feed/index.html'
+    mirror_url = 'https://gh-proxy.com/' + raw_url
+    body = index_body([entry_raw(detail_url=(
+        'https://raw.githubusercontent.com/OlivOS-Team/OlivOSPluginHub/market-index/api/v1/feed/'
+        'plugins/MarketFixture.json'
+    ))])
+    write_config(host, [make_source('raw-source', 'Raw', raw_url, 1)], source_preferences={})
+    response = client.post('/api/plugins/market/catalog/ingest', json={
+        'sources': [catalog_ingest_item(
+            source_id='raw-source',
+            origin_url=raw_url,
+            candidate_url=mirror_url,
+            mirror_id='gh-proxy-com',
+            body=body,
+        )],
+    })
+    assert response.status_code == 403
+    assert response.json['code'] == 'market_security_error'
+
+    # 允许重写但镜像策略为 direct 时同样不接受改写 URL
+    write_config(
+        host,
+        [dict(make_source('raw-source', 'Raw', raw_url, 1), allow_proxy_rewrite=True)],
+        mirror={'strategy': 'direct', 'selected_id': '', 'custom_mirrors': []},
+    )
+    direct_response = client.post('/api/plugins/market/catalog/ingest', json={
+        'sources': [catalog_ingest_item(
+            source_id='raw-source',
+            origin_url=raw_url,
+            candidate_url=mirror_url,
+            mirror_id='gh-proxy-com',
+            body=body,
+        )],
+    })
+    assert direct_response.status_code == 403
+
+
+def test_catalog_ingest_partial_sources_merge_fresh_cache_and_ignore_unknown(host, client, manager):
+    custom = dict(make_source('custom', 'Custom', 'https://custom.example/feed.json', 20),
+                  allow_proxy_rewrite=False)
+    write_config(host, [copy.deepcopy(pluginMarketAPI.BUILTIN_OFFICIAL_SOURCE), custom])
+    custom_body = index_body(
+        [entry_raw(detail_url='https://custom.example/plugins/MarketFixture.json')],
+        source_id='custom',
+        name='Custom',
+    )
+    official_resp = client.post('/api/plugins/market/catalog/ingest', json={
+        'refresh': True,
+        'sources': [
+            catalog_ingest_item(body=index_body()),
+            catalog_ingest_item(source_id='unknown', ok=True, body=index_body()),
+        ],
+    })
+    assert official_resp.status_code == 200
+    assert [item['id'] for item in official_resp.json['sources']] == [OFFICIAL_ID, 'custom']
+    assert official_resp.json['errors'][0]['source_id'] == 'custom'
+
+    second = client.post('/api/plugins/market/catalog/ingest', json={
+        'refresh': False,
+        'sources': [catalog_ingest_item(
+            source_id='custom',
+            origin_url='https://custom.example/feed.json',
+            body=custom_body,
+        )],
+    })
+    assert second.status_code == 200
+    catalog = second.json
+    assert catalog['errors'] == []
+    plugin = catalog['plugins'][0]
+    assert [variant['source_id'] for variant in plugin['available_sources']] == [OFFICIAL_ID, 'custom']
+    assert OFFICIAL_ID in manager.source_caches
+
+
+def test_catalog_ingest_failure_uses_stale_cache_or_reports_errors(host, client, manager, monkeypatch):
+    ok_resp = client.post('/api/plugins/market/catalog/ingest', json={
+        'sources': [catalog_ingest_item(body=index_body(ttl_seconds=0))],
+    })
+    assert ok_resp.status_code == 200
+
+    stale = client.post('/api/plugins/market/catalog/ingest', json={
+        'sources': [catalog_ingest_item(ok=False, error='browser CORS blocked')],
+    })
+    assert stale.status_code == 200
+    data = stale.json
+    assert data['stale'] is True
+    assert data['plugins'][0]['namespace'] == NAMESPACE
+    assert data['errors'][0]['source_id'] == OFFICIAL_ID
+    assert data['errors'][0]['stale'] is True
+    assert 'browser CORS blocked' in data['errors'][0]['error']
+
+    manager.source_caches.clear()
+    failed = client.post('/api/plugins/market/catalog/ingest', json={
+        'sources': [catalog_ingest_item(ok=False, error='browser CORS blocked')],
+    })
+    assert failed.status_code == 502
+    assert failed.json['code'] == 'market_upstream_error'
+
+
+def test_catalog_ingest_invalid_body_and_duplicate_source_entries(client):
+    malformed = client.post('/api/plugins/market/catalog/ingest', json={
+        'sources': [catalog_ingest_item(body={'schema_version': 2, 'plugins': 'nope'})],
+    })
+    assert malformed.status_code == 502
+    assert malformed.json['code'] == 'market_upstream_error'
+
+    first_body = index_body([entry_raw(version='1.0')])
+    second_body = index_body([entry_raw(version='2.0')])
+    duplicate = client.post('/api/plugins/market/catalog/ingest', json={
+        'sources': [
+            catalog_ingest_item(body=first_body),
+            catalog_ingest_item(body=second_body),
+        ],
+    })
+    assert duplicate.status_code == 200
+    assert duplicate.json['plugins'][0]['latest']['version'] == '1.0'
+
+
+def test_catalog_ingest_rejects_oversized_body(monkeypatch, client):
+    monkeypatch.setattr(pluginMarketAPI, 'MAX_INDEX_BYTES', 64)
+    response = client.post('/api/plugins/market/catalog/ingest', json={
+        'sources': [catalog_ingest_item(body=index_body())],
+    })
+    assert response.status_code == 502
+    assert response.json['code'] == 'market_upstream_error'
+
+
+def test_backend_detail_uses_mirror_candidates_for_raw_fallback_source(client, manager, monkeypatch):
+    raw_base = 'https://raw.githubusercontent.com/OlivOS-Team/OlivOSPluginHub/market-index/api/v1/feed'
+    raw_index = raw_base + '/index.html'
+    raw_detail = raw_base + '/plugins/MarketFixture.json'
+    detail = {'description': 'from raw fallback', 'maintainers': []}
+    ingest = client.post('/api/plugins/market/catalog/ingest', json={
+        'sources': [catalog_ingest_item(
+            origin_url=raw_index,
+            candidate_url='https://gh-proxy.com/' + raw_index,
+            final_url='https://gh-proxy.com/' + raw_index,
+            mirror_id='gh-proxy-com',
+            body=index_body([entry_raw(detail_url=raw_detail)]),
+        )],
+    })
+    assert ingest.status_code == 200
+
+    sessions = install_fake_network(monkeypatch, {
+        'https://gh-proxy.com/': FakeResponse(503, b'proxy busy'),
+        raw_detail: FakeResponse(200, detail),
+    })
+    result = manager.get_detail(NAMESPACE)
+    assert result['description'] == 'from raw fallback'
+    calls = [call['url'] for call in sessions[-1].calls]
+    assert calls[0].startswith('https://gh-proxy.com/')
+    assert raw_detail in calls
+
+
+def test_plugin_and_bundle_ingest_normalize_and_cache_without_network(client, manager, monkeypatch):
+    detail_url = f'https://plugin.olivos.run/api/v1/feed/plugins/{NAMESPACE}.json'
+    bundle_detail_url = 'https://plugin.olivos.run/api/v1/feed/bundles/olivadice-standard.json'
+    catalog_resp = client.post('/api/plugins/market/catalog/ingest', json={
+        'sources': [catalog_ingest_item(body=index_body(bundles=[bundle_raw()]))],
+    })
+    assert catalog_resp.status_code == 200
+
+    def fail_session(*args, **kwargs):
+        raise AssertionError('ingest endpoints must not open a network session')
+
+    monkeypatch.setattr(pluginMarketAPI, 'create_http_session', fail_session)
+    plugin_detail_body = {
+        'namespace': NAMESPACE,
+        'description': 'Browser fetched detail',
+        'maintainers': [{'name': 'OlivOS-Team', 'github': 'OlivOS-Team'}],
+    }
+    plugin_resp = client.post('/api/plugins/market/plugin/ingest', json={
+        'namespace': NAMESPACE,
+        'source_id': OFFICIAL_ID,
+        'final_url': detail_url,
+        'body': plugin_detail_body,
+    })
+    assert plugin_resp.status_code == 200
+    assert plugin_resp.json['description'] == 'Browser fetched detail'
+    assert plugin_resp.json['namespace'] == NAMESPACE
+    assert plugin_resp.json['source_id'] == OFFICIAL_ID
+    cached = client.get('/api/plugins/market/plugin', query_string={'namespace': NAMESPACE})
+    assert cached.status_code == 200
+    assert cached.json['description'] == 'Browser fetched detail'
+
+    bundle_body = {
+        'schema_version': 1,
+        'bundle_id': 'olivadice-standard',
+        'description': 'Browser fetched bundle',
+        'plugins': [{'namespace': NAMESPACE, 'note': '核心组件', 'optional': False}],
+    }
+    bundle_resp = client.post('/api/plugins/market/bundle/ingest', json={
+        'bundle_id': 'olivadice-standard',
+        'source_id': OFFICIAL_ID,
+        'final_url': bundle_detail_url,
+        'body': bundle_body,
+    })
+    assert bundle_resp.status_code == 200
+    assert bundle_resp.json['description'] == 'Browser fetched bundle'
+    assert bundle_resp.json['bundle_id'] == 'olivadice-standard'
+    cached_bundle = client.get('/api/plugins/market/bundle', query_string={
+        'bundle_id': 'olivadice-standard',
+    })
+    assert cached_bundle.status_code == 200
+    assert cached_bundle.json['description'] == 'Browser fetched bundle'
+
+
+def test_detail_ingest_errors_for_missing_catalog_bad_url_and_bad_body(client):
+    missing = client.post('/api/plugins/market/plugin/ingest', json={
+        'namespace': NAMESPACE,
+        'source_id': OFFICIAL_ID,
+        'final_url': 'https://plugin.olivos.run/api/v1/feed/plugins/MarketFixture.json',
+        'body': {'description': 'x'},
+    })
+    assert missing.status_code == 404
+    assert missing.json['code'] == 'market_not_found'
+
+    client.post('/api/plugins/market/catalog/ingest', json={
+        'sources': [catalog_ingest_item(body=index_body(bundles=[bundle_raw()]))],
+    })
+    bad_url = client.post('/api/plugins/market/plugin/ingest', json={
+        'namespace': NAMESPACE,
+        'source_id': OFFICIAL_ID,
+        'final_url': 'https://evil.example/plugins/MarketFixture.json',
+        'body': {'description': 'x'},
+    })
+    assert bad_url.status_code == 403
+    assert bad_url.json['code'] == 'market_security_error'
+
+    bad_body = client.post('/api/plugins/market/plugin/ingest', json={
+        'namespace': NAMESPACE,
+        'source_id': OFFICIAL_ID,
+        'final_url': f'https://plugin.olivos.run/api/v1/feed/plugins/{NAMESPACE}.json',
+        'body': ['not', 'an', 'object'],
+    })
+    assert bad_body.status_code == 502
+    assert bad_body.json['code'] == 'market_upstream_error'
+
+    bad_bundle_url = client.post('/api/plugins/market/bundle/ingest', json={
+        'bundle_id': 'olivadice-standard',
+        'source_id': OFFICIAL_ID,
+        'final_url': 'https://evil.example/bundles/olivadice-standard.json',
+        'body': {'schema_version': 1, 'bundle_id': 'olivadice-standard'},
+    })
+    assert bad_bundle_url.status_code == 403
+    assert bad_bundle_url.json['code'] == 'market_security_error'
+
+
+def test_detail_ingest_accepts_mirror_candidate_for_raw_detail_url(client):
+    raw_base = 'https://raw.githubusercontent.com/OlivOS-Team/OlivOSPluginHub/market-index/api/v1/feed'
+    raw_detail = raw_base + '/plugins/MarketFixture.json'
+    mirror_detail = 'https://gh-proxy.com/' + raw_detail
+    ingest = client.post('/api/plugins/market/catalog/ingest', json={
+        'sources': [catalog_ingest_item(
+            origin_url=raw_base + '/index.html',
+            candidate_url='https://gh-proxy.com/' + raw_base + '/index.html',
+            mirror_id='gh-proxy-com',
+            body=index_body([entry_raw(detail_url=raw_detail)]),
+        )],
+    })
+    assert ingest.status_code == 200
+    response = client.post('/api/plugins/market/plugin/ingest', json={
+        'namespace': NAMESPACE,
+        'source_id': OFFICIAL_ID,
+        'candidate_url': mirror_detail,
+        'final_url': mirror_detail,
+        'body': {'description': 'mirror detail'},
+    })
+    assert response.status_code == 200
+    assert response.json['description'] == 'mirror detail'
 
 
 # ---------------------------------------------------------------------------
@@ -1707,8 +2215,12 @@ def test_plugin_sandbox_csp_still_blocks_connect(client, host):
     ('PUT', '/api/plugins/market/config'),
     ('GET', '/api/plugins/market/runtime'),
     ('GET', '/api/plugins/market/catalog'),
-    ('GET', '/api/plugins/market/detail?namespace=MarketFixture'),
+    ('GET', '/api/plugins/market/plugin?namespace=MarketFixture'),
     ('GET', '/api/plugins/market/bundle?bundle_id=olivadice-standard'),
+    ('GET', '/api/plugins/market/catalog/cache'),
+    ('POST', '/api/plugins/market/catalog/ingest'),
+    ('POST', '/api/plugins/market/plugin/ingest'),
+    ('POST', '/api/plugins/market/bundle/ingest'),
     ('POST', '/api/plugins/market/mirrors/probe'),
     ('POST', '/api/plugins/market/install'),
     ('GET', '/api/plugins/market/tasks'),
@@ -2221,13 +2733,13 @@ const { ctx, setFetch, getEl } = createHarness();
 const m = ctx.state.market;
 const plugin = { namespace: 'Demo', source_id: 's', name: 'Demo', status: 'active', latest: { tag: 'v1' } };
 m.catalog = { plugins: [plugin] };
-m.config = { sources: [{ id: 's', url: 'https://old.example/' }] };
+m.config = { download_mode: 'backend', sources: [{ id: 's', url: 'https://old.example/' }] };
 m.view = 'detail';
 let release;
 setFetch(async (url) => ({ ok: true, json: async () => {
   if (url.includes('/catalog')) return m.catalog;
   if (url.includes('/config')) return { config: { sources: [{ id: 's', url: 'https://new.example/' }] } };
-  if (url.includes('/detail')) {
+  if (url.startsWith('/api/plugins/market/plugin')) {
     if (url.includes('refresh=1')) return { description: '<i>new</i>' };
     return new Promise((resolve) => { release = resolve; });
   }
@@ -2703,6 +3215,7 @@ def test_frontend_bundles_view_detail_and_source_switch():
     result = run_market_frontend(r"""
 const { ctx, getEl, setFetch } = createHarness();
 const m = ctx.state.market;
+m.config = { download_mode: 'backend' };
 const mkVariant = (ns, sourceId, sourceName, svn = 2) => ({
   source_id: sourceId, source_name: sourceName, status: 'active', category: 'trpg',
   trust_tier: 'official', tags: [], name: `${ns} (${sourceName})`,
@@ -2765,7 +3278,7 @@ setFetch(async (url) => {
   if (url.startsWith('/api/plugins/market/runtime')) {
     return { ok: true, status: 200, json: async () => ({ ok: true, installed: {}, folders: [{ path: '' }] }) };
   }
-  if (url.startsWith('/api/plugins/market/detail')) {
+  if (url.startsWith('/api/plugins/market/plugin')) {
     return { ok: true, status: 200, json: async () => ({ namespace: 'P1', description: 'detail' }) };
   }
   if (url.includes('source_id=s1') && failS1Once) {
@@ -3286,3 +3799,766 @@ def test_frontend_bundles_and_batch_layout_wiring():
         'opk_status_ready', 'opk_batch_summary_counts',
     ):
         assert i18n.count(f"'{key}'") == 2, key
+
+
+# ---------------------------------------------------------------------------
+# 市场源跟随前后端模式（前端 Node VM 测试）
+# ---------------------------------------------------------------------------
+
+def test_frontend_catalog_fetches_sources_with_fallback_mirrors_and_ingest():
+    result = run_market_frontend(r"""
+const { ctx, setFetch } = createHarness();
+Object.assign(ctx, { AbortController, TextDecoder, TextEncoder });
+const m = ctx.state.market;
+m.config = {
+  download_mode: 'frontend',
+  frontend_network: { timeout_seconds: 45 },
+  mirror: { strategy: 'auto', selected_id: '', custom_mirrors: [] },
+};
+const rawIndex = 'https://raw.githubusercontent.com/OlivOS-Team/OlivOSPluginHub/market-index/api/v1/feed/index.html';
+const mirrorsDoc = {
+  schema_version: 1,
+  probe: {},
+  tested_at: '',
+  mirrors: [
+    { id: 'gh-proxy-com', name: 'GH Proxy', type: 'prefix', base_url: 'https://gh-proxy.com/',
+      applies_to: ['raw.githubusercontent.com'], cors_hint: 'supported', priority: 10, enabled: true },
+    { id: 'ghfast-top', name: 'GHFast', type: 'prefix', base_url: 'https://ghfast.top/',
+      applies_to: ['raw.githubusercontent.com'], cors_hint: 'supported', priority: 20, enabled: true },
+  ],
+};
+const cache = {
+  ok: true, fresh: false, catalog: null, needs_fetch: ['s1'],
+  sources: [{
+    id: 's1', name: '官方源', url: 'https://plugin.olivos.run/api/v1/feed/index.html',
+    fallback_urls: [rawIndex], priority: 10, builtin: true, allow_proxy_rewrite: true,
+  }],
+  mirrors: mirrorsDoc,
+};
+const calls = [];
+let ingestBody = null;
+const catalog = {
+  ok: true, plugins: [{ namespace: 'Demo', source_id: 's1' }],
+  sources: [], errors: [], mirrors: mirrorsDoc,
+};
+setFetch(async (url, opts = {}) => {
+  calls.push({ url, opts });
+  if (url === '/api/plugins/market/catalog/cache') {
+    return { ok: true, status: 200, json: async () => cache };
+  }
+  if (url === '/api/plugins/market/runtime') {
+    return { ok: true, status: 200, json: async () => ({ ok: true, installed: {}, folders: [] }) };
+  }
+  if (url === '/api/plugins/market/catalog/ingest') {
+    ingestBody = JSON.parse(opts.body);
+    return { ok: true, status: 200, json: async () => catalog };
+  }
+  if (url.startsWith('/api/plugins/market/catalog')) {
+    throw new Error('frontend mode must not call backend catalog');
+  }
+  if (url === 'https://plugin.olivos.run/api/v1/feed/index.html') {
+    throw new TypeError('Failed to fetch');
+  }
+  if (url === 'https://gh-proxy.com/' + rawIndex) {
+    return { ok: false, status: 503, json: async () => ({}) };
+  }
+  if (url === 'https://ghfast.top/' + rawIndex) {
+    return { ok: false, status: 502, json: async () => ({}) };
+  }
+  if (url === rawIndex) {
+    return { ok: true, status: 200, url: rawIndex, json: async () => ({ schema_version: 1, plugins: [] }) };
+  }
+  throw new Error('unexpected url ' + url);
+});
+const ok = await ctx.loadMarketCatalog({ refresh: false });
+const external = calls.filter((c) => c.url.startsWith('https://'));
+const ingest = ingestBody;
+const item = ingest.sources[0];
+console.log(JSON.stringify({
+  ok,
+  loaded: Boolean(m.catalog && m.catalog.plugins[0].namespace === 'Demo'),
+  externalUrls: external.map((c) => c.url),
+  externalOptsOk: external.every((c) => c.opts.credentials === 'omit' && c.opts.cache === 'no-store'
+    && c.opts.headers?.Accept === 'application/json' && Boolean(c.opts.signal)),
+  cacheCalled: calls.some((c) => c.url === '/api/plugins/market/catalog/cache'),
+  backendCatalogCalled: calls.some((c) => c.url.startsWith('/api/plugins/market/catalog?')),
+  ingest: {
+    refresh: ingest.refresh,
+    sourceId: item.source_id,
+    originUrl: item.origin_url,
+    candidateUrl: item.candidate_url,
+    finalUrl: item.final_url,
+    mirrorId: item.mirror_id,
+    ok: item.ok,
+    hasBody: Boolean(item.body),
+  },
+}));
+""")
+    raw_index = (
+        'https://raw.githubusercontent.com/OlivOS-Team/OlivOSPluginHub/market-index/api/v1/feed/index.html'
+    )
+    assert result['ok'] is True
+    assert result['loaded'] is True
+    assert result['externalUrls'] == [
+        'https://plugin.olivos.run/api/v1/feed/index.html',
+        'https://gh-proxy.com/' + raw_index,
+        'https://ghfast.top/' + raw_index,
+        raw_index,
+    ]
+    assert result['externalOptsOk'] is True
+    assert result['cacheCalled'] is True
+    assert result['backendCatalogCalled'] is False
+    assert result['ingest'] == {
+        'refresh': False,
+        'sourceId': 's1',
+        'originUrl': raw_index,
+        'candidateUrl': raw_index,
+        'finalUrl': raw_index,
+        'mirrorId': 'direct',
+        'ok': True,
+        'hasBody': True,
+    }
+
+
+def test_frontend_catalog_fresh_cache_skips_fetch_and_refresh_fetches_all_sources():
+    result = run_market_frontend(r"""
+const { ctx, setFetch } = createHarness();
+Object.assign(ctx, { AbortController });
+const m = ctx.state.market;
+m.config = {
+  download_mode: 'frontend',
+  frontend_network: { timeout_seconds: 30 },
+  mirror: { strategy: 'auto', selected_id: '', custom_mirrors: [] },
+};
+const mirrors = { schema_version: 1, probe: {}, tested_at: '', mirrors: [] };
+const sources = [
+  { id: 's1', name: 'S1', url: 'https://s1.example/feed.json', fallback_urls: [], allow_proxy_rewrite: false },
+  { id: 's2', name: 'S2', url: 'https://s2.example/feed.json', fallback_urls: [], allow_proxy_rewrite: false },
+];
+const catalog = { ok: true, plugins: [{ namespace: 'Demo' }], sources: [], errors: [], mirrors };
+const fetched = [];
+let ingestCount = 0;
+setFetch(async (url, opts = {}) => {
+  fetched.push(url);
+  if (url === '/api/plugins/market/catalog/cache') {
+    return {
+      ok: true, status: 200,
+      json: async () => ({ ok: true, fresh: true, catalog, needs_fetch: [], sources, mirrors }),
+    };
+  }
+  if (url === '/api/plugins/market/runtime') {
+    return { ok: true, status: 200, json: async () => ({ ok: true, installed: {}, folders: [] }) };
+  }
+  if (url === '/api/plugins/market/catalog/ingest') {
+    ingestCount += 1;
+    return { ok: true, status: 200, json: async () => catalog };
+  }
+  return { ok: true, status: 200, json: async () => ({ schema_version: 1, plugins: [] }) };
+});
+const freshOk = await ctx.loadMarketCatalog({ refresh: false });
+const afterFresh = { fetched: [...fetched], ingestCount, loaded: Boolean(m.catalog) };
+
+// 真正刷新时必须重新抓取所有 enabled 源，即使缓存仍新鲜
+m.catalog = null;
+ingestCount = 0;
+fetched.length = 0;
+setFetch(async (url, opts = {}) => {
+  fetched.push(url);
+  if (url === '/api/plugins/market/catalog/cache') {
+    return {
+      ok: true, status: 200,
+      json: async () => ({ ok: true, fresh: true, catalog, needs_fetch: [], sources, mirrors }),
+    };
+  }
+  if (url === '/api/plugins/market/runtime') {
+    return { ok: true, status: 200, json: async () => ({ ok: true, installed: {}, folders: [] }) };
+  }
+  if (url === '/api/plugins/market/catalog/ingest') {
+    ingestCount += 1;
+    return { ok: true, status: 200, json: async () => catalog };
+  }
+  return { ok: true, status: 200, json: async () => ({ schema_version: 1, plugins: [] }) };
+});
+const refreshOk = await ctx.loadMarketCatalog({ refresh: true });
+const afterRefresh = {
+  external: fetched.filter((u) => u.startsWith('https://')),
+  ingestCount,
+  ok: refreshOk,
+};
+console.log(JSON.stringify({ freshOk, afterFresh, afterRefresh }));
+""")
+    assert result['freshOk'] is True
+    assert result['afterFresh']['loaded'] is True
+    assert result['afterFresh']['ingestCount'] == 0
+    assert not any(url.startswith('https://') for url in result['afterFresh']['fetched'])
+    assert result['afterRefresh']['ok'] is True
+    assert result['afterRefresh']['external'] == [
+        'https://s1.example/feed.json',
+        'https://s2.example/feed.json',
+    ]
+    assert result['afterRefresh']['ingestCount'] == 1
+
+
+def test_frontend_backend_mode_uses_backend_catalog_only():
+    result = run_market_frontend(r"""
+const { ctx, setFetch } = createHarness();
+const m = ctx.state.market;
+m.config = { download_mode: 'backend' };
+const fetched = [];
+setFetch(async (url) => {
+  fetched.push(url);
+  if (url.startsWith('/api/plugins/market/catalog?')) {
+    return { ok: true, status: 200, json: async () => ({ ok: true, plugins: [{ namespace: 'Demo' }] }) };
+  }
+  if (url === '/api/plugins/market/runtime') {
+    return { ok: true, status: 200, json: async () => ({ ok: true, installed: {}, folders: [] }) };
+  }
+  throw new Error('unexpected ' + url);
+});
+const ok = await ctx.loadMarketCatalog({ refresh: true });
+console.log(JSON.stringify({ ok, fetched, loaded: m.catalog?.plugins?.[0]?.namespace }));
+""")
+    assert result['ok'] is True
+    assert result['loaded'] == 'Demo'
+    assert '/api/plugins/market/catalog?refresh=1' in result['fetched']
+    assert not any('/catalog/cache' in url or '/ingest' in url for url in result['fetched'])
+    assert not any(url.startswith('https://') for url in result['fetched'])
+
+
+def test_frontend_source_fetch_candidates_mirrors_doc_and_errors():
+    result = run_market_frontend(r"""
+const { ctx, setFetch } = createHarness();
+Object.assign(ctx, { AbortController, TextDecoder });
+const m = ctx.state.market;
+m.config = { mirror: { strategy: 'auto', selected_id: '', custom_mirrors: [] } };
+const mirrorsDoc = {
+  schema_version: 1, probe: {}, tested_at: '',
+  mirrors: [
+    { id: 'gh-proxy-com', name: 'GH Proxy', type: 'prefix', base_url: 'https://gh-proxy.com/',
+      applies_to: ['raw.githubusercontent.com'], cors_hint: 'supported', priority: 10, enabled: true },
+    { id: 'ghfast-top', name: 'GHFast', type: 'prefix', base_url: 'https://ghfast.top/',
+      applies_to: ['raw.githubusercontent.com'], cors_hint: 'supported', priority: 20, enabled: true },
+  ],
+};
+const rawUrl = 'https://raw.githubusercontent.com/OlivOS-Team/OlivOSPluginHub/market-index/api/v1/feed/index.html';
+const source = {
+  id: 's1', name: '官方源', url: 'https://plugin.olivos.run/api/v1/feed/index.html',
+  fallback_urls: [rawUrl], allow_proxy_rewrite: true,
+};
+let calls = [];
+let mode = 'ghfast-ok';
+setFetch(async (url) => {
+  calls.push(url);
+  if (mode === 'ghfast-ok') {
+    if (url.startsWith('https://gh-proxy.com/')) return { ok: false, status: 503 };
+    if (url.startsWith('https://ghfast.top/')) {
+      return {
+        ok: true, status: 200, url,
+        json: async () => ({
+          schema_version: 1, plugins: [],
+          mirrors_url: 'https://raw.githubusercontent.com/OlivOS-Team/OlivOSPluginHub/'
+            + 'market-index/api/v1/feed/mirrors.json',
+        }),
+      };
+    }
+    if (url === 'https://raw.githubusercontent.com/OlivOS-Team/OlivOSPluginHub/market-index/api/v1/feed/mirrors.json') {
+      return { ok: true, status: 200, url, json: async () => ({ schema_version: 1, mirrors: [] }) };
+    }
+  }
+  if (mode === 'mirrors-fail') {
+    if (url === 'https://plugin.olivos.run/api/v1/feed/index.html') {
+      return {
+        ok: true, status: 200, url,
+        json: async () => ({ schema_version: 1, plugins: [], mirrors_url: 'https://plugin.olivos.run/mirrors.json' }),
+      };
+    }
+    if (url.endsWith('/mirrors.json')) return { ok: false, status: 500 };
+  }
+  if (mode === 'mirrors-evil') {
+    if (url === 'https://plugin.olivos.run/api/v1/feed/index.html') {
+      return {
+        ok: true, status: 200, url,
+        json: async () => ({ schema_version: 1, plugins: [], mirrors_url: 'https://evil.example/mirrors.json' }),
+      };
+    }
+  }
+  if (mode === 'network-fail') throw new TypeError('Failed to fetch');
+  if (mode === 'format-fail') return { ok: true, status: 200, url, json: async () => [] };
+  if (mode === 'direct-only') {
+    if (url === 'https://plugin.olivos.run/api/v1/feed/index.html') {
+      return { ok: true, status: 200, url, json: async () => ({ schema_version: 1, plugins: [] }) };
+    }
+  }
+  return { ok: false, status: 404 };
+});
+const ghfast = await ctx.fetchMarketSourceFrontend(source, 30, mirrorsDoc);
+const ghCalls = [...calls];
+
+calls = [];
+mode = 'mirrors-fail';
+const mirrorsFail = await ctx.fetchMarketSourceFrontend({
+  id: 's2', name: 'S2', url: 'https://plugin.olivos.run/api/v1/feed/index.html',
+  fallback_urls: [], allow_proxy_rewrite: true,
+}, 30, mirrorsDoc);
+
+calls = [];
+mode = 'mirrors-evil';
+const mirrorsEvil = await ctx.fetchMarketSourceFrontend({
+  id: 's3', name: 'S3', url: 'https://plugin.olivos.run/api/v1/feed/index.html',
+  fallback_urls: [], allow_proxy_rewrite: true,
+}, 30, mirrorsDoc);
+const evilCalls = [...calls];
+
+calls = [];
+mode = 'network-fail';
+const networkFail = await ctx.fetchMarketSourceFrontend({
+  id: 's4', name: 'S4', url: 'https://blocked.example/feed.json',
+  fallback_urls: [], allow_proxy_rewrite: false,
+}, 30, mirrorsDoc);
+
+calls = [];
+mode = 'format-fail';
+const formatFail = await ctx.fetchMarketSourceFrontend({
+  id: 's5', name: 'S5', url: 'https://format.example/feed.json',
+  fallback_urls: [], allow_proxy_rewrite: false,
+}, 30, mirrorsDoc);
+
+calls = [];
+mode = 'direct-only';
+m.config.mirror.strategy = 'direct';
+const directOnly = await ctx.fetchMarketSourceFrontend({
+  id: 's6', name: 'S6', url: 'https://plugin.olivos.run/api/v1/feed/index.html',
+  fallback_urls: [rawUrl], allow_proxy_rewrite: true,
+}, 30, mirrorsDoc);
+const directCalls = [...calls];
+
+calls = [];
+m.config.mirror.strategy = 'auto';
+const noRewrite = await ctx.fetchMarketSourceFrontend({
+  id: 's7', name: 'S7', url: 'https://plugin.olivos.run/api/v1/feed/index.html',
+  fallback_urls: [], allow_proxy_rewrite: false,
+}, 30, mirrorsDoc);
+
+console.log(JSON.stringify({
+  ghfast: {
+    ok: ghfast.ok, origin: ghfast.origin_url, candidate: ghfast.candidate_url,
+    mirror: ghfast.mirror_id, mirrorsOk: ghfast.mirrors_doc?.ok,
+  },
+  ghCalls,
+  mirrorsFail: { ok: mirrorsFail.ok, mirrorsOk: mirrorsFail.mirrors_doc?.ok, error: mirrorsFail.mirrors_doc?.error },
+  mirrorsEvil: { ok: mirrorsEvil.ok, hasMirrorsDoc: Object.hasOwn(mirrorsEvil, 'mirrors_doc') },
+  evilCalls,
+  networkFail: { ok: networkFail.ok, error: networkFail.error },
+  formatFail: { ok: formatFail.ok, error: formatFail.error },
+  directOnly: { ok: directOnly.ok, mirror: directOnly.mirror_id },
+  directCalls,
+  noRewrite: { ok: noRewrite.ok, mirror: noRewrite.mirror_id },
+}));
+""")
+    raw_url = (
+        'https://raw.githubusercontent.com/OlivOS-Team/OlivOSPluginHub/market-index/api/v1/feed/index.html'
+    )
+    assert result['ghfast']['ok'] is True
+    assert result['ghfast']['origin'] == raw_url
+    assert result['ghfast']['candidate'] == 'https://ghfast.top/' + raw_url
+    assert result['ghfast']['mirror'] == 'ghfast-top'
+    assert result['ghfast']['mirrorsOk'] is True
+    assert result['ghCalls'][0] == 'https://plugin.olivos.run/api/v1/feed/index.html'
+    assert result['ghCalls'][1] == 'https://gh-proxy.com/' + raw_url
+    assert result['ghCalls'][2] == 'https://ghfast.top/' + raw_url
+    mirrors_url = (
+        'https://raw.githubusercontent.com/OlivOS-Team/OlivOSPluginHub/'
+        'market-index/api/v1/feed/mirrors.json'
+    )
+    assert mirrors_url in result['ghCalls']
+    assert result['mirrorsFail']['ok'] is True
+    assert result['mirrorsFail']['mirrorsOk'] is False
+    assert '500' in result['mirrorsFail']['error']
+    assert result['mirrorsEvil']['ok'] is True
+    assert result['mirrorsEvil']['hasMirrorsDoc'] is False
+    assert 'https://evil.example/mirrors.json' not in result['evilCalls']
+    assert result['networkFail']['ok'] is False
+    assert 'blocked.example' in result['networkFail']['error']
+    assert '后端下载' in result['networkFail']['error']
+    assert result['formatFail']['ok'] is False
+    assert 'format.example' in result['formatFail']['error']
+    assert '后端下载' not in result['formatFail']['error']
+    assert result['directOnly']['ok'] is True
+    assert result['directOnly']['mirror'] == 'direct'
+    assert result['directCalls'] == ['https://plugin.olivos.run/api/v1/feed/index.html']
+    assert result['noRewrite']['ok'] is True
+    assert result['noRewrite']['mirror'] == 'direct'
+
+
+def test_frontend_source_fetch_timeout_and_size_limits():
+    result = run_market_frontend(r"""
+const { ctx, setFetch } = createHarness();
+const m = ctx.state.market;
+m.config = { mirror: { strategy: 'auto', selected_id: '', custom_mirrors: [] } };
+let aborted = false;
+ctx.AbortController = class {
+  constructor() { this.signal = { get aborted() { return aborted; } }; }
+  abort() { aborted = true; }
+};
+const delays = [];
+let immediate = false;
+ctx.setTimeout = (fn, ms) => {
+  delays.push(ms);
+  if (immediate) fn();
+  return 1;
+};
+ctx.clearTimeout = () => {};
+setFetch(async (url, opts = {}) => {
+  if (opts.signal?.aborted) {
+    const err = new Error('aborted');
+    err.name = 'AbortError';
+    throw err;
+  }
+  if (url === 'https://timeout.example/feed.json') {
+    return { ok: true, status: 200, url, text: async () => JSON.stringify({ schema_version: 1, plugins: [] }) };
+  }
+  if (url === 'https://stream.example/feed.json') {
+    return {
+      ok: true, status: 200, url,
+      body: {
+        getReader() {
+          let done = false;
+          return {
+            async read() {
+              if (done) return { done: true, value: undefined };
+              done = true;
+              return { done: false, value: new TextEncoder().encode('{"schema_version":1,"plugins":[]}') };
+            },
+            async cancel() {},
+          };
+        },
+      },
+    };
+  }
+  throw new Error('unexpected ' + url);
+});
+const textOk = await ctx.fetchMarketSourceFrontend({
+  id: 't1', name: 'T1', url: 'https://timeout.example/feed.json',
+  fallback_urls: [], allow_proxy_rewrite: false,
+}, 45, null);
+const streamOk = await ctx.fetchMarketSourceFrontend({
+  id: 't2', name: 'T2', url: 'https://stream.example/feed.json',
+  fallback_urls: [], allow_proxy_rewrite: false,
+}, 45, null);
+const recordedDelay = delays[0];
+
+let limitError = '';
+setFetch(async () => ({ ok: true, status: 200, text: async () => '{"schema_version":1,"plugins":[]}' }));
+try {
+  await ctx.fetchMarketJsonFrontend('https://big.example/feed.json', 30, 5);
+} catch (err) {
+  limitError = err.marketErrorKind + ':' + err.message;
+}
+
+aborted = false;
+immediate = true;
+setFetch(async (url, opts = {}) => {
+  if (opts.signal?.aborted) {
+    const err = new Error('aborted');
+    err.name = 'AbortError';
+    throw err;
+  }
+  return { ok: true, status: 200, json: async () => ({}) };
+});
+const timeoutFail = await ctx.fetchMarketSourceFrontend({
+  id: 't3', name: 'T3', url: 'https://timeout.example/feed.json',
+  fallback_urls: [], allow_proxy_rewrite: false,
+}, 12, null);
+console.log(JSON.stringify({
+  textOk: { ok: textOk.ok, candidate: textOk.candidate_url },
+  streamOk: { ok: streamOk.ok, candidate: streamOk.candidate_url },
+  recordedDelay,
+  limitError,
+  timeoutFail: { ok: timeoutFail.ok, error: timeoutFail.error },
+}));
+""")
+    assert result['textOk']['ok'] is True
+    assert result['streamOk']['ok'] is True
+    assert result['recordedDelay'] == 45000
+    assert result['limitError'].startswith('format:')
+    assert result['timeoutFail']['ok'] is False
+    assert '请求超时（12 秒）' in result['timeoutFail']['error']
+    assert '后端下载' in result['timeoutFail']['error']
+
+
+def test_frontend_source_failure_and_partial_ingest_ui_state():
+    result = run_market_frontend(r"""
+const { ctx, setFetch } = createHarness();
+Object.assign(ctx, { AbortController });
+const m = ctx.state.market;
+m.config = {
+  download_mode: 'frontend',
+  frontend_network: { timeout_seconds: 30 },
+  mirror: { strategy: 'auto', selected_id: '', custom_mirrors: [] },
+};
+const mirrors = { schema_version: 1, probe: {}, tested_at: '', mirrors: [] };
+const sources = [
+  { id: 's1', name: 'S1', url: 'https://bad.example/feed.json', fallback_urls: [], allow_proxy_rewrite: false },
+  { id: 's2', name: 'S2', url: 'https://ok.example/feed.json', fallback_urls: [], allow_proxy_rewrite: false },
+];
+const okCatalog = {
+  ok: true, plugins: [{ namespace: 'Demo', source_id: 's2' }], sources: [], errors: [
+    { source_id: 's1', source_name: 'S1', error: 'source failed' },
+  ], mirrors,
+};
+let ingestBody = null;
+let failAll = false;
+setFetch(async (url, opts = {}) => {
+  if (url === '/api/plugins/market/catalog/cache') {
+    return {
+      ok: true, status: 200,
+      json: async () => ({ ok: true, fresh: false, catalog: null, needs_fetch: ['s1', 's2'], sources, mirrors }),
+    };
+  }
+  if (url === '/api/plugins/market/runtime') {
+    return { ok: true, status: 200, json: async () => ({ ok: true, installed: {}, folders: [] }) };
+  }
+  if (url === '/api/plugins/market/catalog/ingest') {
+    ingestBody = JSON.parse(opts.body);
+    if (failAll) {
+      return {
+        ok: false, status: 502,
+        json: async () => ({
+          ok: false, code: 'market_upstream_error',
+          error: '无法加载任何启用的插件市场源',
+          errors: [{ source_id: 's1', source_name: 'S1', error: ingestBody.sources[0].error }],
+        }),
+      };
+    }
+    return { ok: true, status: 200, json: async () => okCatalog };
+  }
+  if (url === 'https://bad.example/feed.json') throw new TypeError('Failed to fetch');
+  if (url === 'https://ok.example/feed.json') {
+    return { ok: true, status: 200, url, json: async () => ({ schema_version: 1, plugins: [] }) };
+  }
+  throw new Error('unexpected ' + url);
+});
+const partialOk = await ctx.loadMarketCatalog({ refresh: false });
+const partial = { ok: partialOk, catalogLoaded: Boolean(m.catalog), error: m.error, ingestBody };
+m.catalog = null;
+failAll = true;
+const allFailOk = await ctx.loadMarketCatalog({ refresh: false });
+const allFail = { ok: allFailOk, error: m.error, catalog: m.catalog };
+console.log(JSON.stringify({ partial, allFail }));
+""")
+    assert result['partial']['ok'] is True
+    assert result['partial']['catalogLoaded'] is True
+    assert result['partial']['error'] == ''
+    sources_payload = result['partial']['ingestBody']['sources']
+    assert sources_payload[0]['ok'] is False
+    assert 'bad.example' in sources_payload[0]['error']
+    assert '后端下载' in sources_payload[0]['error']
+    assert sources_payload[1]['ok'] is True
+    assert result['allFail']['ok'] is False
+    assert result['allFail']['catalog'] is None
+    assert 'bad.example' in result['allFail']['error']
+    assert '后端下载' in result['allFail']['error']
+
+
+def test_frontend_detail_and_bundle_fetch_and_ingest_with_timeout():
+    result = run_market_frontend(r"""
+const { ctx, setFetch } = createHarness();
+Object.assign(ctx, { AbortController, TextDecoder, TextEncoder });
+const m = ctx.state.market;
+m.config = {
+  download_mode: 'frontend',
+  frontend_network: { timeout_seconds: 12 },
+  mirror: { strategy: 'auto', selected_id: '', custom_mirrors: [] },
+};
+const plugin = {
+  namespace: 'Demo', source_id: 's1', name: 'Demo', status: 'active', latest: { tag: 'v1' },
+  detail_url: 'https://s1.example/plugins/Demo.json',
+};
+const bundle = {
+  bundle_id: 'pack', source_id: 's1', name: 'Pack', summary: 'Pack', tags: [],
+  plugins: [{ namespace: 'Demo', note: '', optional: false }],
+  detail_url: 'https://s1.example/bundles/pack.json',
+  available_sources: [],
+};
+m.catalog = { plugins: [plugin], bundles: [bundle], mirrors: { mirrors: [] } };
+const calls = [];
+const ingestBodies = [];
+const delays = [];
+ctx.setTimeout = (fn, ms) => { delays.push(ms); return 1; };
+ctx.clearTimeout = () => {};
+setFetch(async (url, opts = {}) => {
+  calls.push({ url, opts });
+  if (url === '/api/plugins/market/plugin/ingest' || url === '/api/plugins/market/bundle/ingest') {
+    const body = JSON.parse(opts.body);
+    ingestBodies.push({ url, body });
+    return {
+      ok: true, status: 200,
+      json: async () => url.includes('/bundle/')
+        ? { bundle_id: 'pack', description: body.body.description, plugins: body.body.plugins }
+        : { namespace: 'Demo', description: body.body.description },
+    };
+  }
+  if (url === plugin.detail_url) {
+    return {
+      ok: true, status: 200, url,
+      text: async () => JSON.stringify({ description: 'plugin detail', maintainers: [] }),
+    };
+  }
+  if (url === bundle.detail_url) {
+    return {
+      ok: true, status: 200, url,
+      json: async () => ({
+        schema_version: 1, bundle_id: 'pack', description: 'bundle detail',
+        plugins: [{ namespace: 'Demo', note: '', optional: false }],
+      }),
+    };
+  }
+  throw new Error('unexpected ' + url);
+});
+const detail = await ctx.loadMarketDetail('Demo');
+const bundleDetail = await ctx.loadMarketBundleDetail('pack', 's1');
+const cachedDetail = await ctx.loadMarketDetail('Demo');
+const forcedDetail = await ctx.loadMarketDetail('Demo', '', { force: true });
+const bundleCached = await ctx.loadMarketBundleDetail('pack', 's1');
+const externalCalls = calls.filter((c) => c.url.startsWith('https://'));
+const optionsOk = externalCalls.every((c) => c.opts.credentials === 'omit'
+  && c.opts.cache === 'no-store' && c.opts.headers?.Accept === 'application/json');
+const timeoutMs = delays.filter((ms) => ms === 12000).length;
+m.catalog.plugins.push({ ...plugin, namespace: 'NoUrl', detail_url: '' });
+const missing = await ctx.loadMarketDetail('NoUrl', '', { force: true });
+console.log(JSON.stringify({
+  detail: detail?.description,
+  bundleDetail: bundleDetail?.description,
+  cachedDetail: cachedDetail?.description,
+  forcedDetail: forcedDetail?.description,
+  bundleCached: bundleCached?.description,
+  externalUrls: externalCalls.map((c) => c.url),
+  optionsOk,
+  timeoutMs,
+  ingestBodies,
+  missing,
+  detailError: m.detailError,
+}));
+""")
+    assert result['detail'] == 'plugin detail'
+    assert result['bundleDetail'] == 'bundle detail'
+    assert result['cachedDetail'] == 'plugin detail'
+    assert result['forcedDetail'] == 'plugin detail'
+    assert result['bundleCached'] == 'bundle detail'
+    assert result['externalUrls'].count('https://s1.example/plugins/Demo.json') == 2
+    assert result['externalUrls'].count('https://s1.example/bundles/pack.json') == 1
+    assert result['optionsOk'] is True
+    assert result['timeoutMs'] >= 3
+    plugin_ingest = [entry for entry in result['ingestBodies'] if entry['url'].endswith('/plugin/ingest')]
+    bundle_ingest = [entry for entry in result['ingestBodies'] if entry['url'].endswith('/bundle/ingest')]
+    assert len(plugin_ingest) == 2
+    assert plugin_ingest[0]['body']['namespace'] == 'Demo'
+    assert plugin_ingest[0]['body']['source_id'] == 's1'
+    assert plugin_ingest[0]['body']['final_url'] == 'https://s1.example/plugins/Demo.json'
+    assert plugin_ingest[0]['body']['body']['description'] == 'plugin detail'
+    assert len(bundle_ingest) == 1
+    assert bundle_ingest[0]['body']['bundle_id'] == 'pack'
+    assert bundle_ingest[0]['body']['body']['description'] == 'bundle detail'
+    assert result['missing'] is None
+    assert result['detailError']
+
+
+def test_frontend_settings_frontend_timeout_and_source_proxy_rewrite():
+    result = run_market_frontend(r"""
+const { ctx, getEl, setFetch } = createHarness();
+const m = ctx.state.market;
+m.configRevision = 'rev1';
+m.selectedSourceByPlugin = new Map();
+const persisted = {
+  schema_version: 1,
+  download_mode: 'frontend',
+  allow_prerelease: false,
+  auto_suggest_fallback: true,
+  default_target_dir: '',
+  sources: [
+    { id: 'olivos-official', name: 'Official', url: 'https://official.example/feed.json',
+      fallback_urls: [], builtin: true, enabled: true, priority: 10,
+      allow_private_network: false, allow_proxy_rewrite: true },
+    { id: 'custom', name: 'Custom', url: 'https://custom.example/feed.json',
+      fallback_urls: [], builtin: false, enabled: true, priority: 20,
+      allow_private_network: false, allow_proxy_rewrite: false },
+  ],
+  source_preferences: {},
+  mirror: { strategy: 'auto', selected_id: '', custom_mirrors: [] },
+  backend_network: { proxy_mode: 'system', custom_proxy: '', timeout_seconds: 30 },
+  frontend_network: { timeout_seconds: 45 },
+};
+m.persistedConfig = persisted;
+m.config = persisted;
+m.settingsDraftSources = JSON.parse(JSON.stringify(persisted.sources));
+ctx.renderMarketSettingsDialog();
+const renderedTimeout = getEl('market-cfg-frontend-timeout').value;
+const rows = getEl('market-cfg-sources-rows').children;
+const findProxyCheck = (card) => {
+  const stack = [...(card.children || [])];
+  while (stack.length) {
+    const node = stack.shift();
+    if (node.tagName === 'LABEL' && node.children[1]?.textContent === ctx.OlivOSI18N.t('market_allow_proxy_rewrite')) {
+      return node.children[0];
+    }
+    stack.push(...(node.children || []));
+  }
+  return null;
+};
+const proxyCheckboxes = rows.map(findProxyCheck);
+const initialChecks = proxyCheckboxes.map((c) => Boolean(c?.checked));
+proxyCheckboxes[1].checked = true;
+proxyCheckboxes[1].dispatchEvent({ type: 'change' });
+proxyCheckboxes[0].checked = false;
+proxyCheckboxes[0].dispatchEvent({ type: 'change' });
+
+let putBody = null;
+setFetch(async (url, opts = {}) => {
+  if (url === '/api/plugins/market/config' && opts.method === 'PUT') {
+    putBody = JSON.parse(opts.body);
+    return { ok: true, status: 200, json: async () => ({
+      ok: true, config: putBody.config, persisted_config: putBody.config,
+      revision: 'rev2', overrides: {}, config_error: null,
+    }) };
+  }
+  if (url === '/api/plugins/market/catalog/cache') {
+    return { ok: true, status: 200, json: async () => ({
+      ok: true, fresh: true, catalog: { ok: true, plugins: [], sources: [], errors: [], mirrors: { mirrors: [] } },
+      needs_fetch: [], sources: [], mirrors: { mirrors: [] },
+    }) };
+  }
+  if (url === '/api/plugins/market/runtime') {
+    return { ok: true, status: 200, json: async () => ({ ok: true, installed: {}, folders: [] }) };
+  }
+  throw new Error('unexpected ' + url);
+});
+await ctx.saveMarketSettingsDialog();
+const saved = Boolean(putBody);
+const savedPayload = {
+  downloadMode: putBody.config.download_mode,
+  timeout: putBody.config.frontend_network?.timeout_seconds,
+  sources: putBody.config.sources.map((s) => ({ id: s.id, allow: s.allow_proxy_rewrite })),
+};
+
+const errorEl = getEl('market-settings-error');
+getEl('market-cfg-frontend-timeout').value = '0';
+const errorBefore = { hidden: errorEl.hidden, text: errorEl.textContent };
+putBody = null;
+await ctx.saveMarketSettingsDialog();
+const invalid = { putBody, hidden: errorEl.hidden, text: errorEl.textContent };
+console.log(JSON.stringify({ renderedTimeout, initialChecks, saved, savedPayload, errorBefore, invalid }));
+""")
+    assert result['renderedTimeout'] == '45'
+    assert result['initialChecks'] == [True, False]
+    assert result['saved'] is True
+    assert result['savedPayload'] == {
+        'downloadMode': 'frontend',
+        'timeout': 45,
+        'sources': [
+            {'id': 'olivos-official', 'allow': False},
+            {'id': 'custom', 'allow': True},
+        ],
+    }
+    assert result['invalid']['putBody'] is None
+    assert result['invalid']['hidden'] is False
+    assert '1 到 300' in result['invalid']['text']

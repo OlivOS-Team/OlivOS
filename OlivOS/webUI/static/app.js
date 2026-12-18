@@ -7141,6 +7141,9 @@ const MARKET_PROBE_CACHE_MS = 15 * 60 * 1000;
 const MARKET_BREAKER_MS = 5 * 60 * 1000;
 const MARKET_RTT_BAND_MS = 80;
 const MARKET_MAX_FILE_BYTES = 100 * 1024 * 1024;
+const MARKET_MAX_INDEX_BYTES = 16 * 1024 * 1024;
+const MARKET_MAX_DETAIL_BYTES = 4 * 1024 * 1024;
+const MARKET_MAX_MIRRORS_BYTES = 1024 * 1024;
 
 const MARKET_CATEGORIES = [
   { id: 'core', key: 'market_cat_core' },
@@ -7283,6 +7286,7 @@ function newMarketState() {
     configError: null,
     runtime: null,
     catalog: null,
+    cacheMirrors: null,
     lastCheckedAt: 0,
     requestSeq: 0,
     featuredSeed: 0,
@@ -7509,18 +7513,22 @@ function sortMarketMirrors(mirrors, probeMap = {}) {
   return [...ordered, ...withoutRtt];
 }
 
-function currentMarketProbes(mode = currentMarketDownloadMode()) {
+function currentMarketProbes(mode = currentMarketDownloadMode(), mirrorsDoc = null) {
   if (mode === 'frontend' && Date.now() < state.market.frontendProbeExpiresAt) {
     return state.market.frontendProbes;
   }
   const backendMap = {};
-  for (const m of state.market.catalog?.mirrors?.mirrors || []) {
+  const mirrors = mirrorsDoc?.mirrors
+    || state.market.catalog?.mirrors?.mirrors
+    || state.market.cacheMirrors?.mirrors
+    || [];
+  for (const m of mirrors) {
     if (m.probe_result) backendMap[m.id] = m.probe_result;
   }
   return backendMap;
 }
 
-function assembleMarketFrontendCandidates(asset) {
+function assembleMarketFrontendCandidates(asset, mirrorsDoc = null, options = {}) {
   const mirrorCfg = state.market.config?.mirror || { strategy: 'auto', selected_id: '' };
   const strategy = mirrorCfg.strategy || 'auto';
   const selectedId = (mirrorCfg.selected_id || '').trim();
@@ -7532,7 +7540,9 @@ function assembleMarketFrontendCandidates(asset) {
 
   const push = (url, mirrorId, breakerKey) => {
     const cleaned = safeMarketHttpsUrl(url);
-    if (!cleaned || seen.has(cleaned) || isFrontendNodeBroken(breakerKey)) return;
+    if (!cleaned || seen.has(cleaned)) return;
+    const isDirect = mirrorId === 'direct' || String(mirrorId).startsWith('direct:');
+    if (!(options.ignoreDirectBreaker && isDirect) && isFrontendNodeBroken(breakerKey)) return;
     seen.add(cleaned);
     candidates.push({
       url: cleaned,
@@ -7553,8 +7563,11 @@ function assembleMarketFrontendCandidates(asset) {
     return candidates;
   }
 
-  const allMirrors = state.market.catalog?.mirrors?.mirrors || [];
-  const probes = currentMarketProbes('frontend');
+  const allMirrors = mirrorsDoc?.mirrors
+    || state.market.catalog?.mirrors?.mirrors
+    || state.market.cacheMirrors?.mirrors
+    || [];
+  const probes = currentMarketProbes('frontend', mirrorsDoc);
   const applicable = [];
   for (const m of allMirrors) {
     if (m.enabled === false) continue;
@@ -8087,7 +8100,313 @@ async function recoverMarketTasks() {
   renderMarketTasksPanel();
 }
 
+function marketFrontendTimeoutSeconds() {
+  const value = Number(state.market.config?.frontend_network?.timeout_seconds);
+  if (Number.isFinite(value) && value >= 1 && value <= 300) return value;
+  return 30;
+}
+
+function marketUrlOrigin(value) {
+  const url = safeMarketHttpsUrl(value);
+  if (!url) return '';
+  try {
+    return new URL(url).origin;
+  } catch {
+    return '';
+  }
+}
+
+function isMarketPlainObject(value) {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function decodeMarketUtf8(bytes) {
+  if (typeof TextDecoder !== 'undefined') return new TextDecoder('utf-8').decode(bytes);
+  let binary = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  }
+  try {
+    return decodeURIComponent(escape(binary));
+  } catch {
+    return binary;
+  }
+}
+
+function marketUtf8ByteLength(text) {
+  if (typeof TextEncoder !== 'undefined') return new TextEncoder().encode(text).byteLength;
+  return unescape(encodeURIComponent(text)).length;
+}
+
+function marketFormatError(message = t('market_invalid_source_data')) {
+  const error = new Error(message);
+  error.marketErrorKind = 'format';
+  return error;
+}
+
+async function readMarketJsonPayload(response, limit) {
+  if (response?.body && typeof response.body.getReader === 'function') {
+    const chunks = [];
+    try {
+      await readMarketBody(response, limit, (chunk) => chunks.push(chunk));
+    } catch (err) {
+      if (err instanceof RangeError) throw marketFormatError();
+      throw err;
+    }
+    let total = 0;
+    for (const chunk of chunks) total += chunk.byteLength;
+    const merged = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      merged.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    try {
+      return JSON.parse(decodeMarketUtf8(merged));
+    } catch {
+      throw marketFormatError();
+    }
+  }
+  if (typeof response?.text === 'function') {
+    const text = await response.text();
+    if (marketUtf8ByteLength(text) > limit) throw marketFormatError();
+    try {
+      return JSON.parse(text);
+    } catch {
+      throw marketFormatError();
+    }
+  }
+  if (typeof response?.json === 'function') {
+    const data = await response.json();
+    if (marketUtf8ByteLength(JSON.stringify(data ?? null)) > limit) throw marketFormatError();
+    return data;
+  }
+  throw marketFormatError();
+}
+
+async function fetchMarketJsonFrontend(url, timeoutSeconds = marketFrontendTimeoutSeconds(), maxBytes = MARKET_MAX_INDEX_BYTES) {
+  const safeUrl = safeMarketHttpsUrl(url);
+  if (!safeUrl) throw marketFormatError(t('market_invalid_source_url'));
+  const timeout = Math.max(1, Math.min(300, Number(timeoutSeconds) || 30));
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    try {
+      controller?.abort();
+    } catch {
+      // 忽略中断异常
+    }
+  }, timeout * 1000);
+  try {
+    let response;
+    try {
+      response = await fetch(safeUrl, {
+        method: 'GET',
+        credentials: 'omit',
+        cache: 'no-store',
+        headers: { Accept: 'application/json' },
+        ...(controller ? { signal: controller.signal } : {}),
+      });
+    } catch (err) {
+      const aborted = timedOut || err?.name === 'AbortError';
+      const error = new Error(
+        aborted
+          ? t('market_frontend_timeout_error', { 0: timeout })
+          : (err?.message || 'CORS / Network error'),
+      );
+      error.marketErrorKind = aborted ? 'timeout' : 'network';
+      throw error;
+    }
+    const finalUrl = (typeof response?.url === 'string' && response.url) ? response.url : safeUrl;
+    if (!response?.ok) {
+      try {
+        await response?.body?.cancel?.();
+      } catch {
+        // 忽略释放响应体异常
+      }
+      const error = new Error(`HTTP ${response?.status ?? 0}`);
+      error.marketErrorKind = 'http';
+      error.status = response?.status ?? 0;
+      throw error;
+    }
+    let body;
+    try {
+      body = await readMarketJsonPayload(response, maxBytes);
+    } catch (err) {
+      if (err?.marketErrorKind) throw err;
+      const aborted = timedOut || err?.name === 'AbortError';
+      if (aborted) {
+        const error = new Error(t('market_frontend_timeout_error', { 0: timeout }));
+        error.marketErrorKind = 'timeout';
+        throw error;
+      }
+      const error = new Error(err?.message || t('market_invalid_source_data'));
+      error.marketErrorKind = err instanceof RangeError ? 'format' : 'network';
+      throw error;
+    }
+    if (timedOut) {
+      const error = new Error(t('market_frontend_timeout_error', { 0: timeout }));
+      error.marketErrorKind = 'timeout';
+      throw error;
+    }
+    return { body, finalUrl, candidateUrl: safeUrl };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function marketSourceAllowedOrigins(source, originUrl) {
+  const origins = new Set();
+  for (const url of [source?.url, ...(source?.fallback_urls || []), originUrl]) {
+    const origin = marketUrlOrigin(url);
+    if (origin) origins.add(origin);
+  }
+  return origins;
+}
+
+async function fetchMarketSourceMirrorsDoc(source, originUrl, body, timeoutSeconds) {
+  if (!isMarketPlainObject(body) || typeof body.mirrors_url !== 'string') return null;
+  const mirrorsUrl = safeMarketHttpsUrl(body.mirrors_url);
+  if (!mirrorsUrl) return null;
+  if (!marketSourceAllowedOrigins(source, originUrl).has(marketUrlOrigin(mirrorsUrl))) return null;
+  try {
+    const result = await fetchMarketJsonFrontend(
+      mirrorsUrl,
+      Math.min(timeoutSeconds, 15),
+      MARKET_MAX_MIRRORS_BYTES,
+    );
+    if (!isMarketPlainObject(result.body)) {
+      return {
+        ok: false,
+        candidate_url: mirrorsUrl,
+        final_url: result.finalUrl,
+        error: t('market_invalid_source_data'),
+      };
+    }
+    return {
+      ok: true,
+      candidate_url: mirrorsUrl,
+      final_url: result.finalUrl,
+      body: result.body,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      candidate_url: mirrorsUrl,
+      final_url: mirrorsUrl,
+      error: err?.message || 'CORS / Network error',
+    };
+  }
+}
+
+async function fetchMarketSourceFrontend(source, timeoutSeconds = marketFrontendTimeoutSeconds(), mirrorsDoc = null) {
+  const timeout = Math.max(1, Math.min(300, Number(timeoutSeconds) || 30));
+  const rawUrls = [source?.url, ...(source?.fallback_urls || [])]
+    .map((url) => safeMarketHttpsUrl(url))
+    .filter((url, idx, arr) => url && arr.indexOf(url) === idx);
+  const failures = [];
+  for (const originUrl of rawUrls) {
+    const asset = {
+      origin_url: originUrl,
+      direct_urls: [],
+      allow_proxy_rewrite: Boolean(source?.allow_proxy_rewrite),
+    };
+    const candidates = assembleMarketFrontendCandidates(asset, mirrorsDoc, { ignoreDirectBreaker: true });
+    for (const cand of candidates) {
+      try {
+        const result = await fetchMarketJsonFrontend(cand.url, timeout, MARKET_MAX_INDEX_BYTES);
+        if (!isMarketPlainObject(result.body)) throw marketFormatError();
+        const docMirrors = await fetchMarketSourceMirrorsDoc(
+          source,
+          originUrl,
+          result.body,
+          timeout,
+        );
+        clearFrontendNode(cand.breaker_key);
+        const item = {
+          source_id: source.id,
+          origin_url: originUrl,
+          candidate_url: cand.url,
+          final_url: result.finalUrl,
+          mirror_id: cand.mirror_id,
+          ok: true,
+          body: result.body,
+          error: '',
+        };
+        if (docMirrors) item.mirrors_doc = docMirrors;
+        return item;
+      } catch (err) {
+        if (cand.mirror_id !== 'direct' && !String(cand.mirror_id).startsWith('direct:')) {
+          tripFrontendNode(cand.breaker_key);
+        }
+        const kind = err?.marketErrorKind || 'network';
+        failures.push({
+          host: cand.host,
+          message: err?.message || 'CORS / Network error',
+          kind,
+        });
+      }
+    }
+  }
+  const details = failures.map((item) => `${item.host}: ${item.message}`).join('; ');
+  const name = source?.name || source?.id || '';
+  const fallbackDetail = details || 'CORS / Network error';
+  const corsLike = failures.some((item) => item.kind === 'network' || item.kind === 'timeout');
+  const message = corsLike
+    ? t('market_frontend_source_failed_cors', { 0: name, 1: fallbackDetail })
+    : t('market_frontend_source_failed', { 0: name, 1: fallbackDetail });
+  return {
+    source_id: source?.id || '',
+    origin_url: rawUrls[0] || source?.url || '',
+    candidate_url: '',
+    final_url: '',
+    mirror_id: '',
+    ok: false,
+    error: message,
+  };
+}
+
+function marketErrorMessageWithSourceErrors(error) {
+  let message = error?.message || '';
+  const sourceErrors = error?.data?.errors;
+  if (Array.isArray(sourceErrors) && sourceErrors.length) {
+    const details = sourceErrors.map((item) => {
+      const label = item?.source_name || item?.source_id || '';
+      const text = item?.error || '';
+      if (!text) return '';
+      if (!label || text.includes(label)) return text;
+      return `${label}: ${text}`;
+    }).filter(Boolean).join('; ');
+    if (details) message = message ? `${message} (${details})` : details;
+  }
+  return message;
+}
+
+function applyLoadedMarketCatalog(catalog, { refresh = false } = {}) {
+  const m = state.market;
+  if (catalog?.mirrors) m.cacheMirrors = catalog.mirrors;
+  m.catalog = catalog;
+  m.lastCheckedAt = Date.now();
+  m.error = '';
+  m.initialized = true;
+  clearMarketDetails(m);
+  if (m.view === 'detail' && m.detailNamespace) {
+    loadMarketDetail(m.detailNamespace, m.detailSourceId, { force: refresh }).catch(notifyError);
+  } else if (m.view === 'bundle' && m.bundleId) {
+    loadMarketBundleDetail(m.bundleId, m.bundleSourceId, { force: refresh }).catch(notifyError);
+  }
+}
+
 async function loadMarketCatalog({ refresh = false, silent = false } = {}) {
+  if (currentMarketDownloadMode() === 'frontend') {
+    return loadMarketCatalogFrontend({ refresh, silent });
+  }
+  return loadMarketCatalogBackend({ refresh, silent });
+}
+
+async function loadMarketCatalogBackend({ refresh = false, silent = false } = {}) {
   const m = state.market;
   const seq = ++m.requestSeq;
   if (!silent || !m.catalog) {
@@ -8102,20 +8421,68 @@ async function loadMarketCatalog({ refresh = false, silent = false } = {}) {
       loadMarketRuntime().catch(() => null),
     ]);
     if (seq !== m.requestSeq) return false;
-    m.catalog = catalog;
-    m.lastCheckedAt = Date.now();
-    m.error = '';
-    m.initialized = true;
-    clearMarketDetails(m);
-    if (m.view === 'detail' && m.detailNamespace) {
-      loadMarketDetail(m.detailNamespace, m.detailSourceId, { force: refresh }).catch(notifyError);
-    } else if (m.view === 'bundle' && m.bundleId) {
-      loadMarketBundleDetail(m.bundleId, m.bundleSourceId, { force: refresh }).catch(notifyError);
-    }
+    applyLoadedMarketCatalog(catalog, { refresh });
     return true;
   } catch (error) {
     if (seq === m.requestSeq && !error.authHandled && !error.authObsolete) {
       m.error = error.message || t('market_load_failed');
+      if (silent && m.catalog) notifyError(error);
+    }
+    return false;
+  } finally {
+    if (seq === m.requestSeq) {
+      m.loading = false;
+      renderMarketPage();
+    }
+  }
+}
+
+async function loadMarketCatalogFrontend({ refresh = false, silent = false } = {}) {
+  const m = state.market;
+  const seq = ++m.requestSeq;
+  if (!silent || !m.catalog) {
+    m.loading = true;
+    m.error = '';
+    renderMarketPage();
+  }
+  try {
+    const [cache] = await Promise.all([
+      api('/api/plugins/market/catalog/cache'),
+      loadMarketRuntime().catch(() => null),
+    ]);
+    if (seq !== m.requestSeq) return false;
+    if (cache?.mirrors) m.cacheMirrors = cache.mirrors;
+    let catalog = null;
+    const sources = Array.isArray(cache?.sources) ? cache.sources : [];
+    if (!refresh && cache?.fresh && cache?.catalog) {
+      catalog = cache.catalog;
+    } else {
+      const needIds = refresh ? sources.map((source) => source.id) : (cache?.needs_fetch || []);
+      const targets = sources.filter((source) => needIds.includes(source.id));
+      if (!targets.length) {
+        catalog = cache?.catalog || await api('/api/plugins/market/catalog/ingest', {
+          method: 'POST',
+          body: { refresh: Boolean(refresh), sources: [] },
+        });
+      } else {
+        const timeout = marketFrontendTimeoutSeconds();
+        const fetched = await Promise.all(targets.map((source) => (
+          fetchMarketSourceFrontend(source, timeout, cache?.mirrors || m.cacheMirrors)
+        )));
+        if (seq !== m.requestSeq) return false;
+        catalog = await api('/api/plugins/market/catalog/ingest', {
+          method: 'POST',
+          body: { refresh: Boolean(refresh), sources: fetched },
+        });
+      }
+    }
+    if (seq !== m.requestSeq) return false;
+    if (!catalog) throw new Error(t('market_load_failed'));
+    applyLoadedMarketCatalog(catalog, { refresh });
+    return true;
+  } catch (error) {
+    if (seq === m.requestSeq && !error.authHandled && !error.authObsolete) {
+      m.error = marketErrorMessageWithSourceErrors(error) || t('market_load_failed');
       if (silent && m.catalog) notifyError(error);
     }
     return false;
@@ -8146,9 +8513,30 @@ async function loadMarketDetail(namespace, sourceId = '', { force = false } = {}
   m.detailError = '';
   renderMarketDetailView();
   try {
-    const params = new URLSearchParams({ namespace, source_id: effSourceId });
-    if (force) params.set('refresh', '1');
-    const detail = await api(`/api/plugins/market/detail?${params.toString()}`);
+    let detail;
+    if (currentMarketDownloadMode() === 'frontend') {
+      const detailUrl = safeMarketHttpsUrl(plugin.detail_url);
+      if (!detailUrl) throw new Error(t('market_detail_url_missing'));
+      const result = await fetchMarketJsonFrontend(
+        detailUrl,
+        marketFrontendTimeoutSeconds(),
+        MARKET_MAX_DETAIL_BYTES,
+      );
+      if (!isMarketPlainObject(result.body)) throw marketFormatError();
+      detail = await api('/api/plugins/market/plugin/ingest', {
+        method: 'POST',
+        body: {
+          namespace,
+          source_id: effSourceId,
+          final_url: result.finalUrl,
+          body: result.body,
+        },
+      });
+    } else {
+      const params = new URLSearchParams({ namespace, source_id: effSourceId });
+      if (force) params.set('refresh', '1');
+      detail = await api(`/api/plugins/market/plugin?${params.toString()}`);
+    }
     if (reqId !== m.detailRequestSeq) return null;
     m.detailCache.set(cacheKey, detail);
     m.detailError = '';
@@ -8198,10 +8586,31 @@ async function loadMarketBundleDetail(bundleId, sourceId = '', { force = false }
   m.bundleError = '';
   renderMarketBundleDetailView();
   try {
-    const params = new URLSearchParams({ bundle_id: bundleId });
-    if (effSourceId) params.set('source_id', effSourceId);
-    if (force) params.set('refresh', '1');
-    const detail = await api(`/api/plugins/market/bundle?${params.toString()}`);
+    let detail;
+    if (currentMarketDownloadMode() === 'frontend') {
+      const detailUrl = safeMarketHttpsUrl(bundle.detail_url);
+      if (!detailUrl) throw new Error(t('market_detail_url_missing'));
+      const result = await fetchMarketJsonFrontend(
+        detailUrl,
+        marketFrontendTimeoutSeconds(),
+        MARKET_MAX_DETAIL_BYTES,
+      );
+      if (!isMarketPlainObject(result.body)) throw marketFormatError();
+      detail = await api('/api/plugins/market/bundle/ingest', {
+        method: 'POST',
+        body: {
+          bundle_id: bundleId,
+          source_id: effSourceId,
+          final_url: result.finalUrl,
+          body: result.body,
+        },
+      });
+    } else {
+      const params = new URLSearchParams({ bundle_id: bundleId });
+      if (effSourceId) params.set('source_id', effSourceId);
+      if (force) params.set('refresh', '1');
+      detail = await api(`/api/plugins/market/bundle?${params.toString()}`);
+    }
     if (reqId !== m.bundleRequestSeq) return null;
     m.bundleDetailCache.set(cacheKey, detail);
     m.bundleError = '';
@@ -10871,8 +11280,17 @@ function renderMarketSettingsSourcesRows() {
     privChk.checked = Boolean(src.allow_private_network);
     privChk.addEventListener('change', () => { src.allow_private_network = privChk.checked; });
     privLbl.append(privChk, element('span', 'market_allow_private_network'));
-    checks.append(enLbl, privLbl);
+
+    const proxyLbl = element('label', null, { class: 'check' });
+    const proxyChk = rawElement('input', null, { type: 'checkbox' });
+    proxyChk.checked = src.allow_proxy_rewrite === undefined
+      ? Boolean(src.builtin)
+      : Boolean(src.allow_proxy_rewrite);
+    proxyChk.addEventListener('change', () => { src.allow_proxy_rewrite = proxyChk.checked; });
+    proxyLbl.append(proxyChk, element('span', 'market_allow_proxy_rewrite'));
+    checks.append(enLbl, privLbl, proxyLbl);
     card.append(checks);
+    card.append(element('p', 'market_allow_proxy_rewrite_hint', { class: 'hint' }));
 
     container.append(card);
   });
@@ -10914,6 +11332,7 @@ function renderMarketSettingsDialog() {
   $('market-cfg-proxy-mode').value = cfg.backend_network?.proxy_mode || 'system';
   $('market-cfg-custom-proxy').value = cfg.backend_network?.custom_proxy || '';
   $('market-cfg-timeout').value = String(cfg.backend_network?.timeout_seconds ?? 30);
+  $('market-cfg-frontend-timeout').value = String(cfg.frontend_network?.timeout_seconds ?? 30);
   $('market-cfg-custom-mirrors').value = (cfg.mirror?.custom_mirrors?.length)
     ? JSON.stringify(cfg.mirror.custom_mirrors, null, 2)
     : '';
@@ -10953,6 +11372,14 @@ async function saveMarketSettingsDialog(ev) {
     }
   }
 
+  const frontendTimeoutRaw = $('market-cfg-frontend-timeout').value.trim();
+  const frontendTimeout = frontendTimeoutRaw === '' ? 30 : Number(frontendTimeoutRaw);
+  if (!Number.isFinite(frontendTimeout) || frontendTimeout < 1 || frontendTimeout > 300) {
+    errEl.textContent = t('market_frontend_timeout_invalid');
+    errEl.hidden = false;
+    return;
+  }
+
   const nextConfig = {
     schema_version: 1,
     download_mode: $('market-cfg-download-mode').value,
@@ -10970,6 +11397,9 @@ async function saveMarketSettingsDialog(ev) {
       proxy_mode: $('market-cfg-proxy-mode').value,
       custom_proxy: $('market-cfg-custom-proxy').value.trim(),
       timeout_seconds: Number($('market-cfg-timeout').value) || 30,
+    },
+    frontend_network: {
+      timeout_seconds: frontendTimeout,
     },
   };
 
@@ -11106,6 +11536,7 @@ if ($('market-cfg-add-source')) {
       enabled: true,
       priority: 100,
       allow_private_network: false,
+      allow_proxy_rewrite: false,
     });
     renderMarketSettingsSourcesRows();
   });
