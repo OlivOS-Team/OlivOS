@@ -706,6 +706,88 @@ def test_market_mobile_layout_across_themes(browser, monkeypatch):
 
 
 @pytest.mark.browser
+def test_market_filter_active_hover_keeps_selected_colors_across_themes(browser):
+    from selenium.webdriver.common.action_chains import ActionChains
+    from selenium.webdriver.common.by import By
+
+    driver = browser.driver
+    driver.execute_script('''
+        const page = document.querySelector('#page-scroll > .page:not([hidden])');
+        const host = document.createElement('div');
+        host.id = 'market-filter-hover-probes';
+        host.style.cssText = 'position:fixed;left:20px;top:40px;z-index:3000;'
+          + 'display:flex;flex-direction:column;gap:6px;background:#fff;padding:8px;width:180px;';
+        for (const [id, cls, text] of [
+          ['probe-filter-active', 'market-filter-row is-active', '可更新'],
+          ['probe-filter-normal', 'market-filter-row', '已安装'],
+        ]) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.id = id;
+          button.className = cls;
+          button.textContent = text;
+          host.append(button);
+        }
+        const selectedProbe = document.createElement('span');
+        selectedProbe.id = 'probe-filter-selected-color';
+        selectedProbe.style.color = 'var(--selected-text)';
+        selectedProbe.style.backgroundColor = 'var(--selected-bg)';
+        const hoverProbe = document.createElement('span');
+        hoverProbe.id = 'probe-filter-hover-color';
+        hoverProbe.style.backgroundColor = 'var(--hover)';
+        host.append(selectedProbe, hoverProbe);
+        page.append(host);
+    ''')
+    themes = (
+        'classic', 'console', 'dashboard', 'dense-ai', 'dense-ai-plus', 'fluent',
+        'metro', 'olivos-avant-garde', 'olivos-neo-brutalism', 'olivos-tech',
+        'prts', 'tactical-terminal',
+    )
+    try:
+        for theme_id in themes:
+            driver.execute_script('OlivOSThemes.apply(arguments[0])', theme_id)
+            browser.wait.until(lambda _, target=theme_id: driver.execute_script(
+                "return document.documentElement.dataset.themeId === arguments[0]", target))
+            active = driver.find_element(By.CSS_SELECTOR, '#probe-filter-active')
+            ActionChains(driver).move_to_element(active).perform()
+            hovered = driver.execute_script('''
+                const active = document.getElementById('probe-filter-active');
+                const activeStyle = getComputedStyle(active);
+                const selected = getComputedStyle(
+                  document.getElementById('probe-filter-selected-color'));
+                return {
+                  isHovered: active.matches(':hover'),
+                  background: activeStyle.backgroundColor,
+                  color: activeStyle.color,
+                  expectedBackground: selected.backgroundColor,
+                  expectedColor: selected.color,
+                };
+            ''')
+            assert hovered['isHovered'], (theme_id, hovered)
+            assert hovered['background'] == hovered['expectedBackground'], (theme_id, hovered)
+            assert hovered['color'] == hovered['expectedColor'], (theme_id, hovered)
+            if theme_id == 'olivos-avant-garde':
+                assert hovered['background'] == 'rgb(0, 160, 234)', (theme_id, hovered)
+            normal = driver.find_element(By.CSS_SELECTOR, '#probe-filter-normal')
+            ActionChains(driver).move_to_element(normal).perform()
+            normal_hovered = driver.execute_script('''
+                const normal = document.getElementById('probe-filter-normal');
+                const style = getComputedStyle(normal);
+                const hover = getComputedStyle(document.getElementById('probe-filter-hover-color'));
+                return {
+                  isHovered: normal.matches(':hover'),
+                  background: style.backgroundColor,
+                  expectedBackground: hover.backgroundColor,
+                };
+            ''')
+            assert normal_hovered['isHovered'], (theme_id, normal_hovered)
+            assert normal_hovered['background'] == normal_hovered['expectedBackground'], (
+                theme_id, normal_hovered)
+    finally:
+        driver.execute_script("document.getElementById('market-filter-hover-probes')?.remove()")
+
+
+@pytest.mark.browser
 def test_market_more_actions_menu_stays_open_for_inner_clicks(browser, monkeypatch):
     from test_plugin_market import OFFICIAL_URL, FakeResponse, entry_raw, index_raw, install_fake_network
 

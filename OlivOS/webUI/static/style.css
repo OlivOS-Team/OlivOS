@@ -7529,13 +7529,16 @@ dialog a.button-link:focus-visible {
   font-size: 13px;
   text-align: start;
 }
-.market-filter-row:hover:not(:disabled) {
+.market-filter-row:hover:not(:disabled, .is-active) {
   background: var(--hover);
 }
 .market-filter-row.is-active {
   border-color: var(--primary-border);
   background: var(--selected-bg);
   color: var(--selected-text);
+}
+.market-filter-row.is-active:hover:not(:disabled) {
+  background: var(--selected-bg);
 }
 .market-filter-row:disabled {
   cursor: default;

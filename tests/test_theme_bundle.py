@@ -233,6 +233,26 @@ def test_bundle_member_status_bars_share_notification_indicator_contract():
         assert matched and all(decl.get('--toast-color') == token for decl in matched), (status, matched)
 
 
+def test_market_filter_hover_does_not_override_selected_state():
+    style = (STATIC / 'style.css').read_text(encoding='utf-8')
+    hover_rules = []
+    for selectors, declarations in _style_rules(style):
+        for selector in selectors:
+            if selector.startswith('.market-filter-row:hover'):
+                hover_rules.append((selector, declarations))
+    assert hover_rules, 'missing market filter hover rule'
+    for selector, declarations in hover_rules:
+        assert ':not(:disabled, .is-active)' in selector, selector
+        assert declarations.get('background') == 'var(--hover)', selector
+    active_hover = None
+    for selectors, declarations in _style_rules(style):
+        if '.market-filter-row.is-active:hover:not(:disabled)' in selectors:
+            active_hover = declarations
+            break
+    assert active_hover is not None, 'missing active market filter hover rule'
+    assert active_hover.get('background') == 'var(--selected-bg)', active_hover
+
+
 def test_theme_market_hover_selectors_exclude_link_and_filter_controls():
     excluded = (
         'market-card-title-btn',
