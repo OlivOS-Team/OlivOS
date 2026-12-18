@@ -1071,19 +1071,24 @@
                        data-i18n="market_open_site">前往插件市场站</a>
                   </div>
                   <div class="market-top-actions">
-                    <div id="market-download-mode" class="segmented-switch market-mode-switch" role="group"
-                         aria-label="下载模式" data-i18n-aria-label="market_download_mode">
-                      <button id="market-mode-frontend" type="button" aria-pressed="true" class="active"
-                              data-download-mode="frontend" data-i18n="market_frontend_download">前端下载</button>
-                      <button id="market-mode-backend" type="button" aria-pressed="false"
-                              data-download-mode="backend" data-i18n="market_backend_download">后端下载</button>
+                    <button id="market-more-actions-btn" type="button" class="market-more-actions-btn"
+                            aria-expanded="false" aria-controls="market-more-actions-menu"
+                            data-i18n="more_actions">更多操作</button>
+                    <div id="market-more-actions-menu" class="market-more-actions-menu">
+                      <div id="market-download-mode" class="segmented-switch market-mode-switch" role="group"
+                           aria-label="下载模式" data-i18n-aria-label="market_download_mode">
+                        <button id="market-mode-frontend" type="button" aria-pressed="true" class="active"
+                                data-download-mode="frontend" data-i18n="market_frontend_download">前端下载</button>
+                        <button id="market-mode-backend" type="button" aria-pressed="false"
+                                data-download-mode="backend" data-i18n="market_backend_download">后端下载</button>
+                      </div>
+                      <button id="market-probe-btn" type="button" data-i18n="market_probe_mirrors">镜像测速</button>
+                      <button id="market-check-update-btn" type="button" data-i18n="market_check_updates">检查更新</button>
+                      <button id="market-refresh-btn" type="button" data-i18n="market_refresh">刷新市场</button>
+                      <button id="market-settings-btn" type="button" data-i18n="market_settings">源与镜像设置</button>
+                      <button id="market-upload-opk" type="button" data-i18n="upload_local_opk_to_install">上传本地 .opk 安装</button>
+                      <button id="market-open-files" type="button" data-i18n="manage_existing_opk_files">整理现有 OPK 文件</button>
                     </div>
-                    <button id="market-probe-btn" type="button" data-i18n="market_probe_mirrors">镜像测速</button>
-                    <button id="market-check-update-btn" type="button" data-i18n="market_check_updates">检查更新</button>
-                    <button id="market-refresh-btn" type="button" data-i18n="market_refresh">刷新市场</button>
-                    <button id="market-settings-btn" type="button" data-i18n="market_settings">源与镜像设置</button>
-                    <button id="market-upload-opk" type="button" data-i18n="upload_local_opk_to_install">上传本地 .opk 安装</button>
-                    <button id="market-open-files" type="button" data-i18n="manage_existing_opk_files">整理现有 OPK 文件</button>
                     <button id="market-review-draft" type="button" class="primary" data-i18n="review_pending_changes_0">查看待执行变更 (0)</button>
                   </div>
                 </div>
@@ -1158,22 +1163,31 @@
 
               <div id="market-view-browse" class="market-view" hidden>
                 <div id="market-browse-layout" class="market-browse-layout">
-                  <section id="market-filters-aside" class="panel market-filters"
-                           aria-label="筛选条件" data-i18n-aria-label="market_filter_conditions">
-                    <div class="market-filters-top">
-                      <input id="market-filter-query" type="search"
-                             aria-label="搜索筛选条件" data-i18n-aria-label="market_search_filters"
-                             placeholder="搜索筛选条件…" data-i18n-placeholder="market_search_filters_placeholder" />
-                      <button id="market-filter-reset" type="button" data-i18n="market_reset_filters">重置</button>
+                  <dialog id="market-filters-dialog" class="market-filters-dialog" aria-labelledby="market-filters-title">
+                    <div class="dialog-title">
+                      <h2 id="market-filters-title" data-i18n="market_filter_conditions">筛选条件</h2>
+                      <button id="market-filters-close" type="button" aria-label="关闭" data-i18n-aria-label="close">×</button>
                     </div>
-                    <div id="market-filter-groups" class="market-filter-groups"></div>
-                  </section>
+                    <section id="market-filters-aside" class="market-filters"
+                             aria-label="筛选条件" data-i18n-aria-label="market_filter_conditions">
+                      <div class="market-filters-top">
+                        <input id="market-filter-query" type="search"
+                               aria-label="搜索筛选条件" data-i18n-aria-label="market_search_filters"
+                               placeholder="搜索筛选条件…" data-i18n-placeholder="market_search_filters_placeholder" />
+                        <button id="market-filter-reset" type="button" data-i18n="market_reset_filters">重置</button>
+                      </div>
+                      <div id="market-filter-groups" class="market-filter-groups"></div>
+                    </section>
+                    <div class="dialog-actions">
+                      <button id="market-filters-apply" type="button" class="primary" data-i18n="market_search_btn">搜索</button>
+                    </div>
+                  </dialog>
 
                   <section class="market-results" aria-label="插件检索结果" data-i18n-aria-label="market_search_results">
                     <div class="panel market-results-head">
                       <div class="market-results-toolbar">
                         <button id="market-mobile-filter-btn" type="button" class="market-mobile-filter-btn"
-                                aria-expanded="false" aria-controls="market-filters-aside"
+                                aria-expanded="false" aria-haspopup="dialog" aria-controls="market-filters-dialog"
                                 data-i18n="market_filters_toggle">筛选</button>
                         <form id="market-browse-search-form" class="market-search-bar" role="search">
                           <input id="market-browse-search" type="search"

@@ -10666,7 +10666,9 @@ function renderMarketFilterGroup(container, groupId, titleKey, options, selected
   group.append(toggle);
 
   if (!collapsed) {
-    const list = element('div', null, { class: 'market-filter-list' });
+    const list = element('div', null, {
+      class: `market-filter-list${visible.length > 10 ? ' is-scrollable' : ''}`,
+    });
     for (const opt of visible) {
       const active = selected.includes(opt.id);
       const locked = Boolean(lockLast && active && selected.length === 1);
@@ -10694,7 +10696,14 @@ function renderMarketBrowseView() {
   const f = m.filters;
   const plugins = cat.plugins || [];
 
-  $('market-browse-layout')?.classList.toggle('filters-open', m.mobileFiltersOpen);
+  const filterDialog = $('market-filters-dialog');
+  if (filterDialog) {
+    if (m.mobileFiltersOpen) {
+      if (!filterDialog.open) filterDialog.showModal();
+    } else if (filterDialog.open) {
+      filterDialog.close();
+    }
+  }
   $('market-mobile-filter-btn')?.setAttribute('aria-expanded', String(m.mobileFiltersOpen));
   if ($('market-browse-search') && document.activeElement !== $('market-browse-search')) {
     $('market-browse-search').value = f.q;
@@ -11692,8 +11701,56 @@ if ($('market-filter-reset')) {
 }
 if ($('market-mobile-filter-btn')) {
   bind('market-mobile-filter-btn', () => {
-    state.market.mobileFiltersOpen = !state.market.mobileFiltersOpen;
+    state.market.mobileFiltersOpen = true;
     renderMarketBrowseView();
+  });
+}
+if ($('market-filters-dialog')) {
+  $('market-filters-dialog').addEventListener('close', () => {
+    state.market.mobileFiltersOpen = false;
+    $('market-mobile-filter-btn')?.setAttribute('aria-expanded', 'false');
+  });
+  $('market-filters-dialog').addEventListener('click', (event) => {
+    if (event.target === event.currentTarget) event.currentTarget.close();
+  });
+}
+if ($('market-filters-close')) {
+  bind('market-filters-close', () => $('market-filters-dialog')?.close());
+}
+if ($('market-filters-apply')) {
+  bind('market-filters-apply', () => $('market-filters-dialog')?.close());
+}
+if ($('market-more-actions-btn')) {
+  bind('market-more-actions-btn', () => {
+    const actions = $('market-more-actions-btn')?.closest('.market-top-actions');
+    if (!actions) return;
+    const open = !actions.classList.contains('is-more-open');
+    actions.classList.toggle('is-more-open', open);
+    $('market-more-actions-btn')?.setAttribute('aria-expanded', String(open));
+  });
+}
+document.addEventListener('click', (event) => {
+  const actions = $('market-more-actions-btn')?.closest('.market-top-actions');
+  if (!actions || !actions.classList.contains('is-more-open')) return;
+  const menu = $('market-more-actions-menu');
+  const toggle = $('market-more-actions-btn');
+  if (menu?.contains(event.target) || toggle?.contains(event.target)) return;
+  actions.classList.remove('is-more-open');
+  toggle?.setAttribute('aria-expanded', 'false');
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape') return;
+  const actions = $('market-more-actions-btn')?.closest('.market-top-actions');
+  if (!actions?.classList.contains('is-more-open')) return;
+  actions.classList.remove('is-more-open');
+  $('market-more-actions-btn')?.setAttribute('aria-expanded', 'false');
+});
+if ($('market-more-actions-menu')) {
+  $('market-more-actions-menu').addEventListener('click', (event) => {
+    if (!event.target.closest('button, .button-link')) return;
+    const actions = $('market-more-actions-menu')?.closest('.market-top-actions');
+    actions?.classList.remove('is-more-open');
+    $('market-more-actions-btn')?.setAttribute('aria-expanded', 'false');
   });
 }
 if ($('market-sort-select')) {

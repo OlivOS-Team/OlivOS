@@ -573,9 +573,19 @@ def test_market_mobile_layout_across_themes(browser, monkeypatch):
                 const shr = sectionHead ? sectionHead.getBoundingClientRect() : ar;
                 const top = document.getElementById('back-to-top');
                 const tr = top && !top.hidden ? top.getBoundingClientRect() : null;
+                const moreBtn = document.getElementById('market-more-actions-btn');
+                const moreMenu = document.getElementById('market-more-actions-menu');
+                const review = document.getElementById('market-review-draft');
+                const mr = moreBtn ? moreBtn.getBoundingClientRect() : null;
+                const rr = review ? review.getBoundingClientRect() : null;
+                const mmStyle = moreMenu ? getComputedStyle(moreMenu) : null;
                 return {
                   btnAtRight: fr.right - br.right <= 18,
-                  btnBelowInput: br.top >= ir.bottom - 1,
+                  btnInline: br.left >= ir.right - 1
+                    && Math.abs((br.top + br.height / 2) - (ir.top + ir.height / 2)) <= 6,
+                  moreBtnVisible: Boolean(mr && mr.width > 0 && mr.left >= -1 && mr.right <= innerWidth + 1),
+                  moreMenuClosed: Boolean(mmStyle && (mmStyle.display === 'none' || mmStyle.visibility === 'hidden')),
+                  reviewVisible: Boolean(rr && rr.width > 0 && rr.left >= -1 && rr.right <= innerWidth + 1),
                   actionsPadding: getComputedStyle(actions).paddingRight,
                   actionsRightAligned: shr.right - ar.right <= 1,
                   statsMargin: getComputedStyle(stats).marginTop,
@@ -586,7 +596,9 @@ def test_market_mobile_layout_across_themes(browser, monkeypatch):
                   overflow: document.documentElement.scrollWidth - window.innerWidth,
                 };
             ''')
-            assert metrics['btnAtRight'] and metrics['btnBelowInput'], (theme, metrics)
+            assert metrics['btnAtRight'] and metrics['btnInline'], (theme, metrics)
+            assert metrics['moreBtnVisible'] and metrics['moreMenuClosed'], (theme, metrics)
+            assert metrics['reviewVisible'], (theme, metrics)
             assert metrics['actionsPadding'] == '0px', (theme, metrics)
             assert metrics['actionsRightAligned'], (theme, metrics)
             assert metrics['statsMargin'] == '16px', (theme, metrics)
@@ -594,15 +606,47 @@ def test_market_mobile_layout_across_themes(browser, monkeypatch):
             assert not metrics['overlapTop'], (theme, metrics)
             assert metrics['overflow'] <= 1, (theme, metrics)
 
-        # 移动端筛选按钮必须真正展开筛选面板（不能被侧栏 aside 规则拦截/挪出视口）
+        browser.click('#market-more-actions-btn')
+        browser.wait.until(lambda _: driver.execute_script(
+            "return document.querySelector('.market-top-actions').classList.contains('is-more-open')"))
+        more_metrics = driver.execute_script('''
+            const menu = document.getElementById('market-more-actions-menu');
+            const review = document.getElementById('market-review-draft');
+            const mr = menu.getBoundingClientRect();
+            const rr = review.getBoundingClientRect();
+            const style = getComputedStyle(menu);
+            return {
+              display: style.display,
+              visibility: style.visibility,
+              withinViewport: mr.left >= -1 && mr.right <= innerWidth + 1
+                && mr.top >= -1 && mr.bottom <= innerHeight + 1,
+              reviewVisible: rr.width > 0 && rr.left >= -1 && rr.right <= innerWidth + 1,
+              controlCount: menu.querySelectorAll('button').length,
+              toggleExpanded: document.getElementById('market-more-actions-btn').getAttribute('aria-expanded'),
+              overflow: document.documentElement.scrollWidth - window.innerWidth,
+            };
+        ''')
+        assert more_metrics['display'] == 'flex', more_metrics
+        assert more_metrics['visibility'] == 'visible', more_metrics
+        assert more_metrics['withinViewport'], more_metrics
+        assert more_metrics['reviewVisible'], more_metrics
+        assert more_metrics['controlCount'] >= 8, more_metrics
+        assert more_metrics['toggleExpanded'] == 'true', more_metrics
+        assert more_metrics['overflow'] <= 1, more_metrics
+        browser.click('#market-more-actions-btn')
+        browser.wait.until(lambda _: not driver.execute_script(
+            "return document.querySelector('.market-top-actions').classList.contains('is-more-open')"))
+
+        # 移动端筛选按钮打开筛选弹窗（不能被侧栏 aside 规则拦截/挪出视口）
         browser.click('#market-nav-browse')
         browser.wait.until(lambda _: driver.find_elements(
             'css selector', '#market-browse-layout .market-plugin-card'))
         browser.click('#market-mobile-filter-btn')
         browser.wait.until(lambda _: driver.execute_script('''
+            const dialog = document.getElementById('market-filters-dialog');
             const panel = document.getElementById('market-filters-aside');
             const style = getComputedStyle(panel);
-            return style.display !== 'none' && style.visibility !== 'hidden';
+            return dialog.open && style.display !== 'none' && style.visibility !== 'hidden';
         '''))
         for theme in themes:
             driver.execute_script('OlivOSThemes.apply(arguments[0])', theme)
@@ -610,25 +654,31 @@ def test_market_mobile_layout_across_themes(browser, monkeypatch):
                 lambda _, target=theme: driver.execute_script(
                     'return document.documentElement.dataset.themeId === arguments[0]', target))
             filter_metrics = driver.execute_script('''
+                const dialog = document.getElementById('market-filters-dialog');
                 const panel = document.getElementById('market-filters-aside');
                 const button = document.getElementById('market-mobile-filter-btn');
                 const sidebar = document.getElementById('sidebar');
                 const style = getComputedStyle(panel);
                 const rect = panel.getBoundingClientRect();
+                const dr = dialog.getBoundingClientRect();
                 const btnRect = button.getBoundingClientRect();
                 const sidebarRect = sidebar.getBoundingClientRect();
                 const sidebarVisible = getComputedStyle(sidebar).visibility !== 'hidden'
                   && sidebarRect.width > 0 && sidebarRect.right > 0;
                 const overlapSidebar = sidebarVisible && !(
-                  rect.right < sidebarRect.left || rect.left > sidebarRect.right
-                  || rect.bottom < sidebarRect.top || rect.top > sidebarRect.bottom);
+                  dr.right < sidebarRect.left || dr.left > sidebarRect.right
+                  || dr.bottom < sidebarRect.top || dr.top > sidebarRect.bottom);
                 return {
                   tag: panel.tagName,
+                  dialogOpen: dialog.open,
+                  dialogTag: dialog.tagName,
                   display: style.display,
                   visibility: style.visibility,
                   pointerEvents: style.pointerEvents,
                   withinViewport: rect.left >= -1 && rect.right <= innerWidth + 1
                     && rect.width > 80 && rect.height > 40,
+                  dialogWithinViewport: dr.left >= -1 && dr.right <= innerWidth + 1
+                    && dr.top >= -1 && dr.bottom <= innerHeight + 1,
                   btnVisible: btnRect.width > 0 && btnRect.left >= -1 && btnRect.right <= innerWidth + 1,
                   expanded: button.getAttribute('aria-expanded'),
                   overlapSidebar,
@@ -636,14 +686,20 @@ def test_market_mobile_layout_across_themes(browser, monkeypatch):
                 };
             ''')
             assert filter_metrics['tag'] == 'SECTION', (theme, filter_metrics)
+            assert filter_metrics['dialogOpen'], (theme, filter_metrics)
+            assert filter_metrics['dialogTag'] == 'DIALOG', (theme, filter_metrics)
             assert filter_metrics['display'] == 'flex', (theme, filter_metrics)
             assert filter_metrics['visibility'] == 'visible', (theme, filter_metrics)
             assert filter_metrics['pointerEvents'] != 'none', (theme, filter_metrics)
             assert filter_metrics['withinViewport'], (theme, filter_metrics)
+            assert filter_metrics['dialogWithinViewport'], (theme, filter_metrics)
             assert filter_metrics['btnVisible'], (theme, filter_metrics)
             assert filter_metrics['expanded'] == 'true', (theme, filter_metrics)
             assert not filter_metrics['overlapSidebar'], (theme, filter_metrics)
             assert filter_metrics['overflow'] <= 1, (theme, filter_metrics)
+        browser.click('#market-filters-close')
+        browser.wait.until(lambda _: not driver.execute_script(
+            "return document.getElementById('market-filters-dialog').open"))
     finally:
         set_viewport(browser, 1440, 900)
 

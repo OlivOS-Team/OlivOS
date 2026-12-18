@@ -7124,6 +7124,7 @@ dialog a.button-link:focus-visible {
   flex: 0 1 auto;
 }
 .market-top-actions {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -7131,10 +7132,17 @@ dialog a.button-link:focus-visible {
   gap: 8px;
   min-width: 0;
 }
-.market-top-actions > :is(button, .button-link) {
+.market-top-actions > :is(button, .button-link),
+.market-more-actions-menu > :is(button, .button-link) {
   min-height: var(--control-height-sm);
   padding: 5px 11px;
   font-size: 13px;
+}
+.market-more-actions-btn {
+  display: none;
+}
+.market-more-actions-menu {
+  display: contents;
 }
 .market-sync-meta {
   display: flex;
@@ -7362,11 +7370,34 @@ dialog a.button-link:focus-visible {
   text-align: center;
 }
 .market-browse-layout {
-  display: grid;
-  grid-template-columns: minmax(200px, 260px) minmax(0, 1fr);
-  gap: 14px;
-  align-items: start;
+  display: block;
   min-width: 0;
+}
+.market-filters-dialog {
+  width: min(520px, calc(100vw - 24px));
+  max-height: calc(100dvh - 32px);
+  padding: 16px;
+}
+.market-filters-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.market-filters-dialog .dialog-title {
+  flex: 0 0 auto;
+  margin-bottom: 12px;
+}
+.market-filters-dialog .market-filters {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.market-filters-dialog .dialog-actions {
+  margin: 12px 0 0;
 }
 .market-filters {
   display: flex;
@@ -7431,6 +7462,12 @@ dialog a.button-link:focus-visible {
   gap: 2px;
   padding: 6px;
   min-width: 0;
+}
+.market-filter-list.is-scrollable {
+  max-height: calc(var(--control-height-sm) * 10 + 30px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
 }
 .market-filter-row {
   display: flex;
@@ -7544,7 +7581,7 @@ dialog a.button-link:focus-visible {
   background: var(--primary-hover);
 }
 .market-mobile-filter-btn {
-  display: none;
+  display: inline-flex;
   min-height: var(--control-height-sm);
   padding: 5px 11px;
   font-size: 13px;
@@ -8381,22 +8418,16 @@ dialog a.button-link:focus-visible {
 .market-settings-error {
   margin: 0;
 }
-@media (max-width: 900px) {
-  .market-browse-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .market-filters {
-    display: none;
-  }
-  .market-browse-layout.filters-open .market-filters {
-    display: flex;
-  }
-  .market-mobile-filter-btn {
-    display: inline-flex;
-  }
-  .market-results-toolbar .market-search-bar {
-    flex-basis: 100%;
-  }
+.market-hero .market-search-bar {
+  flex-wrap: nowrap;
+}
+.market-hero .market-search-bar > input {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
+}
+.market-hero .market-search-bar > button {
+  flex: 0 0 auto;
 }
 @media (max-width: 640px) {
   .market-topbar {
@@ -8404,6 +8435,44 @@ dialog a.button-link:focus-visible {
   }
   .market-top-actions {
     justify-content: flex-start;
+  }
+  .market-more-actions-btn {
+    display: inline-flex;
+  }
+  .market-more-actions-menu {
+    display: none;
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    z-index: 20;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    width: min(260px, calc(100vw - 32px));
+    padding: 10px;
+    border: 1px var(--border-style) var(--control-border);
+    border-radius: var(--control-radius);
+    background: var(--control-bg);
+    box-shadow: var(--menu-shadow);
+  }
+  .market-top-actions.is-more-open .market-more-actions-menu {
+    display: flex;
+  }
+  .market-more-actions-menu > :is(button, .button-link) {
+    width: 100%;
+    justify-content: flex-start;
+    text-align: start;
+    background: transparent;
+  }
+  .market-more-actions-menu > :is(button, .button-link):hover:not(:disabled) {
+    background: var(--hover);
+  }
+  .market-more-actions-menu .market-mode-switch {
+    display: flex;
+    width: 100%;
+  }
+  .market-more-actions-menu .market-mode-switch > button {
+    flex: 1 1 0;
   }
   .market-stats-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -8426,15 +8495,6 @@ dialog a.button-link:focus-visible {
   .market-about-hero {
     flex-direction: column;
     align-items: flex-start;
-  }
-  .market-hero .market-search-bar {
-    justify-content: flex-end;
-  }
-  .market-hero .market-search-bar > input {
-    flex-basis: 100%;
-  }
-  .market-hero .market-search-bar > button {
-    margin-left: auto;
   }
   .market-pagination {
     gap: 6px;

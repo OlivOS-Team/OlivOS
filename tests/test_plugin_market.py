@@ -3070,8 +3070,9 @@ def test_frontend_dependency_links_and_persistent_source_preferences_are_wired()
     assert 'persistMarketSourcePreferences()' in app
     assert 'updated.source_preferences = Object.fromEntries(m.selectedSourceByPlugin)' in app
     assert '.market-dep-link' in css
-    assert "flex-basis: 100%;" in css
-    assert "margin-left: auto;" in css
+    assert '.market-hero .market-search-bar' in css
+    assert 'flex-wrap: nowrap;' in css
+    assert '.market-more-actions-menu' in css
     assert 'scrollToMarketPendingChanges' in app
     assert 'revealMarketTasksPanel' not in app
     assert "button('market_in_draft_review', () => scrollToMarketPendingChanges()" in app
@@ -5190,6 +5191,18 @@ def test_frontend_market_topbar_links_to_external_site_in_new_page():
     assert 'target="_blank"' in html and 'rel="noopener noreferrer"' in html
     assert 'data-i18n="market_open_site">前往插件市场站</a>' in html
     assert i18n.count("'market_open_site'") == 2
+
+
+def test_market_filter_groups_scroll_after_ten_items():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    app = (root / 'OlivOS/webUI/static/app.js').read_text(encoding='utf-8')
+    css = (root / 'OlivOS/webUI/static/style.css').read_text(encoding='utf-8')
+    assert "visible.length > 10 ? ' is-scrollable' : ''" in app
+    assert '.market-filter-list.is-scrollable' in css
+    assert 'overflow-y: auto;' in css
+    assert 'overscroll-behavior: contain;' in css
 
 
 def test_frontend_market_stat_card_shows_plugin_and_bundle_counts():
