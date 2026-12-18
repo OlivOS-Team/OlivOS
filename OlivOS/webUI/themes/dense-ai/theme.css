@@ -539,7 +539,6 @@ background: rgba(2,4,12,.58);
   border-radius: var(--radius-panel);
   background-color: var(--control-bg);
   background-image: var(--panel-image, none);
-  border-inline-start-color: var(--accent);
   box-shadow: none;
 }
 

@@ -743,7 +743,6 @@ color: rgba(255, 255, 255, 0.72);
   border-radius: var(--radius-panel);
   background-color: var(--panel);
   background-image: none;
-  border-inline-start-color: var(--accent);
   box-shadow: var(--shadow-small);
 }
 

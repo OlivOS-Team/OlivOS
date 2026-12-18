@@ -8261,7 +8261,6 @@ dialog a.button-link:focus-visible {
 .market-quote {
   margin: 0;
   padding: 10px 12px;
-  border-inline-start: 3px solid var(--accent);
   border-radius: var(--radius-panel);
   background: var(--bg);
   color: var(--text);

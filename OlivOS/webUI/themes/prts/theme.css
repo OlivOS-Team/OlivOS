@@ -993,7 +993,6 @@
   border-radius: 0;
   background-color: var(--panel);
   background-image: none;
-  border-inline-start-color: var(--accent);
   box-shadow: var(--shadow-small);
 }
 

@@ -371,7 +371,6 @@ min-width: 0;
   border-radius: 0;
   background-color: var(--panel);
   background-image: none;
-  border-inline-start-color: var(--text);
   box-shadow: var(--shadow-small), inset 0 0 0 1px var(--text);
 }
 
