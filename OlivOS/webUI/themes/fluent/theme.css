@@ -22,9 +22,12 @@
   .plugin-empty,
   .opk-management
 ) {
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='fluent'] :is(.opk-file-card, .metric-card) {
   background-color: var(--panel);
   background-image: var(--panel-image, none);
-  box-shadow: var(--shadow-small);
 }
 
 :root[data-theme-id='fluent'] .opk-file-card.is-selected {

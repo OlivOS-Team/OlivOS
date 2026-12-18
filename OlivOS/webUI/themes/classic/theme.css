@@ -41,6 +41,7 @@
 
 :root[data-theme-id='classic'] .opk-file-card.is-selected {
   border-color: var(--accent);
+  background-color: color-mix(in srgb, var(--selected-bg) 32%, var(--panel));
 }
 
 :root[data-theme-id='classic'] .account-card:is(

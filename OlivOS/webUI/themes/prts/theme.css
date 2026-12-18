@@ -827,9 +827,12 @@
   .plugin-prio-cell:not(.is-custom),
   .plugin-path-line,
   .plugin-accounts-row:not(:hover):not(.is-disabled),
-  .account-plugins-accounts-pane,
-  .opk-file-card
+  .account-plugins-accounts-pane
 ) {
+  background: #141516;
+}
+
+:root[data-theme-id='prts'] .opk-file-card {
   background: #141516;
 }
 
@@ -844,6 +847,7 @@
 
 :root[data-theme-id='prts'] .opk-file-card.is-selected {
   border-color: #18d1ff;
+  background-color: color-mix(in srgb, var(--accent) 12%, var(--panel));
   box-shadow: inset 3px 0 0 #18d1ff;
 }
 

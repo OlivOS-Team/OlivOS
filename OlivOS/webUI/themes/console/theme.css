@@ -79,12 +79,17 @@
   content: none;
 }
 
+:root[data-theme-id='console'] .account-card.is-selected {
+  background-color: color-mix(in srgb, var(--selected-bg) 32%, var(--panel));
+}
+
 :root[data-theme-id='console'] .opk-file-card {
   background-color: var(--bg);
 }
 
 :root[data-theme-id='console'] .opk-file-card.is-selected {
   border-color: var(--accent);
+  background-color: color-mix(in srgb, var(--selected-bg) 32%, var(--panel));
   box-shadow: inset 0 0 0 1px var(--accent);
 }
 

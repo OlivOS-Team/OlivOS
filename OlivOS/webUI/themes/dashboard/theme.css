@@ -44,9 +44,12 @@ display: none;
   .opk-management
 ) {
   border-color: color-mix(in srgb, var(--accent) 16%, var(--line));
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='dashboard'] :is(.opk-file-card, .metric-card) {
   background-color: var(--panel);
   background-image: var(--panel-image, none);
-  box-shadow: var(--shadow-small);
 }
 
 :root[data-theme-id='dashboard'] .opk-file-card.is-selected {

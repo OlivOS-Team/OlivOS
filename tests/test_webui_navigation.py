@@ -13154,6 +13154,7 @@ def test_theme_components_cover_market_opk_metric_dialog_and_metro_states(browse
         };
         make('div', 'probe-opk-normal', 'opk-file-card');
         make('div', 'probe-opk-selected', 'opk-file-card is-selected');
+        make('div', 'probe-account-selected', 'account-card is-selected');
         const queued = make('div', 'probe-opk-queued', 'opk-file-card');
         queued.dataset.queued = 'true';
         make('div', 'probe-metric', 'metric-card');
@@ -13257,6 +13258,7 @@ def test_theme_components_cover_market_opk_metric_dialog_and_metro_states(browse
                   panelBg: styleOf('#probe-panel-color').backgroundColor,
                   opkNormal: pick(styleOf('#probe-opk-normal')),
                   opkSelected: pick(styleOf('#probe-opk-selected')),
+                  accountSelected: pick(styleOf('#probe-account-selected')),
                   opkQueued: pick(styleOf('#probe-opk-queued')),
                   metric: pick(styleOf('#probe-metric')),
                   perfActive: pick(styleOf('#probe-perf-active')),
@@ -13282,6 +13284,7 @@ def test_theme_components_cover_market_opk_metric_dialog_and_metro_states(browse
                 for key in ('bg', 'border', 'shadow')
             )
             assert opk_selected_changed, (theme_id, values['opkNormal'], values['opkSelected'])
+            assert values['opkSelected']['bg'] == values['accountSelected']['bg'], (theme_id, values)
             assert values['opkQueued']['borderStyle'] == 'dashed', (theme_id, values['opkQueued'])
             assert values['emptyChip']['opacity'] == '1', (theme_id, values['emptyChip'])
             assert values['emptyChip']['contrast'] >= 4.5, (theme_id, values['emptyChip'])
