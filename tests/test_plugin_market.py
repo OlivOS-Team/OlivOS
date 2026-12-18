@@ -2496,12 +2496,50 @@ function versions() {
     n.querySelector('.market-version-head').children[0].textContent);
 }
 const stable = versions();
-const warning = getEl('market-detail-content').querySelector('.is-danger')?.textContent;
+const warning = getEl('market-detail-content').querySelector('.market-svn-warning')?.textContent;
+const warningClass = getEl('market-detail-content').querySelector('.market-svn-warning')?.className || '';
+m.runtime = {olivos_svn: 10};
+const compatibleHidden = versions() && !getEl('market-detail-content').querySelector('.market-svn-warning');
+m.runtime = {olivos_svn: 50};
 m.config.allow_prerelease = true;
-console.log(JSON.stringify({stable, all:versions(), warning}));
+console.log(JSON.stringify({stable, all:versions(), warning, warningClass, compatibleHidden}));
 """)
     assert result['stable'] == ['v1'] and result['all'] == ['v2', 'v1']
     assert '20' in result['warning']
+    assert 'is-warning' in result['warningClass']
+    assert result['compatibleHidden'] is True
+
+
+def test_frontend_market_svn_warning_only_shows_when_current_version_is_lower():
+    result = run_market_frontend(r"""
+const { ctx, getEl } = createHarness();
+const m = ctx.state.market;
+m.config = { allow_prerelease: false };
+m.detailNamespace = 'Demo';
+m.catalog = { plugins: [{
+  namespace: 'Demo', name: 'Demo', status: 'active', trust_tier: 'official', category: 'utility',
+  latest: { min_olivos_svn: 190, asset: {}, versions: [] },
+  versions: [],
+}] };
+function renderAt(svn) {
+  m.runtime = svn === null ? null : { olivos_svn: svn };
+  ctx.renderMarketDetailView();
+  const badge = getEl('market-detail-content').querySelector('.market-svn-warning');
+  return badge ? { text: badge.textContent, className: badge.className } : null;
+}
+console.log(JSON.stringify({
+  lower: renderAt(189),
+  equal: renderAt(190),
+  higher: renderAt(200),
+  unknown: renderAt(null),
+}));
+""")
+    assert result['lower'] is not None
+    assert '190' in result['lower']['text']
+    assert 'is-warning' in result['lower']['className']
+    assert result['equal'] is None
+    assert result['higher'] is None
+    assert result['unknown'] is None
 
 
 def test_market_settings_keep_fallback_urls_and_use_selected_probe_mode():

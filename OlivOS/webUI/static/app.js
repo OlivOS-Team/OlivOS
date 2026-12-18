@@ -9793,9 +9793,13 @@ function appendMarketSvnRequirement(row, latest, compatible) {
   const min = latest.min_olivos_svn;
   const max = latest.max_olivos_svn;
   if (!min && max == null) return;
+  const current = state.market.runtime?.olivos_svn;
+  if (!Number.isInteger(current) || compatible) return;
   const label = max == null ? t('market_requires_svn', { 0: min })
     : min ? t('market_requires_range_svn', { 0: min, 1: max }) : t('market_requires_max_svn', { 0: max });
-  row.append(rawElement('span', label, { class: compatible ? 'market-flag' : 'market-flag is-danger' }));
+  row.append(rawElement('span', label, {
+    class: 'market-flag is-warning market-svn-warning',
+  }));
 }
 
 function renderMarketPluginCard(plugin) {

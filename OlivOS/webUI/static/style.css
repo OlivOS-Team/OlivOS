@@ -7775,6 +7775,12 @@ dialog a.button-link:focus-visible {
   background: color-mix(in srgb, var(--toast-warning) 12%, var(--panel));
   color: color-mix(in srgb, var(--toast-warning) 70%, var(--text));
 }
+.market-flag.market-svn-warning {
+  border-color: color-mix(in srgb, var(--toast-warning) 75%, var(--line));
+  background: color-mix(in srgb, var(--toast-warning) 22%, var(--panel));
+  color: color-mix(in srgb, var(--toast-warning) 82%, var(--text));
+  font-weight: 600;
+}
 .market-flag.is-danger {
   border-color: var(--danger-border);
   background: var(--danger-bg);
