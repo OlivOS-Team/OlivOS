@@ -11760,14 +11760,6 @@ document.addEventListener('keydown', (event) => {
   actions.classList.remove('is-more-open');
   $('market-more-actions-btn')?.setAttribute('aria-expanded', 'false');
 });
-if ($('market-more-actions-menu')) {
-  $('market-more-actions-menu').addEventListener('click', (event) => {
-    if (!event.target.closest('button, .button-link')) return;
-    const actions = $('market-more-actions-menu')?.closest('.market-top-actions');
-    actions?.classList.remove('is-more-open');
-    $('market-more-actions-btn')?.setAttribute('aria-expanded', 'false');
-  });
-}
 if ($('market-sort-select')) {
   bind('market-sort-select', () => {
     state.market.filters.sort = $('market-sort-select').value;

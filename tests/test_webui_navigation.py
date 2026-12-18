@@ -634,7 +634,10 @@ def test_market_mobile_layout_across_themes(browser, monkeypatch):
         assert more_metrics['controlCount'] >= 8, more_metrics
         assert more_metrics['toggleExpanded'] == 'true', more_metrics
         assert more_metrics['overflow'] <= 1, more_metrics
-        browser.click('#market-more-actions-btn')
+        browser.click('#market-mode-frontend')
+        assert driver.execute_script(
+            "return document.querySelector('.market-top-actions').classList.contains('is-more-open')")
+        driver.execute_script("document.querySelector('.market-topbar').click()")
         browser.wait.until(lambda _: not driver.execute_script(
             "return document.querySelector('.market-top-actions').classList.contains('is-more-open')"))
 
