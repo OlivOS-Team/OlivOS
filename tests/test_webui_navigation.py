@@ -586,6 +586,7 @@ def test_market_mobile_layout_across_themes(browser, monkeypatch):
                   moreBtnVisible: Boolean(mr && mr.width > 0 && mr.left >= -1 && mr.right <= innerWidth + 1),
                   moreMenuClosed: Boolean(mmStyle && (mmStyle.display === 'none' || mmStyle.visibility === 'hidden')),
                   reviewVisible: Boolean(rr && rr.width > 0 && rr.left >= -1 && rr.right <= innerWidth + 1),
+                  reviewLeftOfMore: Boolean(rr && mr && rr.left < mr.left && rr.top < mr.bottom && rr.bottom > mr.top),
                   actionsPadding: getComputedStyle(actions).paddingRight,
                   actionsRightAligned: shr.right - ar.right <= 1,
                   statsMargin: getComputedStyle(stats).marginTop,
@@ -598,7 +599,7 @@ def test_market_mobile_layout_across_themes(browser, monkeypatch):
             ''')
             assert metrics['btnAtRight'] and metrics['btnInline'], (theme, metrics)
             assert metrics['moreBtnVisible'] and metrics['moreMenuClosed'], (theme, metrics)
-            assert metrics['reviewVisible'], (theme, metrics)
+            assert metrics['reviewVisible'] and metrics['reviewLeftOfMore'], (theme, metrics)
             assert metrics['actionsPadding'] == '0px', (theme, metrics)
             assert metrics['actionsRightAligned'], (theme, metrics)
             assert metrics['statsMargin'] == '16px', (theme, metrics)

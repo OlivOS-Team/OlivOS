@@ -5207,6 +5207,8 @@ def test_market_filter_groups_scroll_when_more_than_ten_options():
     assert 'window.matchMedia(\'(max-width: 900px)\')' in app
     assert '.market-results-toolbar .market-search-bar {' in css
     assert "flex: 1 1 0;" in css and 'flex-wrap: nowrap;' in css
+    assert '  .market-top-actions {\n    width: 100%;\n    justify-content: space-between;\n  }' in css
+    assert '  .market-top-actions > #market-review-draft {\n    order: -1;\n  }' in css
     assert (
         '.market-page-total {\n'
         '  display: inline-flex;\n'

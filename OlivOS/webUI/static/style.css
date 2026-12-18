@@ -8491,7 +8491,11 @@ dialog a.button-link:focus-visible {
     padding: 10px 12px;
   }
   .market-top-actions {
-    justify-content: flex-start;
+    width: 100%;
+    justify-content: space-between;
+  }
+  .market-top-actions > #market-review-draft {
+    order: -1;
   }
   .market-more-actions-btn {
     display: inline-flex;
