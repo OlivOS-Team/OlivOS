@@ -766,7 +766,7 @@
       'network_request_failed_check_network_or_service_and_retry': '网络请求失败：无法连接 OlivOS WebUI，请检查网络或服务是否正在运行后重试。',
       // 账号卡片与插件重构新增词条
       'loaded': '已加载',
-      'opk_file_management': 'OPK 文件管理',
+      'opk_file_management': '管理',
       'plugin_market': '插件市场',
       'plugin_views': '插件视图',
       'search_plugin_name_author_or_namespace': '搜索插件名、作者或命名空间…',
@@ -1892,7 +1892,7 @@
       'network_request_failed_check_network_or_service_and_retry': 'Network request failed: unable to reach OlivOS WebUI. Check your network or whether the service is running, then try again.',
       // 账号卡片与插件重构新增词条
       'loaded': 'Loaded',
-      'opk_file_management': 'OPK file management',
+      'opk_file_management': 'Manage',
       'plugin_market': 'Plugin market',
       'plugin_views': 'Plugin views',
       'search_plugin_name_author_or_namespace': 'Search plugin name, author, or namespace…',
