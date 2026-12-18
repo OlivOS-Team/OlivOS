@@ -6340,7 +6340,7 @@ function opkDir(path) {
 }
 
 function opkVersion(item) {
-  return `${item.version ?? '—'} / SVN ${item.svn ?? '—'}`;
+  return `${item.version ?? '—'} / ${item.svn ?? '—'}`;
 }
 
 function opkMessages(messages, className = '') {

@@ -2464,6 +2464,17 @@ console.log(JSON.stringify({hidden: getEl('market-view-about').hidden, links}));
     assert not result['hidden'] and 'https://forum.olivos.run/' in result['links']
 
 
+def test_opk_version_format_omits_redundant_svn_label():
+    result = run_market_frontend(r"""
+const { ctx } = createHarness();
+console.log(JSON.stringify({
+  normal: ctx.opkVersion({ version: '3.0.18', svn: 26 }),
+  missing: ctx.opkVersion({}),
+}));
+""")
+    assert result == {'normal': '3.0.18 / 26', 'missing': '— / —'}
+
+
 def test_market_home_showcase_shows_single_random_item_and_refreshes():
     result = run_market_frontend(r"""
 const { ctx, getEl } = createHarness();
