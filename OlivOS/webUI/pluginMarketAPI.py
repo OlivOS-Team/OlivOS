@@ -85,6 +85,7 @@ CATEGORY_ALIASES = {
     'entertainment': 'entertainment', '娱乐互动': 'entertainment',
     'admin': 'admin', '群管与运维': 'admin',
     'adapter': 'adapter', '平台扩展': 'adapter',
+    'protocol': 'adapter', '协议供应': 'adapter', '平台与桥接': 'adapter',
     'webui': 'webui', '界面增强': 'webui',
     'other': 'other', '其他': 'other',
 }
@@ -544,8 +545,9 @@ def _safe_https_or_empty(value):
 
 def _resolve_categories(category, tags):
     result = []
-    if category in CATEGORIES:
-        result.append(category)
+    mapped_category = CATEGORY_ALIASES.get(category)
+    if mapped_category:
+        result.append(mapped_category)
     elif category:
         result.append(category)
     for tag in tags:

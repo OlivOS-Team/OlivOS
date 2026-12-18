@@ -7165,6 +7165,9 @@ const MARKET_CATEGORY_ALIASES = new Map([
   ['娱乐互动', 'entertainment'],
   ['群管与运维', 'admin'],
   ['平台扩展', 'adapter'],
+  ['protocol', 'adapter'],
+  ['协议供应', 'adapter'],
+  ['平台与桥接', 'adapter'],
   ['界面增强', 'webui'],
   ['其他', 'other'],
 ]);
@@ -7255,6 +7258,18 @@ function resolveMarketCategories(category, tags = []) {
     if (mapped) add(mapped);
   }
   return out;
+}
+
+function normalizeMarketCategoryList(categories, category, tags = []) {
+  const source = Array.isArray(categories) && categories.length
+    ? categories
+    : resolveMarketCategories(category, tags);
+  const out = [];
+  for (const item of source) {
+    const mapped = MARKET_CATEGORY_ALIASES.get(item) || item;
+    if (mapped && !out.includes(mapped)) out.push(mapped);
+  }
+  return out.length ? out : ['other'];
 }
 
 function defaultMarketFilters() {
@@ -7666,7 +7681,12 @@ function resolveMarketPluginVariant(plugin, explicitSourceId = '') {
   const chosenId = explicitSourceId || state.market.selectedSourceByPlugin.get(plugin.namespace) || plugin.source_id;
   const variants = Array.isArray(plugin.available_sources) ? plugin.available_sources : [];
   const matched = variants.find((v) => v.source_id === chosenId);
-  if (!matched || matched.source_id === plugin.source_id) return plugin;
+  if (!matched || matched.source_id === plugin.source_id) {
+    return {
+      ...plugin,
+      categories: normalizeMarketCategoryList(plugin.categories, plugin.category, plugin.tags),
+    };
+  }
   return {
     ...plugin,
     source_id: matched.source_id,
@@ -7680,7 +7700,7 @@ function resolveMarketPluginVariant(plugin, explicitSourceId = '') {
     author: matched.author,
     name: matched.name,
     category: matched.category,
-    categories: matched.categories || resolveMarketCategories(matched.category, matched.tags),
+    categories: normalizeMarketCategoryList(matched.categories, matched.category, matched.tags),
     tags: matched.tags || [],
     license: matched.license || '',
     icon_url: matched.icon_url || '',

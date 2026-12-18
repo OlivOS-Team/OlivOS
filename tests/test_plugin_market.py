@@ -5132,6 +5132,42 @@ console.log(JSON.stringify({
     assert result['oldStagedEval']['actionable'] == 1
 
 
+def test_protocol_category_is_merged_into_adapter_bridge_category():
+    normalized = pluginMarketAPI.normalize_plugin_entry({
+        'namespace': 'ProtocolDemo',
+        'name': 'Protocol Demo',
+        'category': 'protocol',
+        'tags': ['协议供应'],
+    })
+    assert normalized['category'] == 'protocol'
+    assert normalized['categories'] == ['adapter']
+    assert pluginMarketAPI._resolve_categories('协议供应', []) == ['adapter']
+
+    result = run_market_frontend(r"""
+const { ctx } = createHarness();
+const m = ctx.state.market;
+const plugins = [{
+  namespace: 'Proto', name: 'Proto', status: 'active', trust_tier: 'official',
+  category: 'protocol', tags: [], latest: {},
+}];
+m.filters = { ...ctx.defaultMarketFilters(), categories: ['adapter'] };
+const filtered = ctx.filterAndSortMarketPlugins(plugins).map((p) => p.namespace);
+const variant = ctx.resolveMarketPluginVariant({
+  ...plugins[0], categories: ['protocol', 'platform'],
+}, '');
+console.log(JSON.stringify({
+  categories: ctx.resolveMarketCategories('protocol', []),
+  label: ctx.marketCategoryLabel('adapter'),
+  filtered,
+  variantCategories: variant.categories,
+}));
+""")
+    assert result['categories'] == ['adapter']
+    assert result['label'] == '平台与桥接'
+    assert result['filtered'] == ['Proto']
+    assert result['variantCategories'] == ['adapter', 'platform']
+
+
 def test_frontend_market_topbar_links_to_external_site_in_new_page():
     from pathlib import Path
 
