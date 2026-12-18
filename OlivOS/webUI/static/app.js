@@ -7272,6 +7272,7 @@ function newMarketState() {
     initialized: false,
     loading: false,
     error: '',
+    errorDetails: [],
     view: 'home',
     lastListView: 'browse',
     lastBundleListView: 'bundles',
@@ -8087,12 +8088,34 @@ async function recoverMarketTasks() {
   renderMarketTasksPanel();
 }
 
+function formatMarketSourceError(err) {
+  if (typeof err === 'string') return err.trim();
+  if (!err || typeof err !== 'object') return '';
+  const detail = typeof err.error === 'string' ? err.error.trim() : '';
+  const label = typeof err.source_name === 'string' && err.source_name.trim()
+    ? err.source_name.trim()
+    : (typeof err.source_id === 'string' ? err.source_id.trim() : '');
+  if (label && detail) return `${label}: ${detail}`;
+  return detail || label;
+}
+
+function extractMarketErrorDetails(error) {
+  const raw = Array.isArray(error?.data?.errors) ? error.data.errors : [];
+  const details = [];
+  for (const item of raw) {
+    const formatted = formatMarketSourceError(item);
+    if (formatted && !details.includes(formatted)) details.push(formatted);
+  }
+  return details;
+}
+
 async function loadMarketCatalog({ refresh = false, silent = false } = {}) {
   const m = state.market;
   const seq = ++m.requestSeq;
   if (!silent || !m.catalog) {
     m.loading = true;
     m.error = '';
+    m.errorDetails = [];
     renderMarketPage();
   }
   try {
@@ -8105,6 +8128,7 @@ async function loadMarketCatalog({ refresh = false, silent = false } = {}) {
     m.catalog = catalog;
     m.lastCheckedAt = Date.now();
     m.error = '';
+    m.errorDetails = [];
     m.initialized = true;
     clearMarketDetails(m);
     if (m.view === 'detail' && m.detailNamespace) {
@@ -8116,6 +8140,7 @@ async function loadMarketCatalog({ refresh = false, silent = false } = {}) {
   } catch (error) {
     if (seq === m.requestSeq && !error.authHandled && !error.authObsolete) {
       m.error = error.message || t('market_load_failed');
+      m.errorDetails = extractMarketErrorDetails(error);
       if (silent && m.catalog) notifyError(error);
     }
     return false;
@@ -9479,11 +9504,17 @@ function renderMarketAlertBanner() {
     );
     banner.append(row);
   }
-  if (state.market.configError) messages.push(state.market.configError);
-  if (state.market.catalog && state.market.error) messages.push(state.market.error);
-  if (state.market.catalog?.stale) messages.push(t('market_stale_fallback_notice'));
+  const pushMessage = (text) => {
+    if (text && !messages.includes(text)) messages.push(text);
+  };
+  if (state.market.configError) pushMessage(state.market.configError);
+  if (state.market.catalog && state.market.error) {
+    pushMessage(state.market.error);
+    for (const detail of state.market.errorDetails || []) pushMessage(detail);
+  }
+  if (state.market.catalog?.stale) pushMessage(t('market_stale_fallback_notice'));
   for (const err of state.market.catalog?.errors || []) {
-    messages.push(`${err.source_name || err.source_id}: ${err.error}`);
+    pushMessage(formatMarketSourceError(err));
   }
   if (messages.length) banner.append(opkMessages(messages));
   banner.hidden = !banner.childElementCount;
@@ -10770,11 +10801,16 @@ function renderMarketPage() {
     if (m.loading) {
       stateBox.append(element('p', 'market_loading_catalog'));
     } else if (m.error) {
-      stateBox.append(
+      const nodes = [
         element('h3', 'market_load_failed'),
         rawElement('p', m.error, { class: 'opk-errors' }),
-        button('retry', () => loadMarketCatalog({ refresh: true }), 'primary'),
-      );
+      ];
+      const details = (m.errorDetails || []).filter((item) => item && item !== m.error);
+      if (details.length) {
+        nodes.push(opkMessages(details, 'opk-errors market-error-details'));
+      }
+      nodes.push(button('retry', () => loadMarketCatalog({ refresh: true }), 'primary'));
+      stateBox.append(...nodes);
     } else {
       stateBox.append(
         element('p', 'market_loading_catalog'),

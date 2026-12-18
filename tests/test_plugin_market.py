@@ -181,10 +181,12 @@ class FakeResponse:
 class FakeSession:
     """按 URL 前缀返回预定响应的请求会话替身，可记录每次请求。"""
 
-    def __init__(self, routes=None):
+    def __init__(self, routes=None, *, proxies=None, trust_env=False):
         self.routes = routes or {}
         self.calls = []
         self.headers = {}
+        self.proxies = dict(proxies or {})
+        self.trust_env = trust_env
         self.closed = False
 
     def __enter__(self):
@@ -221,14 +223,6 @@ class FakeSession:
 
     def close(self):
         self.closed = True
-
-    @property
-    def trust_env(self):
-        return True
-
-    @trust_env.setter
-    def trust_env(self, value):
-        pass
 
 
 @pytest.fixture
@@ -942,6 +936,109 @@ def test_connected_peer_policy_closes_rejected_response():
     with pytest.raises(pluginMarketAPI.MarketSecurityError):
         pluginMarketAPI.request_with_redirects(session, 'GET', OFFICIAL_URL, resolver=lambda h, p: ['93.184.216.34'])
     assert response.closed
+
+
+@pytest.mark.parametrize('proxy_url,peer,proxy_resolver', [
+    ('http://127.0.0.1:2080', ('127.0.0.1', 2080), None),
+    ('http://user:pass@192.168.1.5:8080', ('192.168.1.5', 8080), None),
+    ('http://[::1]:7890', ('::1', 7890, 0, 0), None),
+    ('socks5h://127.0.0.1:1080', ('127.0.0.1', 1080), None),
+    ('http://127.0.0.1', ('127.0.0.1', 80), None),
+    ('http://127.0.0.1:2080', ('::ffff:127.0.0.1', 2080, 0, 0), None),
+    ('http://proxy.local:7890', ('127.0.0.1', 7890), lambda h, p: ['127.0.0.1']),
+])
+def test_connected_peer_allows_configured_local_and_private_proxy(proxy_url, peer, proxy_resolver):
+    from types import SimpleNamespace
+
+    response = FakeResponse(200, b'{"ok": true}')
+    sock = SimpleNamespace(getpeername=lambda: peer)
+    response.raw = SimpleNamespace(_connection=SimpleNamespace(sock=sock))
+    session = FakeSession({OFFICIAL_URL: response}, proxies={'http': proxy_url, 'https': proxy_url})
+    got, final_url = pluginMarketAPI.request_with_redirects(
+        session,
+        'GET',
+        OFFICIAL_URL,
+        resolver=lambda h, p: ['93.184.216.34'],
+        proxy_resolver=proxy_resolver,
+    )
+    assert got is response
+    assert final_url == OFFICIAL_URL
+    assert not response.closed
+
+
+def test_connected_peer_allows_system_proxy_and_respects_no_proxy(monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.setenv('HTTPS_PROXY', 'http://127.0.0.1:2080')
+    monkeypatch.setenv('HTTP_PROXY', 'http://127.0.0.1:2080')
+    monkeypatch.delenv('ALL_PROXY', raising=False)
+    monkeypatch.delenv('all_proxy', raising=False)
+    monkeypatch.delenv('NO_PROXY', raising=False)
+    monkeypatch.delenv('no_proxy', raising=False)
+
+    def make_resp():
+        resp = FakeResponse(200, b'{}')
+        sock = SimpleNamespace(getpeername=lambda: ('127.0.0.1', 2080))
+        resp.raw = SimpleNamespace(_connection=SimpleNamespace(sock=sock))
+        return resp
+
+    with pluginMarketAPI.create_http_session({'proxy_mode': 'system'}) as sys_session:
+        resp_ok = make_resp()
+        monkeypatch.setattr(sys_session, 'request', lambda *a, **kw: resp_ok)
+        got, _ = pluginMarketAPI.request_with_redirects(
+            sys_session, 'GET', OFFICIAL_URL, resolver=lambda h, p: ['93.184.216.34'])
+        assert got is resp_ok
+        assert not resp_ok.closed
+
+        # 命中 NO_PROXY 时不走代理，回环对端仍必须被 SSRF 校验拦截
+        monkeypatch.setenv('NO_PROXY', 'plugin.olivos.run')
+        resp_bypassed = make_resp()
+        monkeypatch.setattr(sys_session, 'request', lambda *a, **kw: resp_bypassed)
+        with pytest.raises(pluginMarketAPI.MarketSecurityError):
+            pluginMarketAPI.request_with_redirects(
+                sys_session, 'GET', OFFICIAL_URL, resolver=lambda h, p: ['93.184.216.34'])
+        assert resp_bypassed.closed
+
+    # direct 模式忽略系统代理，回环对端仍必须被拦截
+    monkeypatch.delenv('NO_PROXY', raising=False)
+    with pluginMarketAPI.create_http_session({'proxy_mode': 'direct'}) as direct_session:
+        resp_direct = make_resp()
+        monkeypatch.setattr(direct_session, 'request', lambda *a, **kw: resp_direct)
+        with pytest.raises(pluginMarketAPI.MarketSecurityError):
+            pluginMarketAPI.request_with_redirects(
+                direct_session, 'GET', OFFICIAL_URL, resolver=lambda h, p: ['93.184.216.34'])
+        assert resp_direct.closed
+
+
+@pytest.mark.parametrize('peer', [
+    ('127.0.0.1', 443),
+    ('10.0.0.8', 2080),
+])
+def test_connected_peer_still_blocks_mismatched_peer_under_proxy(peer):
+    from types import SimpleNamespace
+
+    response = FakeResponse(200, b'{}')
+    sock = SimpleNamespace(getpeername=lambda: peer)
+    response.raw = SimpleNamespace(_connection=SimpleNamespace(sock=sock))
+    session = FakeSession(
+        {OFFICIAL_URL: response},
+        proxies={'http': 'http://127.0.0.1:2080', 'https': 'http://127.0.0.1:2080'},
+    )
+    with pytest.raises(pluginMarketAPI.MarketSecurityError):
+        pluginMarketAPI.request_with_redirects(
+            session, 'GET', OFFICIAL_URL, resolver=lambda h, p: ['93.184.216.34'])
+    assert response.closed
+
+
+def test_proxy_does_not_bypass_private_target_url_validation():
+    session = FakeSession(
+        {'https://private.example/': FakeResponse(200, b'{}')},
+        proxies={'http': 'http://127.0.0.1:2080', 'https': 'http://127.0.0.1:2080'},
+    )
+    with pytest.raises(pluginMarketAPI.MarketSecurityError):
+        pluginMarketAPI.request_with_redirects(
+            session, 'GET', 'https://private.example/feed.json', resolver=lambda h, p: ['10.0.0.8'])
+    assert session.calls == []
 
 
 def test_mirror_probe_uses_rtt_and_sha_verification(host, manager, monkeypatch):
@@ -3286,3 +3383,104 @@ def test_frontend_bundles_and_batch_layout_wiring():
         'opk_status_ready', 'opk_batch_summary_counts',
     ):
         assert i18n.count(f"'{key}'") == 2, key
+
+
+def test_frontend_market_catalog_failure_displays_source_error_details():
+    result = run_market_frontend(r"""
+const { ctx, getEl, setFetch } = createHarness();
+const m = ctx.state.market;
+
+let mode = 'fail-with-details';
+setFetch(async (url) => {
+  if (url.startsWith('/api/plugins/market/runtime')) {
+    return { ok: true, status: 200, json: async () => ({ ok: true, installed: {}, folders: [{ path: '' }] }) };
+  }
+  if (url.startsWith('/api/plugins/market/catalog')) {
+    if (mode === 'fail-with-details') {
+      return {
+        ok: false,
+        status: 502,
+        json: async () => ({
+          ok: false,
+          code: 'market_upstream_error',
+          error: '无法加载任何已启用的插件市场源',
+          errors: [
+            {
+              source_id: 'olivos-official',
+              source_name: 'OlivOS 官方插件源',
+              error: 'plugin.olivos.run: 市场请求被拦截 (127.0.0.1)',
+              stale: false,
+            },
+            {
+              source_id: 'olivos-official',
+              source_name: 'OlivOS 官方插件源',
+              error: 'plugin.olivos.run: 市场请求被拦截 (127.0.0.1)',
+              stale: false,
+            },
+          ],
+        }),
+      };
+    }
+    if (mode === 'fail-plain') {
+      return {
+        ok: false,
+        status: 502,
+        json: async () => ({ ok: false, error: 'plain failure' }),
+      };
+    }
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        ok: true,
+        source_id: 'olivos-official',
+        name: 'OlivOS 官方插件源',
+        plugins: [],
+        bundles: [],
+        sources: [],
+        errors: [],
+      }),
+    };
+  }
+  return { ok: true, status: 200, json: async () => ({}) };
+});
+
+// 1) 首次加载失败带 errors 数组时，失败卡片应展示分源明细并去重
+await ctx.loadMarketCatalog();
+const stateBox = getEl('market-state-box');
+const firstSummary = stateBox.children.find((el) => el.tagName === 'P')?.textContent || '';
+const firstDetails = (stateBox.querySelector('.market-error-details')?.children || []).map((el) => el.textContent);
+
+// 2) 无 errors 数组的普通失败不渲染空明细列表
+mode = 'fail-plain';
+await ctx.loadMarketCatalog({ refresh: true });
+const plainSummary = stateBox.children.find((el) => el.tagName === 'P')?.textContent || '';
+const plainDetailsCount = (stateBox.querySelector('.market-error-details')?.children || []).length;
+
+// 3) 重试成功后清空 error 与 errorDetails
+mode = 'ok';
+await ctx.loadMarketCatalog({ refresh: true });
+const clearedAfterSuccess = m.error === '' && Array.isArray(m.errorDetails) && m.errorDetails.length === 0;
+
+// 4) 已有缓存目录时刷新失败，顶部告警条也展示分源明细
+mode = 'fail-with-details';
+await ctx.loadMarketCatalog({ refresh: true, silent: true });
+const bannerItems = (getEl('market-alert-banner').querySelector('.opk-messages')?.children || [])
+  .map((el) => el.textContent);
+
+console.log(JSON.stringify({
+  firstSummary,
+  firstDetails,
+  plainSummary,
+  plainDetailsCount,
+  clearedAfterSuccess,
+  bannerItems,
+}));
+""")
+    assert result['firstSummary'] == '无法加载任何已启用的插件市场源'
+    assert result['firstDetails'] == ['OlivOS 官方插件源: plugin.olivos.run: 市场请求被拦截 (127.0.0.1)']
+    assert result['plainSummary'] == 'plain failure'
+    assert result['plainDetailsCount'] == 0
+    assert result['clearedAfterSuccess'] is True
+    assert '无法加载任何已启用的插件市场源' in result['bannerItems']
+    assert 'OlivOS 官方插件源: plugin.olivos.run: 市场请求被拦截 (127.0.0.1)' in result['bannerItems']

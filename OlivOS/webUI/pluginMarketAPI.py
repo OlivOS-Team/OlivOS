@@ -250,11 +250,26 @@ def sanitize_url_host(url):
     return 'unknown-host'
 
 
-def is_non_public_ip(ip_value):
+_PROXY_DEFAULT_PORTS = {
+    'http': 80,
+    'https': 443,
+    'socks4': 1080,
+    'socks4a': 1080,
+    'socks5': 1080,
+    'socks5h': 1080,
+}
+
+
+def _normalize_ip(ip_value):
     text = str(ip_value).strip().strip('[]').split('%', 1)[0]
     ip = ipaddress.ip_address(text)
     if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
         ip = ip.ipv4_mapped
+    return ip
+
+
+def is_non_public_ip(ip_value):
+    ip = _normalize_ip(ip_value)
     return (
         not ip.is_global
         or ip.is_loopback
@@ -315,7 +330,77 @@ def verify_url_target(url, *, allow_private_network=False, resolver=None):
     return url
 
 
-def _check_connected_peer(response, allow_private_network):
+def _select_request_proxy(session, url):
+    """解析 session 对当前 URL 实际命中的代理地址（含 custom 与 system 环境代理）。"""
+    session_proxies = getattr(session, 'proxies', None)
+    proxies = dict(session_proxies) if isinstance(session_proxies, dict) else {}
+    if getattr(session, 'trust_env', False):
+        if hasattr(session, 'merge_environment_settings'):
+            try:
+                merged = session.merge_environment_settings(url, {}, None, None, None)
+                proxies = dict(merged.get('proxies') or {})
+            except Exception:
+                pass
+        else:
+            env_proxies = requests.utils.get_environ_proxies(url, no_proxy=proxies.get('no_proxy'))
+            for key, value in env_proxies.items():
+                proxies.setdefault(key, value)
+    if not proxies:
+        return None
+    selected = requests.utils.select_proxy(url, proxies)
+    if isinstance(selected, str) and selected.strip():
+        return selected.strip()
+    return None
+
+
+def _peer_matches_proxy(peer, proxy_url, *, proxy_resolver=None):
+    """判断底层 socket 对端是否为本次请求显式命中的代理端点，避免误杀本地/内网代理。"""
+    if not proxy_url or not isinstance(peer, tuple) or not peer:
+        return False
+    try:
+        peer_ip = _normalize_ip(peer[0])
+    except ValueError:
+        return False
+    peer_port = peer[1] if len(peer) >= 2 and isinstance(peer[1], int) else None
+
+    candidate = proxy_url.strip()
+    if '://' not in candidate:
+        candidate = requests.utils.prepend_scheme_if_needed(candidate, 'http')
+    try:
+        parsed = urlsplit(candidate)
+        proxy_port = parsed.port
+    except ValueError:
+        return False
+    proxy_host = (parsed.hostname or '').strip().strip('[]')
+    if not proxy_host:
+        return False
+    if proxy_port is None:
+        proxy_port = _PROXY_DEFAULT_PORTS.get((parsed.scheme or '').lower())
+    if proxy_port is None:
+        return False
+    if peer_port is not None and peer_port != proxy_port:
+        return False
+
+    try:
+        return peer_ip == _normalize_ip(proxy_host)
+    except ValueError:
+        pass
+
+    lookup = resolve_host_ips if proxy_resolver is None else proxy_resolver
+    try:
+        resolved_ips = lookup(proxy_host, proxy_port)
+    except (MarketError, OSError):
+        return False
+    for ip_str in resolved_ips:
+        try:
+            if peer_ip == _normalize_ip(ip_str):
+                return True
+        except ValueError:
+            continue
+    return False
+
+
+def _check_connected_peer(response, allow_private_network, *, proxy_url=None, proxy_resolver=None):
     if allow_private_network:
         return
     raw = getattr(response, 'raw', None)
@@ -328,6 +413,8 @@ def _check_connected_peer(response, allow_private_network):
     except OSError:
         return
     if isinstance(peer, tuple) and peer:
+        if proxy_url and _peer_matches_proxy(peer, proxy_url, proxy_resolver=proxy_resolver):
+            return
         try:
             blocked = is_non_public_ip(peer[0])
         except ValueError:
@@ -367,6 +454,7 @@ def request_with_redirects(
     max_redirects=MAX_REDIRECTS,
     allowed_origins=None,
     resolver=None,
+    proxy_resolver=None,
 ):
     """逐跳校验 HTTPS、凭据、来源白名单与 SSRF，最多跟随 max_redirects 跳。"""
     current_url = url
@@ -381,6 +469,7 @@ def request_with_redirects(
             raise MarketSecurityError(
                 L10NAPI.t('Market detail URL is outside the allowed source origin')
             )
+        proxy_url = _select_request_proxy(session, current_url)
         response = session.request(
             current_method,
             current_url,
@@ -390,7 +479,12 @@ def request_with_redirects(
             allow_redirects=False,
         )
         try:
-            _check_connected_peer(response, allow_private_network)
+            _check_connected_peer(
+                response,
+                allow_private_network,
+                proxy_url=proxy_url,
+                proxy_resolver=proxy_resolver,
+            )
         except BaseException:
             response.close()
             raise
