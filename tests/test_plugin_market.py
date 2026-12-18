@@ -5207,6 +5207,7 @@ def test_market_filter_groups_scroll_after_ten_items():
     assert 'window.matchMedia(\'(max-width: 900px)\')' in app
     assert '.market-results-toolbar .market-search-bar {' in css
     assert "flex: 1 1 0;" in css and 'flex-wrap: nowrap;' in css
+    assert '.market-page-total {\n  display: inline-flex;\n  align-items: center;\n  min-height: var(--control-height-sm);\n  margin: 0;' in css
 
 
 def test_frontend_market_stat_card_shows_plugin_and_bundle_counts():

@@ -7957,6 +7957,11 @@ dialog a.button-link:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 .market-page-total {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height-sm);
+  margin: 0;
+  line-height: 1;
   white-space: nowrap;
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;

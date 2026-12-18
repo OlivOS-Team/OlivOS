@@ -726,14 +726,18 @@ def test_market_pagination_is_centered_and_supports_first_last_select(browser, m
         const center = pag.querySelector('.market-pagination-center');
         const pr = pag.getBoundingClientRect();
         const cr = center.getBoundingClientRect();
+        const ir = input.getBoundingClientRect();
+        const tr = total ? total.getBoundingClientRect() : ir;
         return {
           centered: Math.abs((cr.left + cr.width / 2) - (pr.left + pr.width / 2)) <= 2,
+          pageAligned: Math.abs((ir.top + ir.height / 2) - (tr.top + tr.height / 2)) <= 3,
           buttons: [...pag.querySelectorAll('button')].map((b) => b.textContent.trim()),
           value: input.value,
           total: total ? total.textContent.trim() : '',
         };
     ''')
     assert metrics['centered'], metrics
+    assert metrics['pageAligned'], metrics
     assert metrics['buttons'] == ['首页', '上一页', '下一页', '末页'], metrics
     assert metrics['value'] == '1', metrics
     assert metrics['total'] == '/ 2', metrics
