@@ -37,13 +37,22 @@ display: none;
 :root[data-theme-id='dashboard'] :is(
   .account-card,
   .plugin-card,
+  .opk-file-card,
+  .metric-card,
   .account-empty,
   .plugin-empty,
-  .market-guide,
   .opk-management
 ) {
   border-color: color-mix(in srgb, var(--accent) 16%, var(--line));
+  background-color: var(--panel);
+  background-image: var(--panel-image, none);
   box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='dashboard'] .opk-file-card.is-selected {
+  border-color: var(--accent);
+  background-color: color-mix(in srgb, var(--selected-bg) 32%, var(--panel));
+  box-shadow: inset 3px 0 0 var(--accent), var(--shadow-small);
 }
 
 :root[data-theme-id='dashboard'] .account-card:is(
@@ -98,7 +107,6 @@ display: none;
   .plugin-accounts-count,
   .opk-file-path,
   .opk-source code,
-  .market-roadmap code,
   #menu-namespace,
   #menu-priority,
   .account-details code
@@ -122,10 +130,7 @@ display: none;
   .plugin-options-popover,
   .floating-dirty-bar,
   .floating-top-btn,
-  #account-info-dialog,
-  #menu-dialog,
-  #plugin-accounts-dialog,
-  #account-plugins-dialog
+  dialog
 ) {
   border-color: color-mix(in srgb, var(--accent) 22%, var(--line));
   box-shadow: var(--menu-shadow);
@@ -162,4 +167,86 @@ display: none;
 ) {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+}
+
+/* ===== 插件市场：后续新增组件主题适配 ===== */
+:root[data-theme-id='dashboard'] :is(
+  .market-bundle-preview,
+  .market-about-hero,
+  .opk-batch-summary,
+  .opk-plan-group,
+  .opk-batch-empty,
+  .market-source-edit-card
+) {
+  border-color: color-mix(in srgb, var(--accent) 16%, var(--line));
+  border-radius: var(--radius-panel);
+  background-color: var(--panel);
+  background-image: var(--panel-image, none);
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='dashboard'] .market-bundle-member-row {
+  border-radius: var(--radius-panel);
+  background-color: var(--panel);
+  background-image: var(--panel-image, none);
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='dashboard'] .market-quote {
+  border-radius: var(--radius-panel);
+  background-color: var(--panel);
+  background-image: var(--panel-image, none);
+  border-inline-start-color: var(--accent);
+  box-shadow: none;
+}
+
+:root[data-theme-id='dashboard'] .opk-group-head {
+  border-color: color-mix(in srgb, var(--accent) 16%, var(--line));
+}
+
+:root[data-theme-id='dashboard'] .opk-batch-note:not(.is-accent):not(.opk-errors) {
+  border-color: color-mix(in srgb, var(--accent) 16%, var(--line));
+  border-radius: var(--radius-sm);
+  background-color: var(--panel);
+}
+
+:root[data-theme-id='dashboard'] :is(
+  .opk-badge,
+  .market-tag,
+  .market-flag,
+  .market-badge,
+  .market-bundle-preview-chip,
+  .market-bundle-preview-more,
+  .opk-batch-meta-chip
+) {
+  border-radius: var(--radius-badge);
+  box-shadow: none;
+}
+
+:root[data-theme-id='dashboard'] .market-pagination :is(.market-page-input, button, .button-link) {
+  border-radius: var(--radius-control);
+}
+
+:root[data-theme-id='dashboard'] .market-about-title h2 {
+  font-family: var(--font-display);
+  font-weight: 600;
+}
+
+:root[data-theme-id='dashboard'] :is(
+  .market-card-title-btn,
+  .market-detail-title-wrap h2,
+  .market-hero-head h2,
+  .market-section-head h3
+) {
+  font-family: var(--font-display);
+  font-weight: 600;
+}
+
+/* 设置弹窗与探测列表继承主题文字色 */
+:root[data-theme-id='dashboard'] :is(
+  .market-settings-dialog,
+  .market-settings-section,
+  .market-probe-list
+) {
+  color: var(--text);
 }

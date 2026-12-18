@@ -185,7 +185,9 @@
   .market-task-card,
   .market-version-item,
   .market-filter-group,
-  .market-detail-header-card
+  .market-detail-header-card,
+  .metric-card,
+  .opk-file-card
 ) {
   border-color: var(--line);
   border-radius: 0;
@@ -228,4 +230,82 @@
 :root[data-theme-id='metro'] .market-filter-chip:hover:not(:disabled) {
   border-color: var(--accent);
   box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+/* ===== 插件市场：后续新增组件主题适配 ===== */
+:root[data-theme-id='metro'] :is(
+  .market-bundle-preview,
+  .market-about-hero,
+  .opk-batch-summary,
+  .opk-plan-group,
+  .opk-batch-empty,
+  .market-source-edit-card
+) {
+  border-color: var(--line);
+  border-radius: 0;
+  background-color: var(--panel);
+  background-image: none;
+  box-shadow: none;
+}
+
+:root[data-theme-id='metro'] .market-bundle-member-row {
+  border-radius: 0;
+  background-color: var(--panel);
+  background-image: none;
+  box-shadow: none;
+}
+
+:root[data-theme-id='metro'] .market-quote {
+  border-radius: 0;
+  background-color: var(--panel);
+  background-image: none;
+  border-inline-start-color: var(--accent);
+  box-shadow: none;
+}
+
+:root[data-theme-id='metro'] .opk-group-head {
+  border-color: var(--line);
+}
+
+:root[data-theme-id='metro'] .opk-batch-note:not(.is-accent):not(.opk-errors) {
+  border-color: var(--line);
+  border-radius: var(--radius-sm);
+  background-color: var(--panel);
+}
+
+:root[data-theme-id='metro'] :is(
+  .opk-badge,
+  .market-tag,
+  .market-flag,
+  .market-badge,
+  .market-bundle-preview-chip,
+  .market-bundle-preview-more,
+  .opk-batch-meta-chip
+) {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+:root[data-theme-id='metro'] .market-pagination :is(.market-page-input, button, .button-link) {
+  border-radius: var(--radius-control);
+}
+
+:root[data-theme-id='metro'] .market-about-title h2 {
+  font-family: var(--font-display);
+  font-weight: 300;
+}
+
+:root[data-theme-id='metro'] .opk-file-card.is-selected {
+  border-color: var(--accent);
+  background-color: color-mix(in srgb, var(--selected-bg) 16%, var(--panel));
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+/* 设置弹窗与探测列表继承主题文字色 */
+:root[data-theme-id='metro'] :is(
+  .market-settings-dialog,
+  .market-settings-section,
+  .market-probe-list
+) {
+  color: var(--text);
 }

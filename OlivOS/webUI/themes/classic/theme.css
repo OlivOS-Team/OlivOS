@@ -27,7 +27,6 @@
   .plugin-accounts-count,
   .opk-file-path,
   .opk-source code,
-  .market-roadmap code,
   #menu-namespace,
   #menu-priority,
   .account-details code
@@ -36,8 +35,12 @@
   font-variant-numeric: tabular-nums;
 }
 
-:root[data-theme-id='classic'] :is(.account-card, .plugin-card, .opk-file-card, .market-guide) {
+:root[data-theme-id='classic'] :is(.account-card, .plugin-card, .opk-file-card) {
   border-color: var(--line);
+}
+
+:root[data-theme-id='classic'] .opk-file-card.is-selected {
+  border-color: var(--accent);
 }
 
 :root[data-theme-id='classic'] .account-card:is(
@@ -134,4 +137,86 @@
   .market-detail-header-card
 ) {
   border-color: var(--line);
+}
+
+/* ===== 插件市场：后续新增组件主题适配 ===== */
+:root[data-theme-id='classic'] :is(
+  .market-bundle-preview,
+  .market-about-hero,
+  .opk-batch-summary,
+  .opk-plan-group,
+  .opk-batch-empty,
+  .market-source-edit-card
+) {
+  border-color: var(--line);
+  border-radius: var(--radius-panel);
+  background-color: var(--panel);
+  background-image: none;
+  box-shadow: none;
+}
+
+:root[data-theme-id='classic'] .market-bundle-member-row {
+  border-radius: var(--radius-panel);
+  background-color: var(--panel);
+  background-image: none;
+  box-shadow: none;
+}
+
+:root[data-theme-id='classic'] .market-quote {
+  border-radius: var(--radius-panel);
+  background-color: var(--panel);
+  background-image: none;
+  border-inline-start-color: var(--accent);
+  box-shadow: none;
+}
+
+:root[data-theme-id='classic'] .opk-group-head {
+  border-color: var(--line);
+}
+
+:root[data-theme-id='classic'] .opk-batch-note:not(.is-accent):not(.opk-errors) {
+  border-color: var(--line);
+  border-radius: var(--radius-sm);
+  background-color: var(--panel);
+}
+
+:root[data-theme-id='classic'] :is(
+  .opk-badge,
+  .market-tag,
+  .market-flag,
+  .market-badge,
+  .market-bundle-preview-chip,
+  .market-bundle-preview-more,
+  .opk-batch-meta-chip
+) {
+  border-radius: var(--radius-badge);
+  box-shadow: none;
+}
+
+:root[data-theme-id='classic'] .market-pagination :is(.market-page-input, button, .button-link) {
+  border-radius: var(--radius-control);
+}
+
+:root[data-theme-id='classic'] .market-about-title h2 {
+  font-family: var(--font-display);
+  font-weight: 600;
+}
+
+:root[data-theme-id='classic'] :is(
+  .market-card-title-btn,
+  .market-detail-title-wrap h2,
+  .market-hero-head h2,
+  .market-section-head h3
+) {
+  font-family: var(--font-display);
+  font-weight: 600;
+}
+
+/* 设置弹窗与探测列表继承主题文字色 */
+:root[data-theme-id='classic'] :is(
+  .market-settings-dialog,
+  .market-settings-section,
+  .market-probe-list
+) {
+  color: var(--text);
 }

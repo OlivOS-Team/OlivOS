@@ -223,7 +223,6 @@ background: linear-gradient(100deg, rgba(34,211,238,.09), rgba(139,92,246,.09));
 :root[data-theme-id='dense-ai'] .plugin-card,
 :root[data-theme-id='dense-ai'] .account-empty,
 :root[data-theme-id='dense-ai'] .plugin-empty,
-:root[data-theme-id='dense-ai'] .market-guide,
 :root[data-theme-id='dense-ai'] .opk-management,
 :root[data-theme-id='dense-ai'] .plugin-options-popover,
 :root[data-theme-id='dense-ai'] .floating-dirty-bar,
@@ -267,7 +266,6 @@ background: rgba(2,4,12,.58);
   .plugin-card,
   .account-empty,
   .plugin-empty,
-  .market-guide,
   .opk-management
 ) {
   border-color: var(--line);
@@ -343,7 +341,6 @@ background: rgba(2,4,12,.58);
   .plugin-path-line,
   .plugin-accounts-row:not(:hover):not(.is-disabled),
   .account-plugins-accounts-pane,
-  .market-roadmap,
   .opk-file-card,
   .opk-source
 ) {
@@ -376,7 +373,6 @@ background: rgba(2,4,12,.58);
   .plugin-accounts-count,
   .opk-file-path,
   .opk-source code,
-  .market-roadmap code,
   #menu-namespace,
   #menu-priority,
   .account-details code
@@ -433,12 +429,6 @@ background: rgba(2,4,12,.58);
   color: var(--text);
 }
 
-:root[data-theme-id='dense-ai'] .market-guide-icon {
-  border-color: rgba(139,92,246,.35);
-  background: linear-gradient(135deg, rgba(34,211,238,.2), rgba(139,92,246,.22));
-  color: #22d3ee;
-}
-
 :root[data-theme-id='dense-ai'] :is(
   .plugin-options-popover,
   .floating-dirty-bar,
@@ -486,7 +476,8 @@ background: rgba(2,4,12,.58);
   .market-detail-header-card
 ) {
   border-color: var(--line);
-  background: var(--control-bg);
+  background-color: var(--control-bg);
+  background-image: var(--panel-image, none);
 }
 
 :root[data-theme-id='dense-ai'] :is(
@@ -515,4 +506,76 @@ background: rgba(2,4,12,.58);
 
 :root[data-theme-id='dense-ai'] .market-card-title-btn:hover:not(:disabled) {
   color: var(--accent);
+}
+
+/* ===== 插件市场：后续新增组件主题适配 ===== */
+:root[data-theme-id='dense-ai'] :is(
+  .market-bundle-preview,
+  .market-about-hero,
+  .opk-batch-summary,
+  .opk-plan-group,
+  .opk-batch-empty,
+  .market-source-edit-card
+) {
+  border-color: var(--line);
+  border-radius: var(--radius-panel);
+  background-color: var(--control-bg);
+  background-image: var(--panel-image, none);
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='dense-ai'] .market-bundle-member-row {
+  border-radius: var(--radius-panel);
+  background-color: var(--control-bg);
+  background-image: var(--panel-image, none);
+  box-shadow: none;
+}
+
+:root[data-theme-id='dense-ai'] .market-quote {
+  border-radius: var(--radius-panel);
+  background-color: var(--control-bg);
+  background-image: var(--panel-image, none);
+  border-inline-start-color: var(--accent);
+  box-shadow: none;
+}
+
+:root[data-theme-id='dense-ai'] .opk-group-head {
+  border-color: var(--line);
+}
+
+:root[data-theme-id='dense-ai'] .opk-batch-note:not(.is-accent):not(.opk-errors) {
+  border-color: var(--line);
+  border-radius: var(--radius-sm);
+  background-color: var(--control-bg);
+}
+
+:root[data-theme-id='dense-ai'] :is(
+  .opk-badge,
+  .market-tag,
+  .market-flag,
+  .market-badge,
+  .market-bundle-preview-chip,
+  .market-bundle-preview-more,
+  .opk-batch-meta-chip
+) {
+  border-radius: var(--radius-badge);
+  box-shadow: none;
+}
+
+:root[data-theme-id='dense-ai'] .market-pagination :is(.market-page-input, button, .button-link) {
+  border-radius: var(--radius-control);
+}
+
+:root[data-theme-id='dense-ai'] .market-about-title h2 {
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
+/* 设置弹窗与探测列表继承主题文字色 */
+:root[data-theme-id='dense-ai'] :is(
+  .market-settings-dialog,
+  .market-settings-section,
+  .market-probe-list
+) {
+  color: var(--text);
 }

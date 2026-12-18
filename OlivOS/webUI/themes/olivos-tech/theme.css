@@ -79,9 +79,9 @@
 :root[data-theme-id='olivos-tech'] :is(
   .account-card,
   .plugin-card,
+  .metric-card,
   .account-empty,
   .plugin-empty,
-  .market-guide,
   .opk-management
 ) {
   border-color: var(--line);
@@ -152,7 +152,6 @@
   .account-plugins-accounts-pane,
   .plugin-version,
   .account-status-badge:not(.is-online):not(.is-offline):not([data-status='online']):not([data-status='offline']),
-  .market-roadmap,
   .opk-file-card,
   .opk-source
 ) {
@@ -175,8 +174,7 @@
   .account-card-name,
   .account-nickname,
   .plugin-card-name,
-  .opk-file-card-name,
-  .market-guide-copy h2
+  .opk-file-card-name
 ) {
   font-family: var(--font-display);
   font-weight: 700;
@@ -198,7 +196,6 @@
   .plugin-accounts-count,
   .opk-file-path,
   .opk-source code,
-  .market-roadmap code,
   #menu-namespace,
   #menu-priority,
   .account-details code
@@ -238,10 +235,7 @@
   .plugin-options-popover,
   .floating-dirty-bar,
   .floating-top-btn,
-  #account-info-dialog,
-  #menu-dialog,
-  #plugin-accounts-dialog,
-  #account-plugins-dialog
+  dialog
 ) {
   border-color: var(--line);
   background-color: var(--popover);
@@ -257,11 +251,6 @@
 :root[data-theme-id='olivos-tech'] .floating-top-btn:hover:not(:disabled) {
   border-color: var(--accent);
   background: var(--hover);
-  color: var(--accent);
-}
-
-:root[data-theme-id='olivos-tech'] .market-roadmap code {
-  background: var(--panel);
   color: var(--accent);
 }
 
@@ -301,4 +290,76 @@
 
 :root[data-theme-id='olivos-tech'] .market-filter-row.is-active {
   box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+/* ===== 插件市场：后续新增组件主题适配 ===== */
+:root[data-theme-id='olivos-tech'] :is(
+  .market-bundle-preview,
+  .market-about-hero,
+  .opk-batch-summary,
+  .opk-plan-group,
+  .opk-batch-empty,
+  .market-source-edit-card
+) {
+  border-color: var(--line);
+  border-radius: var(--radius-panel);
+  background-color: var(--panel);
+  background-image: var(--panel-image, none);
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='olivos-tech'] .market-bundle-member-row {
+  border-radius: var(--radius-panel);
+  background-color: var(--panel);
+  background-image: var(--panel-image, none);
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='olivos-tech'] .market-quote {
+  border-radius: var(--radius-panel);
+  background-color: var(--panel);
+  background-image: var(--panel-image, none);
+  border-inline-start-color: var(--accent);
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='olivos-tech'] .opk-group-head {
+  border-color: var(--line);
+}
+
+:root[data-theme-id='olivos-tech'] .opk-batch-note:not(.is-accent):not(.opk-errors) {
+  border-color: var(--line);
+  border-radius: var(--radius-sm);
+  background-color: var(--panel);
+}
+
+:root[data-theme-id='olivos-tech'] :is(
+  .opk-badge,
+  .market-tag,
+  .market-flag,
+  .market-badge,
+  .market-bundle-preview-chip,
+  .market-bundle-preview-more,
+  .opk-batch-meta-chip
+) {
+  border-radius: var(--radius-badge);
+  box-shadow: none;
+}
+
+:root[data-theme-id='olivos-tech'] .market-pagination :is(.market-page-input, button, .button-link) {
+  border-radius: var(--radius-control);
+}
+
+:root[data-theme-id='olivos-tech'] .market-about-title h2 {
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
+/* 设置弹窗与探测列表继承主题文字色 */
+:root[data-theme-id='olivos-tech'] :is(
+  .market-settings-dialog,
+  .market-settings-section,
+  .market-probe-list
+) {
+  color: var(--text);
 }

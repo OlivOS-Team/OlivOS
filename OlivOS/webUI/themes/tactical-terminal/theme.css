@@ -26,7 +26,6 @@
   .plugin-options-popover,
   .opk-callout,
   .opk-management,
-  .market-guide,
   .floating-dirty-bar,
   .floating-top-btn,
   details:not(.process-detail-group),
@@ -1298,7 +1297,6 @@
   font-weight: 700;
 }
 
-
 :root[data-theme-id='tactical-terminal'] .tt-command-actions button.primary {
   background: #1cc3e6;
   color: #061014;
@@ -1404,7 +1402,6 @@
   .plugin-card,
   .account-empty,
   .plugin-empty,
-  .market-guide,
   .opk-management
 ) {
   border-color: #00000030;
@@ -1476,8 +1473,7 @@
   .account-card-name,
   .account-nickname,
   .plugin-card-name,
-  .opk-file-card-name,
-  .market-guide-copy h2
+  .opk-file-card-name
 ) {
   color: #111318;
   font-family: var(--font-display);
@@ -1511,7 +1507,6 @@
   .plugin-accounts-count,
   .opk-file-path,
   .opk-source code,
-  .market-roadmap code,
   #menu-namespace,
   #menu-priority,
   .account-details code
@@ -1593,16 +1588,6 @@
   box-shadow: inset 3px 0 0 #1cc3e6;
 }
 
-:root[data-theme-id='tactical-terminal'] .market-guide-icon {
-  border-color: #111318;
-  background: #111318;
-  color: #1cc3e6;
-}
-
-:root[data-theme-id='tactical-terminal'] .market-roadmap code {
-  background: #ffffff;
-}
-
 :root[data-theme-id='tactical-terminal'] .plugin-options-popover {
   border-color: #111318;
   background-color: #f3f3ef;
@@ -1678,4 +1663,88 @@
   font-size: 10px;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+}
+
+/* ===== 插件市场：后续新增组件主题适配 ===== */
+:root[data-theme-id='tactical-terminal'] :is(
+  .market-bundle-preview,
+  .market-about-hero,
+  .opk-batch-summary,
+  .opk-plan-group,
+  .opk-batch-empty,
+  .market-source-edit-card
+) {
+  border-color: var(--line);
+  border-radius: var(--radius-surface);
+  background-color: var(--bg);
+  background-image: none;
+  box-shadow: none;
+}
+
+:root[data-theme-id='tactical-terminal'] .market-bundle-member-row {
+  border-radius: var(--radius-surface);
+  background-color: var(--bg);
+  background-image: none;
+  box-shadow: none;
+}
+
+:root[data-theme-id='tactical-terminal'] .market-quote {
+  border-radius: var(--radius-surface);
+  background-color: var(--bg);
+  background-image: none;
+  border-inline-start-color: var(--accent);
+  box-shadow: none;
+}
+
+:root[data-theme-id='tactical-terminal'] .opk-group-head {
+  border-color: var(--line);
+}
+
+:root[data-theme-id='tactical-terminal'] .opk-batch-note:not(.is-accent):not(.opk-errors) {
+  border-color: var(--line);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg);
+}
+
+:root[data-theme-id='tactical-terminal'] :is(
+  .opk-badge,
+  .market-tag,
+  .market-flag,
+  .market-badge,
+  .market-bundle-preview-chip,
+  .market-bundle-preview-more,
+  .opk-batch-meta-chip
+) {
+  border-radius: var(--radius-badge);
+  box-shadow: none;
+}
+
+:root[data-theme-id='tactical-terminal'] .market-pagination :is(.market-page-input, button, .button-link) {
+  border-radius: var(--radius-control);
+}
+
+:root[data-theme-id='tactical-terminal'] .market-about-title h2 {
+  font-family: var(--font-display);
+  font-weight: 800;
+}
+
+:root[data-theme-id='tactical-terminal'] :is(
+  .opk-badge,
+  .market-tag,
+  .market-flag,
+  .market-badge
+) {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* 设置弹窗与探测列表继承主题文字色 */
+:root[data-theme-id='tactical-terminal'] :is(
+  .market-settings-dialog,
+  .market-settings-section,
+  .market-probe-list
+) {
+  color: var(--text);
 }
