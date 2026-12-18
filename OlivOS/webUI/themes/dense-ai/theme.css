@@ -359,7 +359,6 @@ background: rgba(2,4,12,.58);
   border-color: rgba(139,92,246,.6);
   background-color: color-mix(in srgb, var(--accent) 16%, var(--panel));
   background-image: var(--panel-image, none);
-  box-shadow: inset 3px 0 0 #22d3ee, 0 0 20px rgba(139,92,246,.16);
 }
 
 :root[data-theme-id='dense-ai'] :is(

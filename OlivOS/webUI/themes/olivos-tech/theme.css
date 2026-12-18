@@ -169,9 +169,6 @@
 :root[data-theme-id='olivos-tech'] .opk-file-card.is-selected {
   border-color: var(--accent);
   background-color: color-mix(in srgb, var(--accent) 16%, var(--panel));
-  box-shadow:
-    inset 0 0 0 1px var(--accent),
-    0 0 14px color-mix(in srgb, var(--accent) 28%, transparent);
 }
 
 :root[data-theme-id='olivos-tech'] :is(

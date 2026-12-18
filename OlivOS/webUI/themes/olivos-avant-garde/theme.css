@@ -509,7 +509,6 @@ color: rgba(255, 255, 255, 0.72);
 :root[data-theme-id='olivos-avant-garde'] .opk-file-card.is-selected {
   border-color: var(--accent);
   background-color: var(--control-bg-active);
-  box-shadow: inset 3px 0 0 var(--accent);
 }
 
 :root[data-theme-id='olivos-avant-garde'] .opk-callout {

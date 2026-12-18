@@ -1587,7 +1587,6 @@
   border-color: #0b7f96;
   background-color: color-mix(in srgb, var(--accent) 14%, var(--bg));
   background-image: none;
-  box-shadow: inset 3px 0 0 #1cc3e6;
 }
 
 :root[data-theme-id='tactical-terminal'] .plugin-options-popover {

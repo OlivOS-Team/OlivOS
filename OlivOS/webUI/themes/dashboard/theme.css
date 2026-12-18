@@ -55,7 +55,6 @@ display: none;
 :root[data-theme-id='dashboard'] .opk-file-card.is-selected {
   border-color: var(--accent);
   background-color: color-mix(in srgb, var(--selected-bg) 32%, var(--panel));
-  box-shadow: inset 3px 0 0 var(--accent), var(--shadow-small);
 }
 
 :root[data-theme-id='dashboard'] .account-card:is(
