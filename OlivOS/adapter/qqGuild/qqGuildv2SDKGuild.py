@@ -157,14 +157,17 @@ class event_action_guild(object):
             elif image_data.get('file_image', None) is not None:
                 this_msg.data.file_image = image_data['file_image']
         this_msg.do_api()
+        res_data = event_action._make_api_result(
+            target_event,
+            this_msg,
+            chat_type,
+            chat_id,
+            'send'
+        )
+        if not res_data.get('active', False):
+            event_action._log_qq_api_failure(this_msg, operation='send_qq_msg', target_event=target_event)
         return event_action._attach_qq_log_content(
-            event_action._make_api_result(
-                target_event,
-                this_msg,
-                chat_type,
-                chat_id,
-                'send'
-            ),
+            res_data,
             tmp_log_content
         )
 

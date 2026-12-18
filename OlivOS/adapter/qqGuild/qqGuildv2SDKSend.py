@@ -41,6 +41,74 @@ def _qq_standard_group_fields(response, group_id, data):
     return data
 
 
+def _log_qq_api_failure(api_obj=None, operation='', target_event=None, detail=None, flag_success=None, level=3):
+    """统一把失败 API 响应的错误码与原始响应打印到终端，不按错误码白名单过滤。"""
+    if api_obj is None:
+        return
+    raw_obj = None
+    if getattr(api_obj, 'res', None) is not None:
+        raw_obj = _common.init_api_json(api_obj.res)
+    api_code = None
+    if isinstance(raw_obj, dict):
+        api_code = raw_obj.get('err_code', None)
+        if api_code is None:
+            api_code = raw_obj.get('code', None)
+    res_code = getattr(api_obj, 'res_code', None)
+    if flag_success is None:
+        flag_success = (
+            res_code is not None
+            and 200 <= res_code < 300
+            and api_code in [None, 0]
+        )
+    if flag_success:
+        return
+    response_text = 'no response' if getattr(api_obj, 'res', None) is None else str(api_obj.res)
+    if len(response_text) > _common._policy.API_ERROR_PREVIEW_LENGTH:
+        response_text = response_text[:_common._policy.API_ERROR_PREVIEW_LENGTH] + '...'
+    parts = []
+    if detail:
+        parts.append(str(detail))
+    parts.append(
+        'HTTP %s code=%s response: %s' % (
+            'n/a' if res_code is None else str(res_code),
+            'n/a' if api_code is None else str(api_code),
+            response_text
+        )
+    )
+    text = 'OlivOS qqGuildv2SDK API [%s] failed: %s' % (str(operation or 'request'), ' | '.join(parts))
+    try:
+        setattr(api_obj, '_qq_failure_logged', True)
+    except Exception:
+        pass
+    log_func = None
+    labels = []
+    if target_event is not None:
+        log_func = getattr(target_event, 'log_func', None)
+        get_bot_id = getattr(target_event, 'getBotIDStr', None)
+        if callable(get_bot_id):
+            try:
+                labels.append((get_bot_id(), 'default'))
+            except Exception:
+                pass
+    if not callable(log_func):
+        proc = getattr(_common.OlivOS.pluginAPI, 'gProc', None)
+        log_func = getattr(proc, 'log', None)
+    if callable(log_func):
+        labels.extend([
+            (_common.modelName, 'default'),
+            (str(operation or 'api'), 'callback')
+        ])
+        try:
+            log_func(level, text, labels)
+        except Exception:
+            _common.traceback.print_exc()
+        return
+    try:
+        print(text)
+    except Exception:
+        pass
+
+
 @_common._restore_qqguildv2_metadata
 def _record_qq_pool_permission(bot_hash, chat_type, chat_id, allowed, timestamp):
     # Global state is owned by the compatibility namespace.
@@ -734,6 +802,8 @@ class event_action_common(object):
                 channel_id=str(chat_id) if chat_type == 'guild_channel' else None,
                 msg_idx=message_ref_idx
             )
+        if not flag_success and operation != 'delete':
+            _log_qq_api_failure(api_obj, operation=operation, target_event=target_event, flag_success=flag_success)
         return res_data
 
     @_common._restore_qqguildv2_metadata
@@ -1438,7 +1508,11 @@ class event_action_common(object):
                     message_id,
                     recalled_by=recalled_by,
                 )
-        if not res_data['active'] and target_event.log_func is not None:
+        if (
+            not res_data['active']
+            and target_event.log_func is not None
+            and not getattr(this_msg, '_qq_failure_logged', False)
+        ):
             try:
                 log_level = 1 if already_recalled else 3
                 target_event.log_func(
@@ -1546,6 +1620,7 @@ class event_action_common(object):
                 this_msg.res_code is None
                 or not (200 <= this_msg.res_code < 300)
             ):
+                _common._log_qq_api_failure(this_msg, operation='get_msg', target_event=target_event)
                 return res_data
             raw_obj = _common.init_api_json(this_msg.res)
             if type(raw_obj) is not dict:
@@ -1646,6 +1721,8 @@ class event_action_common(object):
             'error': None if flag_success else error_message,
             'response': raw_obj if raw_obj is not None else api_obj.res
         })
+        if not flag_success:
+            _log_qq_api_failure(api_obj, operation=operation, flag_success=flag_success)
         return res_data
 
     @_common._restore_qqguildv2_metadata

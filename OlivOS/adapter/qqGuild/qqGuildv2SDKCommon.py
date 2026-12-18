@@ -2664,6 +2664,7 @@ _interaction_ack_pool = _InteractionAckPool()
 from . import qqGuildv2SDKSend as _send  # noqa: E402
 _finish_qq_active_result = _send._finish_qq_active_result
 _qq_standard_group_fields = _send._qq_standard_group_fields
+_log_qq_api_failure = _send._log_qq_api_failure
 _record_qq_pool_permission = _send._record_qq_pool_permission
 _hydrate_qq_pool_permission = _send._hydrate_qq_pool_permission
 _track_qq_pool_permission_event = _send._track_qq_pool_permission_event
@@ -2702,6 +2703,7 @@ class event_action_common(object):
     _prepare_qq_passive_message = _send.event_action_common._prepare_qq_passive_message
     _make_local_result = _send.event_action_common._make_local_result
     _get_api_error_code = _send.event_action_common._get_api_error_code
+    _log_qq_api_failure = _send._log_qq_api_failure
     _is_api_async_accepted = _send.event_action_common._is_api_async_accepted
     _make_api_result = _send.event_action_common._make_api_result
     _get_qq_passive_reply_info = _send.event_action_common._get_qq_passive_reply_info

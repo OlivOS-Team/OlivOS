@@ -332,6 +332,8 @@ class event_action_group(object):
         # 被动回复沿用现有简洁日志；主动消息额外记录平台结果，便于排查权限和审核问题。
         if flag_success and (msg_id is not None or event_id is not None):
             return
+        if not flag_success and getattr(api_obj, '_qq_failure_logged', False):
+            return
         send_mode = 'active' if msg_id is None and event_id is None else 'reply'
         chat_type = 'direct' if flag_direct else 'group'
         res_text = str(api_obj.res) if api_obj.res is not None else 'no response'

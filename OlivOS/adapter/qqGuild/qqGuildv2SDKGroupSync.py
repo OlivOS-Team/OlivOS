@@ -1204,6 +1204,8 @@ def _do_qq_group_api_request(bot_info, api_obj, req_type, op_key, wait=False):
         _common._set_qq_group_api_backoff(
             bot_hash, op_key, str(group_openid), _common._policy.GROUP_API_THROTTLE_BACKOFF
         )
+    if not flag_success and not is_denied:
+        _common._log_qq_api_failure(api_obj, operation=op_key, flag_success=flag_success)
     return {
         'active': flag_success,
         'http_status': api_obj.res_code,

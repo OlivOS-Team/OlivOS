@@ -538,6 +538,7 @@ def _fetch_qq_user_basic_info(target_event, openid):
         api_obj = _common.API.getQQUserInfo(bot_info)
         api_obj.metadata.openid = str(openid)
         api_obj.do_api('GET')
+        _common._log_qq_api_failure(api_obj, operation='get_qq_user_info', target_event=target_event)
     except Exception:
         return None
     raw_obj = None
@@ -709,6 +710,7 @@ class event_action_common(object):
             try:
                 this_msg = _common.API.getMe(_common.get_SDK_bot_info_from_Event(target_event))
                 this_msg.do_api('GET')
+                _common._log_qq_api_failure(this_msg, operation='get_me', target_event=target_event)
                 if this_msg.res is not None:
                     raw_obj = _common.init_api_json(this_msg.res)
                 if raw_obj is not None:
