@@ -869,6 +869,20 @@ def test_market_bundles_and_batch_dialog_layout_across_themes(browser, navigatio
         browser.click('[data-page="plugins"]')
         browser.click('#plugin-tab-market')
         browser.wait.until(lambda _: count_nodes('#market-home-bundles-grid .market-bundle-card') >= 1)
+        home_layout = driver.execute_script('''
+            const featured = document.querySelector('#market-featured-heading').closest('.panel');
+            const bundles = document.querySelector('#market-home-bundles-heading').closest('.panel');
+            const first = featured.getBoundingClientRect();
+            const second = bundles.getBoundingClientRect();
+            return {
+              sameRow: Math.abs(first.top - second.top) <= 1,
+              sideBySide: second.left >= first.right - 1,
+              featuredCount: document.querySelectorAll('#market-featured-grid .market-card-title-btn').length,
+              bundleCount: document.querySelectorAll('#market-home-bundles-grid .market-bundle-card').length,
+            };
+        ''')
+        assert home_layout['sameRow'] and home_layout['sideBySide'], home_layout
+        assert home_layout['featuredCount'] == 1 and home_layout['bundleCount'] == 1, home_layout
         browser.click('#market-nav-bundles')
         card_title = '#market-bundles-grid .market-bundle-card .market-card-title-btn'
         browser.wait.until(lambda _: count_nodes(card_title) >= 1)

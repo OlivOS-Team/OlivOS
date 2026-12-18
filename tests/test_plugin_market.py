@@ -2464,21 +2464,50 @@ console.log(JSON.stringify({hidden: getEl('market-view-about').hidden, links}));
     assert not result['hidden'] and 'https://forum.olivos.run/' in result['links']
 
 
-def test_market_featured_rotation_changes_members():
+def test_market_home_showcase_shows_single_random_item_and_refreshes():
     result = run_market_frontend(r"""
 const { ctx, getEl } = createHarness();
 const m = ctx.state.market;
-m.catalog = {plugins: Array.from({length:7}, (_, i) => ({name:'Demo'+i, namespace:'Demo'+i, status:'active',
-  category:'utility', latest:{}, trust_tier:'official'}))};
-const titles = () => getEl('market-featured-grid').querySelectorAll('.market-card-title-btn').map(b => b.textContent);
+m.catalog = {
+  plugins: Array.from({length:7}, (_, i) => ({
+    name:'Demo'+i, namespace:'Demo'+i, status:'active', category:'utility',
+    latest:{}, trust_tier:'official',
+  })),
+  bundles: Array.from({length:4}, (_, i) => ({
+    bundle_id:'b'+i, source_id:'s1', name:'Bundle'+i, summary:'', tags:[],
+    plugins:[], available_sources:[],
+  })),
+};
+const pluginTitles = () => getEl('market-featured-grid')
+  .querySelectorAll('.market-card-title-btn').map(b => b.textContent);
+const bundleTitles = () => getEl('market-home-bundles-grid')
+  .querySelectorAll('.market-card-title-btn').map(b => b.textContent);
 ctx.renderMarketHomeView();
-const before = titles();
+const initial = { plugins: pluginTitles(), bundles: bundleTitles() };
+const refreshDisabled = {
+  plugins: getEl('market-featured-refresh').disabled,
+  bundles: getEl('market-home-bundles-refresh').disabled,
+};
 getEl('market-featured-refresh').click();
-console.log(JSON.stringify([before, titles()]));
+const afterPlugin = { plugins: pluginTitles(), bundles: bundleTitles() };
+getEl('market-home-bundles-refresh').click();
+const afterBundle = { plugins: pluginTitles(), bundles: bundleTitles() };
+m.catalog.bundles = [];
+ctx.renderMarketHomeView();
+const emptyBundles = {
+  hidden: getEl('market-home-bundles-section').hidden,
+  single: getEl('market-home-showcase').classList.contains('is-single'),
+};
+console.log(JSON.stringify({ initial, refreshDisabled, afterPlugin, afterBundle, emptyBundles }));
 """)
-    before, after = result
-    assert len(set(before)) == len(set(after)) == 6
-    assert len(set(before + after)) == 7
+    assert len(result['initial']['plugins']) == 1
+    assert len(result['initial']['bundles']) == 1
+    assert result['refreshDisabled'] == {'plugins': False, 'bundles': False}
+    assert result['afterPlugin']['plugins'][0] != result['initial']['plugins'][0]
+    assert result['afterPlugin']['bundles'] == result['initial']['bundles']
+    assert result['afterBundle']['bundles'][0] != result['initial']['bundles'][0]
+    assert result['afterBundle']['plugins'] == result['afterPlugin']['plugins']
+    assert result['emptyBundles'] == {'hidden': True, 'single': True}
 
 
 def test_market_release_visibility_and_svn_limit():

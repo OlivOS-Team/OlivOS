@@ -7292,6 +7292,8 @@ function newMarketState() {
     lastCheckedAt: 0,
     requestSeq: 0,
     featuredSeed: 0,
+    featuredNamespace: '',
+    featuredBundleKey: '',
     filters: defaultMarketFilters(),
     filterQuery: '',
     collapsedFilterGroups: new Set(),
@@ -10170,23 +10172,60 @@ function renderMarketHomeView() {
   const featuredGrid = $('market-featured-grid');
   featuredGrid.replaceChildren();
   const activePool = plugins.filter((p) => p.status === 'active');
-  const count = Math.min(6, activePool.length);
-  $('market-featured-refresh').disabled = activePool.length <= count;
-  const start = state.market.featuredSeed * count;
-  for (let i = 0; i < count; i += 1) {
-    featuredGrid.append(renderMarketPluginCard(activePool[(start + i) % activePool.length]));
+  let featuredPlugin = activePool.find((p) => p.namespace === state.market.featuredNamespace) || null;
+  if (!featuredPlugin) {
+    featuredPlugin = pickMarketRandomItem(activePool, (p) => p.namespace);
+    state.market.featuredNamespace = featuredPlugin?.namespace || '';
   }
+  $('market-featured-refresh').disabled = activePool.length <= 1;
+  if (featuredPlugin) featuredGrid.append(renderMarketPluginCard(featuredPlugin));
 
   const bundlesSection = $('market-home-bundles-section');
   const bundlesGrid = $('market-home-bundles-grid');
   if (bundlesSection && bundlesGrid) {
     const bundles = cat.bundles || [];
+    let featuredBundle = bundles.find((bundle) => marketBundleShowcaseKey(bundle) === state.market.featuredBundleKey)
+      || null;
+    if (!featuredBundle) {
+      featuredBundle = pickMarketRandomItem(bundles, marketBundleShowcaseKey);
+      state.market.featuredBundleKey = featuredBundle ? marketBundleShowcaseKey(featuredBundle) : '';
+    }
     bundlesGrid.replaceChildren();
     bundlesSection.hidden = bundles.length === 0;
-    for (const bundle of bundles.slice(0, 3)) {
-      bundlesGrid.append(renderMarketBundleCard(bundle));
-    }
+    const showcase = $('market-home-showcase');
+    if (showcase) showcase.classList.toggle('is-single', bundles.length === 0);
+    const bundlesRefresh = $('market-home-bundles-refresh');
+    if (bundlesRefresh) bundlesRefresh.disabled = bundles.length <= 1;
+    if (featuredBundle) bundlesGrid.append(renderMarketBundleCard(featuredBundle));
   }
+}
+
+function marketBundleShowcaseKey(bundle) {
+  return `${bundle?.source_id || ''}:${bundle?.bundle_id || ''}`;
+}
+
+function pickMarketRandomItem(items, getKey, currentKey = '') {
+  if (!items.length) return null;
+  if (items.length === 1) return items[0];
+  const candidates = currentKey ? items.filter((item) => getKey(item) !== currentKey) : items;
+  const pool = candidates.length ? candidates : items;
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+function refreshMarketShowcase(target) {
+  const cat = state.market.catalog;
+  if (!cat) return;
+  if (target === 'bundles') {
+    const bundles = cat.bundles || [];
+    const next = pickMarketRandomItem(bundles, marketBundleShowcaseKey, state.market.featuredBundleKey);
+    state.market.featuredBundleKey = next ? marketBundleShowcaseKey(next) : '';
+  } else {
+    const activePool = (cat.plugins || []).filter((plugin) => plugin.status === 'active');
+    const next = pickMarketRandomItem(activePool, (plugin) => plugin.namespace, state.market.featuredNamespace);
+    state.market.featuredNamespace = next?.namespace || '';
+  }
+  state.market.featuredSeed += 1;
+  renderMarketHomeView();
 }
 
 function appendMarketBundleStatusBadges(container, counts) {
@@ -11596,10 +11635,10 @@ if ($('market-hero-form')) {
   }, 'submit');
 }
 if ($('market-featured-refresh')) {
-  bind('market-featured-refresh', () => {
-    state.market.featuredSeed += 1;
-    renderMarketHomeView();
-  });
+  bind('market-featured-refresh', () => refreshMarketShowcase('plugins'));
+}
+if ($('market-home-bundles-refresh')) {
+  bind('market-home-bundles-refresh', () => refreshMarketShowcase('bundles'));
 }
 if ($('market-featured-all')) bind('market-featured-all', () => setMarketView('browse'));
 if ($('market-home-bundles-all')) bind('market-home-bundles-all', () => setMarketView('bundles'));

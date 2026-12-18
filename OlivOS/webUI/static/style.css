@@ -7169,6 +7169,29 @@ dialog a.button-link:focus-visible {
 .market-view > .market-hero + .panel {
   margin-top: 12px;
 }
+.market-home-showcase {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+  min-width: 0;
+  margin-top: 12px;
+}
+.market-home-showcase.is-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+.market-home-showcase > .panel {
+  margin: 0;
+  min-width: 0;
+}
+.market-home-showcase .market-showcase-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (max-width: 900px) {
+  .market-home-showcase {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .market-section {
   display: flex;
   flex-direction: column;
