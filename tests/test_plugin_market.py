@@ -5193,7 +5193,7 @@ def test_frontend_market_topbar_links_to_external_site_in_new_page():
     assert i18n.count("'market_open_site'") == 2
 
 
-def test_market_filter_groups_scroll_after_ten_items():
+def test_market_filter_groups_scroll_when_more_than_ten_options():
     from pathlib import Path
 
     root = Path(__file__).resolve().parents[1]
@@ -5207,7 +5207,45 @@ def test_market_filter_groups_scroll_after_ten_items():
     assert 'window.matchMedia(\'(max-width: 900px)\')' in app
     assert '.market-results-toolbar .market-search-bar {' in css
     assert "flex: 1 1 0;" in css and 'flex-wrap: nowrap;' in css
-    assert '.market-page-total {\n  display: inline-flex;\n  align-items: center;\n  min-height: var(--control-height-sm);\n  margin: 0;' in css
+    assert (
+        '.market-page-total {\n'
+        '  display: inline-flex;\n'
+        '  align-items: center;\n'
+        '  min-height: var(--control-height-sm);\n'
+        '  margin: 0;'
+    ) in css
+
+
+def test_market_filter_group_marks_scroll_only_when_over_ten_options():
+    result = run_market_frontend(r"""
+const { ctx, getEl } = createHarness();
+const m = ctx.state.market;
+m.catalog = {
+  sources: [],
+  bundles: [],
+  plugins: Array.from({length: 12}, (_, i) => ({
+    namespace: 'Demo' + i,
+    name: 'Demo ' + i,
+    status: 'active',
+    trust_tier: 'official',
+    category: 'utility',
+    tags: ['tag-' + i],
+    latest: {},
+  })),
+};
+ctx.renderMarketBrowseView();
+const groups = getEl('market-filter-groups').querySelectorAll('.market-filter-group');
+const result = groups.map((group) => {
+  const list = group.querySelector('.market-filter-list');
+  return {
+    scrollable: Boolean(list && String(list.className || '').split(/\s+/).includes('is-scrollable')),
+    options: list ? list.children.length : 0,
+  };
+});
+console.log(JSON.stringify(result));
+""")
+    assert any(item['scrollable'] and item['options'] == 12 for item in result), result
+    assert all(not item['scrollable'] or item['options'] > 10 for item in result), result
 
 
 def test_frontend_market_stat_card_shows_plugin_and_bundle_counts():
