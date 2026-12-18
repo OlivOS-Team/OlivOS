@@ -188,6 +188,51 @@ def test_theme_market_adaptation_contract_across_all_themes():
     assert metro_tokens['--nav-indicator-width'] != '0'
 
 
+def test_bundle_member_status_bars_share_notification_indicator_contract():
+    style = (STATIC / 'style.css').read_text(encoding='utf-8')
+    rules = _style_rules(style)
+    indicator_declarations = {}
+    pseudo_declarations = {}
+    for selectors, declarations in rules:
+        if '.notification-item' in selectors and '--notification-indicator-width' in declarations:
+            assert '.market-bundle-member-row' in selectors
+            indicator_declarations.update(declarations)
+        if '.notification-item::before' in selectors:
+            assert '.market-bundle-member-row::before' in selectors
+            pseudo_declarations.update(declarations)
+    assert indicator_declarations.get('--notification-indicator-card-radius') == 'var(--radius-surface)'
+    assert pseudo_declarations.get('background') == 'var(--toast-color)'
+    assert '--notification-indicator-card-radius' in pseudo_declarations.get('top', '')
+    assert '--notification-indicator-card-radius' in pseudo_declarations.get('bottom', '')
+    assert '--notification-indicator-card-radius' in pseudo_declarations.get('width', '')
+
+    member_declarations = {}
+    status_tokens = {
+        'is-up_to_date': 'var(--toast-success)',
+        'is-updatable': 'var(--accent)',
+        'is-missing': 'var(--accent)',
+        'is-unavailable': 'var(--toast-warning)',
+        'is-source_occupied': 'var(--toast-warning)',
+        'is-blocked': 'var(--toast-error)',
+    }
+    status_declarations = {status: [] for status in status_tokens}
+    for selectors, declarations in rules:
+        for selector in selectors:
+            if selector == '.market-bundle-member-row':
+                member_declarations.update(declarations)
+            if selector.startswith('.market-bundle-member-row.is-'):
+                assert 'border-inline-start' not in declarations, selector
+            for status in status_tokens:
+                if selector == f'.market-bundle-member-row.{status}':
+                    status_declarations[status].append(declarations)
+    assert member_declarations.get('position') == 'relative'
+    assert member_declarations.get('--toast-color') == 'transparent'
+    assert member_declarations.get('--notification-indicator-card-radius') == 'var(--radius-panel)'
+    for status, token in status_tokens.items():
+        matched = status_declarations[status]
+        assert matched and all(decl.get('--toast-color') == token for decl in matched), (status, matched)
+
+
 def test_theme_market_hover_selectors_exclude_link_and_filter_controls():
     excluded = (
         'market-card-title-btn',

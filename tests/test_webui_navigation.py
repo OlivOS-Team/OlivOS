@@ -1142,8 +1142,54 @@ def test_market_bundles_and_batch_dialog_layout_across_themes(browser, navigatio
             browser.wait.until(
                 lambda _, target=theme: driver.execute_script(
                     'return document.documentElement.dataset.themeId === arguments[0]', target))
-            overflow = driver.execute_script('return document.documentElement.scrollWidth - window.innerWidth')
-            assert overflow <= 1, (theme, 'bundle-detail', overflow)
+            detail_check = driver.execute_script('''
+                const rows = [...document.querySelectorAll(
+                  '#market-bundle-content .market-bundle-member-row')];
+                if (!rows.length) return { overflow: 999, bars: [] };
+                const rowStyle = getComputedStyle(rows[0]);
+                const rootStyle = getComputedStyle(document.documentElement);
+                return {
+                  overflow: document.documentElement.scrollWidth - window.innerWidth,
+                  pill: rootStyle.getPropertyValue('--radius-pill').trim(),
+                  cardRadius: parseFloat(
+                    rowStyle.getPropertyValue('--notification-indicator-card-radius')),
+                  maxRadius: parseFloat(rowStyle.getPropertyValue('--notification-indicator-max-radius')),
+                  offsetWidth: parseFloat(rowStyle.getPropertyValue('--notification-indicator-width')),
+                  insetBlock: parseFloat(
+                    rowStyle.getPropertyValue('--notification-indicator-inset-block')),
+                  bars: rows.map((row) => {
+                    const style = getComputedStyle(row);
+                    const bar = getComputedStyle(row, '::before');
+                    return {
+                      borderLeftWidth: style.borderLeftWidth,
+                      width: parseFloat(bar.width),
+                      left: parseFloat(bar.left),
+                      top: parseFloat(bar.top),
+                      bottom: parseFloat(bar.bottom),
+                      radius: bar.borderTopLeftRadius,
+                      background: bar.backgroundColor,
+                      height: row.getBoundingClientRect().height,
+                    };
+                  }),
+                };
+            ''')
+            assert detail_check['overflow'] <= 1, (theme, 'bundle-detail', detail_check)
+            assert detail_check['bars'], (theme, 'bundle-detail', 'missing member rows')
+            expected_width = (
+                0 if detail_check['cardRadius'] >= detail_check['maxRadius']
+                else detail_check['offsetWidth']
+            )
+            inset = 0 if detail_check['cardRadius'] == 0 else detail_check['insetBlock']
+            for bar in detail_check['bars']:
+                assert bar['borderLeftWidth'] == '1px', (theme, 'bundle-detail', detail_check)
+                assert bar['width'] == expected_width and bar['left'] == 0, (
+                    theme, 'bundle-detail', detail_check)
+                assert bar['top'] == inset and bar['bottom'] == inset, (
+                    theme, 'bundle-detail', detail_check)
+                assert bar['radius'] == detail_check['pill'], (theme, 'bundle-detail', detail_check)
+                assert 0 < bar['height'] - bar['top'] - bar['bottom'] <= bar['height'], (
+                    theme, 'bundle-detail', detail_check)
+                assert bar['background'] != 'rgba(0, 0, 0, 0)', (theme, 'bundle-detail', detail_check)
 
         browser.click('#market-bundle-back')
         browser.wait.until(lambda _: browser.find('#market-view-bundles').is_displayed())
@@ -1990,7 +2036,7 @@ def test_notification_cards_and_toasts_use_inset_accent_bars(browser):
     for theme_id in (
         'classic', 'fluent', 'console', 'dashboard', 'olivos-tech',
         'olivos-neo-brutalism', 'olivos-avant-garde', 'dense-ai', 'dense-ai-plus',
-        'prts', 'metro',
+        'prts', 'metro', 'tactical-terminal',
     ):
         driver.execute_script(
             "OlivOSThemes.apply(arguments[0]); notify('侧条样式通知 ' + arguments[0])", theme_id)
