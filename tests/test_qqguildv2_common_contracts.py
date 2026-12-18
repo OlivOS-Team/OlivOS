@@ -108,6 +108,31 @@ def test_raw_api_failure_logs_unrecognized_error_code(monkeypatch):
     )
 
 
+def test_token_refresh_failure_logs_error_response(monkeypatch):
+    '''获取 access_token 失败时也应走统一日志，避免未认证错误静默消失。'''
+
+    logs = []
+
+    class FakeProc(object):
+        def log(self, level, text, labels=None):
+            logs.append((level, text, labels or []))
+
+    monkeypatch.setattr(common.OlivOS.pluginAPI, 'gProc', FakeProc(), raising=False)
+    monkeypatch.setattr(common, 'sdkTokenInfo', {})
+    monkeypatch.setattr(common.req, 'request', lambda *a, **kw: SimpleNamespace(
+        status_code=401,
+        text=json.dumps({'code': 10001, 'message': 'invalid client secret'})
+    ))
+    bot = common.bot_info_T(id=10001, access_token='bad-secret')
+    assert common.getTokenNow(bot) is None
+    assert any(
+        'get_access_token' in text
+        and 'HTTP 401' in text
+        and '10001' in text
+        for level, text, labels in logs
+    )
+
+
 @pytest.mark.parametrize('model,intents_attr', [
     ('private', None),
     ('public', None),

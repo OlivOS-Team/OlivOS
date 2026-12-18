@@ -669,9 +669,17 @@ class event_action_common(object):
         detail=None,
         flag_success=None
     ):
-        if target_event is None or target_event.log_func is None:
-            return
         if flag_success is True:
+            return
+        if target_event is None or getattr(target_event, 'log_func', None) is None:
+            if api_obj is not None:
+                _common._log_qq_api_failure(
+                    api_obj,
+                    operation=stage or 'upload',
+                    target_event=target_event,
+                    detail=detail,
+                    flag_success=flag_success
+                )
             return
         detail_parts = []
         if detail is not None:

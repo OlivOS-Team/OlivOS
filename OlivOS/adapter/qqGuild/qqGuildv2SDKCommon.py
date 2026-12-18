@@ -901,6 +901,7 @@ def getTokenNow(bot_info: bot_info_T):
         # 文档建议在过期前 60s 内换取新 token,旧 token 在此期间仍然有效
         tmp_new_token = None
         tmp_new_expire_at = -1
+        msg_this = None
         try:
             msg_this = API.getAppAccessToken(bot_info)
             msg_this.data.clientSecret = client_secret
@@ -914,8 +915,21 @@ def getTokenNow(bot_info: bot_info_T):
                 ):
                     tmp_new_token = raw_obj['access_token']
                     tmp_new_expire_at = tmpTime + int(raw_obj.get('expires_in', _policy.TOKEN_DEFAULT_TTL))
+            if tmp_new_token is None:
+                _log_qq_api_failure(
+                    msg_this,
+                    operation='get_access_token',
+                    flag_success=False
+                )
         except Exception:
+            traceback.print_exc()
             tmp_new_token = None
+            if msg_this is not None:
+                _log_qq_api_failure(
+                    msg_this,
+                    operation='get_access_token',
+                    flag_success=False
+                )
         if tmp_new_token is not None:
             sdkTokenInfo[plugin_event_bot_hash] = (credential_tag, tmp_new_token, tmp_new_expire_at)
             access_token = tmp_new_token
