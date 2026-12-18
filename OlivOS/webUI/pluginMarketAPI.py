@@ -260,11 +260,26 @@ def sanitize_url_host(url):
     return 'unknown-host'
 
 
-def is_non_public_ip(ip_value):
+_PROXY_DEFAULT_PORTS = {
+    'http': 80,
+    'https': 443,
+    'socks4': 1080,
+    'socks4a': 1080,
+    'socks5': 1080,
+    'socks5h': 1080,
+}
+
+
+def _normalize_ip(ip_value):
     text = str(ip_value).strip().strip('[]').split('%', 1)[0]
     ip = ipaddress.ip_address(text)
     if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
         ip = ip.ipv4_mapped
+    return ip
+
+
+def is_non_public_ip(ip_value):
+    ip = _normalize_ip(ip_value)
     return (
         not ip.is_global
         or ip.is_loopback
@@ -325,7 +340,77 @@ def verify_url_target(url, *, allow_private_network=False, resolver=None):
     return url
 
 
-def _check_connected_peer(response, allow_private_network):
+def _select_request_proxy(session, url):
+    """解析 session 对当前 URL 实际命中的代理地址（含 custom 与 system 环境代理）。"""
+    session_proxies = getattr(session, 'proxies', None)
+    proxies = dict(session_proxies) if isinstance(session_proxies, dict) else {}
+    if getattr(session, 'trust_env', False):
+        if hasattr(session, 'merge_environment_settings'):
+            try:
+                merged = session.merge_environment_settings(url, {}, None, None, None)
+                proxies = dict(merged.get('proxies') or {})
+            except Exception:
+                pass
+        else:
+            env_proxies = requests.utils.get_environ_proxies(url, no_proxy=proxies.get('no_proxy'))
+            for key, value in env_proxies.items():
+                proxies.setdefault(key, value)
+    if not proxies:
+        return None
+    selected = requests.utils.select_proxy(url, proxies)
+    if isinstance(selected, str) and selected.strip():
+        return selected.strip()
+    return None
+
+
+def _peer_matches_proxy(peer, proxy_url, *, proxy_resolver=None):
+    """判断底层 socket 对端是否为本次请求显式命中的代理端点，避免误杀本地/内网代理。"""
+    if not proxy_url or not isinstance(peer, tuple) or not peer:
+        return False
+    try:
+        peer_ip = _normalize_ip(peer[0])
+    except ValueError:
+        return False
+    peer_port = peer[1] if len(peer) >= 2 and isinstance(peer[1], int) else None
+
+    candidate = proxy_url.strip()
+    if '://' not in candidate:
+        candidate = requests.utils.prepend_scheme_if_needed(candidate, 'http')
+    try:
+        parsed = urlsplit(candidate)
+        proxy_port = parsed.port
+    except ValueError:
+        return False
+    proxy_host = (parsed.hostname or '').strip().strip('[]')
+    if not proxy_host:
+        return False
+    if proxy_port is None:
+        proxy_port = _PROXY_DEFAULT_PORTS.get((parsed.scheme or '').lower())
+    if proxy_port is None:
+        return False
+    if peer_port is not None and peer_port != proxy_port:
+        return False
+
+    try:
+        return peer_ip == _normalize_ip(proxy_host)
+    except ValueError:
+        pass
+
+    lookup = resolve_host_ips if proxy_resolver is None else proxy_resolver
+    try:
+        resolved_ips = lookup(proxy_host, proxy_port)
+    except (MarketError, OSError):
+        return False
+    for ip_str in resolved_ips:
+        try:
+            if peer_ip == _normalize_ip(ip_str):
+                return True
+        except ValueError:
+            continue
+    return False
+
+
+def _check_connected_peer(response, allow_private_network, *, proxy_url=None, proxy_resolver=None):
     if allow_private_network:
         return
     raw = getattr(response, 'raw', None)
@@ -338,6 +423,8 @@ def _check_connected_peer(response, allow_private_network):
     except OSError:
         return
     if isinstance(peer, tuple) and peer:
+        if proxy_url and _peer_matches_proxy(peer, proxy_url, proxy_resolver=proxy_resolver):
+            return
         try:
             blocked = is_non_public_ip(peer[0])
         except ValueError:
@@ -377,6 +464,7 @@ def request_with_redirects(
     max_redirects=MAX_REDIRECTS,
     allowed_origins=None,
     resolver=None,
+    proxy_resolver=None,
 ):
     """逐跳校验 HTTPS、凭据、来源白名单与 SSRF，最多跟随 max_redirects 跳。"""
     current_url = url
@@ -391,6 +479,7 @@ def request_with_redirects(
             raise MarketSecurityError(
                 L10NAPI.t('Market detail URL is outside the allowed source origin')
             )
+        proxy_url = _select_request_proxy(session, current_url)
         response = session.request(
             current_method,
             current_url,
@@ -400,7 +489,12 @@ def request_with_redirects(
             allow_redirects=False,
         )
         try:
-            _check_connected_peer(response, allow_private_network)
+            _check_connected_peer(
+                response,
+                allow_private_network,
+                proxy_url=proxy_url,
+                proxy_resolver=proxy_resolver,
+            )
         except BaseException:
             response.close()
             raise
@@ -3094,6 +3188,24 @@ class MarketManager:
         with self.lock:
             return [self._task_public_dict(task) for task in self.tasks.values()]
 
+    def _find_matching_staged_item(self, spec):
+        """在已暂存草稿中查找与当前安装规格完全一致的有效条目（调用前须持有 plugin_fs_lock）。"""
+        expected_sha = spec['asset']['sha256']
+        expected_name = spec['market_meta']['asset_name']
+        expected_dir = spec['target_dir']
+        normalized_meta = pluginFileAPI.validate_market_meta(spec['market_meta'], require_market=True)
+        for existing in self.host.plugin_stage.active().values():
+            existing_summary = existing.get('summary') or {}
+            if (
+                existing.get('sha256') == expected_sha
+                and existing_summary.get('filename') == expected_name
+                and existing_summary.get('target_dir') == expected_dir
+                and existing_summary.get('source') == 'market'
+                and existing_summary.get('market_meta') == normalized_meta
+            ):
+                return existing
+        return None
+
     def enqueue_install(self, body):
         if not isinstance(body, dict):
             raise MarketError(L10NAPI.t('Market install request must be a JSON object'))
@@ -3108,69 +3220,150 @@ class MarketManager:
         created = []
         new_tasks = []
         now_iso = utc_now_iso()
-        with self.lock:
-            if self.closed:
-                raise MarketError(L10NAPI.t('Plugin market downloader is shutting down'))
-            excess = len(self.tasks) + len(specs) - MAX_RECENT_TASKS
-            if excess > 0:
-                removable = [
-                    tid for tid, task in self.tasks.items() if task['status'] in ('done', 'failed', 'cancelled')
-                ]
-                if len(removable) < excess:
-                    raise MarketError(L10NAPI.t('Too many active market download tasks; try again shortly'))
-                for task_id in removable[:excess]:
-                    del self.tasks[task_id]
-
-            for spec in specs:
-                existing_task = next(
-                    (
-                        task for task in self.tasks.values()
-                        if task['status'] in ('queued', 'downloading', 'staging')
-                        and task['namespace'] == spec['namespace']
-                        and task['tag'] == spec['tag']
-                        and task['source_id'] == spec['source_id']
-                    ),
-                    None,
-                )
-                if existing_task is not None:
-                    created.append(existing_task)
-                    continue
-                task_id = secrets.token_hex(16)
-                task = {
-                    'task_id': task_id,
-                    'source_id': spec['source_id'],
-                    'source_name': spec['source_name'],
-                    'namespace': spec['namespace'],
-                    'name': spec['name'],
-                    'tag': spec['tag'],
-                    'version': spec['version'],
-                    'svn': spec['svn'],
-                    'target_dir': spec['target_dir'],
-                    'status': 'queued',
-                    'downloaded': 0,
-                    'total': spec['asset']['size'],
-                    'percent': 0,
-                    'speed_bps': 0,
-                    'mirror_id': '',
-                    'resumed_from': 0,
-                    'upload_id': None,
-                    'stage_summary': None,
-                    'error': None,
-                    'cancelled': False,
-                    'attempts': [],
-                    'created_at': now_iso,
-                    'updated_at': now_iso,
-                    'cancel_event': threading.Event(),
-                    'active_response': None,
-                    'spec': spec,
+        with self.host.plugin_fs_lock:
+            self.host.plugin_stage.expire()
+            matched_staged = [self._find_matching_staged_item(spec) for spec in specs]
+            scanned_files = None
+            if any(item is not None for item in matched_staged):
+                scanned_files, _ = pluginFileAPI._scan(self.host)
+            with self.lock:
+                if self.closed:
+                    raise MarketError(L10NAPI.t('Plugin market downloader is shutting down'))
+                protected_upload_ids = {item['upload_id'] for item in matched_staged if item is not None}
+                protected_task_ids = {
+                    tid for tid, task in self.tasks.items()
+                    if task['status'] == 'done' and task.get('upload_id') in protected_upload_ids
                 }
-                self.tasks[task_id] = task
-                created.append(task)
-                new_tasks.append(task)
+                new_needed = 0
+                for spec, staged in zip(specs, matched_staged):
+                    if staged is not None:
+                        existing_done = next(
+                            (
+                                task for task in self.tasks.values()
+                                if task['status'] == 'done'
+                                and task.get('upload_id') == staged['upload_id']
+                                and task['namespace'] == spec['namespace']
+                                and task['tag'] == spec['tag']
+                                and task['source_id'] == spec['source_id']
+                            ),
+                            None,
+                        )
+                        if existing_done is None:
+                            new_needed += 1
+                    else:
+                        new_needed += 1
+                excess = len(self.tasks) + new_needed - MAX_RECENT_TASKS
+                if excess > 0:
+                    removable = [
+                        tid for tid, task in self.tasks.items()
+                        if task['status'] in ('done', 'failed', 'cancelled') and tid not in protected_task_ids
+                    ]
+                    if len(removable) < excess:
+                        raise MarketError(L10NAPI.t('Too many active market download tasks; try again shortly'))
+                    for task_id in removable[:excess]:
+                        del self.tasks[task_id]
 
-            snapshots = [self._task_public_dict(task) for task in created]
-            for task in new_tasks:
-                self.executor.submit(self._run_download_task, task['task_id'])
+                for spec, staged in zip(specs, matched_staged):
+                    existing_task = next(
+                        (
+                            task for task in self.tasks.values()
+                            if task['status'] in ('queued', 'downloading', 'staging')
+                            and task['namespace'] == spec['namespace']
+                            and task['tag'] == spec['tag']
+                            and task['source_id'] == spec['source_id']
+                        ),
+                        None,
+                    )
+                    if existing_task is not None:
+                        created.append(existing_task)
+                        continue
+                    if staged is not None:
+                        staged['deadline'] = time.monotonic() + pluginFileAPI.STAGE_TTL
+                        stage_summary = pluginFileAPI._stage_summary(staged, scanned_files)
+                        existing_done = next(
+                            (
+                                task for task in self.tasks.values()
+                                if task['status'] == 'done'
+                                and task.get('upload_id') == staged['upload_id']
+                                and task['namespace'] == spec['namespace']
+                                and task['tag'] == spec['tag']
+                                and task['source_id'] == spec['source_id']
+                            ),
+                            None,
+                        )
+                        if existing_done is not None:
+                            existing_done['stage_summary'] = stage_summary
+                            existing_done['updated_at'] = now_iso
+                            created.append(existing_done)
+                            continue
+                        task_id = secrets.token_hex(16)
+                        done_task = {
+                            'task_id': task_id,
+                            'source_id': spec['source_id'],
+                            'source_name': spec['source_name'],
+                            'namespace': spec['namespace'],
+                            'name': spec['name'],
+                            'tag': spec['tag'],
+                            'version': spec['version'],
+                            'svn': spec['svn'],
+                            'target_dir': spec['target_dir'],
+                            'status': 'done',
+                            'downloaded': spec['asset']['size'],
+                            'total': spec['asset']['size'],
+                            'percent': 100,
+                            'speed_bps': 0,
+                            'mirror_id': '',
+                            'resumed_from': 0,
+                            'upload_id': staged['upload_id'],
+                            'stage_summary': stage_summary,
+                            'error': None,
+                            'cancelled': False,
+                            'attempts': [],
+                            'created_at': now_iso,
+                            'updated_at': now_iso,
+                            'cancel_event': threading.Event(),
+                            'active_response': None,
+                            'spec': spec,
+                        }
+                        self.tasks[task_id] = done_task
+                        created.append(done_task)
+                        continue
+                    task_id = secrets.token_hex(16)
+                    task = {
+                        'task_id': task_id,
+                        'source_id': spec['source_id'],
+                        'source_name': spec['source_name'],
+                        'namespace': spec['namespace'],
+                        'name': spec['name'],
+                        'tag': spec['tag'],
+                        'version': spec['version'],
+                        'svn': spec['svn'],
+                        'target_dir': spec['target_dir'],
+                        'status': 'queued',
+                        'downloaded': 0,
+                        'total': spec['asset']['size'],
+                        'percent': 0,
+                        'speed_bps': 0,
+                        'mirror_id': '',
+                        'resumed_from': 0,
+                        'upload_id': None,
+                        'stage_summary': None,
+                        'error': None,
+                        'cancelled': False,
+                        'attempts': [],
+                        'created_at': now_iso,
+                        'updated_at': now_iso,
+                        'cancel_event': threading.Event(),
+                        'active_response': None,
+                        'spec': spec,
+                    }
+                    self.tasks[task_id] = task
+                    created.append(task)
+                    new_tasks.append(task)
+
+                snapshots = [self._task_public_dict(task) for task in created]
+                for task in new_tasks:
+                    self.executor.submit(self._run_download_task, task['task_id'])
         return {
             'ok': True,
             'task_id': snapshots[0]['task_id'],

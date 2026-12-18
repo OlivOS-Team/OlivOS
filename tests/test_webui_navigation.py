@@ -745,12 +745,17 @@ def test_market_frontend_mode_fetches_from_browser_and_surfaces_errors(browser):
     ''')
     browser.click('#market-refresh-btn')
     browser.wait.until(lambda _: driver.execute_script(
-        "return (state.market.error || '').includes('后端下载')"))
-    error_text = driver.execute_script('return state.market.error')
+        "return (state.market.errorDetails || []).some((item) => item.includes('后端下载'))"))
+    error_payload = driver.execute_script('''return {
+        summary: state.market.error || '',
+        details: state.market.errorDetails || [],
+        banner: document.getElementById('market-alert-banner').textContent,
+    };''')
+    error_text = ' '.join([error_payload['summary'], *error_payload['details']])
     assert '无法从浏览器获取市场源' in error_text
     assert '跨域' in error_text
-    assert driver.execute_script(
-        "return document.getElementById('market-alert-banner').textContent").strip()
+    assert error_payload['banner'].strip()
+    assert '后端下载' in error_payload['banner']
 
 
 @pytest.mark.browser

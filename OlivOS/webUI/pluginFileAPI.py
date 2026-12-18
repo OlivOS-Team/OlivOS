@@ -406,7 +406,7 @@ def _stage_summary(item, files):
     data = item['summary']
     errors, existing, options = _placement(files, data['namespace'], data['target_dir'])
     errors = data['validation_errors'] + errors
-    return dict(data, errors=errors, can_commit=not errors, existing_opks=existing,
+    return dict(data, sha256=item.get('sha256', ''), errors=errors, can_commit=not errors, existing_opks=existing,
                 same_dir_overwrite=bool(existing) and not options, placement_options=options)
 
 

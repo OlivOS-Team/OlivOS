@@ -7852,6 +7852,11 @@ dialog a.button-link:focus-visible {
 .market-state-box .opk-errors {
   margin: 0;
 }
+.market-state-box .market-error-details {
+  margin: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
 .market-tasks-panel {
   display: flex;
   flex-direction: column;
