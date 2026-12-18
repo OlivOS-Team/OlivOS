@@ -7173,7 +7173,7 @@ dialog a.button-link:focus-visible {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
-  align-items: start;
+  align-items: stretch;
   min-width: 0;
   margin-top: 12px;
 }
@@ -7185,7 +7185,12 @@ dialog a.button-link:focus-visible {
   min-width: 0;
 }
 .market-home-showcase .market-showcase-grid {
+  flex: 1 1 auto;
   grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.market-home-showcase .market-showcase-grid > * {
+  height: 100%;
 }
 @media (max-width: 900px) {
   .market-home-showcase {

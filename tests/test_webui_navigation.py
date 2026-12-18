@@ -874,14 +874,21 @@ def test_market_bundles_and_batch_dialog_layout_across_themes(browser, navigatio
             const bundles = document.querySelector('#market-home-bundles-heading').closest('.panel');
             const first = featured.getBoundingClientRect();
             const second = bundles.getBoundingClientRect();
+            const featuredCard = featured.querySelector('.market-plugin-card');
+            const bundleCard = bundles.querySelector('.market-bundle-card');
+            const firstCard = featuredCard.getBoundingClientRect();
+            const secondCard = bundleCard.getBoundingClientRect();
             return {
               sameRow: Math.abs(first.top - second.top) <= 1,
               sideBySide: second.left >= first.right - 1,
+              sameHeight: Math.abs(first.height - second.height) <= 1,
+              sameCardHeight: Math.abs(firstCard.height - secondCard.height) <= 1,
               featuredCount: document.querySelectorAll('#market-featured-grid .market-card-title-btn').length,
               bundleCount: document.querySelectorAll('#market-home-bundles-grid .market-bundle-card').length,
             };
         ''')
         assert home_layout['sameRow'] and home_layout['sideBySide'], home_layout
+        assert home_layout['sameHeight'] and home_layout['sameCardHeight'], home_layout
         assert home_layout['featuredCount'] == 1 and home_layout['bundleCount'] == 1, home_layout
         browser.click('#market-nav-bundles')
         card_title = '#market-bundles-grid .market-bundle-card .market-card-title-btn'
