@@ -10698,7 +10698,10 @@ function renderMarketBrowseView() {
 
   const filterDialog = $('market-filters-dialog');
   if (filterDialog) {
-    if (m.mobileFiltersOpen) {
+    const mobileFilters = (typeof window !== 'undefined' && window.matchMedia)
+      ? window.matchMedia('(max-width: 900px)').matches
+      : true;
+    if (mobileFilters && m.mobileFiltersOpen) {
       if (!filterDialog.open) filterDialog.showModal();
     } else if (filterDialog.open) {
       filterDialog.close();
@@ -11712,6 +11715,18 @@ if ($('market-filters-dialog')) {
   });
   $('market-filters-dialog').addEventListener('click', (event) => {
     if (event.target === event.currentTarget) event.currentTarget.close();
+  });
+}
+if (typeof window !== 'undefined' && window.matchMedia) {
+  const marketFilterMedia = window.matchMedia('(max-width: 900px)');
+  marketFilterMedia.addEventListener?.('change', (event) => {
+    if (!event.matches) {
+      state.market.mobileFiltersOpen = false;
+      const dialog = $('market-filters-dialog');
+      if (dialog?.open) dialog.close();
+      $('market-mobile-filter-btn')?.setAttribute('aria-expanded', 'false');
+    }
+    if ($('market-view-browse') && !$('market-view-browse').hidden) renderMarketBrowseView();
   });
 }
 if ($('market-filters-close')) {

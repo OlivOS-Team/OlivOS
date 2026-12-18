@@ -7399,6 +7399,41 @@ dialog a.button-link:focus-visible {
 .market-filters-dialog .dialog-actions {
   margin: 12px 0 0;
 }
+@media (min-width: 901px) {
+  .market-browse-layout {
+    display: grid;
+    grid-template-columns: minmax(200px, 260px) minmax(0, 1fr);
+    gap: 14px;
+    align-items: start;
+  }
+  .market-filters-dialog,
+  .market-filters-dialog[open] {
+    display: block;
+    position: static;
+    inset: auto;
+    width: auto;
+    max-height: none;
+    margin: 0;
+    overflow: visible;
+    padding: 12px;
+    border: 1px var(--border-style) var(--line);
+    border-radius: var(--radius-panel);
+    background: var(--panel);
+    box-shadow: var(--shadow-small);
+  }
+  .market-filters-dialog .dialog-title,
+  .market-filters-dialog .dialog-actions {
+    display: none;
+  }
+  .market-filters-dialog .market-filters {
+    flex: none;
+    overflow: visible;
+    min-height: 0;
+  }
+  .market-mobile-filter-btn {
+    display: none;
+  }
+}
 .market-filters {
   display: flex;
   flex-direction: column;
