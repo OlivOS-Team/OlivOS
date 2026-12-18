@@ -759,6 +759,53 @@ def test_market_frontend_mode_fetches_from_browser_and_surfaces_errors(browser):
 
 
 @pytest.mark.browser
+def test_market_settings_dialog_close_hides_overlay_scrollbar(browser, monkeypatch):
+    from test_plugin_market import OFFICIAL_URL, FakeResponse, entry_raw, index_raw, install_fake_network
+
+    configure_backend_market(browser.host)
+    install_fake_network(monkeypatch, {
+        OFFICIAL_URL: FakeResponse(200, index_raw([entry_raw()])),
+    })
+    driver = browser.driver
+    set_viewport(browser, 1280, 520)
+    try:
+        browser.click('[data-page="plugins"]')
+        browser.click('#plugin-tab-market')
+        browser.wait.until(lambda _: driver.find_elements(
+            'css selector', '#market-featured-grid .market-card-title-btn'))
+        browser.click('#market-settings-btn')
+        browser.wait.until(lambda _: browser.find('#plugin-market-settings-dialog').is_displayed())
+        driver.execute_script('''
+            const dialog = document.getElementById('plugin-market-settings-dialog');
+            dialog.scrollTop = dialog.scrollHeight;
+            dialog.dispatchEvent(new Event('scroll'));
+        ''')
+        browser.wait.until(lambda _: driver.execute_script('''
+            return [...document.querySelectorAll('#overlay-scrollbars .overlay-scrollbar')]
+              .some((node) => !node.hidden && node.dataset.visible === 'true');
+        '''))
+        driver.execute_script('''
+            window.__dialogScrollThumbs = [...document.querySelectorAll(
+              '#overlay-scrollbars .overlay-scrollbar')]
+              .filter((node) => !node.hidden && node.dataset.visible === 'true');
+        ''')
+        browser.click('#plugin-market-settings-dialog [data-close="plugin-market-settings-dialog"]')
+        browser.wait.until(lambda _: not driver.execute_script(
+            "return document.getElementById('plugin-market-settings-dialog').open"))
+        browser.wait.until(lambda _: driver.execute_script('''
+            return window.__dialogScrollThumbs.length > 0 &&
+              window.__dialogScrollThumbs.every((node) => node.hidden || node.dataset.visible !== 'true');
+        '''))
+        browser.wait.until(lambda _: driver.execute_script('''
+            return [...document.querySelectorAll('#overlay-scrollbars .overlay-scrollbar')]
+              .every((node) => node.hidden || node.dataset.visible !== 'true');
+        '''))
+        driver.execute_script('delete window.__dialogScrollThumbs')
+    finally:
+        set_viewport(browser, 1440, 900)
+
+
+@pytest.mark.browser
 def test_market_bundles_and_batch_dialog_layout_across_themes(browser, navigation_host, monkeypatch):
     import copy
     from OlivOS.webUI import pluginMarketAPI

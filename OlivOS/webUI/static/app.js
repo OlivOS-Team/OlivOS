@@ -15498,22 +15498,37 @@ function initOverlayScrollbars() {
   window.addEventListener('resize', () => {
     for (const entry of [...entries.values()]) positionEntry(entry);
   });
+  function hideEntry(entry) {
+    window.clearTimeout(entry.timer);
+    entry.hovering = false;
+    for (const axis of ('x', 'y')) {
+      if (entry[axis]) entry[axis].dataset.dragging = 'false';
+    }
+    hideThumbs(entry);
+  }
+
   overlayScrollbarAPI = {
     hide(target) {
-      const entry = entries.get(target);
-      if (!entry) return;
-      window.clearTimeout(entry.timer);
-      entry.hovering = false;
-      for (const axis of ('x', 'y')) {
-        if (entry[axis]) entry[axis].dataset.dragging = 'false';
+      for (const [node, entry] of entries.entries()) {
+        if (node === target || (target instanceof Element && target.contains(node))) {
+          hideEntry(entry);
+        }
       }
-      hideThumbs(entry);
     },
     refresh(target) {
       const entry = entries.get(target);
       if (entry) positionEntry(entry);
     },
   };
+  document.addEventListener('close', (event) => {
+    const dialog = event.target;
+    if (dialog instanceof Element && dialog.tagName === 'DIALOG') {
+      overlayScrollbarAPI?.hide(dialog);
+    }
+  }, true);
+  for (const dialog of document.querySelectorAll('dialog')) {
+    dialog.addEventListener('close', () => overlayScrollbarAPI?.hide(dialog));
+  }
   for (const target of document.querySelectorAll('*')) {
     if (target.scrollTop > 0 || target.scrollLeft > 0) show(target);
   }
