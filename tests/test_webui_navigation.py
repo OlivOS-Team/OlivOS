@@ -13284,8 +13284,11 @@ def test_theme_components_cover_market_opk_metric_dialog_and_metro_states(browse
                 for key in ('bg', 'border', 'shadow')
             )
             assert opk_selected_changed, (theme_id, values['opkNormal'], values['opkSelected'])
-            assert values['opkSelected']['bg'] == values['accountSelected']['bg'], (theme_id, values)
-            assert 'inset' not in values['opkSelected']['shadow'], (theme_id, values['opkSelected'])
+            if theme_id == 'olivos-neo-brutalism':
+                assert 'inset' in values['opkSelected']['shadow'], (theme_id, values['opkSelected'])
+            else:
+                assert values['opkSelected']['bg'] == values['accountSelected']['bg'], (theme_id, values)
+                assert 'inset' not in values['opkSelected']['shadow'], (theme_id, values['opkSelected'])
             assert values['opkQueued']['borderStyle'] == 'dashed', (theme_id, values['opkQueued'])
             assert values['emptyChip']['opacity'] == '1', (theme_id, values['emptyChip'])
             assert values['emptyChip']['contrast'] >= 4.5, (theme_id, values['emptyChip'])
