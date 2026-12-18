@@ -2602,6 +2602,24 @@ class MarketManager:
         with self.lock:
             return [self._task_public_dict(task) for task in self.tasks.values()]
 
+    def _find_matching_staged_item(self, spec):
+        """在已暂存草稿中查找与当前安装规格完全一致的有效条目（调用前须持有 plugin_fs_lock）。"""
+        expected_sha = spec['asset']['sha256']
+        expected_name = spec['market_meta']['asset_name']
+        expected_dir = spec['target_dir']
+        normalized_meta = pluginFileAPI.validate_market_meta(spec['market_meta'], require_market=True)
+        for existing in self.host.plugin_stage.active().values():
+            existing_summary = existing.get('summary') or {}
+            if (
+                existing.get('sha256') == expected_sha
+                and existing_summary.get('filename') == expected_name
+                and existing_summary.get('target_dir') == expected_dir
+                and existing_summary.get('source') == 'market'
+                and existing_summary.get('market_meta') == normalized_meta
+            ):
+                return existing
+        return None
+
     def enqueue_install(self, body):
         if not isinstance(body, dict):
             raise MarketError(L10NAPI.t('Market install request must be a JSON object'))
@@ -2616,69 +2634,150 @@ class MarketManager:
         created = []
         new_tasks = []
         now_iso = utc_now_iso()
-        with self.lock:
-            if self.closed:
-                raise MarketError(L10NAPI.t('Plugin market downloader is shutting down'))
-            excess = len(self.tasks) + len(specs) - MAX_RECENT_TASKS
-            if excess > 0:
-                removable = [
-                    tid for tid, task in self.tasks.items() if task['status'] in ('done', 'failed', 'cancelled')
-                ]
-                if len(removable) < excess:
-                    raise MarketError(L10NAPI.t('Too many active market download tasks; try again shortly'))
-                for task_id in removable[:excess]:
-                    del self.tasks[task_id]
-
-            for spec in specs:
-                existing_task = next(
-                    (
-                        task for task in self.tasks.values()
-                        if task['status'] in ('queued', 'downloading', 'staging')
-                        and task['namespace'] == spec['namespace']
-                        and task['tag'] == spec['tag']
-                        and task['source_id'] == spec['source_id']
-                    ),
-                    None,
-                )
-                if existing_task is not None:
-                    created.append(existing_task)
-                    continue
-                task_id = secrets.token_hex(16)
-                task = {
-                    'task_id': task_id,
-                    'source_id': spec['source_id'],
-                    'source_name': spec['source_name'],
-                    'namespace': spec['namespace'],
-                    'name': spec['name'],
-                    'tag': spec['tag'],
-                    'version': spec['version'],
-                    'svn': spec['svn'],
-                    'target_dir': spec['target_dir'],
-                    'status': 'queued',
-                    'downloaded': 0,
-                    'total': spec['asset']['size'],
-                    'percent': 0,
-                    'speed_bps': 0,
-                    'mirror_id': '',
-                    'resumed_from': 0,
-                    'upload_id': None,
-                    'stage_summary': None,
-                    'error': None,
-                    'cancelled': False,
-                    'attempts': [],
-                    'created_at': now_iso,
-                    'updated_at': now_iso,
-                    'cancel_event': threading.Event(),
-                    'active_response': None,
-                    'spec': spec,
+        with self.host.plugin_fs_lock:
+            self.host.plugin_stage.expire()
+            matched_staged = [self._find_matching_staged_item(spec) for spec in specs]
+            scanned_files = None
+            if any(item is not None for item in matched_staged):
+                scanned_files, _ = pluginFileAPI._scan(self.host)
+            with self.lock:
+                if self.closed:
+                    raise MarketError(L10NAPI.t('Plugin market downloader is shutting down'))
+                protected_upload_ids = {item['upload_id'] for item in matched_staged if item is not None}
+                protected_task_ids = {
+                    tid for tid, task in self.tasks.items()
+                    if task['status'] == 'done' and task.get('upload_id') in protected_upload_ids
                 }
-                self.tasks[task_id] = task
-                created.append(task)
-                new_tasks.append(task)
+                new_needed = 0
+                for spec, staged in zip(specs, matched_staged):
+                    if staged is not None:
+                        existing_done = next(
+                            (
+                                task for task in self.tasks.values()
+                                if task['status'] == 'done'
+                                and task.get('upload_id') == staged['upload_id']
+                                and task['namespace'] == spec['namespace']
+                                and task['tag'] == spec['tag']
+                                and task['source_id'] == spec['source_id']
+                            ),
+                            None,
+                        )
+                        if existing_done is None:
+                            new_needed += 1
+                    else:
+                        new_needed += 1
+                excess = len(self.tasks) + new_needed - MAX_RECENT_TASKS
+                if excess > 0:
+                    removable = [
+                        tid for tid, task in self.tasks.items()
+                        if task['status'] in ('done', 'failed', 'cancelled') and tid not in protected_task_ids
+                    ]
+                    if len(removable) < excess:
+                        raise MarketError(L10NAPI.t('Too many active market download tasks; try again shortly'))
+                    for task_id in removable[:excess]:
+                        del self.tasks[task_id]
 
-            snapshots = [self._task_public_dict(task) for task in created]
-            for task in new_tasks:
-                self.executor.submit(self._run_download_task, task['task_id'])
+                for spec, staged in zip(specs, matched_staged):
+                    existing_task = next(
+                        (
+                            task for task in self.tasks.values()
+                            if task['status'] in ('queued', 'downloading', 'staging')
+                            and task['namespace'] == spec['namespace']
+                            and task['tag'] == spec['tag']
+                            and task['source_id'] == spec['source_id']
+                        ),
+                        None,
+                    )
+                    if existing_task is not None:
+                        created.append(existing_task)
+                        continue
+                    if staged is not None:
+                        staged['deadline'] = time.monotonic() + pluginFileAPI.STAGE_TTL
+                        stage_summary = pluginFileAPI._stage_summary(staged, scanned_files)
+                        existing_done = next(
+                            (
+                                task for task in self.tasks.values()
+                                if task['status'] == 'done'
+                                and task.get('upload_id') == staged['upload_id']
+                                and task['namespace'] == spec['namespace']
+                                and task['tag'] == spec['tag']
+                                and task['source_id'] == spec['source_id']
+                            ),
+                            None,
+                        )
+                        if existing_done is not None:
+                            existing_done['stage_summary'] = stage_summary
+                            existing_done['updated_at'] = now_iso
+                            created.append(existing_done)
+                            continue
+                        task_id = secrets.token_hex(16)
+                        done_task = {
+                            'task_id': task_id,
+                            'source_id': spec['source_id'],
+                            'source_name': spec['source_name'],
+                            'namespace': spec['namespace'],
+                            'name': spec['name'],
+                            'tag': spec['tag'],
+                            'version': spec['version'],
+                            'svn': spec['svn'],
+                            'target_dir': spec['target_dir'],
+                            'status': 'done',
+                            'downloaded': spec['asset']['size'],
+                            'total': spec['asset']['size'],
+                            'percent': 100,
+                            'speed_bps': 0,
+                            'mirror_id': '',
+                            'resumed_from': 0,
+                            'upload_id': staged['upload_id'],
+                            'stage_summary': stage_summary,
+                            'error': None,
+                            'cancelled': False,
+                            'attempts': [],
+                            'created_at': now_iso,
+                            'updated_at': now_iso,
+                            'cancel_event': threading.Event(),
+                            'active_response': None,
+                            'spec': spec,
+                        }
+                        self.tasks[task_id] = done_task
+                        created.append(done_task)
+                        continue
+                    task_id = secrets.token_hex(16)
+                    task = {
+                        'task_id': task_id,
+                        'source_id': spec['source_id'],
+                        'source_name': spec['source_name'],
+                        'namespace': spec['namespace'],
+                        'name': spec['name'],
+                        'tag': spec['tag'],
+                        'version': spec['version'],
+                        'svn': spec['svn'],
+                        'target_dir': spec['target_dir'],
+                        'status': 'queued',
+                        'downloaded': 0,
+                        'total': spec['asset']['size'],
+                        'percent': 0,
+                        'speed_bps': 0,
+                        'mirror_id': '',
+                        'resumed_from': 0,
+                        'upload_id': None,
+                        'stage_summary': None,
+                        'error': None,
+                        'cancelled': False,
+                        'attempts': [],
+                        'created_at': now_iso,
+                        'updated_at': now_iso,
+                        'cancel_event': threading.Event(),
+                        'active_response': None,
+                        'spec': spec,
+                    }
+                    self.tasks[task_id] = task
+                    created.append(task)
+                    new_tasks.append(task)
+
+                snapshots = [self._task_public_dict(task) for task in created]
+                for task in new_tasks:
+                    self.executor.submit(self._run_download_task, task['task_id'])
         return {
             'ok': True,
             'task_id': snapshots[0]['task_id'],

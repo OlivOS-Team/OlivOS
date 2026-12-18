@@ -1196,6 +1196,81 @@ def test_market_batch_capacity_checked_before_enqueue(manager, monkeypatch):
     assert manager.list_tasks() == []
 
 
+def test_stage_summary_exposes_sha256_and_enqueue_reuses_staged_draft(client, host, manager, monkeypatch):
+    raw = zip_bytes(plugin_members())
+    asset = market_asset(raw, allow_proxy_rewrite=False)
+    download_hits = 0
+
+    def download(session, method, url, headers):
+        nonlocal download_hits
+        download_hits += 1
+        return FakeResponse(200, raw)
+
+    install_fake_network(monkeypatch, {
+        OFFICIAL_URL: FakeResponse(200, index_raw([entry_raw(asset=asset)])),
+        asset['origin_url']: download,
+    })
+
+    first_res = manager.enqueue_install({'namespace': NAMESPACE})
+    first = wait_for_task(manager, first_res['task_id'])
+    assert first['status'] == 'done'
+    assert first['stage_summary']['sha256'] == asset['sha256']
+    assert download_hits == 1
+
+    inventory = client.get('/api/plugins/files').json
+    assert len(inventory['staged']) == 1
+    assert inventory['staged'][0]['sha256'] == asset['sha256']
+
+    # 同一版本已在暂存草稿中时，再次 enqueue 不得重复下载，也不得新建重复任务卡片
+    second_res = manager.enqueue_install({'namespace': NAMESPACE})
+    assert second_res['task_id'] == first['task_id']
+    assert second_res['tasks'][0]['status'] == 'done'
+    assert second_res['tasks'][0]['upload_id'] == first['upload_id']
+    assert second_res['tasks'][0]['stage_summary']['sha256'] == asset['sha256']
+    assert len(manager.list_tasks()) == 1
+    assert download_hits == 1
+
+    # 丢弃暂存草稿后，再次 enqueue 应重新下载
+    assert client.delete(f"{pluginFileAPI.STAGE_URL}/{first['upload_id']}").status_code == 200
+    third_res = manager.enqueue_install({'namespace': NAMESPACE})
+    assert third_res['task_id'] != first['task_id']
+    third = wait_for_task(manager, third_res['task_id'])
+    assert third['status'] == 'done'
+    assert download_hits == 2
+
+
+def test_enqueue_install_reuses_frontend_staged_draft_without_redownload(client, manager, monkeypatch):
+    raw = zip_bytes(plugin_members())
+    asset = market_asset(raw, allow_proxy_rewrite=False)
+    download_hits = 0
+
+    def download(session, method, url, headers):
+        nonlocal download_hits
+        download_hits += 1
+        return FakeResponse(200, raw)
+
+    install_fake_network(monkeypatch, {
+        OFFICIAL_URL: FakeResponse(200, index_raw([entry_raw(asset=asset)])),
+        asset['origin_url']: download,
+    })
+    manager.get_catalog()
+
+    # 模拟前端下载模式先通过 /api/plugins/files/stage 完成暂存（此时 manager.tasks 为空）
+    spec = manager._resolve_install_spec({'namespace': NAMESPACE})
+    staged = stage_market_opk(client, raw, spec['market_meta']).json
+    assert staged['sha256'] == asset['sha256']
+
+    first = manager.enqueue_install({'namespace': NAMESPACE})
+    assert first['tasks'][0]['status'] == 'done'
+    assert first['tasks'][0]['upload_id'] == staged['upload_id']
+    assert download_hits == 0
+
+    second = manager.enqueue_install({'namespace': NAMESPACE})
+    assert second['task_id'] == first['task_id']
+    assert len(manager.list_tasks()) == 1
+    assert download_hits == 0
+
+
 def test_market_cancel_while_waiting_for_stage(host, manager, monkeypatch):
     raw = zip_bytes(plugin_members())
     started, release, closed = threading.Event(), threading.Event(), threading.Event()
@@ -3379,8 +3454,8 @@ def test_frontend_bundles_and_batch_layout_wiring():
     assert '.opk-batch-card' in css
     for key in (
         'market_bundles', 'market_bundle_download_one_click', 'market_bundle_download_full',
-        'market_bundles_empty', 'market_bundle_all_up_to_date', 'opk_source_market',
-        'opk_status_ready', 'opk_batch_summary_counts',
+        'market_bundles_empty', 'market_bundle_all_up_to_date', 'market_bundle_status_staged',
+        'opk_source_market', 'opk_status_ready', 'opk_batch_summary_counts',
     ):
         assert i18n.count(f"'{key}'") == 2, key
 
@@ -3484,3 +3559,229 @@ console.log(JSON.stringify({
     assert result['clearedAfterSuccess'] is True
     assert '无法加载任何已启用的插件市场源' in result['bannerItems']
     assert 'OlivOS 官方插件源: plugin.olivos.run: 市场请求被拦截 (127.0.0.1)' in result['bannerItems']
+
+
+def test_frontend_bundle_staged_dedup_real_summary_and_button_state():
+    result = run_market_frontend(r"""
+const { ctx, getEl, setFetch } = createHarness();
+ctx.state.token = 'tok';
+ctx.state.page = 'plugins';
+const m = ctx.state.market;
+const latestSha = 'a'.repeat(64);
+const olderSha = 'b'.repeat(64);
+
+const webuiPlugin = {
+  namespace: 'OlivaDiceWebUI',
+  name: 'OlivaDice WebUI',
+  source_id: 's1',
+  source_name: 'S1',
+  status: 'active',
+  category: 'webui',
+  trust_tier: 'official',
+  tags: [],
+  latest: {
+    version: '26.1217.04',
+    svn: 4,
+    tag: 'v26.1217.04',
+    asset: { sha256: latestSha, size: 256, filename: 'OlivaDiceWebUI.opk' },
+    dependencies: { plugins: [], optional_plugins: [], conflicts: [], python: [] },
+  },
+};
+const corePlugin = {
+  namespace: 'OlivaDiceCore',
+  name: 'OlivaDice 核心',
+  source_id: 's1',
+  source_name: 'S1',
+  status: 'active',
+  category: 'core',
+  trust_tier: 'official',
+  tags: [],
+  latest: {
+    version: '3.0',
+    svn: 10,
+    tag: 'v3.0',
+    asset: { sha256: 'c'.repeat(64), size: 128, filename: 'OlivaDiceCore.opk' },
+    dependencies: { plugins: [], optional_plugins: [], conflicts: [], python: [] },
+  },
+};
+const bundle = {
+  bundle_id: 'olivadice-standard',
+  source_id: 's1',
+  source_name: 'S1',
+  name: 'OlivaDice 基础包',
+  summary: '基础组件',
+  tags: ['trpg'],
+  plugins: [
+    { namespace: 'OlivaDiceCore', optional: false },
+    { namespace: 'OlivaDiceWebUI', optional: false },
+  ],
+  detail_url: '',
+};
+
+m.config = { download_mode: 'backend' };
+m.catalog = { plugins: [corePlugin, webuiPlugin], bundles: [bundle] };
+ctx.state.opk.inventory = {
+  folders: [{ path: '' }],
+  source_plugins: [],
+  opks: [
+    {
+      namespace: 'OlivaDiceCore', name: 'OlivaDice 核心', version: '3.0', svn: 10,
+      path: 'OlivaDiceCore.opk', parent_dir: '',
+    },
+    {
+      namespace: 'OlivaDiceWebUI', name: 'OlivaDice WebUI', version: '26.1217.01', svn: 1,
+      path: 'OlivaDiceWebUI.opk', parent_dir: '',
+    },
+  ],
+  staged: [],
+};
+
+const notices = [];
+ctx.notify = (msg, opts) => { notices.push({ msg, kind: opts?.kind || 'info' }); };
+let installPosts = 0;
+let frontendDlCalls = 0;
+ctx.runFrontendMarketDownload = async () => { frontendDlCalls += 1; return null; };
+setFetch(async (url, opts) => {
+  if (url === '/api/plugins/market/install' && opts?.method === 'POST') {
+    installPosts += 1;
+    return {
+      ok: true,
+      status: 202,
+      json: async () => ({
+        ok: true,
+        tasks: [{
+          task_id: 'done-from-backend',
+          namespace: 'OlivaDiceWebUI',
+          name: 'OlivaDice WebUI',
+          tag: 'v26.1217.04',
+          status: 'done',
+          percent: 100,
+          upload_id: 'up-from-backend',
+          stage_summary: {
+            upload_id: 'up-from-backend',
+            filename: 'OlivaDiceWebUI.opk',
+            namespace: 'OlivaDiceWebUI',
+            name: 'OlivaDice WebUI',
+            version: '26.1217.04',
+            svn: 4,
+            target_dir: '',
+            source: 'market',
+            sha256: latestSha,
+            errors: [],
+            warnings: [],
+            binary_warnings: [],
+            existing_opks: [],
+            placement_options: [],
+            can_commit: true,
+          },
+        }],
+      }),
+    };
+  }
+  if (url === '/api/plugins/files') {
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        revision: 'rev-1',
+        folders: [{ path: '' }],
+        source_plugins: [],
+        duplicates: [],
+        opks: ctx.state.opk.inventory.opks,
+        staged: [...ctx.state.opk.uploads.values()].map((u) => u.summary),
+      }),
+    };
+  }
+  return { ok: true, status: 200, json: async () => ({}) };
+});
+
+// 1) 未暂存前：按钮为“一键下载（1）”，状态为可更新 1
+ctx.setMarketView('bundles');
+const beforeCard = getEl('market-bundles-grid').querySelector('.market-bundle-card');
+const beforeBtnText = beforeCard.querySelector('.plugin-card-actions').children[0].textContent;
+const beforeFlags = beforeCard.querySelector('.market-flags-row').children.map((el) => el.textContent);
+
+// 2) 仅带 market_meta.sha256（无顶层 summary.sha256，复现真实旧返回结构）的暂存记录也必须命中去重
+ctx.state.opk.uploads.set('up-real', {
+  target: '',
+  summary: {
+    upload_id: 'up-real',
+    namespace: 'OlivaDiceWebUI',
+    name: 'OlivaDice WebUI',
+    version: '26.1217.04',
+    svn: 4,
+    market_meta: { sha256: latestSha },
+  },
+});
+ctx.renderMarketBundlesView();
+const afterCard = getEl('market-bundles-grid').querySelector('.market-bundle-card');
+const afterBtnText = afterCard.querySelector('.plugin-card-actions').children[0].textContent;
+const afterFlags = afterCard.querySelector('.market-flags-row').children.map((el) => el.textContent);
+
+// 组合包详情页主按钮也切换为“待执行变更中”
+ctx.setMarketView('bundle', { bundleId: 'olivadice-standard', sourceId: 's1' });
+const detailBtnText = getEl('market-bundle-content').querySelector('.market-detail-actions').children[0].textContent;
+
+// 无论 backend 还是 frontend 模式，调用 installMarketBundle 都不得重复下载
+await ctx.installMarketBundle(bundle);
+const backendNotice = notices[notices.length - 1];
+m.config = { download_mode: 'frontend' };
+await ctx.installMarketBundle(bundle);
+const frontendNotice = notices[notices.length - 1];
+
+// 3) 若后端本身返回已暂存的 done 任务（竞态兜底），前端不得误报“已提交下载”
+m.config = { download_mode: 'backend' };
+ctx.state.opk.uploads.clear();
+await ctx.installMarketBundle(bundle);
+const backendDoneFallbackNotice = notices[notices.length - 1];
+const syncedUploadId = ctx.state.opk.uploads.has('up-from-backend');
+
+// 4) 若暂存的是旧版本（sha256 不匹配 latest），仍应显示可更新并允许下载新版
+ctx.state.opk.uploads.clear();
+ctx.state.opk.uploads.set('up-old', {
+  target: '',
+  summary: {
+    upload_id: 'up-old',
+    namespace: 'OlivaDiceWebUI',
+    name: 'OlivaDice WebUI',
+    version: '26.1217.02',
+    svn: 2,
+    sha256: olderSha,
+  },
+});
+const oldStagedEval = ctx.evaluateMarketBundle(bundle).counts;
+
+console.log(JSON.stringify({
+  beforeBtnText,
+  beforeFlags,
+  afterBtnText,
+  afterFlags,
+  detailBtnText,
+  installPosts,
+  frontendDlCalls,
+  backendNotice,
+  frontendNotice,
+  backendDoneFallbackNotice,
+  syncedUploadId,
+  oldStagedEval,
+}));
+""")
+    assert '1' in result['beforeBtnText']
+    assert any('可更新 1' in flag for flag in result['beforeFlags'])
+    assert result['afterBtnText'] == '待执行变更中'
+    assert any('待执行变更中 1' in flag for flag in result['afterFlags'])
+    assert not any('可更新' in flag for flag in result['afterFlags'])
+    assert result['detailBtnText'] == '待执行变更中'
+    assert result['frontendDlCalls'] == 0
+    # 前两次调用都在前端命中去重（0 POST），只有第 3 步清空 uploads 后走竞态兜底发了 1 次 POST
+    assert result['installPosts'] == 1
+    assert '待执行变更' in result['backendNotice']['msg']
+    assert '已提交下载' not in result['backendNotice']['msg']
+    assert '待执行变更' in result['frontendNotice']['msg']
+    assert '已下载' not in result['frontendNotice']['msg']
+    assert '待执行变更' in result['backendDoneFallbackNotice']['msg']
+    assert '已提交下载' not in result['backendDoneFallbackNotice']['msg']
+    assert result['syncedUploadId'] is True
+    assert result['oldStagedEval']['updatable'] == 1
+    assert result['oldStagedEval']['staged'] == 0
+    assert result['oldStagedEval']['actionable'] == 1

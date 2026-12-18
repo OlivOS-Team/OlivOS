@@ -6386,6 +6386,7 @@ async function loadOpkFiles() {
     if (draft === state.opk && request === draft.request) {
       renderOpkFiles();
       renderOpkBatch();
+      if (state.page === 'plugins' && state.market.catalog) renderMarketPage();
     }
   }
 }
@@ -7707,6 +7708,43 @@ function hasValidMarketReleaseAsset(versionInfo) {
   return Boolean(versionInfo && versionInfo.tag && versionInfo.asset?.sha256);
 }
 
+function stagedSummarySha256(summary) {
+  if (!summary || typeof summary !== 'object') return '';
+  const direct = typeof summary.sha256 === 'string' ? summary.sha256.trim().toLowerCase() : '';
+  if (direct) return direct;
+  return typeof summary.market_meta?.sha256 === 'string' ? summary.market_meta.sha256.trim().toLowerCase() : '';
+}
+
+function findStagedUploadForSpec(spec) {
+  if (!spec?.namespace) return null;
+  const targetSha = typeof spec.sha256 === 'string' ? spec.sha256.trim().toLowerCase() : '';
+  for (const upload of state.opk.uploads.values()) {
+    const summary = upload?.summary;
+    if (!summary || summary.namespace !== spec.namespace) continue;
+    const stagedSha = stagedSummarySha256(summary);
+    if (targetSha && stagedSha) {
+      if (stagedSha === targetSha) return upload;
+      continue;
+    }
+    if (!targetSha && Number.isInteger(spec.svn) && Number.isInteger(summary.svn) && summary.svn >= spec.svn) {
+      return upload;
+    }
+  }
+  return null;
+}
+
+function stagedItemCoversRelease(stagedItem, release) {
+  const summary = stagedItem?.summary;
+  if (!summary || !release) return false;
+  const releaseSha = typeof release.asset?.sha256 === 'string' ? release.asset.sha256.trim().toLowerCase() : '';
+  const stagedSha = stagedSummarySha256(summary);
+  if (releaseSha && stagedSha) return stagedSha === releaseSha;
+  if (typeof release.svn === 'number' && Number.isInteger(summary.svn)) {
+    return summary.svn >= release.svn;
+  }
+  return Boolean(summary.upload_id);
+}
+
 function evaluateMarketBundleMember(member, bundleSourceId = '') {
   const namespace = member?.namespace || '';
   const note = typeof member?.note === 'string' ? member.note.trim() : '';
@@ -7726,11 +7764,13 @@ function evaluateMarketBundleMember(member, bundleSourceId = '') {
       reason: t('market_bundle_member_missing_in_catalog'),
       activeTask: null,
       stagedItem: null,
+      stagedReady: false,
     };
   }
   const localState = marketLocalPluginState(plugin);
   const activeTask = activeMarketTaskForPlugin(plugin.namespace);
   const stagedItem = localState.stagedItem || null;
+  const stagedReady = Boolean(stagedItem && stagedItemCoversRelease(stagedItem, plugin.latest));
   if (plugin.status === 'blocked') {
     return {
       namespace,
@@ -7744,6 +7784,7 @@ function evaluateMarketBundleMember(member, bundleSourceId = '') {
       reason: plugin.status_reason || t('market_status_blocked'),
       activeTask,
       stagedItem,
+      stagedReady,
     };
   }
   if (localState.isSource) {
@@ -7759,6 +7800,7 @@ function evaluateMarketBundleMember(member, bundleSourceId = '') {
       reason: t('market_source_occupied'),
       activeTask,
       stagedItem,
+      stagedReady,
     };
   }
   if (localState.isInstalled && !localState.isUpdatable) {
@@ -7774,6 +7816,7 @@ function evaluateMarketBundleMember(member, bundleSourceId = '') {
       reason: t('market_already_installed'),
       activeTask,
       stagedItem,
+      stagedReady,
     };
   }
   if (!hasValidMarketReleaseAsset(plugin.latest)) {
@@ -7789,6 +7832,7 @@ function evaluateMarketBundleMember(member, bundleSourceId = '') {
       reason: t('market_bundle_member_no_release'),
       activeTask,
       stagedItem,
+      stagedReady,
     };
   }
   if (localState.isUpdatable) {
@@ -7807,6 +7851,7 @@ function evaluateMarketBundleMember(member, bundleSourceId = '') {
       }),
       activeTask,
       stagedItem,
+      stagedReady,
     };
   }
   return {
@@ -7821,6 +7866,7 @@ function evaluateMarketBundleMember(member, bundleSourceId = '') {
     reason: t('market_local_not_installed'),
     activeTask,
     stagedItem,
+    stagedReady,
   };
 }
 
@@ -7837,13 +7883,18 @@ function evaluateMarketBundle(bundle, detail = null) {
     actionable: 0,
   };
   for (const item of members) {
-    if (item.status === 'missing') counts.missing += 1;
-    else if (item.status === 'updatable') counts.updatable += 1;
-    else if (item.status === 'up_to_date') counts.upToDate += 1;
-    else counts.unavailable += 1;
-    if (item.downloadable) {
+    if (item.downloadable && item.stagedReady) {
+      counts.staged += 1;
+    } else if (item.status === 'missing') {
+      counts.missing += 1;
       counts.actionable += 1;
-      if (item.stagedItem) counts.staged += 1;
+    } else if (item.status === 'updatable') {
+      counts.updatable += 1;
+      counts.actionable += 1;
+    } else if (item.status === 'up_to_date') {
+      counts.upToDate += 1;
+    } else {
+      counts.unavailable += 1;
     }
   }
   const downloading = Boolean(
@@ -8669,6 +8720,7 @@ async function runBackendMarketDownload(specs, { toleratePartialFailure = false 
   const market = state.market;
   const allTasks = [];
   const queued = [];
+  const alreadyStaged = [];
   const failed = [];
   let lastRes = null;
   let lastError = null;
@@ -8705,7 +8757,7 @@ async function runBackendMarketDownload(specs, { toleratePartialFailure = false 
         res = await api('/api/plugins/market/install', { method: 'POST', body: payload });
       } catch (error) {
         if (market !== state.market) {
-          return { ok: false, tasks: allTasks, queued, failed: specs.slice(start), error };
+          return { ok: false, tasks: allTasks, queued, alreadyStaged, failed: specs.slice(start), error };
         }
         if (!toleratePartialFailure || error?.authHandled || error?.authObsolete) {
           throw error;
@@ -8715,15 +8767,33 @@ async function runBackendMarketDownload(specs, { toleratePartialFailure = false 
         break;
       }
       if (market !== state.market) {
-        return { ok: false, tasks: allTasks, queued, failed: specs.slice(start), error: null };
+        return { ok: false, tasks: allTasks, queued, alreadyStaged, failed: specs.slice(start), error: null };
       }
       lastRes = res;
-      queued.push(...chunk);
+      const doneKeys = new Set();
+      let newlyStagedFromBackend = false;
       for (const task of res.tasks || []) {
         const spec = byNs.get(`${task.namespace}:${task.tag}`) || chunk[0];
-        mergeMarketTaskSnapshot(task, undefined, spec);
+        if (mergeMarketTaskSnapshot(task, undefined, spec)) newlyStagedFromBackend = true;
         allTasks.push(task);
+        if (task.status === 'done' && task.upload_id) {
+          doneKeys.add(`${task.namespace}:${task.tag}`);
+          const summary = task.stage_summary || {
+            upload_id: task.upload_id,
+            namespace: task.namespace,
+            name: task.name || spec?.name || task.namespace,
+            sha256: spec?.sha256 || '',
+          };
+          alreadyStaged.push(summary);
+          if (!state.opk.uploads.has(task.upload_id)) {
+            state.opk.uploads.set(task.upload_id, { summary, target: summary.target_dir || spec?.target_dir || '' });
+          }
+        }
       }
+      for (const spec of chunk) {
+        if (!doneKeys.has(`${spec.namespace}:${spec.tag}`)) queued.push(spec);
+      }
+      if (newlyStagedFromBackend) await loadOpkFiles();
     }
   } finally {
     if (market === state.market && (allTasks.length || !lastError)) {
@@ -8732,8 +8802,8 @@ async function runBackendMarketDownload(specs, { toleratePartialFailure = false 
     }
   }
   return lastRes
-    ? { ...lastRes, ok: !lastError, tasks: allTasks, queued, failed, error: lastError }
-    : { ok: !lastError, tasks: [], queued, failed, error: lastError };
+    ? { ...lastRes, ok: !lastError, tasks: allTasks, queued, alreadyStaged, failed, error: lastError }
+    : { ok: !lastError, tasks: [], queued, alreadyStaged, failed, error: lastError };
 }
 
 function scrollToMarketPendingChanges() {
@@ -8756,8 +8826,7 @@ async function executeMarketInstallSpecs(specs, {
     const key = `${spec.namespace}:${spec.tag}:${spec.sha256}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    const staged = [...state.opk.uploads.values()].find((u) =>
-      u.summary?.namespace === spec.namespace && u.summary?.sha256 === spec.sha256);
+    const staged = findStagedUploadForSpec(spec);
     if (staged) {
       existing.push(staged.summary);
       continue;
@@ -8769,31 +8838,38 @@ async function executeMarketInstallSpecs(specs, {
   }
   if (!pending.length) {
     if (existing.length && !silentSummary) scrollToMarketPendingChanges();
-    return { mode, pending: [], queued: [], existing, results: [...existing], failed: [], tasks: [] };
+    return { mode, pending: [], queued: [], existing, downloaded: [], results: [...existing], failed: [], tasks: [] };
   }
   if (mode === 'backend') {
     const res = await runBackendMarketDownload(pending, { toleratePartialFailure });
+    const mergedExisting = [...existing, ...(res.alreadyStaged || [])];
     return {
       mode: 'backend',
       pending,
       queued: res.queued || [],
-      existing,
-      results: [...existing],
+      existing: mergedExisting,
+      downloaded: [],
+      results: [...mergedExisting],
       failed: res.failed || [],
       tasks: res.tasks || [],
       error: res.error || null,
     };
   }
   const market = state.market;
+  const downloaded = [];
   const results = [...existing];
   const failed = [];
   for (const spec of pending) {
     const staged = await runFrontendMarketDownload(spec);
     if (market !== state.market) {
-      return { mode: 'frontend', pending, queued: [], existing, results, failed, tasks: [] };
+      return { mode: 'frontend', pending, queued: [], existing, downloaded, results, failed, tasks: [] };
     }
-    if (staged) results.push(staged);
-    else failed.push(spec);
+    if (staged) {
+      downloaded.push(staged);
+      results.push(staged);
+    } else {
+      failed.push(spec);
+    }
   }
   if (results.length) {
     if (!silentSummary) {
@@ -8803,7 +8879,7 @@ async function executeMarketInstallSpecs(specs, {
     }
     renderMarketPage();
   }
-  return { mode: 'frontend', pending, queued: [], existing, results, failed, tasks: [] };
+  return { mode: 'frontend', pending, queued: [], existing, downloaded, results, failed, tasks: [] };
 }
 
 async function installMarketPluginVersion(resolved, versionInfo = null, { includeDeps = true } = {}) {
@@ -9024,20 +9100,46 @@ async function installMarketBundle(rawBundle, detail = null) {
         notify(t('market_bundle_already_downloading', { 0: bundleLabel }), { kind: 'info' });
       }
     } else {
-      const stagedNames = [...new Set(
-        (execResult.results || []).map((item) => item.name || item.namespace).filter(Boolean),
+      const downloadedList = Array.isArray(execResult.downloaded)
+        ? execResult.downloaded
+        : (execResult.results || []);
+      const downloadedNames = [...new Set(
+        downloadedList.map((item) => item.name || item.namespace).filter(Boolean),
       )];
-      if (stagedNames.length) {
-        if (skipParts.length) {
+      const existingNames = [...new Set(
+        (execResult.existing || []).map((item) => item.name || item.namespace).filter(Boolean),
+      )];
+      if (downloadedNames.length) {
+        const extraParts = [...skipParts];
+        if (existingNames.length) {
+          extraParts.unshift(t('market_bundle_already_staged_part', {
+            0: existingNames.length,
+            1: existingNames.join(listSep),
+          }));
+        }
+        if (extraParts.length) {
           notify(t('market_bundle_download_partial_summary', {
             0: bundleLabel,
-            1: stagedNames.join(listSep),
-            2: skipParts.join(clauseSep),
+            1: downloadedNames.join(listSep),
+            2: extraParts.join(clauseSep),
           }), { kind: hasWarning ? 'warning' : 'success' });
         } else {
           notify(t('market_bundle_download_done_summary', {
             0: bundleLabel,
-            1: stagedNames.join(listSep),
+            1: downloadedNames.join(listSep),
+          }), { kind: 'success' });
+        }
+      } else if (existingNames.length) {
+        if (skipParts.length) {
+          notify(t('market_bundle_already_staged_partial', {
+            0: bundleLabel,
+            1: existingNames.join(listSep),
+            2: skipParts.join(clauseSep),
+          }), { kind: hasWarning ? 'warning' : 'success' });
+        } else {
+          notify(t('market_bundle_already_staged_summary', {
+            0: bundleLabel,
+            1: existingNames.join(listSep),
           }), { kind: 'success' });
         }
       } else if (!execResult.pending.length && !execResult.existing.length) {
@@ -9706,6 +9808,11 @@ function appendMarketBundleStatusBadges(container, counts) {
       class: 'market-flag is-accent',
     }));
   }
+  if (counts.staged > 0) {
+    container.append(rawElement('span', t('market_bundle_status_staged', { 0: counts.staged }), {
+      class: 'market-flag is-accent',
+    }));
+  }
   if (counts.upToDate > 0) {
     container.append(rawElement('span', t('market_bundle_status_up_to_date', { 0: counts.upToDate }), {
       class: 'market-flag is-success',
@@ -9804,6 +9911,8 @@ function renderMarketBundleCard(rawBundle) {
     const dlBtn = button('market_downloading', () => {});
     dlBtn.disabled = true;
     actions.append(dlBtn);
+  } else if (counts.actionable === 0 && counts.staged > 0) {
+    actions.append(button('market_in_draft_review', () => scrollToMarketPendingChanges(), 'primary'));
   } else {
     const dlText = counts.actionable > 0
       ? t('market_bundle_download_action_count', { 0: counts.actionable })
@@ -9927,6 +10036,8 @@ function renderMarketBundleDetailView() {
     const dlBtn = button('market_downloading', () => {});
     dlBtn.disabled = true;
     actionBar.append(dlBtn);
+  } else if (counts.actionable === 0 && counts.staged > 0) {
+    actionBar.append(button('market_in_draft_review', () => scrollToMarketPendingChanges(), 'primary'));
   } else {
     actionBar.append(
       button('market_bundle_download_full', () => installMarketBundle(bundle, detail), counts.actionable > 0 ? 'primary' : ''),
