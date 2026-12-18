@@ -5193,32 +5193,55 @@ def test_frontend_market_topbar_links_to_external_site_in_new_page():
     assert i18n.count("'market_open_site'") == 2
 
 
-def test_market_filter_groups_scroll_when_more_than_ten_options():
+def test_market_filter_scroll_area_caps_ten_rows():
     from pathlib import Path
 
-    root = Path(__file__).resolve().parents[1]
-    app = (root / 'OlivOS/webUI/static/app.js').read_text(encoding='utf-8')
-    css = (root / 'OlivOS/webUI/static/style.css').read_text(encoding='utf-8')
-    assert "visible.length > 10 ? ' is-scrollable' : ''" in app
-    assert '.market-filter-list.is-scrollable' in css
-    assert 'overflow-y: auto;' in css
-    assert 'overscroll-behavior: contain;' in css
-    assert '@media (min-width: 901px)' in css
-    assert 'window.matchMedia(\'(max-width: 900px)\')' in app
-    assert '.market-results-toolbar .market-search-bar {' in css
-    assert "flex: 1 1 0;" in css and 'flex-wrap: nowrap;' in css
-    assert '  .market-top-actions {\n    width: 100%;\n    justify-content: space-between;\n  }' in css
-    assert '  .market-top-actions > #market-review-draft {\n    order: -1;\n  }' in css
-    assert (
-        '.market-page-total {\n'
-        '  display: inline-flex;\n'
-        '  align-items: center;\n'
-        '  min-height: var(--control-height-sm);\n'
-        '  margin: 0;'
-    ) in css
-    mobile_filter_rule = '.market-mobile-filter-btn {\n  display: inline-flex;'
-    desktop_hide_rule = '  .market-mobile-filter-btn {\n    display: none;'
-    assert css.index(mobile_filter_rule) < css.rindex(desktop_hide_rule)
+    css = (Path(__file__).resolve().parents[1] / 'OlivOS/webUI/static/style.css').read_text(
+        encoding='utf-8'
+    )
+    rules = css.split('.market-filter-list.is-scrollable {', 1)[1].split('}', 1)[0]
+    assert 'max-height: calc(var(--control-height-sm) * 10 + 30px);' in rules
+    assert 'overflow-y: auto;' in rules
+    assert 'overscroll-behavior: contain;' in rules
+    assert 'scrollbar-width: thin;' in rules
+
+
+def test_market_results_search_controls_stay_inline():
+    from pathlib import Path
+
+    css = (Path(__file__).resolve().parents[1] / 'OlivOS/webUI/static/style.css').read_text(
+        encoding='utf-8'
+    )
+    bar = css.split('.market-results-toolbar .market-search-bar {', 1)[1].split('}', 1)[0]
+    assert 'flex-wrap: nowrap;' in bar
+    field = css.split('.market-results-toolbar .market-search-bar > input {', 1)[1].split('}', 1)[0]
+    assert 'flex: 1 1 0;' in field and 'min-width: 0;' in field
+    button = css.split('.market-results-toolbar .market-search-bar > button {', 1)[1].split('}', 1)[0]
+    assert 'flex: 0 0 auto;' in button
+
+
+def test_market_page_total_vertical_alignment():
+    from pathlib import Path
+
+    css = (Path(__file__).resolve().parents[1] / 'OlivOS/webUI/static/style.css').read_text(
+        encoding='utf-8'
+    )
+    total = css.split('.market-page-total {', 1)[1].split('}', 1)[0]
+    assert 'display: inline-flex;' in total
+    assert 'align-items: center;' in total
+    assert 'min-height: var(--control-height-sm);' in total
+    assert 'margin: 0;' in total
+
+
+def test_mobile_filter_button_is_hidden_by_desktop_media_rule():
+    from pathlib import Path
+
+    css = (Path(__file__).resolve().parents[1] / 'OlivOS/webUI/static/style.css').read_text(
+        encoding='utf-8'
+    )
+    mobile_rule = '.market-mobile-filter-btn {\n  display: inline-flex;'
+    desktop_rule = '  .market-mobile-filter-btn {\n    display: none;'
+    assert css.index(mobile_rule) < css.rindex(desktop_rule)
 
 
 def test_mobile_filter_group_scroll_chains_while_desktop_stays_contained():

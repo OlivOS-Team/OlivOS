@@ -634,10 +634,7 @@ def test_market_mobile_layout_across_themes(browser, monkeypatch):
         assert more_metrics['controlCount'] >= 8, more_metrics
         assert more_metrics['toggleExpanded'] == 'true', more_metrics
         assert more_metrics['overflow'] <= 1, more_metrics
-        browser.click('#market-mode-frontend')
-        assert driver.execute_script(
-            "return document.querySelector('.market-top-actions').classList.contains('is-more-open')")
-        driver.execute_script("document.querySelector('.market-topbar').click()")
+        browser.click('#market-more-actions-btn')
         browser.wait.until(lambda _: not driver.execute_script(
             "return document.querySelector('.market-top-actions').classList.contains('is-more-open')"))
 
@@ -704,6 +701,109 @@ def test_market_mobile_layout_across_themes(browser, monkeypatch):
         browser.click('#market-filters-close')
         browser.wait.until(lambda _: not driver.execute_script(
             "return document.getElementById('market-filters-dialog').open"))
+    finally:
+        set_viewport(browser, 1440, 900)
+
+
+@pytest.mark.browser
+def test_market_more_actions_menu_stays_open_for_inner_clicks(browser, monkeypatch):
+    from test_plugin_market import OFFICIAL_URL, FakeResponse, entry_raw, index_raw, install_fake_network
+
+    configure_backend_market(browser.host)
+    install_fake_network(monkeypatch, {
+        OFFICIAL_URL: FakeResponse(200, index_raw([entry_raw()])),
+    })
+    driver = browser.driver
+    browser.click('[data-page="plugins"]')
+    browser.click('#plugin-tab-market')
+    browser.wait.until(lambda _: driver.find_elements(
+        'css selector', '#market-featured-grid .market-card-title-btn'))
+    try:
+        set_viewport(browser, 390, 844, mobile_device=True)
+        browser.click('#market-more-actions-btn')
+        browser.wait.until(lambda _: driver.execute_script(
+            "return document.querySelector('.market-top-actions').classList.contains('is-more-open')"))
+        browser.click('#market-mode-frontend')
+        assert driver.execute_script(
+            "return document.querySelector('.market-top-actions').classList.contains('is-more-open')")
+        browser.click('#market-nav-home')
+        browser.wait.until(lambda _: not driver.execute_script(
+            "return document.querySelector('.market-top-actions').classList.contains('is-more-open')"))
+        assert driver.execute_script(
+            "return document.getElementById('market-more-actions-btn').getAttribute('aria-expanded')"
+        ) == 'false'
+    finally:
+        set_viewport(browser, 1440, 900)
+
+
+@pytest.mark.browser
+def test_market_desktop_hides_mobile_filter_button(browser, monkeypatch):
+    from test_plugin_market import OFFICIAL_URL, FakeResponse, entry_raw, index_raw, install_fake_network
+
+    configure_backend_market(browser.host)
+    install_fake_network(monkeypatch, {
+        OFFICIAL_URL: FakeResponse(200, index_raw([entry_raw()])),
+    })
+    driver = browser.driver
+    set_viewport(browser, 1440, 900)
+    browser.click('[data-page="plugins"]')
+    browser.click('#plugin-tab-market')
+    browser.wait.until(lambda _: driver.find_elements(
+        'css selector', '#market-featured-grid .market-card-title-btn'))
+    browser.click('#market-nav-browse')
+    browser.wait.until(lambda _: driver.find_elements(
+        'css selector', '#market-browse-layout .market-plugin-card'))
+    metrics = driver.execute_script('''
+        const button = document.getElementById('market-mobile-filter-btn');
+        const aside = document.getElementById('market-filters-aside');
+        const br = button.getBoundingClientRect();
+        const ar = aside.getBoundingClientRect();
+        return {
+          buttonDisplay: getComputedStyle(button).display,
+          buttonWidth: br.width,
+          asideDisplay: getComputedStyle(aside).display,
+          asideWidth: ar.width,
+        };
+    ''')
+    assert metrics['buttonDisplay'] == 'none' and metrics['buttonWidth'] == 0, metrics
+    assert metrics['asideDisplay'] != 'none' and metrics['asideWidth'] > 80, metrics
+
+
+@pytest.mark.browser
+def test_market_mobile_results_search_keeps_button_inline(browser, monkeypatch):
+    from test_plugin_market import OFFICIAL_URL, FakeResponse, entry_raw, index_raw, install_fake_network
+
+    configure_backend_market(browser.host)
+    install_fake_network(monkeypatch, {
+        OFFICIAL_URL: FakeResponse(200, index_raw([entry_raw()])),
+    })
+    driver = browser.driver
+    browser.click('[data-page="plugins"]')
+    browser.click('#plugin-tab-market')
+    browser.wait.until(lambda _: driver.find_elements(
+        'css selector', '#market-featured-grid .market-card-title-btn'))
+    try:
+        set_viewport(browser, 390, 844, mobile_device=True)
+        browser.click('#market-nav-browse')
+        browser.wait.until(lambda _: driver.find_elements(
+            'css selector', '#market-browse-layout .market-plugin-card'))
+        metrics = driver.execute_script('''
+            const form = document.getElementById('market-browse-search-form');
+            const input = document.getElementById('market-browse-search');
+            const button = form.querySelector('button[type="submit"]');
+            const fr = form.getBoundingClientRect();
+            const ir = input.getBoundingClientRect();
+            const br = button.getBoundingClientRect();
+            return {
+              inline: br.left >= ir.right - 1
+                && Math.abs((br.top + br.height / 2) - (ir.top + ir.height / 2)) <= 6,
+              withinViewport: fr.left >= -1 && fr.right <= innerWidth + 1,
+              overflow: document.documentElement.scrollWidth - window.innerWidth,
+            };
+        ''')
+        assert metrics['inline'], metrics
+        assert metrics['withinViewport'], metrics
+        assert metrics['overflow'] <= 1, metrics
     finally:
         set_viewport(browser, 1440, 900)
 
