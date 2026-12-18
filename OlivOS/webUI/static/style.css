@@ -7504,6 +7504,13 @@ dialog a.button-link:focus-visible {
   overscroll-behavior: contain;
   scrollbar-width: thin;
 }
+@media (max-width: 900px) {
+  .market-filters-dialog,
+  .market-filters-dialog .market-filters,
+  .market-filter-list.is-scrollable {
+    overscroll-behavior: auto;
+  }
+}
 .market-filter-row {
   display: flex;
   align-items: center;

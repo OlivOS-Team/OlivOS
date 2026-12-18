@@ -5216,6 +5216,25 @@ def test_market_filter_groups_scroll_when_more_than_ten_options():
     ) in css
 
 
+def test_mobile_filter_group_scroll_chains_while_desktop_stays_contained():
+    from pathlib import Path
+
+    css = (Path(__file__).resolve().parents[1] / 'OlivOS/webUI/static/style.css').read_text(
+        encoding='utf-8'
+    )
+    assert '.market-filter-list.is-scrollable {\n  max-height:' in css
+    assert '  overscroll-behavior: contain;\n  scrollbar-width: thin;' in css
+    assert (
+        '@media (max-width: 900px) {\n'
+        '  .market-filters-dialog,\n'
+        '  .market-filters-dialog .market-filters,\n'
+        '  .market-filter-list.is-scrollable {\n'
+        '    overscroll-behavior: auto;\n'
+        '  }\n'
+        '}'
+    ) in css
+
+
 def test_market_filter_group_marks_scroll_only_when_over_ten_options():
     result = run_market_frontend(r"""
 const { ctx, getEl } = createHarness();
