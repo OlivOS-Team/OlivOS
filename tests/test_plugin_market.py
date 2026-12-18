@@ -5063,3 +5063,24 @@ console.log(JSON.stringify({
     assert result['oldStagedEval']['updatable'] == 1
     assert result['oldStagedEval']['staged'] == 0
     assert result['oldStagedEval']['actionable'] == 1
+
+
+def test_frontend_market_stat_card_shows_plugin_and_bundle_counts():
+    result = run_market_frontend(r"""
+const { ctx, getEl } = createHarness();
+ctx.state.market.catalog = {
+  generated_at: '2026-12-18T00:00:00Z',
+  plugins: [
+    { namespace: 'DemoA', status: 'active', trust_tier: 'official', latest: {} },
+    { namespace: 'DemoB', status: 'active', trust_tier: 'community', latest: {} },
+  ],
+  bundles: [{ bundle_id: 'demo-pack', name: 'Demo Pack' }],
+};
+ctx.renderMarketHomeView();
+const cards = getEl('market-stats-grid').children.map((card) => ({
+  value: card.children[0].textContent,
+  label: card.children[1].textContent,
+}));
+console.log(JSON.stringify(cards[0]));
+""")
+    assert result == {'value': '2 / 1', 'label': '插件 / 组合包'}

@@ -10128,8 +10128,9 @@ function renderMarketHomeView() {
 
   const statsGrid = $('market-stats-grid');
   statsGrid.replaceChildren();
+  const bundles = cat.bundles || [];
   const statItems = [
-    [String(plugins.length), t('market_stat_total_plugins')],
+    [`${plugins.length} / ${bundles.length}`, t('market_stat_plugins_bundles')],
     [`${officialCount} / ${verifiedCount} / ${communityCount}`, t('market_stat_official_verified')],
     [`${installedCount} / ${updatableCount}`, t('market_stat_installed_updatable')],
     [formatMarketDate(cat.generated_at), t('market_index_generated_at')],
