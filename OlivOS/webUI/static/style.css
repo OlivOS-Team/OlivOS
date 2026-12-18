@@ -7257,6 +7257,7 @@ dialog a.button-link:focus-visible {
   align-items: center;
   gap: 8px;
   min-width: 0;
+  margin-left: auto;
 }
 .market-section-actions > :is(button, .button-link) {
   min-height: var(--control-height-sm);
@@ -8434,9 +8435,6 @@ dialog a.button-link:focus-visible {
   }
   .market-hero .market-search-bar > button {
     margin-left: auto;
-  }
-  .market-section-actions {
-    padding-right: 52px;
   }
   .market-pagination {
     gap: 6px;

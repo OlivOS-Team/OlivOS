@@ -569,12 +569,15 @@ def test_market_mobile_layout_across_themes(browser, monkeypatch):
                 const br = button.getBoundingClientRect();
                 const ir = input.getBoundingClientRect();
                 const ar = actions.getBoundingClientRect();
+                const sectionHead = actions.closest('.market-section-head');
+                const shr = sectionHead ? sectionHead.getBoundingClientRect() : ar;
                 const top = document.getElementById('back-to-top');
                 const tr = top && !top.hidden ? top.getBoundingClientRect() : null;
                 return {
                   btnAtRight: fr.right - br.right <= 18,
                   btnBelowInput: br.top >= ir.bottom - 1,
                   actionsPadding: getComputedStyle(actions).paddingRight,
+                  actionsRightAligned: shr.right - ar.right <= 1,
                   statsMargin: getComputedStyle(stats).marginTop,
                   reloadYellow: fileReloadBorder === warningColor && marketReloadBorder === warningColor,
                   reloadBorders: [fileReloadBorder, marketReloadBorder, warningColor],
@@ -584,7 +587,8 @@ def test_market_mobile_layout_across_themes(browser, monkeypatch):
                 };
             ''')
             assert metrics['btnAtRight'] and metrics['btnBelowInput'], (theme, metrics)
-            assert metrics['actionsPadding'] == '52px', (theme, metrics)
+            assert metrics['actionsPadding'] == '0px', (theme, metrics)
+            assert metrics['actionsRightAligned'], (theme, metrics)
             assert metrics['statsMargin'] == '16px', (theme, metrics)
             assert metrics['reloadYellow'], (theme, metrics)
             assert not metrics['overlapTop'], (theme, metrics)
