@@ -7557,12 +7557,17 @@ dialog a.button-link:focus-visible {
 }
 .market-results-toolbar .market-search-bar {
   flex: 1 1 260px;
+  flex-wrap: nowrap;
   min-width: 0;
 }
 .market-results-toolbar .market-search-bar > input {
+  flex: 1 1 0;
+  min-width: 0;
+  width: auto;
   min-height: var(--control-height-sm);
 }
 .market-results-toolbar .market-search-bar > button {
+  flex: 0 0 auto;
   min-height: var(--control-height-sm);
   padding: 5px 11px;
   font-size: 13px;

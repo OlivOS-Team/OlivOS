@@ -5205,6 +5205,8 @@ def test_market_filter_groups_scroll_after_ten_items():
     assert 'overscroll-behavior: contain;' in css
     assert '@media (min-width: 901px)' in css
     assert 'window.matchMedia(\'(max-width: 900px)\')' in app
+    assert '.market-results-toolbar .market-search-bar {' in css
+    assert "flex: 1 1 0;" in css and 'flex-wrap: nowrap;' in css
 
 
 def test_frontend_market_stat_card_shows_plugin_and_bundle_counts():
