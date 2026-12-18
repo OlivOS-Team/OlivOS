@@ -1054,16 +1054,21 @@
             <div id="market-workbench" class="market-workbench">
               <section class="panel market-topbar" aria-label="插件市场工具栏" data-i18n-aria-label="market_toolbar">
                 <div class="market-topbar-main">
-                  <div id="market-view-switch" class="segmented-switch market-view-switch" role="tablist"
-                       aria-label="市场视图" data-i18n-aria-label="market_views">
-                    <button id="market-nav-home" type="button" role="tab" aria-selected="true" class="active"
-                            data-market-view="home" data-i18n="market_home">首页</button>
-                    <button id="market-nav-browse" type="button" role="tab" aria-selected="false"
-                            data-market-view="browse" data-i18n="market_all_plugins">插件</button>
-                    <button id="market-nav-bundles" type="button" role="tab" aria-selected="false"
-                            data-market-view="bundles" data-i18n="market_bundles">组合包</button>
-                    <button id="market-nav-about" type="button" role="tab" aria-selected="false"
-                            data-market-view="about" data-i18n="market_about">关于</button>
+                  <div class="market-topbar-nav">
+                    <div id="market-view-switch" class="segmented-switch market-view-switch" role="tablist"
+                         aria-label="市场视图" data-i18n-aria-label="market_views">
+                      <button id="market-nav-home" type="button" role="tab" aria-selected="true" class="active"
+                              data-market-view="home" data-i18n="market_home">首页</button>
+                      <button id="market-nav-browse" type="button" role="tab" aria-selected="false"
+                              data-market-view="browse" data-i18n="market_all_plugins">插件</button>
+                      <button id="market-nav-bundles" type="button" role="tab" aria-selected="false"
+                              data-market-view="bundles" data-i18n="market_bundles">组合包</button>
+                      <button id="market-nav-about" type="button" role="tab" aria-selected="false"
+                              data-market-view="about" data-i18n="market_about">关于</button>
+                    </div>
+                    <a id="market-open-site" class="button-link market-open-site"
+                       href="https://plugin.olivos.run/" target="_blank" rel="noopener noreferrer"
+                       data-i18n="market_open_site">前往插件市场站</a>
                   </div>
                   <div class="market-top-actions">
                     <div id="market-download-mode" class="segmented-switch market-mode-switch" role="group"

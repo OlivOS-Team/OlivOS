@@ -5132,6 +5132,19 @@ console.log(JSON.stringify({
     assert result['oldStagedEval']['actionable'] == 1
 
 
+def test_frontend_market_topbar_links_to_external_site_in_new_page():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    html = (root / 'OlivOS/webUI/static/index.html').read_text(encoding='utf-8')
+    i18n = (root / 'OlivOS/webUI/static/i18n.js').read_text(encoding='utf-8')
+    assert 'id="market-open-site"' in html
+    assert 'href="https://plugin.olivos.run/"' in html
+    assert 'target="_blank"' in html and 'rel="noopener noreferrer"' in html
+    assert 'data-i18n="market_open_site">前往插件市场站</a>' in html
+    assert i18n.count("'market_open_site'") == 2
+
+
 def test_frontend_market_stat_card_shows_plugin_and_bundle_counts():
     result = run_market_frontend(r"""
 const { ctx, getEl } = createHarness();

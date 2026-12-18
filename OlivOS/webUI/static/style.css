@@ -7104,6 +7104,21 @@ dialog a.button-link:focus-visible {
   gap: 10px 14px;
   min-width: 0;
 }
+.market-topbar-nav {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.market-topbar-nav > .market-open-site {
+  margin-left: auto;
+  min-height: var(--control-height-sm);
+  padding: 5px 11px;
+  font-size: 13px;
+  white-space: nowrap;
+}
 .market-view-switch,
 .market-mode-switch {
   flex: 0 1 auto;
