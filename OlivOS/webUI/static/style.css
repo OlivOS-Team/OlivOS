@@ -7633,6 +7633,11 @@ dialog a.button-link:focus-visible {
   padding: 5px 11px;
   font-size: 13px;
 }
+@media (min-width: 901px) {
+  .market-mobile-filter-btn {
+    display: none;
+  }
+}
 .market-plugin-grid,
 .market-featured-grid {
   min-width: 0;

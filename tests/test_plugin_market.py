@@ -5214,6 +5214,9 @@ def test_market_filter_groups_scroll_when_more_than_ten_options():
         '  min-height: var(--control-height-sm);\n'
         '  margin: 0;'
     ) in css
+    mobile_filter_rule = '.market-mobile-filter-btn {\n  display: inline-flex;'
+    desktop_hide_rule = '  .market-mobile-filter-btn {\n    display: none;'
+    assert css.index(mobile_filter_rule) < css.rindex(desktop_hide_rule)
 
 
 def test_mobile_filter_group_scroll_chains_while_desktop_stays_contained():
