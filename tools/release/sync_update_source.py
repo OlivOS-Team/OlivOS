@@ -39,17 +39,6 @@ COS_BUCKET = 'olivos-update-1253866028'
 COS_REGION = 'ap-shanghai'
 DEFAULT_PUBLIC_BASE = 'https://olivos-update-1253866028.cos.ap-shanghai.myqcloud.com'
 
-PLATFORM_KEYS = (
-    'windows-x64-gui',
-    'windows-x64-cli',
-    'windows-arm64-gui',
-    'windows-arm64-cli',
-    'linux-x64-cli',
-    'linux-arm64-cli',
-    'macos-x64-cli',
-    'macos-arm64-cli',
-)
-WINDOWS_KEYS = frozenset(PLATFORM_KEYS[:4])
 WINDOWS_EXECUTABLES = ('OlivOS.exe', 'OlivOS_debug.exe')
 UNIX_EXECUTABLES = ('OlivOS', 'OlivOS.bin')
 
@@ -172,19 +161,9 @@ def parse_manifest(data):
     if type(svn) is not int or svn <= 0:
         raise SyncError('manifest svn 必须是正整数')
     platforms = data.get('platforms')
-    if not isinstance(platforms, dict):
-        raise SyncError('manifest platforms 必须是对象')
-    if set(platforms) != set(PLATFORM_KEYS):
-        missing = sorted(set(PLATFORM_KEYS) - set(platforms))
-        unknown = sorted(set(platforms) - set(PLATFORM_KEYS))
-        details = []
-        if missing:
-            details.append('缺少: ' + ', '.join(missing))
-        if unknown:
-            details.append('未知: ' + ', '.join(unknown))
-        raise SyncError('platforms 平台键不完整（%s）' % '；'.join(details))
-    for key in PLATFORM_KEYS:
-        item = platforms[key]
+    if not isinstance(platforms, dict) or not platforms:
+        raise SyncError('manifest platforms 必须是非空对象')
+    for key, item in platforms.items():
         if not isinstance(item, dict):
             raise SyncError('%s 必须是对象' % key)
         asset = item.get('asset')
@@ -322,7 +301,7 @@ def check_follow_release(manifest, release_tag, release_assets):
 
 
 def expected_executables(key):
-    return WINDOWS_EXECUTABLES if key in WINDOWS_KEYS else UNIX_EXECUTABLES
+    return WINDOWS_EXECUTABLES if key.startswith('windows-') else UNIX_EXECUTABLES
 
 
 def validate_zip(path, key):
@@ -590,8 +569,7 @@ def run(args):
     with tempfile.TemporaryDirectory(prefix='olivos-update-sync-') as temporary:
         temporary = Path(temporary)
         downloaded = []
-        for key in PLATFORM_KEYS:
-            item = manifest['platforms'][key]
+        for key, item in manifest['platforms'].items():
             asset = item['asset']
             path = temporary / asset
             log('download %s (%s) ...' % (asset, key))
@@ -650,7 +628,7 @@ def run(args):
         '',
         '- release: `%s`' % release_tag,
         '- channel: `%s`' % args.channel,
-        '- assets: %d' % len(PLATFORM_KEYS),
+        '- assets: %d' % len(manifest['platforms']),
         '- result: success',
     ])
     return 0

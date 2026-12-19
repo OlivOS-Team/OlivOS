@@ -4,7 +4,7 @@
 
 1. 读取仓库根目录的 `latest.json` / `beta.json`；
 2. 校验 manifest 与同一 tag 的 `OlivOS/core/info/infoAPI.py`；
-3. 从该 tag 的 GitHub Release 下载八个构建产物；
+3. 从该 tag 的 GitHub Release 下载 manifest 中列出的构建产物；
 4. 校验 zip 内容；
 5. 上传到 COS 的 `latest/` 或 `beta/` 前缀；
 6. 输出 manifest 与结果，供开发者手动上传到远端更新源。
@@ -27,7 +27,7 @@
 | `tag` | 必须严格等于 GitHub Release 的 tag |
 | `version` | 必须等于 `OlivOS/core/info/infoAPI.py` 的 `OlivOS_Version`，不带 `-beta.1` 后缀 |
 | `svn` | 必须等于同一文件的 `OlivOS_SVN` |
-| `platforms` | 八个平台/变体条目 |
+| `platforms` | 平台/变体条目（非空对象，键可随支持平台变化） |
 
 规则：
 
@@ -60,7 +60,7 @@
 - 每个 `mirrors` 元素必须是绝对 https URL，basename 等于 `asset`，客户端限制最多 8 条；
 - 版本更新时同时更新代理地址、COS 地址和 GitHub 原地址里的版本号，不使用全局模板或 base。
 
-平台/变体键：
+当前平台/变体键（可随版本调整）：
 
 | 键 | 资产 |
 | --- | --- |
@@ -160,13 +160,13 @@ runner，或给 COS 配置全球加速域名；单纯调大 job timeout 不能�
 
 ### 正式版本
 
-1. 更新 `latest.json`：`tag`、`version`、`svn`、八个平台的 `url` 与 `mirrors`；
-2. 确认八个 `asset`/`url`/`mirrors`；
+1. 更新 `latest.json`：`tag`、`version`、`svn`、各平台的 `url` 与 `mirrors`；
+2. 确认各平台 `asset`/`url`/`mirrors`；
 3. 提交并合并；
 4. 打正式 tag（非 prerelease）；
 5. publish draft release；
 6. `Sync Update Source` 默认显示 skipped（CI 上传已停用）；
-7. 等待服务器每日定时任务完成，确认其日志 `result=success`、COS `latest/` 八个对象更新；
+7. 等待服务器每日定时任务完成，确认其日志 `result=success`、COS `latest/` 对应对象更新；
 8. 上传 `latest.json` 到 `https://api.oliva.icu/olivosver/latest/` 的目录 index（无 `.json` 后缀）；
 9. 检查远端 URL 返回 JSON，`channel`/`tag`/`version`/`svn` 正确。
 
