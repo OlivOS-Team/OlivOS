@@ -42,18 +42,24 @@
 ```json
 "windows-x64-gui": {
     "asset": "OlivOS-Win.zip",
-    "url": "https://olivos-update-1253866028.cos.ap-shanghai.myqcloud.com/latest/OlivOS-Win.zip",
+    "url": "https://gh-proxy.com/https://github.com/OlivOS-Team/OlivOS/releases/download/1.0.8/OlivOS-Win.zip",
     "mirrors": [
+        "https://gh-proxy.org/https://github.com/OlivOS-Team/OlivOS/releases/download/1.0.8/OlivOS-Win.zip",
+        "https://ghproxy.net/https://github.com/OlivOS-Team/OlivOS/releases/download/1.0.8/OlivOS-Win.zip",
+        "https://githubproxy.cc/https://github.com/OlivOS-Team/OlivOS/releases/download/1.0.8/OlivOS-Win.zip",
+        "https://fastgit.cc/https://github.com/OlivOS-Team/OlivOS/releases/download/1.0.8/OlivOS-Win.zip",
+        "https://olivos-update-1253866028.cos.ap-shanghai.myqcloud.com/latest/OlivOS-Win.zip",
         "https://github.com/OlivOS-Team/OlivOS/releases/download/1.0.8/OlivOS-Win.zip"
     ]
 }
 ```
 
 - `asset`：GitHub Release 中的构建产物文件名；
-- `url`：COS 主下载地址；
-- `mirrors`：该平台自己的绝对备用地址数组，顺序即回退顺序；
-- 每个 `mirrors` 元素必须是绝对 https URL，basename 等于 `asset`；
-- 版本更新时同时更新 `mirrors` 里的版本号，不使用全局模板或 base。
+- `url`：主下载地址，使用 `gh-proxy.com` 代理的 GitHub Release 地址；
+- `mirrors`：该平台自己的绝对备用地址数组，顺序即回退顺序，依次为其它 GitHub 代理站、COS 地址、GitHub 原 Release 地址；
+- 每个 `mirrors` 元素必须是绝对 https URL，basename 等于 `asset`，客户端限制最多 8 条；
+- 每个平台必须在 `url` 或 `mirrors` 中保留 COS 发布目标地址，供同步脚本校验；
+- 版本更新时同时更新代理地址、COS 地址和 GitHub 原地址里的版本号，不使用全局模板或 base。
 
 平台/变体键：
 
@@ -155,7 +161,7 @@ runner，或给 COS 配置全球加速域名；单纯调大 job timeout 不能�
 
 ### 正式版本
 
-1. 更新 `latest.json`：`tag`、`version`、`svn`、八个平台的 `mirrors`；
+1. 更新 `latest.json`：`tag`、`version`、`svn`、八个平台的 `url` 与 `mirrors`；
 2. 确认八个 `asset`/`url`/`mirrors`；
 3. 提交并合并；
 4. 打正式 tag（非 prerelease）；
@@ -167,7 +173,7 @@ runner，或给 COS 配置全球加速域名；单纯调大 job timeout 不能�
 
 ### 预发布版本
 
-1. 更新 `beta.json`：`version` 为基础版本，`tag` 为完整预发布 tag，`svn` 与仓库一致，`mirrors` 同步更新；
+1. 更新 `beta.json`：`version` 为基础版本，`tag` 为完整预发布 tag，`svn` 与仓库一致，`url` 与 `mirrors` 同步更新；
 2. 确认 `tag.startswith(version)`；
 3. 打 prerelease tag 并 publish；
 4. CI 默认显示 skipped；由服务器定时任务写 COS `beta/`；

@@ -58,9 +58,48 @@ def test_repository_manifests_are_valid(name):
     for key in sync_update_source.PLATFORM_KEYS:
         item = manifest['platforms'][key]
         assert item['mirrors']
+        assert len(item['mirrors']) <= 8
         assert item['url'].endswith('/' + item['asset'])
         for mirror in item['mirrors']:
             assert mirror.endswith('/' + item['asset'])
+
+
+@pytest.mark.parametrize('name', ['latest.json', 'beta.json'])
+def test_repository_manifests_use_proxy_primary_with_cos_and_github_fallbacks(name):
+    manifest = sync_update_source.load_manifest(ROOT / name)
+    channel = manifest['channel']
+    tag = manifest['tag']
+    proxy_prefixes = [
+        'https://gh-proxy.org/',
+        'https://ghproxy.net/',
+        'https://githubproxy.cc/',
+        'https://fastgit.cc/',
+    ]
+    for item in manifest['platforms'].values():
+        asset = item['asset']
+        github = 'https://github.com/OlivOS-Team/OlivOS/releases/download/%s/%s' % (tag, asset)
+        cos = sync_update_source.DEFAULT_PUBLIC_BASE + '/' + channel + '/' + asset
+        assert item['url'] == 'https://gh-proxy.com/' + github
+        assert item['mirrors'] == [prefix + github for prefix in proxy_prefixes] + [cos, github]
+
+
+def test_publish_address_may_be_a_mirror():
+    manifest = sync_update_source.load_manifest(ROOT / 'latest.json')
+    publisher = SimpleNamespace(
+        public_url=lambda name: (
+            sync_update_source.DEFAULT_PUBLIC_BASE + '/latest/' + name
+        )
+    )
+    sync_update_source.check_publish_addresses(manifest, publisher)
+
+
+def test_missing_publish_address_is_rejected():
+    manifest = sync_update_source.load_manifest(ROOT / 'latest.json')
+    item = manifest['platforms']['windows-x64-gui']
+    item['mirrors'] = [mirror for mirror in item['mirrors'] if 'myqcloud.com' not in mirror]
+    publisher = SimpleNamespace(public_url=lambda name: 'https://cos.example.test/latest/' + name)
+    with pytest.raises(sync_update_source.SyncError, match='发布目标地址'):
+        sync_update_source.check_publish_addresses(manifest, publisher)
 
 
 def test_missing_platform_key_is_rejected():
