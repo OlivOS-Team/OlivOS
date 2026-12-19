@@ -16311,11 +16311,29 @@ function initOverlayScrollbars() {
   const entries = new Map();
   const hideDelay = 900;
 
+  // 显式启用原生滚动条（scrollbar-width 不为 none）的元素会常驻原生条，悬浮层自动让位，
+  // 避免同一容器同时出现原生与悬浮两根滚动条。
+  function hasNativeScrollbar(target, style, axis) {
+    const width = style.scrollbarWidth;
+    if (width === 'none') return false;
+    if (width === 'thin' || width === 'auto') return true;
+    // 不支持 scrollbar-width 的浏览器：按盒模型差值判断原生滚动条是否占用空间。
+    const border = axis === 'y'
+      ? (parseFloat(style.borderLeftWidth) || 0) + (parseFloat(style.borderRightWidth) || 0)
+      : (parseFloat(style.borderTopWidth) || 0) + (parseFloat(style.borderBottomWidth) || 0);
+    const gutter = (axis === 'y'
+      ? target.offsetWidth - target.clientWidth
+      : target.offsetHeight - target.clientHeight) - border;
+    return gutter > 0.5;
+  }
+
   function dimensions(target) {
     const style = getComputedStyle(target);
-    const y = /(auto|scroll|overlay)/.test(style.overflowY) &&
+    const y = !hasNativeScrollbar(target, style, 'y') &&
+      /(auto|scroll|overlay)/.test(style.overflowY) &&
       target.scrollHeight > target.clientHeight + 1;
-    const x = /(auto|scroll|overlay)/.test(style.overflowX) &&
+    const x = !hasNativeScrollbar(target, style, 'x') &&
+      /(auto|scroll|overlay)/.test(style.overflowX) &&
       target.scrollWidth > target.clientWidth + 1;
     return { x, y };
   }
@@ -16395,7 +16413,11 @@ function initOverlayScrollbars() {
       (sidebarIsMobile() ? !state.sidebarOpen : state.sidebarCollapsed)
     )) return;
     const dims = dimensions(target);
-    if (!dims.x && !dims.y) return;
+    if (!dims.x && !dims.y) {
+      const existing = entries.get(target);
+      if (existing) hideThumbs(existing);
+      return;
+    }
     let entry = entries.get(target);
     if (!entry) {
       entry = { target };

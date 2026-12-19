@@ -852,6 +852,113 @@ def test_market_desktop_hides_mobile_filter_button(browser, monkeypatch):
 
 
 @pytest.mark.browser
+def test_native_scrollbar_containers_skip_overlay_scrollbar(browser, monkeypatch):
+    from test_plugin_market import NAMESPACE, OFFICIAL_URL, FakeResponse, entry_raw, index_raw, install_fake_network
+
+    configure_backend_market(browser.host)
+    tags = [f'tag-{index}' for index in range(12)]
+    install_fake_network(monkeypatch, {
+        OFFICIAL_URL: FakeResponse(200, index_raw([entry_raw(NAMESPACE, tags=tags)])),
+    })
+    driver = browser.driver
+    set_viewport(browser, 1440, 900)
+    browser.click('[data-page="plugins"]')
+    browser.click('#plugin-tab-market')
+    browser.wait.until(lambda _: driver.find_elements(
+        'css selector', '#market-featured-grid .market-card-title-btn'))
+    browser.click('#market-nav-browse')
+    browser.wait.until(lambda _: driver.find_elements(
+        'css selector', '#market-browse-layout .market-plugin-card'))
+    driver.execute_script('''
+        window.__nativeListScrollSeen = false;
+        const list = document.querySelector('#market-filter-groups .market-filter-list.is-scrollable');
+        const scroller = document.getElementById('page-scroll');
+        list.addEventListener('scroll', () => { window.__nativeListScrollSeen = true; }, { once: true });
+        scroller.scrollTop = list.getBoundingClientRect().top + scroller.scrollTop - 180;
+        list.scrollTop = 80;
+    ''')
+    browser.wait.until(lambda _: driver.execute_script('return window.__nativeListScrollSeen === true'))
+    browser.wait.until(lambda _: driver.execute_script(
+        "return Boolean(document.querySelector("
+        "'#overlay-scrollbars .overlay-scrollbar[data-axis=\"y\"][data-visible=\"true\"]'))"))
+    market = driver.execute_script('''
+        const list = document.querySelector('#market-filter-groups .market-filter-list.is-scrollable');
+        const rect = list.getBoundingClientRect();
+        const thumbs = [...document.querySelectorAll('#overlay-scrollbars .overlay-scrollbar')]
+          .filter((node) => !node.hidden && node.dataset.visible === 'true')
+          .map((node) => {
+            const r = node.getBoundingClientRect();
+            return { axis: node.dataset.axis, left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+          });
+        return {
+          scrollbarWidth: getComputedStyle(list).scrollbarWidth,
+          scrolled: list.scrollTop > 0,
+          overlapped: thumbs.some((thumb) => thumb.axis === 'y'
+            && thumb.right > rect.left && thumb.left < rect.right
+            && thumb.bottom > rect.top && thumb.top < rect.bottom),
+          pageThumbVisible: thumbs.some((thumb) => thumb.axis === 'y'),
+        };
+    ''')
+    assert market['scrollbarWidth'] == 'thin', market
+    assert market['scrolled'], market
+    assert not market['overlapped'], market
+    assert market['pageThumbVisible'], market
+    driver.execute_script('''
+        window.__scrollModeProbeSeen = 0;
+        const host = document.createElement('div');
+        host.id = 'scrollbar-mode-probes';
+        host.style.cssText = 'position:fixed;left:24px;top:120px;display:flex;gap:16px;';
+        for (const [id, width] of [['native-scroll-probe', 'thin'], ['overlay-scroll-probe', 'none']]) {
+          const box = document.createElement('div');
+          box.id = id;
+          box.style.cssText = 'width:120px;height:72px;overflow-y:auto;background:#222;color:#fff;'
+            + `scrollbar-width:${width};`;
+          const content = document.createElement('div');
+          content.style.height = '400px';
+          content.textContent = 'scroll';
+          box.append(content);
+          host.append(box);
+        }
+        document.body.append(host);
+        const native = document.getElementById('native-scroll-probe');
+        const overlay = document.getElementById('overlay-scroll-probe');
+        native.addEventListener('scroll', () => { window.__scrollModeProbeSeen += 1; }, { once: true });
+        overlay.addEventListener('scroll', () => { window.__scrollModeProbeSeen += 1; }, { once: true });
+        native.scrollTop = 50;
+        overlay.scrollTop = 50;
+    ''')
+    try:
+        browser.wait.until(lambda _: driver.execute_script('return window.__scrollModeProbeSeen === 2'))
+        probe = driver.execute_script('''
+            const thumbOverlaps = (element) => {
+              const rect = element.getBoundingClientRect();
+              return [...document.querySelectorAll('#overlay-scrollbars .overlay-scrollbar')]
+                .filter((node) => !node.hidden && node.dataset.visible === 'true')
+                .some((node) => {
+                  const r = node.getBoundingClientRect();
+                  return node.dataset.axis === 'y'
+                    && r.right > rect.left && r.left < rect.right
+                    && r.bottom > rect.top && r.top < rect.bottom;
+                });
+            };
+            const native = document.getElementById('native-scroll-probe');
+            const overlay = document.getElementById('overlay-scroll-probe');
+            return {
+              nativeWidth: getComputedStyle(native).scrollbarWidth,
+              overlayWidth: getComputedStyle(overlay).scrollbarWidth,
+              nativeOverlapped: thumbOverlaps(native),
+              overlayCovered: thumbOverlaps(overlay),
+            };
+        ''')
+        assert probe['nativeWidth'] == 'thin', probe
+        assert probe['overlayWidth'] == 'none', probe
+        assert not probe['nativeOverlapped'], probe
+        assert probe['overlayCovered'], probe
+    finally:
+        driver.execute_script("document.getElementById('scrollbar-mode-probes')?.remove()")
+
+
+@pytest.mark.browser
 def test_market_mobile_results_search_keeps_button_inline(browser, monkeypatch):
     from test_plugin_market import OFFICIAL_URL, FakeResponse, entry_raw, index_raw, install_fake_network
 
