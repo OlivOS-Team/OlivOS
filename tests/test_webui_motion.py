@@ -203,6 +203,34 @@ console.log(JSON.stringify({
     }
 
 
+def test_repeated_motion_updates_keep_class_cleanup_timers():
+    result = run_frontend_scenario(
+        _MOTION_CLOCK_JS
+        + r"""
+const h = createHarness();
+const clock = installMotionClock(h, { scale: '1' });
+const node = h.doc.createElement('div');
+node.hidden = true;
+h.ctx.showWithMotion(node, { durationMs: 200 });
+h.ctx.showWithMotion(node, { durationMs: 200 });
+clock.advance(300);
+const enterCleared = !node.classList.contains('is-entering');
+const badge = h.doc.createElement('span');
+badge.hidden = true;
+h.ctx.updateAnimatedBadge(badge, '1', true);
+h.ctx.updateAnimatedBadge(badge, '1', true);
+clock.advance(300);
+const popCleared = !badge.classList.contains('is-pop-in');
+h.ctx.updateAnimatedBadge(badge, '2', true);
+h.ctx.updateAnimatedBadge(badge, '2', true);
+clock.advance(300);
+const bumpCleared = !badge.classList.contains('is-bumping');
+console.log(JSON.stringify({ enterCleared, popCleared, bumpCleared }));
+"""
+    )
+    assert result == {'enterCleared': True, 'popCleared': True, 'bumpCleared': True}
+
+
 def test_clear_notifications_ignores_mid_clear_rerender_and_keeps_newer_item():
     result = run_frontend_scenario(
         _MOTION_CLOCK_JS

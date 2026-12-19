@@ -136,23 +136,23 @@ function showWithMotion(node, { enterClass = 'is-entering', closingClass = 'is-c
   if (!node) return;
   const wasHidden = node.hidden;
   const wasClosing = node.classList.contains(closingClass);
+  // 已显示且不在退场时保留现有入场清理定时器，避免重复调用把 enterClass 永久留下。
+  if (!wasHidden && !wasClosing) return;
   cancelMotion(node);
   node.classList.remove(closingClass);
   node.hidden = false;
-  if (wasHidden || wasClosing) {
-    const ms = motionMs(durationMs);
-    if (ms > 0) {
+  const ms = motionMs(durationMs);
+  if (ms > 0) {
+    node.classList.remove(enterClass);
+    void node.offsetWidth;
+    node.classList.add(enterClass);
+    const timer = window.setTimeout(() => {
       node.classList.remove(enterClass);
-      void node.offsetWidth;
-      node.classList.add(enterClass);
-      const timer = window.setTimeout(() => {
-        node.classList.remove(enterClass);
-        if (motionTimers.get(node) === timer) motionTimers.delete(node);
-      }, ms + 32);
-      motionTimers.set(node, timer);
-    } else {
-      node.classList.remove(enterClass);
-    }
+      if (motionTimers.get(node) === timer) motionTimers.delete(node);
+    }, ms + 32);
+    motionTimers.set(node, timer);
+  } else {
+    node.classList.remove(enterClass);
   }
 }
 
@@ -272,13 +272,16 @@ function updateAnimatedBadge(badge, text, visible, { immediate = false } = {}) {
     motionTimers.set(badge, timer);
     return;
   }
+  if (!wasHidden && !wasClosing && previousText === text) return;
   cancelMotion(badge);
   badge.classList.remove('is-pop-out');
   badge.textContent = text;
   badge.hidden = false;
   if (wasHidden || wasClosing) {
+    badge.classList.remove('is-bumping');
     restartMotionClass(badge, 'is-pop-in', 220);
-  } else if (previousText !== text) {
+  } else {
+    badge.classList.remove('is-pop-in');
     restartMotionClass(badge, 'is-bumping', 200);
   }
 }
