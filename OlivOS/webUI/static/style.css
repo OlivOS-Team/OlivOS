@@ -6085,7 +6085,8 @@ dialog a.button-link:focus-visible {
 }
 @media (prefers-reduced-motion: reduce) {
   :root {
-    --motion-scale: 0;
+    /* 主题令牌以 :root[data-theme-id] 注入且特异性更高，必须 !important 才能确保减少动效优先。 */
+    --motion-scale: 0 !important;
   }
   button,
   .button-link,
