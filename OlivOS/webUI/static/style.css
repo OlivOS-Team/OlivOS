@@ -3985,7 +3985,7 @@ html:has(#shell:not([hidden]) #accounts:not([hidden])) {
   gap: 10px;
   min-width: 96px;
   min-height: var(--control-height);
-  padding: 0 16px;
+  padding: 7px 16px;
   border: 1px var(--border-style) var(--control-border);
   border-radius: var(--control-radius);
   background: var(--control-bg);

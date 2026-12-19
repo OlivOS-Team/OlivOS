@@ -4144,6 +4144,15 @@ function loadAccountNicknames() {
   return api('/api/accounts/nicknames', { method: 'POST' });
 }
 
+function formatAccountEndpoint(server) {
+  const rawHost = String(server?.host ?? '').trim();
+  const host = rawHost.toUpperCase() === 'NONEED' ? '' : rawHost;
+  const port = String(server?.port ?? '').trim();
+  if (host && port) return `${host}:${port}`;
+  if (host) return host;
+  return !rawHost && port ? `:${port}` : '';
+}
+
 function accountListFiltering() {
   return Boolean(state.accountSearch || state.accountCategory);
 }
@@ -4483,9 +4492,7 @@ function renderAccounts() {
     const regions = element('div', null, { class: 'card-regions' });
     const typeNodes = [rawElement('span', typeLabel)];
     if (account.debug) typeNodes.push(element('span', 'debug', { class: 'account-inline-tag' }));
-    const host = String(account.server?.host ?? '').trim();
-    const port = String(account.server?.port ?? '').trim();
-    const endpoint = host && port ? `${host}:${port}` : host ? host : port ? `:${port}` : '';
+    const endpoint = formatAccountEndpoint(account.server);
     const connNodes = [rawElement('span', account.server?.type || '—')];
     if (account.server?.auto) connNodes.push(element('span', 'auto_config', { class: 'account-inline-tag' }));
     if (endpoint) connNodes.push(rawElement('span', endpoint, { class: 'region-sub mono' }));

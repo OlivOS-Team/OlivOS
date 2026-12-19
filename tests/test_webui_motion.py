@@ -499,7 +499,7 @@ def test_style_css_account_select_all_and_check_update_idle_contracts():
     select_all = re.search(r'\.account-select-all-control\s*\{([^}]*)\}', css)
     assert select_all is not None
     assert 'min-width: 96px' in select_all.group(1)
-    assert 'padding: 0 16px' in select_all.group(1)
+    assert 'padding: 7px 16px' in select_all.group(1)
     check_before = re.search(r'#check-update::before\s*\{([^}]*)\}', css)
     assert check_before is not None
     assert 'border: 0 solid transparent' in check_before.group(1)
@@ -745,3 +745,24 @@ def test_filter_controls_omit_redundant_labels_and_right_align_search_on_mobile(
     assert '.account-filters > #account-search-toggle' in css
     assert '.opk-filter-controls > #plugin-files-search-toggle' in css
     assert 'margin-inline-start: auto;' in css
+
+
+@pytest.mark.parametrize(
+    ('host', 'port', 'expected_endpoint'),
+    [
+        ('NONEED', 0, ''),
+        ('noneed', '0', ''),
+        ('NONEED', 9873, ''),
+        ('http://127.0.0.1', 9873, 'http://127.0.0.1:9873'),
+        ('', 9873, ':9873'),
+    ],
+)
+def test_account_card_hides_noneed_connection_endpoint(host, port, expected_endpoint):
+    payload = json.dumps({'host': host, 'port': port})
+    result = run_frontend_scenario(
+        f"""
+const h = createHarness();
+console.log(JSON.stringify({{ endpoint: h.ctx.formatAccountEndpoint({payload}) }}));
+"""
+    )
+    assert result['endpoint'] == expected_endpoint
