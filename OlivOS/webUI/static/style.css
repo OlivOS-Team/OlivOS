@@ -5267,7 +5267,7 @@ body.account-dragging-active {
 #log-level-filter [data-log-level='all'][data-partial='true'] {
   background: var(--hover);
   color: var(--text);
-  box-shadow: inset 0 -2px 0 var(--line);
+  box-shadow: none;
 }
 .output-toggle button {
   display: inline-flex;

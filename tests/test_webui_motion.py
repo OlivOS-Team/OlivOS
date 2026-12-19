@@ -722,3 +722,14 @@ def test_style_css_opk_toolbar_mobile_and_log_enter_contracts():
     assert log_kf is not None and 'translateY(10px)' in log_kf.group(1)
     log_enter = re.search(r':is\(\.log-line,\s*\.log-card\)\.is-entering\s*\{([^}]*)\}', css)
     assert log_enter is not None and 'both' in log_enter.group(1)
+
+
+def test_style_css_log_level_partial_has_no_gray_bar():
+    css = _strip_css_comments(STYLE_CSS.read_text(encoding='utf-8'))
+    partial = re.search(
+        r"#log-level-filter\s+\[data-log-level='all'\]\[data-partial='true'\]\s*\{([^}]*)\}",
+        css,
+    )
+    assert partial is not None
+    assert 'box-shadow: none' in partial.group(1)
+    assert 'var(--line)' not in partial.group(1)
