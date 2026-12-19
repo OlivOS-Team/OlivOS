@@ -833,7 +833,7 @@
                     aria-controls="account-search" data-i18n="search_accounts">搜索账号</button>
             <input id="account-search" type="search" aria-label="搜索账号" data-i18n-aria-label="search_accounts"
                    placeholder="ID / AppID、昵称或分类" data-i18n-placeholder="id_appid_nickname_or_category" hidden />
-            <label><span data-i18n="category">分类</span> <select id="account-category"><option value="" data-i18n="all_categories">全部分类</option></select></label>
+            <select id="account-category" aria-label="分类" data-i18n-aria-label="category"><option value="" data-i18n="all_categories">全部分类</option></select>
             <span id="account-filter-note" class="muted" hidden data-i18n="order_cannot_be_changed_while_filtering">筛选时不能调整顺序</span>
           </div>
           <div id="account-rows" class="account-grid" role="list"></div>
@@ -1047,8 +1047,7 @@
                          placeholder="插件名、文件名、路径或命名空间"
                          data-i18n-placeholder="plugin_name_filename_path_or_namespace" hidden />
                   <div class="opk-filter-field">
-                    <label for="plugin-files-filter" data-i18n="directory">目录</label>
-                    <select id="plugin-files-filter"></select>
+                    <select id="plugin-files-filter" aria-label="目录" data-i18n-aria-label="directory"></select>
                   </div>
                 </div>
                 <div class="opk-toolbar-actions">

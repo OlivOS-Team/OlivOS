@@ -7018,6 +7018,31 @@ dialog a.button-link:focus-visible {
     left: 0;
     width: 100%;
   }
+  .account-filters > #account-search-toggle,
+  .opk-filter-controls > #plugin-files-search-toggle {
+    margin-inline-start: auto;
+  }
+  .account-filters > input {
+    flex: 1 1 100%;
+    width: 100%;
+    transform-origin: top center;
+  }
+  .account-filters > input.is-entering {
+    animation-name: ui-search-in-y;
+  }
+  .account-filters > input.is-closing {
+    animation-name: ui-search-out-y;
+  }
+  .account-filters > .select-shell {
+    flex: 1 1 100%;
+    width: 100%;
+    min-width: 0;
+  }
+  .account-filters > .select-shell > select,
+  #account-category {
+    width: 100%;
+    max-width: 100%;
+  }
   .opk-toolbar {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -7316,28 +7341,6 @@ dialog a.button-link:focus-visible {
   }
   .toolbar {
     gap: 8px;
-  }
-  .account-filters > input {
-    width: 100%;
-    transform-origin: top center;
-  }
-  .account-filters > input.is-entering {
-    animation-name: ui-search-in-y;
-  }
-  .account-filters > input.is-closing {
-    animation-name: ui-search-out-y;
-  }
-  .account-filters > label:not(.check) {
-    flex: 1 1 180px;
-    min-width: 0;
-  }
-  .account-filters .select-shell {
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-  #account-category {
-    width: 100%;
-    max-width: 100%;
   }
   .floating-dirty-bar {
     flex: 1 1 100%;

@@ -733,3 +733,15 @@ def test_style_css_log_level_partial_has_no_gray_bar():
     assert partial is not None
     assert 'box-shadow: none' in partial.group(1)
     assert 'var(--line)' not in partial.group(1)
+
+
+def test_filter_controls_omit_redundant_labels_and_right_align_search_on_mobile():
+    html = (WEBUI_STATIC / 'index.html').read_text(encoding='utf-8')
+    assert '<label for="plugin-files-filter"' not in html
+    assert '<select id="plugin-files-filter" aria-label="目录" data-i18n-aria-label="directory">' in html
+    assert '<span data-i18n="category">分类</span>' not in html
+    assert '<select id="account-category" aria-label="分类" data-i18n-aria-label="category">' in html
+    css = _strip_css_comments(STYLE_CSS.read_text(encoding='utf-8'))
+    assert '.account-filters > #account-search-toggle' in css
+    assert '.opk-filter-controls > #plugin-files-search-toggle' in css
+    assert 'margin-inline-start: auto;' in css
