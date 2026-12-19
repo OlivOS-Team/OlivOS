@@ -500,6 +500,8 @@ def test_style_css_account_select_all_and_check_update_idle_contracts():
     assert select_all is not None
     assert 'min-width: 96px' in select_all.group(1)
     assert 'padding: 7px 16px' in select_all.group(1)
+    assert 'line-height: 1.6' in select_all.group(1)
+    assert 'padding-block: 7px;' in css
     check_before = re.search(r'#check-update::before\s*\{([^}]*)\}', css)
     assert check_before is not None
     assert 'border: 0 solid transparent' in check_before.group(1)
@@ -745,6 +747,21 @@ def test_filter_controls_omit_redundant_labels_and_right_align_search_on_mobile(
     assert '.account-filters > #account-search-toggle' in css
     assert '.opk-filter-controls > #plugin-files-search-toggle' in css
     assert 'margin-inline-start: auto;' in css
+
+
+def test_account_mobile_toolbar_and_filter_spacing_contracts():
+    css = _strip_css_comments(STYLE_CSS.read_text(encoding='utf-8'))
+    dirty_empty = re.search(r'#accounts-dirty:empty\s*\{([^}]*)\}', css)
+    assert dirty_empty is not None
+    assert 'display: none' in dirty_empty.group(1)
+    mobile_block = css.split('@media (max-width: 800px), (orientation: portrait)', 1)[1]
+    mobile_toolbar = re.search(r'\.account-toolbar\s*\{([^}]*)\}', mobile_block)
+    mobile_filters = re.search(r'\.account-filters\s*\{([^}]*)\}', mobile_block)
+    assert mobile_toolbar is not None
+    assert 'gap: 8px' in mobile_toolbar.group(1)
+    assert 'margin-bottom: 8px' in mobile_toolbar.group(1)
+    assert mobile_filters is not None
+    assert 'gap: 8px' in mobile_filters.group(1)
 
 
 @pytest.mark.parametrize(

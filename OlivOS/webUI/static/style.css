@@ -3913,6 +3913,9 @@ body.performance-nav-open .performance-nav-toggle svg {
   gap: 12px;
   min-width: 0;
 }
+#accounts-dirty:empty {
+  display: none;
+}
 .account-split {
   position: relative;
   display: inline-flex;
@@ -3990,6 +3993,7 @@ html:has(#shell:not([hidden]) #accounts:not([hidden])) {
   border-radius: var(--control-radius);
   background: var(--control-bg);
   color: var(--control-text);
+  line-height: 1.6;
   white-space: nowrap;
   transition:
     background-color calc(120ms * var(--motion-scale)) ease,
@@ -4008,6 +4012,10 @@ html:has(#shell:not([hidden]) #accounts:not([hidden])) {
 }
 .account-filters .select-shell {
   min-width: 0;
+}
+.account-filters .select-shell > select,
+.opk-filter-field .select-shell > select {
+  padding-block: 7px;
 }
 #account-category {
   max-width: min(52vw, 19rem);
@@ -6973,6 +6981,13 @@ dialog a.button-link:focus-visible {
     content: '';
     position: absolute;
     inset: -11px;
+  }
+  .account-toolbar {
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .account-filters {
+    gap: 8px;
   }
   .account-toolbar-actions {
     display: grid;
