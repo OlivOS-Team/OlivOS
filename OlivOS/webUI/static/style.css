@@ -4962,7 +4962,7 @@ body.account-dragging-active {
 }
 #plugins.is-file-dragover {
   outline: 2px dashed var(--accent);
-  outline-offset: -2px;
+  outline-offset: 4px;
   border-radius: var(--control-radius);
 }
 .opk-drop {

@@ -949,6 +949,19 @@ console.log(JSON.stringify({
     }
 
 
+def test_plugin_page_drag_outline_is_drawn_outside_tab_strip():
+    css = _strip_css_comments(STYLE_CSS.read_text(encoding='utf-8'))
+    rule = re.search(r'#plugins\.is-file-dragover\s*\{([^}]*)\}', css)
+    assert rule is not None
+    body = rule.group(1)
+    assert 'outline: 2px dashed var(--accent);' in body
+    offset = re.search(r'outline-offset:\s*([^;]+);', body)
+    assert offset is not None and not offset.group(1).strip().startswith('-')
+    html = (WEBUI_STATIC / 'index.html').read_text(encoding='utf-8')
+    plugins = html.split('<section id="plugins"', 1)[1].split('id="plugin-pane-loaded"', 1)[0]
+    assert '<div class="plugin-tabs"' in plugins
+
+
 def test_upload_plugin_lives_in_manage_tab_with_mobile_layout_contracts():
     html = (WEBUI_STATIC / 'index.html').read_text(encoding='utf-8')
     loaded_pane = html.split('id="plugin-pane-loaded"', 1)[1].split('id="plugin-pane-files"', 1)[0]
