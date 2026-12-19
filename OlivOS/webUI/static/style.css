@@ -4768,7 +4768,7 @@ body.account-dragging-active {
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  margin-top: auto;
+  margin-top: 0;
 }
 .opk-file-card-actions > :is(button, .button-link) {
   min-width: 0;
@@ -4781,19 +4781,50 @@ body.account-dragging-active {
   padding-top: 12px;
   border-top: 1px var(--border-style) var(--line);
 }
-.opk-source {
-  margin: 0 0 8px;
-  padding: 8px;
+.opk-sources {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.opk-sources-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
   color: var(--muted);
-  background: var(--bg);
+  font-size: 12px;
+}
+.opk-sources-head strong {
+  color: var(--text);
+  font-size: 13px;
+}
+.opk-sources-hint {
+  margin: 0;
+}
+.opk-source-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
+  gap: 6px;
+  min-width: 0;
+}
+.opk-source {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  margin: 0;
+  padding: 6px 10px;
+  border: 1px var(--border-style) var(--line);
   border-radius: var(--control-radius);
-  overflow-wrap: anywhere;
+  background: var(--bg);
+  color: var(--muted);
 }
 .opk-source code {
+  min-width: 0;
+  overflow: hidden;
   font-family: var(--font-mono);
-}
-.opk-source:last-child {
-  margin-bottom: 0;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .opk-file-path {
   display: block;

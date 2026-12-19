@@ -7156,13 +7156,23 @@ function renderOpkFiles() {
   const terms = opkSearchTerms();
   const sources = $('plugin-files-sources');
   sources.replaceChildren();
-  for (const source of inventory?.source_plugins || []) {
-    if (draft.filter !== '*' && source.parent_dir !== draft.filter) continue;
-    if (!opkMatchesTerms([source.path, source.name, source.namespace], terms)) continue;
-    const entry = element('div', null, { class: 'opk-source' });
-    entry.append(element('span', 'source_plugin', { class: 'opk-badge muted' }), ' ',
-      rawElement('code', source.path), ' ', t('cannot_be_uploaded_here_or_deleted_through_webui'));
-    sources.append(entry);
+  const sourceList = (inventory?.source_plugins || []).filter((source) => (
+    (draft.filter === '*' || source.parent_dir === draft.filter) &&
+    opkMatchesTerms([source.path, source.name, source.namespace], terms)
+  ));
+  if (sourceList.length) {
+    const head = element('div', null, { class: 'opk-sources-head' });
+    head.append(
+      rawElement('strong', `${t('source_plugin')} (${sourceList.length})`),
+      element('span', t('cannot_be_uploaded_here_or_deleted_through_webui'), { class: 'opk-sources-hint' }),
+    );
+    const list = element('div', null, { class: 'opk-source-list' });
+    for (const source of sourceList) {
+      const entry = element('div', null, { class: 'opk-source', title: source.path });
+      entry.append(rawElement('code', source.path));
+      list.append(entry);
+    }
+    sources.append(head, list);
   }
   sources.hidden = !sources.childElementCount;
   const rows = $('plugin-file-rows');

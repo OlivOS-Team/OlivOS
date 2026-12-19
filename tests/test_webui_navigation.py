@@ -12913,10 +12913,12 @@ def test_plugin_file_card_delete_button_is_bottom_right_and_plugin_sized(browser
     metrics = driver.execute_script('''
         const card = document.querySelector('#plugin-file-rows .opk-file-card');
         const actions = card.querySelector('.opk-file-card-actions');
+        const status = card.querySelector('.opk-file-status');
         const button = actions.querySelector('button');
         const reference = document.querySelector('#plugin-rows .plugin-card .actions button');
         const cr = card.getBoundingClientRect();
         const ar = actions.getBoundingClientRect();
+        const sr = status.getBoundingClientRect();
         const br = button.getBoundingClientRect();
         const bs = getComputedStyle(button);
         const rs = getComputedStyle(reference);
@@ -12927,6 +12929,7 @@ def test_plugin_file_card_delete_button_is_bottom_right_and_plugin_sized(browser
           rightAligned: Math.abs(br.right - ar.right) <= 1,
           bottomAnchored: ar.bottom <= cr.bottom && cr.bottom - ar.bottom <= 16,
           inLowerRight: br.left >= cr.left + cr.width / 2 && br.top >= cr.top + cr.height / 2,
+          compactGap: ar.top - sr.bottom,
           sameSize: props.every((prop) => bs[prop] === rs[prop]),
           buttonHeight: br.height,
           referenceMinHeight: rs.minHeight,
@@ -12935,6 +12938,7 @@ def test_plugin_file_card_delete_button_is_bottom_right_and_plugin_sized(browser
     assert metrics['justify'] in ('flex-end', 'flow-end'), metrics
     assert metrics['rightAligned'] and metrics['bottomAnchored'], metrics
     assert metrics['inLowerRight'], metrics
+    assert metrics['compactGap'] <= 12, metrics
     assert metrics['sameSize'], metrics
 
 
@@ -13048,6 +13052,28 @@ def test_plugin_files_renders_operable_opks_above_source_plugins(browser, width,
         'sourcesHidden': False,
         'noTopDividerWhenTableHidden': True,
     }, source_only_metrics
+    source_layout = driver.execute_script('''
+        const container = document.getElementById('plugin-files-sources');
+        const head = container.querySelector('.opk-sources-head');
+        const list = container.querySelector('.opk-source-list');
+        const entries = [...container.querySelectorAll('.opk-source')];
+        const code = entries[0]?.querySelector('code');
+        return {
+          headText: head ? head.textContent : '',
+          repeatedHintCount: entries.filter((entry) =>
+            entry.textContent.includes('不可上传')).length,
+          grid: list ? getComputedStyle(list).display : '',
+          entryCount: entries.length,
+          pathsTitleMatch: entries.every((entry) =>
+            entry.title && entry.querySelector('code')?.textContent === entry.title),
+          codeClipped: code ? getComputedStyle(code).overflow === 'hidden' : false,
+        };
+    ''')
+    assert '源码插件' in source_layout['headText'], source_layout
+    assert '不可上传' in source_layout['headText'], source_layout
+    assert source_layout['repeatedHintCount'] == 0, source_layout
+    assert source_layout['grid'] == 'grid' and source_layout['entryCount'] >= 1, source_layout
+    assert source_layout['pathsTitleMatch'] and source_layout['codeClipped'], source_layout
 
 
 @pytest.mark.browser
