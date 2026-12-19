@@ -989,6 +989,16 @@ def test_upload_plugin_lives_in_manage_tab_with_mobile_layout_contracts():
     assert 'border: 0' in mgmt.group(1)
     assert 'padding: 0' in mgmt.group(1)
     assert 'background: transparent' in mgmt.group(1)
+    callout = re.search(r'(?<![\w-])\.opk-callout\s*\{([^}]*)\}', css)
+    assert callout is not None
+    assert 'padding: 14px 16px' in callout.group(1)
+    assert 'border: 1px var(--border-style) var(--line)' in callout.group(1)
+    assert 'border-radius: var(--control-radius)' in callout.group(1)
+    warning = re.search(
+        r'#page-scroll \.opk-callout:is\(\.reload-callout, \.opk-pending, \.market-reload-callout\)'
+        r'\s*\{([^}]*)\}', css)
+    assert warning is not None
+    assert 'border-inline-start: 4px solid var(--toast-warning)' in warning.group(1)
     for theme_css in (REPO_ROOT / 'OlivOS/webUI/themes').glob('*/theme.css'):
         assert '.opk-management' not in theme_css.read_text(encoding='utf-8'), theme_css
     assert '#plugins.is-file-dragover' in css

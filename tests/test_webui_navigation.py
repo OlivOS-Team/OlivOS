@@ -5253,6 +5253,54 @@ def test_segmented_controls_share_sliding_indicator_across_themes(browser):
 
 
 @pytest.mark.browser
+def test_reload_plugin_callout_layout_on_desktop_and_mobile(browser):
+    driver = browser.driver
+    browser.open_sidebar()
+    browser.click('[data-page="plugins"]')
+    browser.wait.until(lambda _: driver.execute_script("return state.page === 'plugins'"))
+    driver.execute_script("""
+        state.opk.inventory = { reload_required: true };
+        renderMarketAlertBanner();
+        document.getElementById('plugin-files-pending').hidden = false;
+    """)
+    for width, height, mobile in ((1024, 900, False), (390, 844, True)):
+        set_viewport(browser, width, height, mobile_device=mobile)
+        for tab, pane, selector in (
+            ('market', 'plugin-pane-market', '#market-alert-banner'),
+            ('files', 'plugin-pane-files', '#plugin-files-pending'),
+        ):
+            driver.execute_script("applyPluginTabUi(arguments[0])", tab)
+            metrics = driver.execute_script("""
+                const pane = document.getElementById(arguments[0]);
+                const callout = document.querySelector(arguments[1]);
+                const button = callout.querySelector('button');
+                const strong = callout.querySelector('strong');
+                const style = getComputedStyle(callout);
+                const cr = callout.getBoundingClientRect();
+                const br = button.getBoundingClientRect();
+                const sr = strong.getBoundingClientRect();
+                const scroll = document.getElementById('page-scroll');
+                return {
+                  padding: style.padding,
+                  radius: style.borderTopLeftRadius,
+                  leftBorderWidth: style.borderLeftWidth,
+                  paneVisible: !pane.hidden,
+                  calloutInside: cr.left >= 0 && cr.right <= innerWidth + 1,
+                  buttonInside: br.left >= cr.left && br.right <= cr.right - 1
+                    && br.top >= cr.top && br.bottom <= cr.bottom,
+                  textInside: sr.left >= cr.left + 1,
+                  overflow: scroll.scrollWidth - scroll.clientWidth,
+                };
+            """, pane, selector)
+            assert metrics['padding'] == '14px 16px', (width, tab, metrics)
+            assert metrics['radius'] != '0px', (width, tab, metrics)
+            assert metrics['leftBorderWidth'] == '4px', (width, tab, metrics)
+            assert metrics['paneVisible'] and metrics['calloutInside'], (width, tab, metrics)
+            assert metrics['buttonInside'] and metrics['textInside'], (width, tab, metrics)
+            assert metrics['overflow'] <= 1, (width, tab, metrics)
+
+
+@pytest.mark.browser
 def test_terminal_toolbar_reuses_output_controls(browser):
     driver = browser.driver
     host = browser.host

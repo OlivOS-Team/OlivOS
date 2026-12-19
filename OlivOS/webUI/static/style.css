@@ -4652,7 +4652,15 @@ body.account-dragging-active {
 #plugin-list-table + #tk-bridge-empty {
   margin-top: 14px;
 }
-.opk-callout,
+.opk-callout {
+  margin: 12px 0;
+  padding: 14px 16px;
+  border: 1px var(--border-style) var(--line);
+  border-radius: var(--control-radius);
+  border-color: var(--danger-border);
+  background: var(--danger-bg);
+  overflow-wrap: anywhere;
+}
 .opk-management {
   margin: 0;
   padding: 0;
@@ -4661,10 +4669,6 @@ body.account-dragging-active {
   background: transparent;
   box-shadow: none;
   overflow-wrap: anywhere;
-}
-.opk-callout {
-  border-color: var(--danger-border);
-  background: var(--danger-bg);
 }
 .opk-pending {
   display: flex;
@@ -4676,7 +4680,7 @@ body.account-dragging-active {
 }
 #page-scroll .opk-callout:is(.reload-callout, .opk-pending, .market-reload-callout) {
   border-color: color-mix(in srgb, var(--toast-warning) 55%, var(--line));
-  border-inline-start-color: var(--toast-warning);
+  border-inline-start: 4px solid var(--toast-warning);
   background: color-mix(in srgb, var(--toast-warning) 14%, var(--panel));
 }
 #page-scroll .opk-callout:is(.reload-callout, .opk-pending, .market-reload-callout) :is(h2, strong) {
