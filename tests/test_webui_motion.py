@@ -210,12 +210,12 @@ def test_clear_notifications_ignores_mid_clear_rerender_and_keeps_newer_item():
 const h = createHarness();
 const clock = installMotionClock(h, { scale: '1' });
 h.ctx.confirm = () => true;
-const confirmAt = Date.now();
 h.ctx.state.notifications = [
-  { id: 1, kind: 'info', message: 'old', time: confirmAt - 1000, page: 'status', read: true },
+  { id: 1, kind: 'info', message: 'old', time: Date.now() - 1000, page: 'status', read: true },
 ];
 h.ctx.renderNotifications();
 h.ctx.clearNotifications();
+const newAt = Date.now() + 50;
 const list = h.getEl('notification-list');
 const clearBtn = h.getEl('notification-clear');
 const midClear = {
@@ -224,7 +224,7 @@ const midClear = {
   count: list.children.length,
 };
 h.ctx.state.notifications.push(
-  { id: 2, kind: 'info', message: 'new', time: confirmAt + 50, page: 'status', read: false },
+  { id: 2, kind: 'info', message: 'new', time: newAt, page: 'status', read: false },
 );
 h.ctx.renderNotifications();
 const duringClearRerender = {

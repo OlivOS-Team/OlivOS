@@ -358,7 +358,12 @@ class ChromeSession:
         """清除上一个用例留下的浏览器级状态，再把驱动交给新 origin 的页面。"""
         driver = self.ensure_window()
         driver.execute_cdp_cmd('Emulation.clearDeviceMetricsOverride', {})
-        driver.execute_cdp_cmd('Emulation.setEmulatedMedia', {'media': '', 'features': []})
+        # 默认按“减少动态效果”运行，动效用例会显式切到 no-preference；否则 CI 与
+        # 本机系统设置不同，入场动画期间元素透明会让文本/布局断言随机落空。
+        driver.execute_cdp_cmd('Emulation.setEmulatedMedia', {
+            'media': '',
+            'features': [{'name': 'prefers-reduced-motion', 'value': 'reduce'}],
+        })
         driver.execute_cdp_cmd('Network.emulateNetworkConditions', {
             'offline': False, 'latency': 0, 'downloadThroughput': -1, 'uploadThroughput': -1,
         })

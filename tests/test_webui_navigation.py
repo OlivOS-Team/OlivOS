@@ -5100,11 +5100,16 @@ def test_log_toolbar_controls_share_segmented_style(browser):
                     '#log-message-mode', '.output-toggle'].map((selector) => {
               const node = document.querySelector(selector);
               const selected = node.querySelector('button[aria-pressed="true"], button.active');
+              const indicator = getComputedStyle(node, '::before');
+              const usesIndicator = node.classList.contains('has-seg-indicator') &&
+                indicator.opacity !== '0' && indicator.opacity !== '';
               return {
                 selector,
                 height: node.getBoundingClientRect().height,
                 radius: getComputedStyle(node).borderRadius,
-                selectedBackground: selected ? getComputedStyle(selected).backgroundColor : null,
+                selectedBackground: usesIndicator
+                  ? indicator.backgroundColor
+                  : (selected ? getComputedStyle(selected).backgroundColor : null),
               };
             });
         """)
@@ -7502,6 +7507,9 @@ def mouse_account_pointer(browser, event_type, x, y):
 @pytest.mark.browser
 def test_account_mouse_drag_uses_threshold_and_captures_outside_handle(account_transfer):
     browser = account_transfer
+    browser.driver.execute_cdp_cmd('Emulation.setEmulatedMedia', {
+        'features': [{'name': 'prefers-reduced-motion', 'value': 'no-preference'}],
+    })
     set_viewport(browser, 1600, 900)
     browser.click(f'{account_row(1)} .account-select')
     observe_account_pointer(browser)
@@ -13225,8 +13233,8 @@ def test_collapsed_sidebar_exposes_plugin_pages(browser):
         };
     ''')
     assert expanded_count == {
-        'navHidden': True, 'navText': '0',
-        'railHidden': True, 'railText': '0',
+        'navHidden': True, 'navText': '',
+        'railHidden': True, 'railText': '',
     }, expanded_count
     expanded_edges = driver.execute_script('''
         const toggle = document.getElementById('plugin-navigation-toggle').getBoundingClientRect();
@@ -13345,7 +13353,7 @@ def test_plugin_navigation_count_tracks_active_pages(browser):
 
     # 初始未打开任何插件页面：分组总数仍展示，但蓝色活跃计数在为 0 时隐藏。
     assert browser.find('.plugin-page-group[data-plugin-namespace="multi"] .plugin-group-count').text == '4'
-    assert badges() == {'navHidden': True, 'navText': '0', 'railHidden': True, 'railText': '0'}
+    assert badges() == {'navHidden': True, 'navText': '', 'railHidden': True, 'railText': ''}
 
     browser.click('#plugin-links .plugin-link-entry[data-plugin-namespace="single"]')
     browser.wait.until(lambda _: badges() == {
@@ -13372,7 +13380,7 @@ def test_plugin_navigation_count_tracks_active_pages(browser):
 
     browser.click('#plugin-pages-close')
     browser.wait.until(lambda _: badges() == {
-        'navHidden': True, 'navText': '0', 'railHidden': True, 'railText': '0',
+        'navHidden': True, 'navText': '', 'railHidden': True, 'railText': '',
     })
 
 
@@ -13401,8 +13409,8 @@ def test_plugin_navigation_drops_removed_page_frame_when_plugin_stays_loaded(bro
     ''')
     assert result == {
         'frames': 0,
-        'navHidden': True, 'navText': '0',
-        'railHidden': True, 'railText': '0',
+        'navHidden': True, 'navText': '',
+        'railHidden': True, 'railText': '',
     }, result
 
 
@@ -13444,8 +13452,8 @@ def test_plugin_page_open_aborts_if_suspended_during_session_check(browser):
     ''')
     assert result == {
         'frames': 0,
-        'navHidden': True, 'navText': '0',
-        'railHidden': True, 'railText': '0',
+        'navHidden': True, 'navText': '',
+        'railHidden': True, 'railText': '',
     }, result
 
 
