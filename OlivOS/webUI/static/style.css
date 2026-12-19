@@ -1471,7 +1471,7 @@ nav h2 {
 @keyframes ui-log-in {
   from {
     opacity: 0;
-    transform: translateY(3px);
+    transform: translateY(10px);
   }
   to {
     opacity: 1;
@@ -4675,6 +4675,25 @@ body.account-dragging-active {
 .opk-toolbar {
   flex-wrap: wrap;
 }
+.opk-filter-controls {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.opk-filter-controls > input {
+  width: min(100%, 18rem);
+  transform-origin: left center;
+}
+.opk-filter-controls > input.is-entering {
+  animation: ui-search-in var(--motion-base) var(--motion-ease-out);
+}
+.opk-filter-controls > input.is-closing {
+  pointer-events: none;
+  animation: ui-search-out var(--motion-fast) var(--motion-ease-out) forwards;
+}
 .opk-filter-field {
   display: inline-flex;
   align-items: center;
@@ -5407,7 +5426,7 @@ td .actions button {
   padding: 3px 6px;
 }
 :is(.log-line, .log-card).is-entering {
-  animation: ui-log-in calc(180ms * var(--motion-scale)) var(--motion-ease-out);
+  animation: ui-log-in calc(240ms * var(--motion-scale)) var(--motion-ease-out) both;
 }
 .output-bubble.is-entering {
   animation: ui-bubble-in-left var(--motion-base) var(--motion-ease-out);
@@ -7004,7 +7023,23 @@ dialog a.button-link:focus-visible {
     grid-template-columns: minmax(0, 1fr);
     gap: 8px;
   }
+  .opk-filter-controls {
+    gap: 8px;
+    width: 100%;
+  }
+  .opk-filter-controls > input {
+    flex: 1 1 100%;
+    width: 100%;
+    transform-origin: top center;
+  }
+  .opk-filter-controls > input.is-entering {
+    animation-name: ui-search-in-y;
+  }
+  .opk-filter-controls > input.is-closing {
+    animation-name: ui-search-out-y;
+  }
   .opk-filter-field {
+    flex: 1 1 100%;
     width: 100%;
   }
   .opk-filter-field .select-shell {

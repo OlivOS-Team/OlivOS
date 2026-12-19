@@ -32,6 +32,60 @@ let expandingMarketFilterGroupId = '';
 let lastLogAnimMeta = { viewMode: '', format: '', tailSeq: null, initialized: false };
 let lastTerminalAnimMeta = { key: '', viewMode: '', initialized: false, lastLen: 0, lastSig: '' };
 let terminalOptionsCloseTimer = 0;
+const logScrollFrames = new WeakMap();
+const logScrollCancels = new WeakMap();
+
+function cancelScrollGlide(container) {
+  if (!container) return;
+  const frame = logScrollFrames.get(container);
+  if (frame) {
+    window.cancelAnimationFrame(frame);
+    logScrollFrames.delete(container);
+  }
+  const cleanup = logScrollCancels.get(container);
+  if (cleanup) {
+    cleanup();
+    logScrollCancels.delete(container);
+  }
+}
+
+function glideScrollToBottom(container, startTop, targetTop, durationMs = 240) {
+  cancelScrollGlide(container);
+  const ms = document.hidden ? 0 : motionMs(durationMs);
+  if (ms === 0 || targetTop <= startTop) {
+    container.scrollTop = targetTop;
+    return;
+  }
+  // 突发大量日志时限制单次滑行跨度，既保持柔顺上移又不滞后于最新行。
+  const fromTop = Math.max(startTop, targetTop - 160);
+  const distance = targetTop - fromTop;
+  const startAt = window.performance.now();
+  const stopOnUserInput = () => cancelScrollGlide(container);
+  const cleanup = () => {
+    container.removeEventListener('wheel', stopOnUserInput);
+    container.removeEventListener('touchstart', stopOnUserInput);
+    container.removeEventListener('pointerdown', stopOnUserInput);
+  };
+  logScrollCancels.set(container, cleanup);
+  container.addEventListener('wheel', stopOnUserInput, { passive: true });
+  container.addEventListener('touchstart', stopOnUserInput, { passive: true });
+  container.addEventListener('pointerdown', stopOnUserInput, { passive: true });
+  container.scrollTop = fromTop;
+  const step = (now) => {
+    const progress = Math.min(1, Math.max(0, (now - startAt) / ms));
+    const eased = 1 - (1 - progress) ** 3;
+    container.scrollTop = fromTop + distance * eased;
+    if (progress < 1) {
+      logScrollFrames.set(container, window.requestAnimationFrame(step));
+    } else {
+      logScrollFrames.delete(container);
+      cleanup();
+      logScrollCancels.delete(container);
+      container.scrollTop = targetTop;
+    }
+  };
+  logScrollFrames.set(container, window.requestAnimationFrame(step));
+}
 
 function motionScale() {
   if (reducedMotionQuery.matches) return 0;
@@ -1734,6 +1788,15 @@ function resetLogin(message = '', kind = 'error', { keepUpdate = false, keepActi
   setPluginOptionsOpen(false);
   applyPluginTabUi('loaded');
   state.opk = newOpkDraft();
+  const opkSearch = $('plugin-files-search');
+  if (opkSearch) {
+    cancelMotion(opkSearch);
+    opkSearch.classList.remove('is-entering', 'is-closing');
+    opkSearch.value = '';
+    opkSearch.hidden = true;
+  }
+  $('plugin-files-search-toggle')?.setAttribute('aria-expanded', 'false');
+  cancelScrollGlide($('log-output'));
   resetMarketState();
   renderOpkFiles();
   renderOpkBatch();
@@ -1924,6 +1987,7 @@ async function navigate(page) {
     closeDialogSmooth($('market-filters-dialog'), { immediate: true });
     closeMarketMoreActions({ immediate: true });
     closeDetailsSmooth($('terminal-options'), { immediate: true });
+    cancelScrollGlide($('log-output'));
   }
   state.navigationGeneration++;
   if (state.sidebarOpen) setSidebarOpen(false);
@@ -6031,6 +6095,8 @@ function appendBounded(target, items) {
 }
 function renderOutput(container, lines, follow, logMode = false, enterCount = 0) {
   const scrollTop = container.scrollTop;
+  const prevMax = Math.max(0, container.scrollHeight - container.clientHeight);
+  const wasNearBottom = prevMax - scrollTop <= 48;
   container.replaceChildren();
   const startEnter = enterCount > 0 ? Math.max(0, lines.length - enterCount) : lines.length;
   lines.forEach((line, index) => {
@@ -6048,13 +6114,24 @@ function renderOutput(container, lines, follow, logMode = false, enterCount = 0)
     }
     text = String(text).replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '');
     const entering = index >= startEnter ? ' is-entering' : '';
-    container.append(
-      rawElement('div', text, {
-        class: `log-line ${logMode ? `level-${String(line.level).replace('-', 'n')}` : ''}${entering}`,
-      }),
-    );
+    const node = rawElement('div', text, {
+      class: `log-line ${logMode ? `level-${String(line.level).replace('-', 'n')}` : ''}${entering}`,
+    });
+    if (entering && enterCount > 1) node.style.animationDelay = `${(index - startEnter) * 16}ms`;
+    container.append(node);
   });
-  container.scrollTop = follow ? container.scrollHeight : scrollTop;
+  if (!follow) {
+    if (logMode) cancelScrollGlide(container);
+    container.scrollTop = scrollTop;
+    return;
+  }
+  const targetTop = Math.max(0, container.scrollHeight - container.clientHeight);
+  if (logMode && enterCount > 0 && wasNearBottom && targetTop > scrollTop) {
+    glideScrollToBottom(container, scrollTop, targetTop);
+  } else {
+    if (logMode) cancelScrollGlide(container);
+    container.scrollTop = container.scrollHeight;
+  }
 }
 const LOG_ANSI_ESCAPE = /\[[0-?]*[ -/]*[@-~]/g;
 
@@ -6101,6 +6178,8 @@ function logLineTime(line) {
 
 function renderLogCards(container, lines, follow, enterCount = 0) {
   const scrollTop = container.scrollTop;
+  const prevMax = Math.max(0, container.scrollHeight - container.clientHeight);
+  const wasNearBottom = prevMax - scrollTop <= 48;
   const fragment = document.createDocumentFragment();
   const startEnter = enterCount > 0 ? Math.max(0, lines.length - enterCount) : lines.length;
   lines.forEach((line, index) => {
@@ -6109,10 +6188,12 @@ function renderLogCards(container, lines, follow, enterCount = 0) {
     const time = logLineTime(line);
     const text = logLineText(line);
     const prefixed = splitPrefixedLog(text);
+    const entering = index >= startEnter;
     const card = rawElement('article', null, {
-      class: index >= startEnter ? 'log-card is-entering' : 'log-card',
+      class: entering ? 'log-card is-entering' : 'log-card',
       'data-level': levelKey,
     });
+    if (entering && enterCount > 1) card.style.animationDelay = `${(index - startEnter) * 16}ms`;
     const meta = element('span', null, {class: 'log-card-meta'});
     meta.append(rawElement('span', level, {class: 'log-card-level'}));
     for (const label of prefixed?.labels || []) {
@@ -6133,7 +6214,18 @@ function renderLogCards(container, lines, follow, enterCount = 0) {
     fragment.append(card);
   });
   container.replaceChildren(fragment);
-  container.scrollTop = follow ? container.scrollHeight : scrollTop;
+  if (!follow) {
+    cancelScrollGlide(container);
+    container.scrollTop = scrollTop;
+    return;
+  }
+  const targetTop = Math.max(0, container.scrollHeight - container.clientHeight);
+  if (enterCount > 0 && wasNearBottom && targetTop > scrollTop) {
+    glideScrollToBottom(container, scrollTop, targetTop);
+  } else {
+    cancelScrollGlide(container);
+    container.scrollTop = container.scrollHeight;
+  }
 }
 
 function controlPressed(id) {
@@ -6851,7 +6943,7 @@ async function loadPluginAccounts() {
 }
 function newOpkDraft() {
   return {
-    inventory: null, request: 0, loadError: '', filter: '*', selected: new Set(),
+    inventory: null, request: 0, loadError: '', filter: '*', search: '', selected: new Set(),
     uploads: new Map(), deletes: new Set(), feedback: [], errors: [], itemErrors: {},
     marketChecks: {}, plan: null, busy: false,
   };
@@ -6969,19 +7061,57 @@ function renderOpkDuplicates(groups) {
   }
 }
 
+function opkSearchTerms() {
+  return (state.opk.search || '').toLowerCase().split(/\s+/).filter(Boolean);
+}
+
+function opkMatchesTerms(values, terms) {
+  if (!terms.length) return true;
+  const haystack = values.join(' ').toLowerCase();
+  return terms.every((term) => haystack.includes(term));
+}
+
+function filteredOpkFiles() {
+  const draft = state.opk;
+  const terms = opkSearchTerms();
+  return (draft.inventory?.opks || []).filter((item) => (
+    (draft.filter === '*' || item.parent_dir === draft.filter) &&
+    opkMatchesTerms([item.name, item.filename, item.path, item.namespace], terms)
+  ));
+}
+
 function selectedOpks() {
   const draft = state.opk;
-  return (draft.inventory?.opks || []).filter((item) => draft.selected.has(item.path) &&
-    !draft.deletes.has(item.path) && (draft.filter === '*' || item.parent_dir === draft.filter));
+  return filteredOpkFiles().filter((item) => draft.selected.has(item.path) && !draft.deletes.has(item.path));
 }
 
 function renderOpkSelection() {
   const draft = state.opk;
-  const count = selectedOpks().length;
+  const selectable = filteredOpkFiles().filter((item) => !draft.deletes.has(item.path));
+  const count = selectable.filter((item) => draft.selected.has(item.path)).length;
+  const all = $('plugin-files-select-all');
+  if (all) {
+    all.disabled = !selectable.length || draft.busy;
+    all.checked = count > 0 && count === selectable.length;
+    all.indeterminate = count > 0 && !all.checked;
+  }
   $('plugin-files-delete-selected').disabled = !count || draft.busy;
   $('plugin-files-delete-selected').textContent = count
     ? t('delete_selected_opk_2', { 0: count })
     : t('delete_selected_opk');
+}
+
+function toggleOpkSearch(open) {
+  const search = $('plugin-files-search');
+  if (!search) return;
+  $('plugin-files-search-toggle')?.setAttribute('aria-expanded', String(open));
+  if (open) {
+    showWithMotion(search, { durationMs: 200 });
+    search.focus({ preventScroll: true });
+  } else {
+    search.value = state.opk.search = '';
+    hideWithMotion(search, { durationMs: 140 });
+  }
 }
 
 function updateOpkFilesBadge() {
@@ -7013,10 +7143,12 @@ function renderOpkFiles() {
   filter.replaceChildren();
   opkFolderOptions(filter, draft.filter, inventory, true);
   filter.disabled = !inventory;
+  const terms = opkSearchTerms();
   const sources = $('plugin-files-sources');
   sources.replaceChildren();
   for (const source of inventory?.source_plugins || []) {
     if (draft.filter !== '*' && source.parent_dir !== draft.filter) continue;
+    if (!opkMatchesTerms([source.path, source.name, source.namespace], terms)) continue;
     const entry = element('div', null, { class: 'opk-source' });
     entry.append(element('span', 'source_plugin', { class: 'opk-badge muted' }), ' ',
       rawElement('code', source.path), ' ', t('cannot_be_uploaded_here_or_deleted_through_webui'));
@@ -7025,10 +7157,11 @@ function renderOpkFiles() {
   sources.hidden = !sources.childElementCount;
   const rows = $('plugin-file-rows');
   rows.replaceChildren();
-  const files = (inventory?.opks || []).filter((item) => draft.filter === '*' || item.parent_dir === draft.filter);
+  const files = filteredOpkFiles();
   $('plugin-files-table').hidden = !files.length;
   $('plugin-files-status').textContent = draft.loadError || (!inventory ? t('reading_plugin_files') :
-    files.length ? t('opk_files', { 0: files.length }) : t('there_are_no_opk_files_here'));
+    files.length ? t('opk_files', { 0: files.length }) :
+      t(terms.length ? 'no_matching_plugins' : 'there_are_no_opk_files_here'));
   for (const item of files) {
     const card = element('article', null, { class: 'opk-file-card', role: 'listitem' });
     const queued = draft.deletes.has(item.path);
@@ -7650,6 +7783,39 @@ bind('plugin-files-filter', () => {
   state.opk.filter = $('plugin-files-filter').value;
   renderOpkFiles();
 }, 'change');
+if ($('plugin-files-search-toggle')) {
+  bind('plugin-files-search-toggle', () => {
+    const search = $('plugin-files-search');
+    if (!search) return;
+    toggleOpkSearch(search.hidden || search.classList.contains('is-closing'));
+    renderOpkFiles();
+  });
+}
+if ($('plugin-files-search')) {
+  bind('plugin-files-search', (event) => {
+    state.opk.search = event.currentTarget.value.trim();
+    renderOpkFiles();
+  }, 'input');
+}
+if ($('plugin-files-select-all')) {
+  bind('plugin-files-select-all', (event) => {
+    const draft = state.opk;
+    if (draft.busy) return;
+    const checked = event.currentTarget.checked;
+    const selectable = filteredOpkFiles().filter((item) => !draft.deletes.has(item.path));
+    for (const item of selectable) {
+      if (checked) draft.selected.add(item.path);
+      else draft.selected.delete(item.path);
+    }
+    for (const card of $('plugin-file-rows').querySelectorAll('.opk-file-card')) {
+      const input = card.querySelector('.opk-file-select');
+      if (!input || input.disabled) continue;
+      input.checked = checked;
+      card.classList.toggle('is-selected', checked);
+    }
+    renderOpkSelection();
+  }, 'change');
+}
 bind('plugin-files-delete-selected', () => queueOpkDeletes(selectedOpks().map((item) => item.path)));
 bind('plugin-batch-input', (event) => {
   const files = [...event.target.files];

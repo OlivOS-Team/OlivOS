@@ -544,3 +544,181 @@ def test_style_css_dropdown_keyframes_unfold_with_clip_path(name):
     body = match.group(1)
     assert 'clip-path: inset(' in body
     assert 'opacity: 0' not in body
+
+
+def test_opk_search_focuses_synchronously_and_filters_selection():
+    result = run_frontend_scenario(
+        _MOTION_CLOCK_JS
+        + r"""
+const h = createHarness();
+const clock = installMotionClock(h, { scale: '1' });
+const search = h.getEl('plugin-files-search');
+const toggle = h.getEl('plugin-files-search-toggle');
+const selectAll = h.getEl('plugin-files-select-all');
+const status = h.getEl('plugin-files-status');
+const deleteBtn = h.getEl('plugin-files-delete-selected');
+search.hidden = true;
+h.ctx.state.opk.inventory = {
+  opks: [
+    { path: 'Alpha.opk', filename: 'Alpha.opk', name: 'Alpha Tool', namespace: 'alpha', parent_dir: '' },
+    { path: 'Beta.opk', filename: 'Beta.opk', name: 'Beta Helper', namespace: 'beta', parent_dir: '' },
+  ],
+  source_plugins: [],
+  folders: [],
+  duplicates: [],
+};
+h.ctx.state.opk.selected.add('Alpha.opk');
+h.ctx.state.opk.selected.add('Beta.opk');
+h.ctx.toggleOpkSearch(true);
+const opened = {
+  hidden: search.hidden,
+  expanded: toggle.getAttribute('aria-expanded'),
+  focused: h.doc.activeElement === search,
+};
+h.ctx.state.opk.search = 'alpha tool';
+h.ctx.renderOpkFiles();
+const filtered = {
+  count: h.getEl('plugin-file-rows').children.length,
+  selectAllChecked: selectAll.checked,
+  selectAllIndeterminate: selectAll.indeterminate,
+  deleteText: deleteBtn.textContent,
+};
+h.ctx.state.opk.search = 'missing-plugin';
+h.ctx.renderOpkFiles();
+const empty = {
+  count: h.getEl('plugin-file-rows').children.length,
+  selectAllDisabled: selectAll.disabled,
+  statusText: status.textContent,
+};
+h.ctx.toggleOpkSearch(false);
+const closing = {
+  hidden: search.hidden,
+  closing: search.classList.contains('is-closing'),
+  search: h.ctx.state.opk.search,
+};
+clock.advance(220);
+console.log(JSON.stringify({
+  opened,
+  filtered,
+  empty,
+  closing,
+  closedHidden: search.hidden,
+}));
+"""
+    )
+    assert result == {
+        'opened': {'hidden': False, 'expanded': 'true', 'focused': True},
+        'filtered': {
+            'count': 1,
+            'selectAllChecked': True,
+            'selectAllIndeterminate': False,
+            'deleteText': '删除所选 OPK（1）',
+        },
+        'empty': {
+            'count': 0,
+            'selectAllDisabled': True,
+            'statusText': '没有符合条件的插件。',
+        },
+        'closing': {'hidden': False, 'closing': True, 'search': ''},
+        'closedHidden': True,
+    }
+
+
+def test_opk_select_all_skips_queued_deletes_and_tracks_indeterminate():
+    result = run_frontend_scenario(r"""
+const h = createHarness();
+const selectAll = h.getEl('plugin-files-select-all');
+h.ctx.state.opk.inventory = {
+  opks: [
+    { path: 'A.opk', filename: 'A.opk', name: 'A', namespace: 'a', parent_dir: '' },
+    { path: 'B.opk', filename: 'B.opk', name: 'B', namespace: 'b', parent_dir: '' },
+    { path: 'C.opk', filename: 'C.opk', name: 'C', namespace: 'c', parent_dir: '' },
+  ],
+  source_plugins: [],
+  folders: [],
+  duplicates: [],
+};
+h.ctx.state.opk.deletes.add('B.opk');
+h.ctx.state.opk.selected.add('A.opk');
+h.ctx.renderOpkFiles();
+const partial = {
+  disabled: selectAll.disabled,
+  checked: selectAll.checked,
+  indeterminate: selectAll.indeterminate,
+};
+h.ctx.state.opk.selected.add('C.opk');
+h.ctx.renderOpkSelection();
+const full = {
+  disabled: selectAll.disabled,
+  checked: selectAll.checked,
+  indeterminate: selectAll.indeterminate,
+  selectedPaths: h.ctx.selectedOpks().map((item) => item.path),
+};
+console.log(JSON.stringify({ partial, full }));
+""")
+    assert result == {
+        'partial': {'disabled': False, 'checked': False, 'indeterminate': True},
+        'full': {
+            'disabled': False,
+            'checked': True,
+            'indeterminate': False,
+            'selectedPaths': ['A.opk', 'C.opk'],
+        },
+    }
+
+
+def test_log_scroll_glide_eases_upward_and_cancels_on_user_input():
+    result = run_frontend_scenario(
+        _MOTION_CLOCK_JS
+        + r"""
+const h = createHarness();
+installMotionClock(h, { scale: '1' });
+let now = 0;
+let nextRaf = 1;
+const rafs = new Map();
+h.ctx.performance = { now: () => now };
+h.ctx.requestAnimationFrame = (fn) => {
+  const id = nextRaf++;
+  rafs.set(id, fn);
+  return id;
+};
+h.ctx.cancelAnimationFrame = (id) => {
+  rafs.delete(id);
+};
+const stepRaf = (ts) => {
+  now = ts;
+  const entries = [...rafs.entries()];
+  rafs.clear();
+  for (const [, fn] of entries) fn(ts);
+};
+const container = h.doc.createElement('div');
+container.scrollTop = 100;
+h.ctx.glideScrollToBottom(container, 100, 200, 240);
+stepRaf(120);
+const midTop = container.scrollTop;
+stepRaf(240);
+const endTop = container.scrollTop;
+const listenersAfterFinish = rafs.size;
+container.scrollTop = 50;
+now = 0;
+h.ctx.glideScrollToBottom(container, 50, 150, 240);
+container.dispatchEvent({ type: 'wheel' });
+const cancelledPending = rafs.size;
+console.log(JSON.stringify({ midTop, endTop, listenersAfterFinish, cancelledPending }));
+"""
+    )
+    assert 180 < result['midTop'] < 195
+    assert result['endTop'] == 200
+    assert result['listenersAfterFinish'] == 0
+    assert result['cancelledPending'] == 0
+
+
+def test_style_css_opk_toolbar_mobile_and_log_enter_contracts():
+    css = _strip_css_comments(STYLE_CSS.read_text(encoding='utf-8'))
+    assert '.opk-filter-controls > input.is-entering' in css
+    assert 'animation-name: ui-search-in-y;' in css
+    assert 'animation-name: ui-search-out-y;' in css
+    log_kf = re.search(r'@keyframes\s+ui-log-in\s*\{(.*?)\n\}', css, flags=re.S)
+    assert log_kf is not None and 'translateY(10px)' in log_kf.group(1)
+    log_enter = re.search(r':is\(\.log-line,\s*\.log-card\)\.is-entering\s*\{([^}]*)\}', css)
+    assert log_enter is not None and 'both' in log_enter.group(1)
