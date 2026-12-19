@@ -344,6 +344,9 @@ function syncAllSegmentedIndicators({ immediate = true } = {}) {
   }
   const tabs = document.querySelector('.plugin-tabs');
   if (tabs) syncSegmentedIndicator(tabs, { immediate });
+  for (const node of document.querySelectorAll('.market-detail-sources .segmented-switch')) {
+    syncSegmentedIndicator(node, { immediate });
+  }
 }
 
 function dismissToast(toast) {
@@ -2780,6 +2783,7 @@ function syncPerformanceWindowControls(data) {
     button.classList.toggle('active', active);
     button.setAttribute('aria-pressed', active ? 'true' : 'false');
   });
+  syncSegmentedIndicator($('performance-window-switch'));
 }
 function renderPerformanceCores(values) {
   const container = $('performance-cpu-cores');
@@ -3615,7 +3619,6 @@ function renderPerformanceStatistics(data) {
     note.hidden = true;
     note.textContent = '';
   }
-  syncSegmentedIndicator($('performance-window-switch'));
 
   const performance = data.performance;
   const traffic = data.traffic;
@@ -11265,6 +11268,7 @@ function renderMarketBundleDetailView() {
       sw.append(btn);
     }
     sourcesBar.append(sw);
+    syncSegmentedIndicator(sw, { immediate: true });
   } else {
     sourcesBar.hidden = true;
   }
@@ -11811,6 +11815,7 @@ function renderMarketDetailView() {
       sw.append(btn);
     }
     sourcesBar.append(sw);
+    syncSegmentedIndicator(sw, { immediate: true });
   } else {
     sourcesBar.hidden = true;
   }

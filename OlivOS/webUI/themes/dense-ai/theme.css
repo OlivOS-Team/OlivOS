@@ -99,6 +99,11 @@ background: linear-gradient(100deg, rgba(34,211,238,.2), rgba(139,92,246,.2));
   box-shadow: inset 0 0 0 1px rgba(139,92,246,.22);
 }
 
+:root[data-theme-id='dense-ai'] :is(.segmented-switch.has-seg-indicator, .performance-window-switch.has-seg-indicator)::before {
+  background: linear-gradient(100deg, rgba(34,211,238,.2), rgba(139,92,246,.2));
+  box-shadow: inset 0 0 0 1px rgba(139,92,246,.22);
+}
+
 :root[data-theme-id='dense-ai'] .switch {
 border-color: var(--line);
   background: rgba(255,255,255,.09);
@@ -401,6 +406,11 @@ background: rgba(2,4,12,.58);
 :root[data-theme-id='dense-ai'] .plugin-tab:is(.active, [aria-selected='true']) {
   background: linear-gradient(100deg, rgba(34,211,238,.2), rgba(139,92,246,.2));
   color: var(--text);
+  box-shadow: inset 0 0 0 1px rgba(139,92,246,.22), inset 0 -2px 0 #22d3ee;
+}
+
+:root[data-theme-id='dense-ai'] .plugin-tabs.has-seg-indicator::before {
+  background: linear-gradient(100deg, rgba(34,211,238,.2), rgba(139,92,246,.2));
   box-shadow: inset 0 0 0 1px rgba(139,92,246,.22), inset 0 -2px 0 #22d3ee;
 }
 

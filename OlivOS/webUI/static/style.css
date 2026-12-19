@@ -2989,6 +2989,7 @@ header h1 {
   scrollbar-color: var(--line) transparent;
   scrollbar-width: none;
 }
+.performance-window-switch.has-seg-indicator::before,
 .segmented-switch.has-seg-indicator::before,
 .plugin-tabs.has-seg-indicator::before {
   content: '';
@@ -3008,19 +3009,24 @@ header h1 {
     transform calc(220ms * var(--motion-scale)) var(--motion-ease-out),
     opacity var(--motion-fast) ease;
 }
+.performance-window-switch.has-seg-indicator.seg-no-anim::before,
 .segmented-switch.has-seg-indicator.seg-no-anim::before,
 .plugin-tabs.has-seg-indicator.seg-no-anim::before {
   transition: none;
 }
+:is(.performance-window-switch, .segmented-switch, .plugin-tabs).has-seg-indicator.seg-no-anim button {
+  transition: none;
+}
+.performance-window-switch.has-seg-indicator button,
 .segmented-switch.has-seg-indicator button,
 .plugin-tabs.has-seg-indicator .plugin-tab {
   position: relative;
   z-index: 1;
 }
-.segmented-switch.has-seg-indicator button:is(.active, [aria-pressed='true'], [aria-selected='true']),
-.plugin-tabs.has-seg-indicator .plugin-tab:is(.active, [aria-selected='true']) {
-  background: transparent;
-  box-shadow: none;
+:is(.performance-window-switch, .segmented-switch, .plugin-tabs).has-seg-indicator
+  button:is(.active, [aria-pressed='true'], [aria-selected='true']) {
+  background: transparent !important;
+  box-shadow: none !important;
 }
 #log-level-filter button:active:not(:disabled) {
   transform: scale(0.97);
@@ -6085,7 +6091,7 @@ dialog a.button-link:focus-visible {
 }
 @media (prefers-reduced-motion: reduce) {
   :root {
-    /* 主题令牌以 :root[data-theme-id] 注入且特异性更高，必须 !important 才能确保减少动效优先。 */
+    /* 主题令牌在 :root 上以更高特异性注入，必须 !important 才能确保减少动效优先。 */
     --motion-scale: 0 !important;
   }
   button,

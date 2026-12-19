@@ -200,6 +200,18 @@ background: #eaf9ff;
   color: var(--brand);
 }
 
+:root[data-theme-id='olivos-avant-garde'] :is(.segmented-switch.has-seg-indicator, .performance-window-switch.has-seg-indicator)::before,
+:root[data-theme-id='olivos-avant-garde'] .plugin-tabs.has-seg-indicator::before {
+  background: #ffffff;
+  box-shadow: none;
+}
+
+:root[data-theme-id='olivos-avant-garde'] :is(.segmented-switch.has-seg-indicator, .performance-window-switch.has-seg-indicator, .plugin-tabs.has-seg-indicator):has(
+  button:is(.active, [aria-pressed='true'], [aria-selected='true']):hover:not(:disabled)
+)::before {
+  background: #eaf9ff;
+}
+
 :root[data-theme-id='olivos-avant-garde'] #log-level-filter [data-log-level='all'][data-partial='true'] {
 background: var(--accent);
   color: #ffffff;

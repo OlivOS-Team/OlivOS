@@ -144,6 +144,11 @@
   box-shadow: none;
 }
 
+:root[data-theme-id='console'] .plugin-tabs.has-seg-indicator::before {
+  background: var(--accent);
+  box-shadow: none;
+}
+
 :root[data-theme-id='console'] .plugin-tab:is(.active, [aria-selected='true']) .plugin-tab-badge {
   background: var(--on-accent);
   color: var(--accent);

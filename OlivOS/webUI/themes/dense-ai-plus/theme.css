@@ -242,6 +242,14 @@ background: var(--ai-gradient);
   box-shadow: 0 3px 8px #16385e26, inset 0 0 0 1px var(--line);
 }
 
+:root[data-theme-id='dense-ai-plus'] :is(.segmented-switch, .performance-window-switch, .plugin-tabs).has-seg-indicator::before {
+  top: 4px;
+  bottom: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--popover);
+  box-shadow: 0 3px 8px #16385e26, inset 0 0 0 1px var(--line);
+}
+
 :root[data-theme-id='dense-ai-plus'] .switch:checked {
 background: var(--ai-gradient);
   border-color: transparent;

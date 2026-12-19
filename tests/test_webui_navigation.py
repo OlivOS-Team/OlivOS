@@ -5147,6 +5147,112 @@ def test_log_toolbar_controls_share_segmented_style(browser):
 
 
 @pytest.mark.browser
+def test_segmented_controls_share_sliding_indicator_across_themes(browser):
+    driver = browser.driver
+    driver.execute_cdp_cmd('Emulation.setEmulatedMedia', {
+        'features': [{'name': 'prefers-reduced-motion', 'value': 'no-preference'}],
+    })
+    browser.host.runtime['statistics'] = SimpleNamespace(
+        Proc_type='statistics', snapshot=statistics_snapshot,
+        process_tree_snapshot=process_tree_snapshot,
+        process_detail_snapshot=process_detail_snapshot)
+
+    def indicator(selector):
+        return driver.execute_script("""
+            const group = document.querySelector(arguments[0]);
+            const active = group.querySelector(
+              'button.active, button[aria-pressed="true"], button[aria-selected="true"]');
+            const before = getComputedStyle(group, '::before');
+            const activeStyle = getComputedStyle(active);
+            const groupRect = group.getBoundingClientRect();
+            const activeRect = active.getBoundingClientRect();
+            const segX = parseFloat(group.style.getPropertyValue('--seg-x'));
+            const segSx = parseFloat(group.style.getPropertyValue('--seg-sx'));
+            return {
+              hasIndicator: group.classList.contains('has-seg-indicator'),
+              segX,
+              activeBackground: activeStyle.backgroundColor,
+              activeBackgroundImage: activeStyle.backgroundImage,
+              activeShadow: activeStyle.boxShadow,
+              beforeContent: before.content,
+              beforeBackground: before.backgroundColor,
+              beforeBackgroundImage: before.backgroundImage,
+              beforeShadow: before.boxShadow,
+              beforeOpacity: before.opacity,
+              beforeTransition: before.transitionProperty,
+              beforeDuration: before.transitionDuration,
+              leftDelta: Math.abs(
+                groupRect.left + parseFloat(getComputedStyle(group).borderLeftWidth) + segX - activeRect.left),
+              widthDelta: Math.abs(segSx * 100 - activeRect.width),
+            };
+        """, selector)
+
+    def assert_indicator(selector):
+        data = indicator(selector)
+        assert data['hasIndicator'], (selector, data)
+        assert data['activeBackground'] == 'rgba(0, 0, 0, 0)', (selector, data)
+        assert data['activeBackgroundImage'] == 'none', (selector, data)
+        assert data['activeShadow'] == 'none', (selector, data)
+        assert data['beforeContent'] not in ('none', 'normal', ''), (selector, data)
+        assert data['beforeOpacity'] == '1', (selector, data)
+        assert (data['beforeBackground'] != 'rgba(0, 0, 0, 0)'
+                or data['beforeBackgroundImage'] != 'none'), (selector, data)
+        assert 'transform' in data['beforeTransition'], (selector, data)
+        assert data['leftDelta'] < 1 and data['widthDelta'] < 1, (selector, data)
+        return data
+
+    browser.click('[data-page="plugins"]')
+    browser.wait.until(lambda _: driver.execute_script("return state.page === 'plugins'"))
+    tabs = assert_indicator('.plugin-tabs')
+    assert tabs['beforeDuration'] != '0s', tabs
+    browser.click('#manage-plugin-files')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return state.pluginTab === 'files' && "
+        "document.querySelector('#manage-plugin-files').classList.contains('active')"))
+    assert assert_indicator('.plugin-tabs')['segX'] != tabs['segX']
+
+    browser.click('[data-page="performance"]')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return state.page === 'performance' && !document.getElementById('performance-content').hidden"))
+    window_switch = assert_indicator('#performance-window-switch')
+    browser.click('#performance-window-switch [data-performance-window="5m"]')
+    browser.wait.until(lambda _: driver.execute_script("return state.performanceWindow === '5m'"))
+    assert driver.execute_script(
+        "return document.querySelector('#performance-window-switch [data-performance-window=\"5m\"]')"
+        ".classList.contains('active')")
+    assert assert_indicator('#performance-window-switch')['segX'] != window_switch['segX']
+
+    browser.click('[data-page="logs"]')
+    browser.wait.until(lambda _: driver.execute_script("return state.page === 'logs'"))
+    log_view = assert_indicator('#log-view-switch')
+    assert_indicator('#log-message-mode')
+    browser.click('[data-log-view="text"]')
+    browser.wait.until(lambda _: driver.execute_script("return state.logViewMode === 'text'"))
+    assert assert_indicator('#log-view-switch')['segX'] != log_view['segX']
+
+    browser.click('[data-page="themes"]')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return state.page === 'themes' && document.querySelector('#theme-mode-switch .active')"))
+    assert_indicator('#theme-mode-switch')
+    for theme_id in ('classic', 'console', 'dashboard', 'dense-ai', 'dense-ai-plus', 'fluent',
+                     'metro', 'olivos-avant-garde', 'olivos-neo-brutalism', 'olivos-tech',
+                     'prts', 'tactical-terminal'):
+        driver.execute_script("OlivOSThemes.apply(arguments[0])", theme_id)
+        browser.wait.until(lambda _, theme_id=theme_id: driver.execute_script(
+            "return document.documentElement.dataset.themeId === arguments[0]", theme_id))
+        browser.wait.until(lambda _: driver.execute_script("""
+            const group = document.querySelector('#theme-mode-switch');
+            const active = group.querySelector('button.active');
+            return group.classList.contains('has-seg-indicator') && active
+              && getComputedStyle(active).backgroundColor === 'rgba(0, 0, 0, 0)';
+        """))
+        data = assert_indicator('#theme-mode-switch')
+        if theme_id == 'dense-ai-plus':
+            assert '-2px' not in data['beforeShadow'], data
+    driver.execute_script("OlivOSThemes.apply('classic')")
+
+
+@pytest.mark.browser
 def test_terminal_toolbar_reuses_output_controls(browser):
     driver = browser.driver
     host = browser.host
