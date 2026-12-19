@@ -3,6 +3,8 @@
 const $ = (id) => document.getElementById(id);
 const tokenStorageKey = 'olivos.webui.token';
 const pageStorageKey = 'olivos.webui.page';
+const pluginTabStorageKey = 'olivos.webui.pluginTab';
+const pluginTabIds = ['loaded', 'files', 'market'];
 const sidebarStorageKey = 'olivos.webui.sidebarCollapsed';
 const logViewStorageKey = 'olivos.webui.logView';
 const terminalViewStorageKey = 'olivos.webui.terminalView';
@@ -1498,7 +1500,23 @@ function rememberPage() {
     // 页面位置按标签页保存；浏览器禁用存储时仍可正常导航。
   }
 }
+function storedPluginTab() {
+  try {
+    const tab = sessionStorage.getItem(pluginTabStorageKey);
+    return pluginTabIds.includes(tab) ? tab : 'loaded';
+  } catch {
+    return 'loaded';
+  }
+}
+function rememberPluginTab() {
+  try {
+    sessionStorage.setItem(pluginTabStorageKey, state.pluginTab);
+  } catch {
+    // 浏览器禁用存储时标签仍在内存中切换。
+  }
+}
 async function restorePage() {
+  applyPluginTabUi(storedPluginTab());
   let saved = null;
   try {
     saved = JSON.parse(sessionStorage.getItem(pageStorageKey));
@@ -7049,6 +7067,7 @@ function applyPluginTabUi(tab) {
 async function switchPluginTab(tab) {
   setPluginOptionsOpen(false);
   applyPluginTabUi(tab);
+  rememberPluginTab();
   updateBackToTop();
   if (state.pluginTab === 'files') {
     await loadOpkFiles();

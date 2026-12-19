@@ -4717,6 +4717,39 @@ def test_refresh_restores_selected_plugin_page(browser):
 
 
 @pytest.mark.browser
+@pytest.mark.parametrize('tab_id,pane_id', [
+    ('manage-plugin-files', 'plugin-pane-files'),
+    ('plugin-tab-market', 'plugin-pane-market'),
+])
+def test_refresh_restores_selected_plugin_tab(browser, tab_id, pane_id, monkeypatch):
+    from test_plugin_market import OFFICIAL_URL, FakeResponse, entry_raw, index_raw, install_fake_network
+
+    configure_backend_market(browser.host)
+    install_fake_network(monkeypatch, {
+        OFFICIAL_URL: FakeResponse(200, index_raw([entry_raw()])),
+    })
+    driver = browser.driver
+    browser.click('[data-page="plugins"]')
+    browser.wait.until(lambda _: driver.find_elements('css selector', '#plugin-rows .plugin-card'))
+    browser.click(f'#{tab_id}')
+    browser.wait.until(lambda _: driver.execute_script('''
+        const pane = document.getElementById(arguments[0]);
+        const tab = document.getElementById(arguments[1]);
+        return !document.getElementById('plugins').hidden && !pane.hidden
+          && tab.getAttribute('aria-selected') === 'true';
+    ''', pane_id, tab_id))
+    driver.refresh()
+    browser.wait.until(lambda _: browser.find('#shell').is_displayed())
+    assert driver.execute_script('''
+        const pane = document.getElementById(arguments[0]);
+        const tab = document.getElementById(arguments[1]);
+        return !document.getElementById('plugins').hidden && !pane.hidden
+          && tab.getAttribute('aria-selected') === 'true'
+          && document.querySelectorAll('[data-plugin-tab][aria-selected="true"]').length === 1;
+    ''', pane_id, tab_id)
+
+
+@pytest.mark.browser
 def test_plugin_registration_change_updates_group_navigation(browser):
     with browser.host.lock:
         browser.host.plugin_pages = [page for page in browser.host.plugin_pages
