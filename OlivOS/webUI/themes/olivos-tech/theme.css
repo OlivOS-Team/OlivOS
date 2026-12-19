@@ -81,8 +81,7 @@
   .plugin-card,
   .metric-card,
   .account-empty,
-  .plugin-empty,
-  .opk-management
+  .plugin-empty
 ) {
   border-color: var(--line);
   background-color: var(--panel);
@@ -246,7 +245,6 @@
 
 :root[data-theme-id='olivos-tech'] .floating-dirty-bar {
   border-color: var(--accent);
-  border-left: 3px solid var(--accent);
 }
 
 :root[data-theme-id='olivos-tech'] .floating-top-btn:hover:not(:disabled) {

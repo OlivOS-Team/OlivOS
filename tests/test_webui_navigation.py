@@ -548,11 +548,6 @@ def test_market_mobile_layout_across_themes(browser, monkeypatch):
                 const button = form.querySelector('button[type="submit"]');
                 const actions = document.querySelector('#market-view-home .market-section-actions');
                 const stats = document.querySelector('#market-stats-grid');
-                const probe = document.createElement('span');
-                probe.style.color = 'var(--toast-warning)';
-                document.body.append(probe);
-                const warningColor = getComputedStyle(probe).color;
-                probe.remove();
                 const fileReload = document.getElementById('plugin-files-pending');
                 const marketBanner = document.getElementById('market-alert-banner');
                 const fileHidden = fileReload.hidden;
@@ -560,8 +555,34 @@ def test_market_mobile_layout_across_themes(browser, monkeypatch):
                 fileReload.hidden = false;
                 marketBanner.hidden = false;
                 marketBanner.classList.add('market-reload-callout');
-                const fileReloadBorder = getComputedStyle(fileReload).borderLeftColor;
-                const marketReloadBorder = getComputedStyle(marketBanner).borderLeftColor;
+                const reloadBox = (node) => {
+                  const style = getComputedStyle(node);
+                  const probe = document.createElement('span');
+                  probe.style.backgroundColor = 'color-mix(in srgb, var(--toast-warning) 14%, var(--panel))';
+                  probe.style.border = '1px solid color-mix(in srgb, var(--toast-warning) 55%, var(--line))';
+                  node.append(probe);
+                  const probeStyle = getComputedStyle(probe);
+                  const expected = {
+                    background: probeStyle.backgroundColor,
+                    border: probeStyle.borderTopColor,
+                  };
+                  probe.remove();
+                  return {
+                    widths: [style.borderTopWidth, style.borderRightWidth,
+                      style.borderBottomWidth, style.borderLeftWidth],
+                    colors: [style.borderTopColor, style.borderRightColor,
+                      style.borderBottomColor, style.borderLeftColor],
+                    background: style.backgroundColor,
+                    expected,
+                  };
+                };
+                const fileReloadBox = reloadBox(fileReload);
+                const marketReloadBox = reloadBox(marketBanner);
+                const reloadClean = [fileReloadBox, marketReloadBox].every((box) => (
+                  box.widths.every((width) => width === '1px')
+                  && box.colors.every((color) => color === box.expected.border)
+                  && box.background === box.expected.background
+                ));
                 fileReload.hidden = fileHidden;
                 marketBanner.hidden = bannerHidden;
                 marketBanner.classList.remove('market-reload-callout');
@@ -590,8 +611,8 @@ def test_market_mobile_layout_across_themes(browser, monkeypatch):
                   actionsPadding: getComputedStyle(actions).paddingRight,
                   actionsRightAligned: shr.right - ar.right <= 1,
                   statsMargin: getComputedStyle(stats).marginTop,
-                  reloadYellow: fileReloadBorder === warningColor && marketReloadBorder === warningColor,
-                  reloadBorders: [fileReloadBorder, marketReloadBorder, warningColor],
+                  reloadClean,
+                  reloadBoxes: [fileReloadBox, marketReloadBox],
                   overlapTop: Boolean(tr && !(ar.right < tr.left || ar.left > tr.right ||
                     ar.bottom < tr.top || ar.top > tr.bottom)),
                   overflow: document.documentElement.scrollWidth - window.innerWidth,
@@ -603,7 +624,7 @@ def test_market_mobile_layout_across_themes(browser, monkeypatch):
             assert metrics['actionsPadding'] == '0px', (theme, metrics)
             assert metrics['actionsRightAligned'], (theme, metrics)
             assert metrics['statsMargin'] == '16px', (theme, metrics)
-            assert metrics['reloadYellow'], (theme, metrics)
+            assert metrics['reloadClean'], (theme, metrics)
             assert not metrics['overlapTop'], (theme, metrics)
             assert metrics['overflow'] <= 1, (theme, metrics)
 
@@ -849,6 +870,113 @@ def test_market_desktop_hides_mobile_filter_button(browser, monkeypatch):
     ''')
     assert metrics['buttonDisplay'] == 'none' and metrics['buttonWidth'] == 0, metrics
     assert metrics['asideDisplay'] != 'none' and metrics['asideWidth'] > 80, metrics
+
+
+@pytest.mark.browser
+def test_native_scrollbar_containers_skip_overlay_scrollbar(browser, monkeypatch):
+    from test_plugin_market import NAMESPACE, OFFICIAL_URL, FakeResponse, entry_raw, index_raw, install_fake_network
+
+    configure_backend_market(browser.host)
+    tags = [f'tag-{index}' for index in range(12)]
+    install_fake_network(monkeypatch, {
+        OFFICIAL_URL: FakeResponse(200, index_raw([entry_raw(NAMESPACE, tags=tags)])),
+    })
+    driver = browser.driver
+    set_viewport(browser, 1440, 900)
+    browser.click('[data-page="plugins"]')
+    browser.click('#plugin-tab-market')
+    browser.wait.until(lambda _: driver.find_elements(
+        'css selector', '#market-featured-grid .market-card-title-btn'))
+    browser.click('#market-nav-browse')
+    browser.wait.until(lambda _: driver.find_elements(
+        'css selector', '#market-browse-layout .market-plugin-card'))
+    driver.execute_script('''
+        window.__nativeListScrollSeen = false;
+        const list = document.querySelector('#market-filter-groups .market-filter-list.is-scrollable');
+        const scroller = document.getElementById('page-scroll');
+        list.addEventListener('scroll', () => { window.__nativeListScrollSeen = true; }, { once: true });
+        scroller.scrollTop = list.getBoundingClientRect().top + scroller.scrollTop - 180;
+        list.scrollTop = 80;
+    ''')
+    browser.wait.until(lambda _: driver.execute_script('return window.__nativeListScrollSeen === true'))
+    browser.wait.until(lambda _: driver.execute_script(
+        "return Boolean(document.querySelector("
+        "'#overlay-scrollbars .overlay-scrollbar[data-axis=\"y\"][data-visible=\"true\"]'))"))
+    market = driver.execute_script('''
+        const list = document.querySelector('#market-filter-groups .market-filter-list.is-scrollable');
+        const rect = list.getBoundingClientRect();
+        const thumbs = [...document.querySelectorAll('#overlay-scrollbars .overlay-scrollbar')]
+          .filter((node) => !node.hidden && node.dataset.visible === 'true')
+          .map((node) => {
+            const r = node.getBoundingClientRect();
+            return { axis: node.dataset.axis, left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+          });
+        return {
+          scrollbarWidth: getComputedStyle(list).scrollbarWidth,
+          scrolled: list.scrollTop > 0,
+          overlapped: thumbs.some((thumb) => thumb.axis === 'y'
+            && thumb.right > rect.left && thumb.left < rect.right
+            && thumb.bottom > rect.top && thumb.top < rect.bottom),
+          pageThumbVisible: thumbs.some((thumb) => thumb.axis === 'y'),
+        };
+    ''')
+    assert market['scrollbarWidth'] == 'thin', market
+    assert market['scrolled'], market
+    assert not market['overlapped'], market
+    assert market['pageThumbVisible'], market
+    driver.execute_script('''
+        window.__scrollModeProbeSeen = 0;
+        const host = document.createElement('div');
+        host.id = 'scrollbar-mode-probes';
+        host.style.cssText = 'position:fixed;left:24px;top:120px;display:flex;gap:16px;';
+        for (const [id, width] of [['native-scroll-probe', 'thin'], ['overlay-scroll-probe', 'none']]) {
+          const box = document.createElement('div');
+          box.id = id;
+          box.style.cssText = 'width:120px;height:72px;overflow-y:auto;background:#222;color:#fff;'
+            + `scrollbar-width:${width};`;
+          const content = document.createElement('div');
+          content.style.height = '400px';
+          content.textContent = 'scroll';
+          box.append(content);
+          host.append(box);
+        }
+        document.body.append(host);
+        const native = document.getElementById('native-scroll-probe');
+        const overlay = document.getElementById('overlay-scroll-probe');
+        native.addEventListener('scroll', () => { window.__scrollModeProbeSeen += 1; }, { once: true });
+        overlay.addEventListener('scroll', () => { window.__scrollModeProbeSeen += 1; }, { once: true });
+        native.scrollTop = 50;
+        overlay.scrollTop = 50;
+    ''')
+    try:
+        browser.wait.until(lambda _: driver.execute_script('return window.__scrollModeProbeSeen === 2'))
+        probe = driver.execute_script('''
+            const thumbOverlaps = (element) => {
+              const rect = element.getBoundingClientRect();
+              return [...document.querySelectorAll('#overlay-scrollbars .overlay-scrollbar')]
+                .filter((node) => !node.hidden && node.dataset.visible === 'true')
+                .some((node) => {
+                  const r = node.getBoundingClientRect();
+                  return node.dataset.axis === 'y'
+                    && r.right > rect.left && r.left < rect.right
+                    && r.bottom > rect.top && r.top < rect.bottom;
+                });
+            };
+            const native = document.getElementById('native-scroll-probe');
+            const overlay = document.getElementById('overlay-scroll-probe');
+            return {
+              nativeWidth: getComputedStyle(native).scrollbarWidth,
+              overlayWidth: getComputedStyle(overlay).scrollbarWidth,
+              nativeOverlapped: thumbOverlaps(native),
+              overlayCovered: thumbOverlaps(overlay),
+            };
+        ''')
+        assert probe['nativeWidth'] == 'thin', probe
+        assert probe['overlayWidth'] == 'none', probe
+        assert not probe['nativeOverlapped'], probe
+        assert probe['overlayCovered'], probe
+    finally:
+        driver.execute_script("document.getElementById('scrollbar-mode-probes')?.remove()")
 
 
 @pytest.mark.browser
@@ -1321,11 +1449,6 @@ def test_market_bundles_and_batch_dialog_layout_across_themes(browser, navigatio
                 const dirShell = dlg.querySelector('.opk-batch-dir-field > .select-shell');
                 const titleH3 = dlg.querySelector('.opk-batch-card-title h3');
                 const delCard = dlg.querySelector('.opk-card.opk-batch-card.is-delete');
-                const probe = document.createElement('span');
-                probe.style.color = 'var(--danger)';
-                dlg.append(probe);
-                const dangerColor = getComputedStyle(probe).color;
-                probe.remove();
                 const delStyle = getComputedStyle(delCard);
                 return {
                   doc: document.documentElement.scrollWidth - window.innerWidth,
@@ -1335,7 +1458,8 @@ def test_market_bundles_and_batch_dialog_layout_across_themes(browser, navigatio
                   hasDirShell: Boolean(dirShell),
                   titleMarginBottom: titleH3 ? parseFloat(getComputedStyle(titleH3).marginBottom) : -1,
                   delBorderLeftWidth: parseFloat(delStyle.borderLeftWidth),
-                  delBorderMatchesDanger: delStyle.borderLeftColor === dangerColor,
+                  delBorderRightWidth: parseFloat(delStyle.borderRightWidth),
+                  delBorderMatchesRight: delStyle.borderLeftColor === delStyle.borderRightColor,
                 };
             ''')
             assert (
@@ -1345,8 +1469,9 @@ def test_market_bundles_and_batch_dialog_layout_across_themes(browser, navigatio
                 and dlg_check['dirHeight'] <= 64
                 and dlg_check['hasDirShell'] is True
                 and dlg_check['titleMarginBottom'] == 0
-                and dlg_check['delBorderLeftWidth'] >= 3
-                and dlg_check['delBorderMatchesDanger'] is True
+                and dlg_check['delBorderLeftWidth'] == 1
+                and dlg_check['delBorderLeftWidth'] == dlg_check['delBorderRightWidth']
+                and dlg_check['delBorderMatchesRight'] is True
             ), (theme, dlg_check)
     finally:
         driver.execute_script('''
@@ -5100,11 +5225,16 @@ def test_log_toolbar_controls_share_segmented_style(browser):
                     '#log-message-mode', '.output-toggle'].map((selector) => {
               const node = document.querySelector(selector);
               const selected = node.querySelector('button[aria-pressed="true"], button.active');
+              const indicator = getComputedStyle(node, '::before');
+              const usesIndicator = node.classList.contains('has-seg-indicator') &&
+                indicator.opacity !== '0' && indicator.opacity !== '';
               return {
                 selector,
                 height: node.getBoundingClientRect().height,
                 radius: getComputedStyle(node).borderRadius,
-                selectedBackground: selected ? getComputedStyle(selected).backgroundColor : null,
+                selectedBackground: usesIndicator
+                  ? indicator.backgroundColor
+                  : (selected ? getComputedStyle(selected).backgroundColor : null),
               };
             });
         """)
@@ -5139,6 +5269,163 @@ def test_log_toolbar_controls_share_segmented_style(browser):
     """)
     assert len({round(bottom, 1) for bottom in bottoms}) == 1, bottoms
     set_viewport(browser, 1440, 900)
+
+
+@pytest.mark.browser
+def test_segmented_controls_share_sliding_indicator_across_themes(browser):
+    driver = browser.driver
+    driver.execute_cdp_cmd('Emulation.setEmulatedMedia', {
+        'features': [{'name': 'prefers-reduced-motion', 'value': 'no-preference'}],
+    })
+    browser.host.runtime['statistics'] = SimpleNamespace(
+        Proc_type='statistics', snapshot=statistics_snapshot,
+        process_tree_snapshot=process_tree_snapshot,
+        process_detail_snapshot=process_detail_snapshot)
+
+    def indicator(selector):
+        return driver.execute_script("""
+            const group = document.querySelector(arguments[0]);
+            const active = group.querySelector(
+              'button.active, button[aria-pressed="true"], button[aria-selected="true"]');
+            const before = getComputedStyle(group, '::before');
+            const activeStyle = getComputedStyle(active);
+            const groupRect = group.getBoundingClientRect();
+            const activeRect = active.getBoundingClientRect();
+            const segX = parseFloat(group.style.getPropertyValue('--seg-x'));
+            const segSx = parseFloat(group.style.getPropertyValue('--seg-sx'));
+            return {
+              hasIndicator: group.classList.contains('has-seg-indicator'),
+              segX,
+              activeBackground: activeStyle.backgroundColor,
+              activeBackgroundImage: activeStyle.backgroundImage,
+              activeShadow: activeStyle.boxShadow,
+              beforeContent: before.content,
+              beforeBackground: before.backgroundColor,
+              beforeBackgroundImage: before.backgroundImage,
+              beforeShadow: before.boxShadow,
+              beforeOpacity: before.opacity,
+              beforeTransition: before.transitionProperty,
+              beforeDuration: before.transitionDuration,
+              leftDelta: Math.abs(
+                groupRect.left + parseFloat(getComputedStyle(group).borderLeftWidth) + segX - activeRect.left),
+              widthDelta: Math.abs(segSx * 100 - activeRect.width),
+            };
+        """, selector)
+
+    def assert_indicator(selector):
+        data = indicator(selector)
+        assert data['hasIndicator'], (selector, data)
+        assert data['activeBackground'] == 'rgba(0, 0, 0, 0)', (selector, data)
+        assert data['activeBackgroundImage'] == 'none', (selector, data)
+        assert data['activeShadow'] == 'none', (selector, data)
+        assert data['beforeContent'] not in ('none', 'normal', ''), (selector, data)
+        assert data['beforeOpacity'] == '1', (selector, data)
+        assert (data['beforeBackground'] != 'rgba(0, 0, 0, 0)'
+                or data['beforeBackgroundImage'] != 'none'), (selector, data)
+        assert 'transform' in data['beforeTransition'], (selector, data)
+        assert data['leftDelta'] < 1 and data['widthDelta'] < 1, (selector, data)
+        return data
+
+    browser.click('[data-page="plugins"]')
+    browser.wait.until(lambda _: driver.execute_script("return state.page === 'plugins'"))
+    tabs = assert_indicator('.plugin-tabs')
+    assert tabs['beforeDuration'] != '0s', tabs
+    browser.click('#manage-plugin-files')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return state.pluginTab === 'files' && "
+        "document.querySelector('#manage-plugin-files').classList.contains('active')"))
+    assert assert_indicator('.plugin-tabs')['segX'] != tabs['segX']
+
+    browser.click('[data-page="performance"]')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return state.page === 'performance' && !document.getElementById('performance-content').hidden"))
+    window_switch = assert_indicator('#performance-window-switch')
+    browser.click('#performance-window-switch [data-performance-window="5m"]')
+    browser.wait.until(lambda _: driver.execute_script("return state.performanceWindow === '5m'"))
+    assert driver.execute_script(
+        "return document.querySelector('#performance-window-switch [data-performance-window=\"5m\"]')"
+        ".classList.contains('active')")
+    assert assert_indicator('#performance-window-switch')['segX'] != window_switch['segX']
+
+    browser.click('[data-page="logs"]')
+    browser.wait.until(lambda _: driver.execute_script("return state.page === 'logs'"))
+    log_view = assert_indicator('#log-view-switch')
+    assert_indicator('#log-message-mode')
+    browser.click('[data-log-view="text"]')
+    browser.wait.until(lambda _: driver.execute_script("return state.logViewMode === 'text'"))
+    assert assert_indicator('#log-view-switch')['segX'] != log_view['segX']
+
+    browser.click('[data-page="themes"]')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return state.page === 'themes' && document.querySelector('#theme-mode-switch .active')"))
+    assert_indicator('#theme-mode-switch')
+    for theme_id in ('classic', 'console', 'dashboard', 'dense-ai', 'dense-ai-plus', 'fluent',
+                     'metro', 'olivos-avant-garde', 'olivos-neo-brutalism', 'olivos-tech',
+                     'prts', 'tactical-terminal'):
+        driver.execute_script("OlivOSThemes.apply(arguments[0])", theme_id)
+        browser.wait.until(lambda _, theme_id=theme_id: driver.execute_script(
+            "return document.documentElement.dataset.themeId === arguments[0]", theme_id))
+        browser.wait.until(lambda _: driver.execute_script("""
+            const group = document.querySelector('#theme-mode-switch');
+            const active = group.querySelector('button.active');
+            return group.classList.contains('has-seg-indicator') && active
+              && getComputedStyle(active).backgroundColor === 'rgba(0, 0, 0, 0)';
+        """))
+        data = assert_indicator('#theme-mode-switch')
+        if theme_id == 'dense-ai-plus':
+            assert '-2px' not in data['beforeShadow'], data
+    driver.execute_script("OlivOSThemes.apply('classic')")
+
+
+@pytest.mark.browser
+def test_reload_plugin_callout_layout_on_desktop_and_mobile(browser):
+    driver = browser.driver
+    browser.open_sidebar()
+    browser.click('[data-page="plugins"]')
+    browser.wait.until(lambda _: driver.execute_script("return state.page === 'plugins'"))
+    driver.execute_script("""
+        state.opk.inventory = { reload_required: true };
+        renderMarketAlertBanner();
+        document.getElementById('plugin-files-pending').hidden = false;
+    """)
+    for width, height, mobile in ((1024, 900, False), (390, 844, True)):
+        set_viewport(browser, width, height, mobile_device=mobile)
+        for tab, pane, selector in (
+            ('market', 'plugin-pane-market', '#market-alert-banner'),
+            ('files', 'plugin-pane-files', '#plugin-files-pending'),
+        ):
+            driver.execute_script("applyPluginTabUi(arguments[0])", tab)
+            metrics = driver.execute_script("""
+                const pane = document.getElementById(arguments[0]);
+                const callout = document.querySelector(arguments[1]);
+                const button = callout.querySelector('button');
+                const strong = callout.querySelector('strong');
+                const style = getComputedStyle(callout);
+                const cr = callout.getBoundingClientRect();
+                const br = button.getBoundingClientRect();
+                const sr = strong.getBoundingClientRect();
+                const scroll = document.getElementById('page-scroll');
+                return {
+                  padding: style.padding,
+                  radius: style.borderTopLeftRadius,
+                  borderWidths: [
+                    style.borderTopWidth, style.borderRightWidth,
+                    style.borderBottomWidth, style.borderLeftWidth,
+                  ],
+                  paneVisible: !pane.hidden,
+                  calloutInside: cr.left >= 0 && cr.right <= innerWidth + 1,
+                  buttonInside: br.left >= cr.left && br.right <= cr.right - 1
+                    && br.top >= cr.top && br.bottom <= cr.bottom,
+                  textInside: sr.left >= cr.left + 1,
+                  overflow: scroll.scrollWidth - scroll.clientWidth,
+                };
+            """, pane, selector)
+            assert metrics['padding'] == '14px 16px', (width, tab, metrics)
+            assert metrics['radius'] != '0px', (width, tab, metrics)
+            assert metrics['borderWidths'] == ['1px', '1px', '1px', '1px'], (width, tab, metrics)
+            assert metrics['paneVisible'] and metrics['calloutInside'], (width, tab, metrics)
+            assert metrics['buttonInside'] and metrics['textInside'], (width, tab, metrics)
+            assert metrics['overflow'] <= 1, (width, tab, metrics)
 
 
 @pytest.mark.browser
@@ -7502,6 +7789,9 @@ def mouse_account_pointer(browser, event_type, x, y):
 @pytest.mark.browser
 def test_account_mouse_drag_uses_threshold_and_captures_outside_handle(account_transfer):
     browser = account_transfer
+    browser.driver.execute_cdp_cmd('Emulation.setEmulatedMedia', {
+        'features': [{'name': 'prefers-reduced-motion', 'value': 'no-preference'}],
+    })
     set_viewport(browser, 1600, 900)
     browser.click(f'{account_row(1)} .account-select')
     observe_account_pointer(browser)
@@ -12889,6 +13179,62 @@ def test_sidebar_head_divider_matches_footer_on_desktop_and_mobile(browser, mode
 
 
 @pytest.mark.browser
+def test_plugin_file_card_delete_button_is_bottom_right_and_plugin_sized(browser):
+    import zipfile
+
+    opk_dir = browser.host.root / 'plugin/app' / '实用'
+    opk_dir.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(opk_dir / 'ActionDemo.opk', 'w') as archive:
+        archive.writestr('app.json', json.dumps({
+            'name': '按钮尺寸演示', 'namespace': 'ActionDemo', 'version': '1.0.0', 'svn': 1,
+            'compatible_svn': 190, 'priority': 1, 'support': ['all'],
+        }))
+        archive.writestr('__init__.py', 'from . import main\n')
+        archive.writestr('main.py', 'class Event:\n    pass\n')
+
+    driver = browser.driver
+    set_viewport(browser, 1280, 800, mobile_device=False)
+    browser.click('[data-page="plugins"]')
+    browser.wait.until(lambda _: driver.find_elements(
+        'css selector', '#plugin-rows .plugin-card .actions button'))
+    browser.click('#manage-plugin-files')
+    browser.wait.until(lambda _: driver.find_elements(
+        'css selector', '#plugin-file-rows .opk-file-card .opk-file-card-actions button'))
+    metrics = driver.execute_script('''
+        const card = document.querySelector('#plugin-file-rows .opk-file-card');
+        const actions = card.querySelector('.opk-file-card-actions');
+        const status = card.querySelector('.opk-file-status');
+        const button = actions.querySelector('button');
+        const reference = document.querySelector('#plugin-rows .plugin-card .actions button');
+        const cr = card.getBoundingClientRect();
+        const ar = actions.getBoundingClientRect();
+        const sr = status.getBoundingClientRect();
+        const br = button.getBoundingClientRect();
+        const bs = getComputedStyle(button);
+        const rs = getComputedStyle(reference);
+        const props = ['minHeight', 'paddingTop', 'paddingRight', 'paddingBottom',
+          'paddingLeft', 'fontSize', 'lineHeight'];
+        return {
+          justify: getComputedStyle(actions).justifyContent,
+          rightAligned: Math.abs(br.right - ar.right) <= 1,
+          bottomAnchored: ar.bottom <= cr.bottom && cr.bottom - ar.bottom <= 16,
+          inLowerRight: br.left >= cr.left + cr.width / 2 && br.top >= cr.top + cr.height / 2,
+          compactGap: ar.top - sr.bottom,
+          sameRow: Math.abs((br.top + br.height / 2) - (sr.top + sr.height / 2)) <= 6,
+          sameSize: props.every((prop) => bs[prop] === rs[prop]),
+          buttonHeight: br.height,
+          referenceMinHeight: rs.minHeight,
+        };
+    ''')
+    assert metrics['justify'] in ('flex-end', 'flow-end'), metrics
+    assert metrics['rightAligned'] and metrics['bottomAnchored'], metrics
+    assert metrics['inLowerRight'], metrics
+    assert metrics['compactGap'] <= 12, metrics
+    assert metrics['sameRow'], metrics
+    assert metrics['sameSize'], metrics
+
+
+@pytest.mark.browser
 @pytest.mark.parametrize('width,height,mobile,columns', [
     (1600, 900, False, 4),
     (320, 760, True, 1),
@@ -12998,6 +13344,28 @@ def test_plugin_files_renders_operable_opks_above_source_plugins(browser, width,
         'sourcesHidden': False,
         'noTopDividerWhenTableHidden': True,
     }, source_only_metrics
+    source_layout = driver.execute_script('''
+        const container = document.getElementById('plugin-files-sources');
+        const head = container.querySelector('.opk-sources-head');
+        const list = container.querySelector('.opk-source-list');
+        const entries = [...container.querySelectorAll('.opk-source')];
+        const code = entries[0]?.querySelector('code');
+        return {
+          headText: head ? head.textContent : '',
+          repeatedHintCount: entries.filter((entry) =>
+            entry.textContent.includes('不可上传')).length,
+          grid: list ? getComputedStyle(list).display : '',
+          entryCount: entries.length,
+          pathsTitleMatch: entries.every((entry) =>
+            entry.title && entry.querySelector('code')?.textContent === entry.title),
+          codeClipped: code ? getComputedStyle(code).overflow === 'hidden' : false,
+        };
+    ''')
+    assert '源码插件' in source_layout['headText'], source_layout
+    assert '不可上传' in source_layout['headText'], source_layout
+    assert source_layout['repeatedHintCount'] == 0, source_layout
+    assert source_layout['grid'] == 'grid' and source_layout['entryCount'] >= 1, source_layout
+    assert source_layout['pathsTitleMatch'] and source_layout['codeClipped'], source_layout
 
 
 @pytest.mark.browser
@@ -13147,8 +13515,8 @@ def test_collapsed_sidebar_exposes_plugin_pages(browser):
         };
     ''')
     assert expanded_count == {
-        'navHidden': True, 'navText': '0',
-        'railHidden': True, 'railText': '0',
+        'navHidden': True, 'navText': '',
+        'railHidden': True, 'railText': '',
     }, expanded_count
     expanded_edges = driver.execute_script('''
         const toggle = document.getElementById('plugin-navigation-toggle').getBoundingClientRect();
@@ -13267,7 +13635,7 @@ def test_plugin_navigation_count_tracks_active_pages(browser):
 
     # 初始未打开任何插件页面：分组总数仍展示，但蓝色活跃计数在为 0 时隐藏。
     assert browser.find('.plugin-page-group[data-plugin-namespace="multi"] .plugin-group-count').text == '4'
-    assert badges() == {'navHidden': True, 'navText': '0', 'railHidden': True, 'railText': '0'}
+    assert badges() == {'navHidden': True, 'navText': '', 'railHidden': True, 'railText': ''}
 
     browser.click('#plugin-links .plugin-link-entry[data-plugin-namespace="single"]')
     browser.wait.until(lambda _: badges() == {
@@ -13294,7 +13662,7 @@ def test_plugin_navigation_count_tracks_active_pages(browser):
 
     browser.click('#plugin-pages-close')
     browser.wait.until(lambda _: badges() == {
-        'navHidden': True, 'navText': '0', 'railHidden': True, 'railText': '0',
+        'navHidden': True, 'navText': '', 'railHidden': True, 'railText': '',
     })
 
 
@@ -13323,8 +13691,8 @@ def test_plugin_navigation_drops_removed_page_frame_when_plugin_stays_loaded(bro
     ''')
     assert result == {
         'frames': 0,
-        'navHidden': True, 'navText': '0',
-        'railHidden': True, 'railText': '0',
+        'navHidden': True, 'navText': '',
+        'railHidden': True, 'railText': '',
     }, result
 
 
@@ -13366,8 +13734,8 @@ def test_plugin_page_open_aborts_if_suspended_during_session_check(browser):
     ''')
     assert result == {
         'frames': 0,
-        'navHidden': True, 'navText': '0',
-        'railHidden': True, 'railText': '0',
+        'navHidden': True, 'navText': '',
+        'railHidden': True, 'railText': '',
     }, result
 
 

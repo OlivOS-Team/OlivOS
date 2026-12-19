@@ -24,8 +24,7 @@
   .opk-file-card,
   .metric-card,
   .account-empty,
-  .plugin-empty,
-  .opk-management
+  .plugin-empty
 ) {
   border-color: var(--line);
   background-color: var(--panel);
@@ -145,6 +144,11 @@
   box-shadow: none;
 }
 
+:root[data-theme-id='console'] .plugin-tabs.has-seg-indicator::before {
+  background: var(--accent);
+  box-shadow: none;
+}
+
 :root[data-theme-id='console'] .plugin-tab:is(.active, [aria-selected='true']) .plugin-tab-badge {
   background: var(--on-accent);
   color: var(--accent);
@@ -177,7 +181,6 @@
 
 :root[data-theme-id='console'] .floating-dirty-bar {
   border-color: var(--accent);
-  border-left: 3px solid var(--accent);
 }
 
 :root[data-theme-id='console'] .floating-top-btn:hover:not(:disabled) {

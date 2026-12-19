@@ -1,7 +1,6 @@
 /* theme: fluent */
 
 :root[data-theme-id='fluent'] .opk-callout {
-  border-left: 3px solid var(--accent);
   border-radius: var(--radius-panel);
   background-color: color-mix(in srgb, var(--accent) 7%, var(--panel));
 }
@@ -19,8 +18,7 @@
   .opk-file-card,
   .metric-card,
   .account-empty,
-  .plugin-empty,
-  .opk-management
+  .plugin-empty
 ) {
   box-shadow: var(--shadow-small);
 }
@@ -102,7 +100,6 @@
 
 :root[data-theme-id='fluent'] .floating-dirty-bar {
   border-color: var(--line);
-  border-left: 3px solid var(--accent);
 }
 
 /* ===== 插件市场 ===== */
