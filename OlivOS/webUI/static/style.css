@@ -1006,7 +1006,7 @@ nav h2 {
   display: inline-block;
   transition: transform calc(140ms * var(--motion-scale)) var(--motion-ease-out);
 }
-.plugin-group-children:not([hidden]) {
+.plugin-group-children.is-entering {
   animation: ui-disclosure-in var(--motion-base) var(--motion-ease-out);
 }
 .sidebar-footer {
@@ -2392,7 +2392,7 @@ header h1 {
   width: 0;
   height: 12px;
   margin-inline-end: 0;
-  border: 2px solid transparent;
+  border: 0 solid transparent;
   border-radius: 50%;
   opacity: 0;
   transform: scale(0.4);
@@ -2405,6 +2405,7 @@ header h1 {
 #check-update.is-checking::before {
   width: 12px;
   margin-inline-end: 6px;
+  border-width: 2px;
   border-top-color: currentColor;
   border-right-color: currentColor;
   opacity: 1;
@@ -2440,6 +2441,22 @@ header h1 {
   font-weight: 500;
   pointer-events: none;
   animation: ui-stop-out var(--motion-fast) var(--motion-ease-in) forwards;
+}
+.update-stop-ghost.is-disabled {
+  opacity: var(--control-disabled-opacity);
+}
+@keyframes ui-stop-out-disabled {
+  from {
+    opacity: var(--control-disabled-opacity);
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}
+.update-stop-ghost.is-disabled {
+  animation-name: ui-stop-out-disabled;
 }
 #update-stop::before,
 .update-stop-ghost::before {
@@ -5887,6 +5904,9 @@ dialog {
 dialog[open] {
   animation: ui-dialog-in var(--motion-slow) var(--motion-ease-out);
 }
+dialog[open].is-reopening {
+  animation: ui-dialog-in var(--motion-slow) var(--motion-ease-out);
+}
 dialog.is-closing {
   pointer-events: none;
   animation: ui-dialog-out var(--motion-fast) var(--motion-ease-in) forwards;
@@ -5894,7 +5914,8 @@ dialog.is-closing {
 dialog::backdrop {
   background: var(--overlay);
 }
-dialog[open]::backdrop {
+dialog[open]::backdrop,
+dialog[open].is-reopening::backdrop {
   animation: ui-backdrop-in var(--motion-base) var(--motion-ease-out);
 }
 dialog.is-closing::backdrop {
@@ -8150,6 +8171,8 @@ dialog a.button-link:focus-visible {
   gap: 2px;
   padding: 6px;
   min-width: 0;
+}
+.market-filter-list.is-entering {
   animation: ui-disclosure-in var(--motion-base) var(--motion-ease-out);
 }
 .market-filter-list.is-scrollable {
@@ -8271,7 +8294,7 @@ dialog a.button-link:focus-visible {
   gap: 6px;
   min-width: 0;
 }
-.market-active-chips > * {
+.market-active-chips > .is-entering {
   animation: ui-chip-in var(--motion-fast) var(--motion-ease-out);
 }
 .market-filter-chip {
