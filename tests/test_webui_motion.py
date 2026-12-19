@@ -505,3 +505,42 @@ def test_style_css_account_select_all_and_check_update_idle_contracts():
     assert 'border: 0 solid transparent' in check_before.group(1)
     console_theme = json.loads(CONSOLE_THEME_JSON.read_text(encoding='utf-8'))
     assert console_theme['tokens']['shared']['--motion-scale'] == '0'
+
+
+def test_style_css_account_title_row_keeps_badge_inline():
+    css = _strip_css_comments(STYLE_CSS.read_text(encoding='utf-8'))
+    title_row = re.search(r'\.account-card-title-row\s*\{([^}]*)\}', css)
+    name = re.search(r'\.account-card-name\s*\{([^}]*)\}', css)
+    nickname = re.search(r'\.account-nickname\s*\{([^}]*)\}', css)
+    badge = re.search(r'\.account-status-badge\s*\{([^}]*)\}', css)
+    assert title_row is not None and 'display: block' in title_row.group(1)
+    assert name is not None and 'display: inline' in name.group(1)
+    assert nickname is not None and 'display: inline' in nickname.group(1)
+    assert badge is not None
+    assert 'display: inline-flex' in badge.group(1)
+    assert 'vertical-align: middle' in badge.group(1)
+
+
+@pytest.mark.parametrize(
+    'name',
+    [
+        'select-menu-in',
+        'select-menu-out',
+        'select-menu-in-up',
+        'select-menu-out-up',
+        'ui-pop-up-in',
+        'ui-pop-up-out',
+        'ui-disclosure-in',
+        'ui-search-in',
+        'ui-search-out',
+        'ui-search-in-y',
+        'ui-search-out-y',
+    ],
+)
+def test_style_css_dropdown_keyframes_unfold_with_clip_path(name):
+    css = _strip_css_comments(STYLE_CSS.read_text(encoding='utf-8'))
+    match = re.search(rf'@keyframes\s+{re.escape(name)}\s*\{{(.*?)\n\}}', css, flags=re.S)
+    assert match is not None, f'Missing @keyframes {name}'
+    body = match.group(1)
+    assert 'clip-path: inset(' in body
+    assert 'opacity: 0' not in body

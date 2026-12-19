@@ -1286,42 +1286,50 @@ nav h2 {
 }
 @keyframes select-menu-in {
   from {
-    opacity: 0;
-    transform: translateY(-4px) scale(0.985);
+    opacity: 1;
+    clip-path: inset(0 0 100% 0 round var(--control-radius));
+    transform: translateY(-6px);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    clip-path: inset(0 0 0 0 round var(--control-radius));
+    transform: translateY(0);
   }
 }
 @keyframes select-menu-in-up {
   from {
-    opacity: 0;
-    transform: translateY(4px) scale(0.985);
+    opacity: 1;
+    clip-path: inset(100% 0 0 0 round var(--control-radius));
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    clip-path: inset(0 0 0 0 round var(--control-radius));
+    transform: translateY(0);
   }
 }
 @keyframes select-menu-out {
   from {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    clip-path: inset(0 0 0 0 round var(--control-radius));
+    transform: translateY(0);
   }
   to {
-    opacity: 0;
-    transform: translateY(-3px) scale(0.985);
+    opacity: 1;
+    clip-path: inset(0 0 100% 0 round var(--control-radius));
+    transform: translateY(-6px);
   }
 }
 @keyframes select-menu-out-up {
   from {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    clip-path: inset(0 0 0 0 round var(--control-radius));
+    transform: translateY(0);
   }
   to {
-    opacity: 0;
-    transform: translateY(3px) scale(0.985);
+    opacity: 1;
+    clip-path: inset(100% 0 0 0 round var(--control-radius));
+    transform: translateY(6px);
   }
 }
 @keyframes ui-page-enter {
@@ -1354,32 +1362,38 @@ nav h2 {
 }
 @keyframes ui-disclosure-in {
   from {
-    opacity: 0;
+    opacity: 1;
+    clip-path: inset(0 0 100% 0);
     transform: translateY(-4px);
   }
   to {
     opacity: 1;
+    clip-path: inset(0 0 0 0);
     transform: translateY(0);
   }
 }
 @keyframes ui-pop-up-in {
   from {
-    opacity: 0;
-    transform: translateY(6px) scale(0.97);
+    opacity: 1;
+    clip-path: inset(100% 0 0 0 round var(--control-radius));
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    clip-path: inset(0 0 0 0 round var(--control-radius));
+    transform: translateY(0);
   }
 }
 @keyframes ui-pop-up-out {
   from {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    clip-path: inset(0 0 0 0 round var(--control-radius));
+    transform: translateY(0);
   }
   to {
-    opacity: 0;
-    transform: translateY(6px) scale(0.97);
+    opacity: 1;
+    clip-path: inset(100% 0 0 0 round var(--control-radius));
+    transform: translateY(6px);
   }
 }
 @keyframes ui-spin {
@@ -1494,41 +1508,49 @@ nav h2 {
 }
 @keyframes ui-search-in {
   from {
-    opacity: 0;
-    transform: translateX(-10px);
+    opacity: 1;
+    clip-path: inset(0 100% 0 0 round var(--control-radius));
+    transform: translateX(-6px);
   }
   to {
     opacity: 1;
+    clip-path: inset(0 0 0 0 round var(--control-radius));
     transform: translateX(0);
   }
 }
 @keyframes ui-search-out {
   from {
     opacity: 1;
+    clip-path: inset(0 0 0 0 round var(--control-radius));
     transform: translateX(0);
   }
   to {
-    opacity: 0;
-    transform: translateX(-10px);
+    opacity: 1;
+    clip-path: inset(0 100% 0 0 round var(--control-radius));
+    transform: translateX(-6px);
   }
 }
 @keyframes ui-search-in-y {
   from {
-    opacity: 0;
+    opacity: 1;
+    clip-path: inset(0 0 100% 0 round var(--control-radius));
     transform: translateY(-6px);
   }
   to {
     opacity: 1;
+    clip-path: inset(0 0 0 0 round var(--control-radius));
     transform: translateY(0);
   }
 }
 @keyframes ui-search-out-y {
   from {
     opacity: 1;
+    clip-path: inset(0 0 0 0 round var(--control-radius));
     transform: translateY(0);
   }
   to {
-    opacity: 0;
+    opacity: 1;
+    clip-path: inset(0 0 100% 0 round var(--control-radius));
     transform: translateY(-6px);
   }
 }
@@ -4097,14 +4119,14 @@ html:has(#shell:not([hidden]) #accounts:not([hidden])) {
   min-width: 0;
 }
 .account-card-title-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 6px;
+  display: block;
   min-width: 0;
+  line-height: 1.45;
 }
 .account-card-name {
+  display: inline;
   min-width: 0;
+  margin-inline-end: 6px;
   color: var(--text);
   font-size: 15px;
   font-weight: 600;
@@ -4112,7 +4134,9 @@ html:has(#shell:not([hidden]) #accounts:not([hidden])) {
   overflow-wrap: anywhere;
 }
 .account-nickname {
+  display: inline;
   min-width: 0;
+  margin-inline-end: 6px;
   color: var(--muted);
   font-size: 13px;
   font-weight: 400;
@@ -4121,7 +4145,9 @@ html:has(#shell:not([hidden]) #accounts:not([hidden])) {
 .account-status-badge {
   display: inline-flex;
   align-items: center;
+  vertical-align: middle;
   gap: 5px;
+  margin-block: 1px;
   padding: 1px 7px;
   border: 1px var(--border-style) var(--line);
   border-radius: var(--radius-badge);
@@ -4162,6 +4188,8 @@ html:has(#shell:not([hidden]) #accounts:not([hidden])) {
 .account-draft-badge {
   display: inline-flex;
   align-items: center;
+  vertical-align: middle;
+  margin-block: 1px;
   padding: 1px 7px;
   border: 1px var(--border-style) var(--primary-border);
   border-radius: var(--radius-badge);
@@ -4171,6 +4199,9 @@ html:has(#shell:not([hidden]) #accounts:not([hidden])) {
   font-weight: 600;
   line-height: 1.45;
   white-space: nowrap;
+}
+.account-status-badge + .account-draft-badge {
+  margin-inline-start: 6px;
 }
 .account-card-id {
   color: var(--muted);
