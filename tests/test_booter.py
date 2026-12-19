@@ -21,6 +21,8 @@ import olivos_booter as booter  # noqa: E402
 
 NEW_IDENTITY = {'tag': '1.0.9-beta.10', 'svn': 308, 'platform': 'windows-x64-gui'}
 UPDATE_REQUEST_ID = '9' * 32
+# Windows/ARM 冷启动子进程可能超过 5 秒；只放宽测试等待，不改启动器自身预算。
+SUBPROCESS_STARTUP_TIMEOUT = 20
 
 
 @pytest.fixture(autouse=True)
@@ -1068,7 +1070,7 @@ if '--booter' in argv:
         import signal
         import threading
         def stop_host():
-            deadline = time.monotonic() + 5
+            deadline = time.monotonic() + 30
             while time.monotonic() < deadline:
                 events = base / 'events.jsonl'
                 if events.exists() and '"event": "core"' in events.read_text():
@@ -1328,7 +1330,8 @@ def test_subprocess_external_term_is_cooperative_and_blocks_restart(tmp_path):
 def test_subprocess_helper_timeout_fails_fast_and_reaps_core(tmp_path):
     # core 永不响应 stop 时，run_helper 必须快速失败并清理它，不能等 CI 取消。
     with pytest.raises(pytest.fail.Exception, match='fake booter helper timed out'):
-        run_helper(tmp_path, env={'TEST_STOP_NEVER': '1'}, argv=['--stop-test'], timeout=5)
+        run_helper(tmp_path, env={'TEST_STOP_NEVER': '1'}, argv=['--stop-test'],
+                   timeout=SUBPROCESS_STARTUP_TIMEOUT)
     events = _read_events(tmp_path / 'events.jsonl')
     pid = next(event['pid'] for event in events if event['event'] == 'core')
     deadline = time.monotonic() + 2
@@ -1355,7 +1358,7 @@ def test_real_subprocess_bootloader_release_is_waited_without_kill(tmp_path):
     completed = threading.Event()
     errors = []
     try:
-        deadline = time.monotonic() + 5
+        deadline = time.monotonic() + SUBPROCESS_STARTUP_TIMEOUT
         while not ready.exists():
             assert time.monotonic() < deadline
             time.sleep(.01)
@@ -1363,7 +1366,7 @@ def test_real_subprocess_bootloader_release_is_waited_without_kill(tmp_path):
 
         def wait_outer():
             try:
-                booter._wait_release([identity], timeout=5)
+                booter._wait_release([identity], timeout=SUBPROCESS_STARTUP_TIMEOUT)
                 completed.set()
             except Exception as error:
                 errors.append(error)
@@ -1372,12 +1375,12 @@ def test_real_subprocess_bootloader_release_is_waited_without_kill(tmp_path):
         thread.start()
         assert not completed.wait(.1)
         release.write_text('release')
-        assert process.wait(timeout=5) == 0
-        thread.join(5)
+        assert process.wait(timeout=SUBPROCESS_STARTUP_TIMEOUT) == 0
+        thread.join(SUBPROCESS_STARTUP_TIMEOUT)
         assert completed.is_set() and not errors
     finally:
         release.write_text('release')
-        process.wait(timeout=5)
+        process.wait(timeout=SUBPROCESS_STARTUP_TIMEOUT)
 
 
 def test_failed_candidate_copy_removes_only_its_partial_file(tmp_path, monkeypatch):
