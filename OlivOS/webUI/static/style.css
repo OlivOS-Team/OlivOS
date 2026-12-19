@@ -4679,24 +4679,6 @@ body.account-dragging-active {
   margin: 0 0 8px;
   font-size: 1.08rem;
 }
-.opk-management-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px 12px;
-  margin-bottom: 12px;
-}
-.opk-management-head h2 {
-  margin: 0;
-}
-.opk-management-actions {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  margin-inline-start: auto;
-}
 .opk-toolbar {
   flex-wrap: wrap;
 }
@@ -4730,6 +4712,7 @@ body.account-dragging-active {
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
+  margin-inline-start: auto;
 }
 .opk-toolbar select,
 #plugin-batch-dialog select,
@@ -7088,22 +7071,6 @@ dialog a.button-link:focus-visible {
     width: 100%;
     max-width: 100%;
   }
-  .opk-management-head {
-    gap: 8px;
-    margin-bottom: 8px;
-  }
-  .opk-management-actions {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-    width: 100%;
-    margin-inline-start: 0;
-  }
-  .opk-management-actions button {
-    width: 100%;
-    min-width: 0;
-    padding-inline: 8px;
-  }
   .opk-toolbar {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -7140,6 +7107,7 @@ dialog a.button-link:focus-visible {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
     width: 100%;
+    margin-inline-start: 0;
   }
   .opk-toolbar-actions button {
     width: 100%;
