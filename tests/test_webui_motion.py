@@ -766,3 +766,106 @@ console.log(JSON.stringify({{ endpoint: h.ctx.formatAccountEndpoint({payload}) }
 """
     )
     assert result['endpoint'] == expected_endpoint
+
+
+def test_opk_batch_dialog_accepts_page_wide_file_drop():
+    result = run_frontend_scenario(r"""
+const h = createHarness();
+const docListeners = new Map();
+h.doc.addEventListener = (type, fn) => {
+  if (!docListeners.has(type)) docListeners.set(type, []);
+  docListeners.get(type).push(fn);
+};
+const ctx = vm.createContext({
+  window: null,
+  document: h.doc,
+  navigator: {},
+  location: {
+    hash: '', pathname: '/', search: '', host: '127.0.0.1', protocol: 'http:', origin: 'http://127.0.0.1',
+  },
+  history: { replaceState() {}, state: null },
+  localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+  matchMedia: () => ({ matches: false, addEventListener() {} }),
+  CSS: { supports: () => true },
+  fetch: async () => ({ ok: true, status: 200, json: async () => ({}) }),
+  AbortSignal: { timeout: () => ({}) },
+  Event: class { constructor(type) { this.type = type; } },
+  FormData: class {},
+  URLSearchParams,
+  URL,
+  setTimeout: () => 1,
+  clearTimeout: () => {},
+  setInterval: () => 1,
+  clearInterval: () => {},
+  requestAnimationFrame: () => 0,
+  cancelAnimationFrame: () => {},
+  performance: { now: () => Date.now() },
+  Element: class {},
+  WebSocket: { OPEN: 1 },
+  console,
+});
+ctx.window = ctx;
+ctx.addEventListener = () => {};
+ctx.removeEventListener = () => {};
+vm.runInContext(i18nCode, ctx);
+vm.runInContext(appCode, ctx);
+const staged = [];
+ctx.stageOpkFiles = (files) => { staged.push(...files); };
+const emit = (type, event) => {
+  for (const fn of docListeners.get(type) || []) fn(event);
+};
+const dialog = h.getEl('plugin-batch-dialog');
+const dropZone = h.getEl('plugin-batch-drop');
+const makeEvent = (types, files = []) => ({
+  dataTransfer: { types, files, dropEffect: '' },
+  prevented: false,
+  preventDefault() { this.prevented = true; },
+});
+dialog.open = false;
+const closedDrop = makeEvent(['Files'], [{ name: 'ignored.opk' }]);
+emit('drop', closedDrop);
+const closedStaged = staged.length;
+
+dialog.open = true;
+const textDrag = makeEvent(['text/plain']);
+emit('dragenter', textDrag);
+const afterTextDrag = dialog.classList.contains('is-file-dragover');
+
+const enter1 = makeEvent(['Files']);
+const enter2 = makeEvent(['Files']);
+emit('dragenter', enter1);
+emit('dragenter', enter2);
+emit('dragleave', makeEvent(['Files']));
+const stillActiveAfterNestedLeave = {
+  dialog: dialog.classList.contains('is-file-dragover'),
+  dropZone: dropZone.classList.contains('dragging'),
+};
+const over = makeEvent(['Files']);
+emit('dragover', over);
+const drop = makeEvent(['Files'], [{ name: 'demo.opk' }]);
+emit('drop', drop);
+console.log(JSON.stringify({
+  closedPrevented: closedDrop.prevented,
+  closedStaged,
+  afterTextDrag,
+  enterPrevented: enter1.prevented,
+  stillActiveAfterNestedLeave,
+  dropEffect: over.dataTransfer.dropEffect,
+  dropPrevented: drop.prevented,
+  afterDropDialog: dialog.classList.contains('is-file-dragover'),
+  afterDropZone: dropZone.classList.contains('dragging'),
+  stagedNames: staged.map((item) => item.name),
+}));
+""")
+    assert result == {
+        'closedPrevented': False,
+        'closedStaged': 0,
+        'afterTextDrag': False,
+        'enterPrevented': True,
+        'stillActiveAfterNestedLeave': {'dialog': True, 'dropZone': True},
+        'dropEffect': 'copy',
+        'dropPrevented': True,
+        'afterDropDialog': False,
+        'afterDropZone': False,
+        'stagedNames': ['demo.opk'],
+    }

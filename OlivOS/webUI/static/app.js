@@ -32,6 +32,7 @@ let expandingMarketFilterGroupId = '';
 let lastLogAnimMeta = { viewMode: '', format: '', tailSeq: null, initialized: false };
 let lastTerminalAnimMeta = { key: '', viewMode: '', initialized: false, lastLen: 0, lastSig: '' };
 let terminalOptionsCloseTimer = 0;
+let opkBatchDragDepth = 0;
 const logScrollFrames = new WeakMap();
 const logScrollCancels = new WeakMap();
 
@@ -208,6 +209,7 @@ function openDialogSmooth(dialog) {
 
 function closeDialogSmooth(dialog, { immediate = false } = {}) {
   if (!dialog) return;
+  if (dialog.id === 'plugin-batch-dialog') resetOpkBatchDragState();
   overlayScrollbarAPI?.hide(dialog);
   if (!dialog.open) {
     cancelMotion(dialog);
@@ -7832,16 +7834,58 @@ bind('plugin-batch-input', (event) => {
 bind('plugin-batch-validate', () => reviewOpkBatch(false));
 bind('plugin-batch-confirm', () => reviewOpkBatch(true));
 bind('plugin-batch-clear', () => discardOpkUploads());
-bind('plugin-batch-drop', (event) => {
+function hasDraggedFiles(event) {
+  const types = event?.dataTransfer?.types;
+  return Boolean(types && Array.from(types).includes('Files'));
+}
+
+function isOpkBatchDropActive() {
+  const dialog = $('plugin-batch-dialog');
+  return Boolean(dialog?.open && !dialog.classList.contains('is-closing'));
+}
+
+function setOpkBatchDragActive(active) {
+  $('plugin-batch-dialog')?.classList.toggle('is-file-dragover', active);
+  $('plugin-batch-drop')?.classList.toggle('dragging', active);
+}
+
+function resetOpkBatchDragState() {
+  opkBatchDragDepth = 0;
+  setOpkBatchDragActive(false);
+}
+
+document.addEventListener('dragenter', (event) => {
+  if (!isOpkBatchDropActive() || !hasDraggedFiles(event)) return;
   event.preventDefault();
-  $('plugin-batch-drop').classList.remove('dragging');
+  opkBatchDragDepth += 1;
+  setOpkBatchDragActive(true);
+});
+document.addEventListener('dragover', (event) => {
+  if (!isOpkBatchDropActive() || !hasDraggedFiles(event)) return;
+  event.preventDefault();
+  if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+  setOpkBatchDragActive(true);
+});
+document.addEventListener('dragleave', (event) => {
+  if (opkBatchDragDepth === 0) return;
+  if (!hasDraggedFiles(event) && !isOpkBatchDropActive()) {
+    resetOpkBatchDragState();
+    return;
+  }
+  opkBatchDragDepth = Math.max(0, opkBatchDragDepth - 1);
+  if (opkBatchDragDepth === 0) setOpkBatchDragActive(false);
+});
+document.addEventListener('drop', (event) => {
+  if (!isOpkBatchDropActive() || !hasDraggedFiles(event)) {
+    if (opkBatchDragDepth > 0) resetOpkBatchDragState();
+    return;
+  }
+  event.preventDefault();
+  resetOpkBatchDragState();
   return stageOpkFiles(event.dataTransfer?.files || []);
-}, 'drop');
-bind('plugin-batch-drop', (event) => {
-  event.preventDefault();
-  $('plugin-batch-drop').classList.add('dragging');
-}, 'dragover');
-bind('plugin-batch-drop', () => $('plugin-batch-drop').classList.remove('dragging'), 'dragleave');
+});
+document.addEventListener('dragend', resetOpkBatchDragState);
+window.addEventListener('blur', resetOpkBatchDragState);
 
 // ==================== 插件市场（WebUI 原生同步页） ====================
 

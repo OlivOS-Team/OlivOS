@@ -4943,6 +4943,13 @@ body.account-dragging-active {
   background: var(--primary-hover);
   transform: scale(1.01);
 }
+#plugin-batch-dialog.is-file-dragover {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 40%, transparent), var(--shadow-dialog);
+}
+#plugin-batch-dialog.is-file-dragover::backdrop {
+  background: color-mix(in srgb, var(--accent) 16%, var(--overlay));
+}
 .opk-drop {
   transition:
     background-color calc(120ms * var(--motion-scale)) ease,
