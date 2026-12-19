@@ -94,12 +94,12 @@
   --focus-ring-width: 3px;
   --icon-stroke-width: var(--icon-stroke-width);
   --motion-scale: 1;
-  --motion-fast: calc(110ms * var(--motion-scale));
-  --motion-base: calc(160ms * var(--motion-scale));
-  --motion-slow: calc(210ms * var(--motion-scale));
+  --motion-fast: calc(140ms * var(--motion-scale));
+  --motion-base: calc(200ms * var(--motion-scale));
+  --motion-slow: calc(240ms * var(--motion-scale));
   --motion-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --motion-ease-in: cubic-bezier(0.4, 0, 1, 1);
-  --motion-ease-pop: cubic-bezier(0.2, 0.9, 0.3, 1.15);
+  --motion-ease-in: cubic-bezier(0.32, 0, 0.67, 0);
+  --motion-ease-pop: cubic-bezier(0.22, 1.12, 0.36, 1);
   --control-text: var(--text);
   --control-placeholder: var(--muted);
   --control-focus-ring: #00a0ea47;
@@ -1177,11 +1177,11 @@ nav h2 {
   scrollbar-width: none;
   overscroll-behavior: contain;
   transform-origin: top center;
-  animation: select-menu-in calc(140ms * var(--motion-scale)) var(--motion-ease-out);
+  animation: select-menu-in calc(180ms * var(--motion-scale)) var(--motion-ease-out);
 }
 .select-menu.is-closing {
   pointer-events: none;
-  animation: select-menu-out var(--motion-fast) var(--motion-ease-in) forwards;
+  animation: select-menu-out var(--motion-fast) var(--motion-ease-out) forwards;
 }
 .select-menu.is-scrollable {
   overflow-y: auto;
@@ -1311,7 +1311,7 @@ nav h2 {
   }
   to {
     opacity: 0;
-    transform: translateY(-4px) scale(0.975);
+    transform: translateY(-3px) scale(0.985);
   }
 }
 @keyframes select-menu-out-up {
@@ -1321,13 +1321,13 @@ nav h2 {
   }
   to {
     opacity: 0;
-    transform: translateY(4px) scale(0.975);
+    transform: translateY(3px) scale(0.985);
   }
 }
 @keyframes ui-page-enter {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(8px);
   }
   to {
     opacity: 1;
@@ -1390,7 +1390,7 @@ nav h2 {
 @keyframes ui-dialog-in {
   from {
     opacity: 0;
-    transform: translateY(10px) scale(0.97);
+    transform: translateY(8px) scale(0.975);
   }
   to {
     opacity: 1;
@@ -1404,7 +1404,7 @@ nav h2 {
   }
   to {
     opacity: 0;
-    transform: translateY(6px) scale(0.98);
+    transform: translateY(4px) scale(0.985);
   }
 }
 @keyframes ui-backdrop-in {
@@ -1426,7 +1426,7 @@ nav h2 {
 @keyframes ui-badge-in {
   from {
     opacity: 0;
-    transform: scale(0.3);
+    transform: scale(0.4);
   }
   to {
     opacity: 1;
@@ -1440,7 +1440,7 @@ nav h2 {
   }
   to {
     opacity: 0;
-    transform: scale(0.3);
+    transform: scale(0.4);
   }
 }
 @keyframes ui-badge-bump {
@@ -1448,7 +1448,7 @@ nav h2 {
     transform: scale(1);
   }
   45% {
-    transform: scale(1.22);
+    transform: scale(1.18);
   }
   100% {
     transform: scale(1);
@@ -1457,7 +1457,7 @@ nav h2 {
 @keyframes ui-log-in {
   from {
     opacity: 0;
-    transform: translateY(4px);
+    transform: translateY(3px);
   }
   to {
     opacity: 1;
@@ -1467,26 +1467,26 @@ nav h2 {
 @keyframes ui-bubble-in-left {
   from {
     opacity: 0;
-    transform: translate(-6px, 4px);
+    transform: translate(-5px, 3px) scale(0.985);
   }
   to {
     opacity: 1;
-    transform: translate(0, 0);
+    transform: translate(0, 0) scale(1);
   }
 }
 @keyframes ui-bubble-in-right {
   from {
     opacity: 0;
-    transform: translate(6px, 4px);
+    transform: translate(5px, 3px) scale(0.985);
   }
   to {
     opacity: 1;
-    transform: translate(0, 0);
+    transform: translate(0, 0) scale(1);
   }
 }
 @keyframes ui-view-crossfade {
   from {
-    opacity: 0.65;
+    opacity: 0.5;
   }
   to {
     opacity: 1;
@@ -1495,51 +1495,51 @@ nav h2 {
 @keyframes ui-search-in {
   from {
     opacity: 0;
-    transform: translateX(-8px) scaleX(0.94);
+    transform: translateX(-10px);
   }
   to {
     opacity: 1;
-    transform: translateX(0) scaleX(1);
+    transform: translateX(0);
   }
 }
 @keyframes ui-search-out {
   from {
     opacity: 1;
-    transform: translateX(0) scaleX(1);
+    transform: translateX(0);
   }
   to {
     opacity: 0;
-    transform: translateX(-8px) scaleX(0.94);
+    transform: translateX(-10px);
   }
 }
 @keyframes ui-search-in-y {
   from {
     opacity: 0;
-    transform: translateY(-4px) scaleY(0.94);
+    transform: translateY(-6px);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scaleY(1);
+    transform: translateY(0);
   }
 }
 @keyframes ui-search-out-y {
   from {
     opacity: 1;
-    transform: translateY(0) scaleY(1);
+    transform: translateY(0);
   }
   to {
     opacity: 0;
-    transform: translateY(-4px) scaleY(0.94);
+    transform: translateY(-6px);
   }
 }
 @keyframes ui-card-swap {
   from {
     opacity: 0;
-    transform: scale(0.98);
+    transform: translateY(4px) scale(0.985);
   }
   to {
     opacity: 1;
-    transform: scale(1);
+    transform: translateY(0) scale(1);
   }
 }
 @keyframes ui-chip-in {
@@ -1555,7 +1555,7 @@ nav h2 {
 @keyframes ui-dock-in {
   from {
     opacity: 0;
-    transform: translateY(12px);
+    transform: translateY(10px);
   }
   to {
     opacity: 1;
@@ -1569,7 +1569,7 @@ nav h2 {
   }
   to {
     opacity: 0;
-    transform: translateY(12px);
+    transform: translateY(8px);
   }
 }
 @keyframes ui-flyout-in {
@@ -1585,7 +1585,7 @@ nav h2 {
 @keyframes ui-stop-in {
   from {
     opacity: 0;
-    transform: scale(0.95);
+    transform: scale(0.97);
   }
   to {
     opacity: 1;
@@ -1599,13 +1599,13 @@ nav h2 {
   }
   to {
     opacity: 0;
-    transform: scale(0.95);
+    transform: scale(0.97);
   }
 }
 @keyframes ui-split-return {
   from {
-    opacity: 0.4;
-    transform: scale(0.98);
+    opacity: 0.45;
+    transform: scale(0.985);
   }
   to {
     opacity: 1;
@@ -1615,36 +1615,36 @@ nav h2 {
 @keyframes ui-toast-out {
   from {
     opacity: 1;
-    transform: translateY(0);
+    transform: translateY(0) scale(1);
   }
   to {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(6px) scale(0.98);
   }
 }
 .page.is-entering {
-  animation: ui-page-enter var(--motion-base) var(--motion-ease-out);
+  animation: ui-page-enter calc(220ms * var(--motion-scale)) var(--motion-ease-out);
 }
 #plugin-page.is-entering {
   animation: ui-fade-in var(--motion-base) var(--motion-ease-out);
 }
 #page-title.is-entering {
-  animation: ui-title-in var(--motion-fast) var(--motion-ease-out);
+  animation: ui-title-in calc(160ms * var(--motion-scale)) var(--motion-ease-out);
 }
 #login.is-entering,
 #shell.is-entering,
 #status-cards.is-entering {
-  animation: ui-fade-in calc(180ms * var(--motion-scale)) var(--motion-ease-out);
+  animation: ui-fade-in calc(220ms * var(--motion-scale)) var(--motion-ease-out);
 }
 .plugin-pane.is-entering,
 .market-view.is-entering {
-  animation: ui-page-enter calc(150ms * var(--motion-scale)) var(--motion-ease-out);
+  animation: ui-page-enter var(--motion-base) var(--motion-ease-out);
 }
 .performance-view.is-entering {
-  animation: ui-fade-in calc(150ms * var(--motion-scale)) var(--motion-ease-out);
+  animation: ui-fade-in var(--motion-base) var(--motion-ease-out);
 }
 .is-view-switching {
-  animation: ui-view-crossfade calc(120ms * var(--motion-scale)) var(--motion-ease-out);
+  animation: ui-view-crossfade calc(180ms * var(--motion-scale)) var(--motion-ease-out);
 }
 #shell[data-plugin-pages-open='true'] #plugin-navigation {
   animation: ui-flyout-in var(--motion-base) var(--motion-ease-out);
@@ -1931,7 +1931,7 @@ main {
 }
 .floating-dirty-bar.is-closing {
   pointer-events: none;
-  animation: ui-dock-out var(--motion-fast) var(--motion-ease-in) forwards;
+  animation: ui-dock-out var(--motion-fast) var(--motion-ease-out) forwards;
 }
 #accounts-dirty-bar-text {
   color: var(--text);
@@ -1976,7 +1976,7 @@ main {
 }
 .floating-top-btn.is-closing {
   pointer-events: none;
-  animation: ui-stop-out var(--motion-fast) var(--motion-ease-in) forwards;
+  animation: ui-stop-out var(--motion-fast) var(--motion-ease-out) forwards;
 }
 .floating-top-btn svg {
   width: 18px;
@@ -2105,7 +2105,7 @@ header h1 {
   color: var(--text);
   box-shadow: var(--shadow-dialog);
   pointer-events: auto;
-  animation: toast-in calc(160ms * var(--motion-scale)) ease;
+  animation: toast-in calc(220ms * var(--motion-scale)) var(--motion-ease-out);
 }
 .toast-kind,
 .notification-kind {
@@ -2147,7 +2147,11 @@ header h1 {
 @keyframes toast-in {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -2164,7 +2168,7 @@ header h1 {
 }
 .toast.is-leaving {
   pointer-events: none;
-  animation: ui-toast-out calc(130ms * var(--motion-scale)) var(--motion-ease-in) forwards;
+  animation: ui-toast-out calc(160ms * var(--motion-scale)) var(--motion-ease-out) forwards;
 }
 .notification-list {
   display: flex;
@@ -2174,30 +2178,29 @@ header h1 {
 .notification-list.is-clearing {
   pointer-events: none;
   opacity: 0;
-  transform: translateX(12px);
+  transform: translateX(8px);
   transition:
-    opacity calc(170ms * var(--motion-scale)) var(--motion-ease-in),
-    transform calc(170ms * var(--motion-scale)) var(--motion-ease-in);
+    opacity calc(190ms * var(--motion-scale)) var(--motion-ease-out),
+    transform calc(190ms * var(--motion-scale)) var(--motion-ease-out);
 }
-.notification-list.is-clearing > .notification-item:nth-child(-n + 8) {
+.notification-list.is-clearing > .notification-item:nth-child(-n + 7) {
   opacity: 0;
-  transform: translateX(10px);
+  transform: translateX(8px);
   transition:
-    opacity calc(120ms * var(--motion-scale)) var(--motion-ease-in),
-    transform calc(120ms * var(--motion-scale)) var(--motion-ease-in);
+    opacity calc(140ms * var(--motion-scale)) var(--motion-ease-out),
+    transform calc(140ms * var(--motion-scale)) var(--motion-ease-out);
 }
-.notification-list.is-clearing > .notification-item:nth-child(2) { transition-delay: calc(10ms * var(--motion-scale)); }
-.notification-list.is-clearing > .notification-item:nth-child(3) { transition-delay: calc(20ms * var(--motion-scale)); }
-.notification-list.is-clearing > .notification-item:nth-child(4) { transition-delay: calc(30ms * var(--motion-scale)); }
-.notification-list.is-clearing > .notification-item:nth-child(5) { transition-delay: calc(40ms * var(--motion-scale)); }
-.notification-list.is-clearing > .notification-item:nth-child(6) { transition-delay: calc(50ms * var(--motion-scale)); }
-.notification-list.is-clearing > .notification-item:nth-child(7) { transition-delay: calc(60ms * var(--motion-scale)); }
-.notification-list.is-clearing > .notification-item:nth-child(8) { transition-delay: calc(70ms * var(--motion-scale)); }
+.notification-list.is-clearing > .notification-item:nth-child(2) { transition-delay: calc(14ms * var(--motion-scale)); }
+.notification-list.is-clearing > .notification-item:nth-child(3) { transition-delay: calc(28ms * var(--motion-scale)); }
+.notification-list.is-clearing > .notification-item:nth-child(4) { transition-delay: calc(42ms * var(--motion-scale)); }
+.notification-list.is-clearing > .notification-item:nth-child(5) { transition-delay: calc(56ms * var(--motion-scale)); }
+.notification-list.is-clearing > .notification-item:nth-child(6) { transition-delay: calc(70ms * var(--motion-scale)); }
+.notification-list.is-clearing > .notification-item:nth-child(7) { transition-delay: calc(84ms * var(--motion-scale)); }
 .notification-item.is-new {
   animation: ui-log-in var(--motion-base) var(--motion-ease-out);
 }
 #notification-empty.is-entering {
-  animation: ui-fade-in calc(150ms * var(--motion-scale)) var(--motion-ease-out);
+  animation: ui-fade-in var(--motion-base) var(--motion-ease-out);
 }
 .notification-item {
   position: relative;
@@ -2276,13 +2279,13 @@ header h1 {
   display: none;
 }
 :is(.nav-badge, .plugin-tab-badge, .plugin-nav-count, .sidebar-rail-count).is-pop-in {
-  animation: ui-badge-in calc(180ms * var(--motion-scale)) var(--motion-ease-pop);
+  animation: ui-badge-in calc(220ms * var(--motion-scale)) var(--motion-ease-pop);
 }
 :is(.nav-badge, .plugin-tab-badge, .plugin-nav-count, .sidebar-rail-count).is-pop-out {
-  animation: ui-badge-out calc(130ms * var(--motion-scale)) var(--motion-ease-in) forwards;
+  animation: ui-badge-out calc(150ms * var(--motion-scale)) var(--motion-ease-out) forwards;
 }
 :is(.nav-badge, .plugin-tab-badge, .plugin-nav-count, .sidebar-rail-count).is-bumping {
-  animation: ui-badge-bump calc(150ms * var(--motion-scale)) var(--motion-ease-pop);
+  animation: ui-badge-bump calc(200ms * var(--motion-scale)) var(--motion-ease-pop);
 }
 @media (max-width: 800px) {
   #toast-stack {
@@ -2366,7 +2369,7 @@ header h1 {
   animation: ui-disclosure-in var(--motion-base) var(--motion-ease-out);
 }
 #update-download.is-closing {
-  animation: select-menu-out var(--motion-fast) var(--motion-ease-in) forwards;
+  animation: select-menu-out var(--motion-fast) var(--motion-ease-out) forwards;
 }
 #update-progress {
   flex: 1 1 220px;
@@ -2399,7 +2402,9 @@ header h1 {
   transition:
     width var(--motion-base) var(--motion-ease-out),
     margin-inline-end var(--motion-base) var(--motion-ease-out),
-    opacity calc(140ms * var(--motion-scale)) var(--motion-ease-out),
+    border-width var(--motion-base) var(--motion-ease-out),
+    border-color var(--motion-base) var(--motion-ease-out),
+    opacity calc(160ms * var(--motion-scale)) var(--motion-ease-out),
     transform var(--motion-base) var(--motion-ease-out);
 }
 #check-update.is-checking::before {
@@ -2410,7 +2415,7 @@ header h1 {
   border-right-color: currentColor;
   opacity: 1;
   transform: scale(1);
-  animation: ui-spin calc(720ms * var(--motion-scale)) linear infinite;
+  animation: ui-spin calc(800ms * var(--motion-scale)) linear infinite;
 }
 #update-split > :is(.account-split-primary, .account-split-toggle).is-returning {
   animation: ui-split-return var(--motion-base) var(--motion-ease-out);
@@ -2428,7 +2433,7 @@ header h1 {
   padding-inline: 8px;
 }
 #update-stop.is-entering {
-  animation: ui-stop-in calc(140ms * var(--motion-scale)) var(--motion-ease-out);
+  animation: ui-stop-in calc(180ms * var(--motion-scale)) var(--motion-ease-out);
 }
 .update-stop-ghost {
   z-index: 2;
@@ -2440,7 +2445,7 @@ header h1 {
   font: inherit;
   font-weight: 500;
   pointer-events: none;
-  animation: ui-stop-out var(--motion-fast) var(--motion-ease-in) forwards;
+  animation: ui-stop-out var(--motion-fast) var(--motion-ease-out) forwards;
 }
 .update-stop-ghost.is-disabled {
   opacity: var(--control-disabled-opacity);
@@ -2978,7 +2983,7 @@ header h1 {
   transform-origin: 0 0;
   transform: translateX(var(--seg-x, 0px)) scaleX(var(--seg-sx, 0));
   transition:
-    transform calc(180ms * var(--motion-scale)) var(--motion-ease-out),
+    transform calc(220ms * var(--motion-scale)) var(--motion-ease-out),
     opacity var(--motion-fast) ease;
 }
 .segmented-switch.has-seg-indicator.seg-no-anim::before,
@@ -3910,12 +3915,11 @@ body.performance-nav-open .performance-nav-toggle svg {
   stroke-width: var(--icon-stroke-width);
   stroke-linecap: round;
   stroke-linejoin: round;
-  transition: transform calc(120ms * var(--motion-scale)) var(--motion-ease-in);
+  transition: transform calc(160ms * var(--motion-scale)) var(--motion-ease-out);
 }
 .account-split-toggle[aria-expanded='true'] svg {
   transform: rotate(180deg);
   transition-duration: var(--motion-base);
-  transition-timing-function: var(--motion-ease-out);
 }
 .account-split-menu {
   position: absolute;
@@ -3929,11 +3933,11 @@ body.performance-nav-open .performance-nav-toggle svg {
   background-color: var(--popover); background-image: var(--panel-image, none);
   box-shadow: var(--menu-shadow);
   transform-origin: top left;
-  animation: select-menu-in calc(150ms * var(--motion-scale)) var(--motion-ease-out);
+  animation: select-menu-in calc(180ms * var(--motion-scale)) var(--motion-ease-out);
 }
 .account-split-menu.is-closing {
   pointer-events: none;
-  animation: select-menu-out var(--motion-fast) var(--motion-ease-in) forwards;
+  animation: select-menu-out var(--motion-fast) var(--motion-ease-out) forwards;
 }
 .account-split-menu button {
   text-align: start;
@@ -3978,7 +3982,7 @@ html:has(#shell:not([hidden]) #accounts:not([hidden])) {
 }
 .account-filters > input.is-closing {
   pointer-events: none;
-  animation: ui-search-out calc(120ms * var(--motion-scale)) var(--motion-ease-in) forwards;
+  animation: ui-search-out var(--motion-fast) var(--motion-ease-out) forwards;
 }
 .account-filters .select-shell {
   min-width: 0;
@@ -4401,11 +4405,11 @@ body.account-dragging-active {
   background-image: var(--panel-image, none);
   box-shadow: var(--menu-shadow);
   transform-origin: top right;
-  animation: select-menu-in calc(150ms * var(--motion-scale)) var(--motion-ease-out);
+  animation: select-menu-in calc(180ms * var(--motion-scale)) var(--motion-ease-out);
 }
 .plugin-options-popover.is-closing {
   pointer-events: none;
-  animation: select-menu-out var(--motion-fast) var(--motion-ease-in) forwards;
+  animation: select-menu-out var(--motion-fast) var(--motion-ease-out) forwards;
 }
 .plugin-options-row {
   display: flex;
@@ -5372,10 +5376,10 @@ td .actions button {
   padding: 3px 6px;
 }
 :is(.log-line, .log-card).is-entering {
-  animation: ui-log-in calc(130ms * var(--motion-scale)) var(--motion-ease-out);
+  animation: ui-log-in calc(180ms * var(--motion-scale)) var(--motion-ease-out);
 }
 .output-bubble.is-entering {
-  animation: ui-bubble-in-left calc(150ms * var(--motion-scale)) var(--motion-ease-out);
+  animation: ui-bubble-in-left var(--motion-base) var(--motion-ease-out);
 }
 .output-bubble-self.is-entering {
   animation-name: ui-bubble-in-right;
@@ -5569,12 +5573,11 @@ td .actions button {
   stroke-linecap: round;
   stroke-linejoin: round;
   stroke-width: 2;
-  transition: transform calc(120ms * var(--motion-scale)) var(--motion-ease-in);
+  transition: transform calc(160ms * var(--motion-scale)) var(--motion-ease-out);
 }
 .terminal-picker[aria-expanded='true'] .terminal-picker-chevron {
   transform: rotate(180deg);
   transition-duration: var(--motion-base);
-  transition-timing-function: var(--motion-ease-out);
 }
 .terminal-drawer-backdrop {
   position: fixed;
@@ -5582,7 +5585,7 @@ td .actions button {
   z-index: 30;
   background: var(--overlay);
   opacity: 0;
-  transition: opacity calc(180ms * var(--motion-scale)) var(--motion-ease-out);
+  transition: opacity calc(220ms * var(--motion-scale)) var(--motion-ease-out);
 }
 .terminal-drawer-backdrop[data-open='true'] {
   opacity: 1;
@@ -5601,7 +5604,7 @@ td .actions button {
   background-color: var(--sidebar-bg); background-image: var(--panel-image, none);
   box-shadow: var(--menu-shadow);
   transform: translateX(100%);
-  transition: transform calc(180ms * var(--motion-scale)) ease;
+  transition: transform calc(220ms * var(--motion-scale)) var(--motion-ease-out);
 }
 .terminal-drawer[data-open='true'] {
   transform: none;
@@ -5802,11 +5805,11 @@ td .actions button {
   transform-origin: bottom right;
 }
 .terminal-options[open] > .terminal-options-panel {
-  animation: ui-pop-up-in calc(150ms * var(--motion-scale)) var(--motion-ease-out);
+  animation: ui-pop-up-in calc(180ms * var(--motion-scale)) var(--motion-ease-out);
 }
 .terminal-options.is-closing > .terminal-options-panel {
   pointer-events: none;
-  animation: ui-pop-up-out var(--motion-fast) var(--motion-ease-in) forwards;
+  animation: ui-pop-up-out var(--motion-fast) var(--motion-ease-out) forwards;
 }
 .terminal-options-panel .form-grid {
   margin: 0;
@@ -5909,7 +5912,7 @@ dialog[open].is-reopening {
 }
 dialog.is-closing {
   pointer-events: none;
-  animation: ui-dialog-out var(--motion-fast) var(--motion-ease-in) forwards;
+  animation: ui-dialog-out var(--motion-fast) var(--motion-ease-out) forwards;
 }
 dialog::backdrop {
   background: var(--overlay);
@@ -5919,7 +5922,7 @@ dialog[open].is-reopening::backdrop {
   animation: ui-backdrop-in var(--motion-base) var(--motion-ease-out);
 }
 dialog.is-closing::backdrop {
-  animation: ui-backdrop-out var(--motion-fast) var(--motion-ease-in) forwards;
+  animation: ui-backdrop-out var(--motion-fast) var(--motion-ease-out) forwards;
 }
 dialog a:not(.button-link) {
   color: var(--brand);
@@ -8673,7 +8676,7 @@ dialog a.button-link:focus-visible {
   padding: 18px;
 }
 .market-state-box:not([hidden]) {
-  animation: ui-fade-in calc(150ms * var(--motion-scale)) var(--motion-ease-out);
+  animation: ui-fade-in var(--motion-base) var(--motion-ease-out);
 }
 .market-state-box h3 {
   margin: 0;
@@ -8702,7 +8705,7 @@ dialog a.button-link:focus-visible {
 }
 .market-tasks-panel.is-closing {
   pointer-events: none;
-  animation: select-menu-out var(--motion-fast) var(--motion-ease-in) forwards;
+  animation: select-menu-out var(--motion-fast) var(--motion-ease-out) forwards;
 }
 .is-card-swapped {
   animation: ui-card-swap var(--motion-base) var(--motion-ease-out);
@@ -9218,13 +9221,13 @@ dialog a.button-link:focus-visible {
   .market-top-actions.is-more-open .market-more-actions-menu {
     display: flex;
     transform-origin: top right;
-    animation: select-menu-in calc(150ms * var(--motion-scale)) var(--motion-ease-out);
+    animation: select-menu-in calc(180ms * var(--motion-scale)) var(--motion-ease-out);
   }
   .market-top-actions.is-more-closing .market-more-actions-menu {
     display: flex;
     pointer-events: none;
     transform-origin: top right;
-    animation: select-menu-out var(--motion-fast) var(--motion-ease-in) forwards;
+    animation: select-menu-out var(--motion-fast) var(--motion-ease-out) forwards;
   }
   .market-more-actions-menu > :is(button, .button-link) {
     width: 100%;

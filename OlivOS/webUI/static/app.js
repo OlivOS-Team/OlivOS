@@ -35,6 +35,8 @@ let terminalOptionsCloseTimer = 0;
 
 function motionScale() {
   if (reducedMotionQuery.matches) return 0;
+  // 无计算样式引擎的离线 VM 沙箱直接跳过动画等待，保持状态切换同步可测。
+  if (typeof getComputedStyle !== 'function' || !document.documentElement) return 0;
   const raw = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--motion-scale'));
   return Number.isFinite(raw) ? Math.max(0, raw) : 1;
 }
@@ -75,7 +77,7 @@ function restartMotionClass(node, className, durationMs = 220) {
   motionTimers.set(node, timer);
 }
 
-function showWithMotion(node, { enterClass = 'is-entering', closingClass = 'is-closing', durationMs = 160 } = {}) {
+function showWithMotion(node, { enterClass = 'is-entering', closingClass = 'is-closing', durationMs = 200 } = {}) {
   if (!node) return;
   const wasHidden = node.hidden;
   const wasClosing = node.classList.contains(closingClass);
@@ -102,7 +104,7 @@ function showWithMotion(node, { enterClass = 'is-entering', closingClass = 'is-c
 function hideWithMotion(node, {
   enterClass = 'is-entering',
   closingClass = 'is-closing',
-  durationMs = 110,
+  durationMs = 140,
   immediate = false,
   onHidden = null,
 } = {}) {
@@ -144,7 +146,7 @@ function openDialogSmooth(dialog) {
   cancelMotion(dialog);
   dialog.classList.remove('is-closing');
   if (wasClosing && dialog.open) {
-    restartMotionClass(dialog, 'is-reopening', 210);
+    restartMotionClass(dialog, 'is-reopening', 240);
     return;
   }
   if (!dialog.open) dialog.showModal();
@@ -158,7 +160,7 @@ function closeDialogSmooth(dialog, { immediate = false } = {}) {
     dialog.classList.remove('is-closing', 'is-reopening');
     return;
   }
-  const ms = immediate || document.hidden ? 0 : motionMs(110);
+  const ms = immediate || document.hidden ? 0 : motionMs(140);
   if (ms === 0) {
     cancelMotion(dialog);
     dialog.classList.remove('is-closing', 'is-reopening');
@@ -193,7 +195,7 @@ function updateAnimatedBadge(badge, text, visible, { immediate = false } = {}) {
       badge.textContent = '';
       return;
     }
-    if (immediate || document.hidden || motionMs(130) === 0) {
+    if (immediate || document.hidden || motionMs(150) === 0) {
       cancelMotion(badge);
       badge.classList.remove('is-pop-in', 'is-pop-out', 'is-bumping');
       badge.hidden = true;
@@ -210,7 +212,7 @@ function updateAnimatedBadge(badge, text, visible, { immediate = false } = {}) {
       badge.hidden = true;
       badge.textContent = '';
     };
-    const timer = window.setTimeout(finish, motionMs(130) + 24);
+    const timer = window.setTimeout(finish, motionMs(150) + 24);
     motionTimers.set(badge, timer);
     return;
   }
@@ -219,9 +221,9 @@ function updateAnimatedBadge(badge, text, visible, { immediate = false } = {}) {
   badge.textContent = text;
   badge.hidden = false;
   if (wasHidden || wasClosing) {
-    restartMotionClass(badge, 'is-pop-in', 180);
+    restartMotionClass(badge, 'is-pop-in', 220);
   } else if (previousText !== text) {
-    restartMotionClass(badge, 'is-bumping', 150);
+    restartMotionClass(badge, 'is-bumping', 200);
   }
 }
 
@@ -258,7 +260,7 @@ function syncSegmentedIndicator(group, { immediate = false } = {}) {
     return;
   }
   const hadIndicator = group.classList.contains('has-seg-indicator');
-  const snap = immediate || !hadIndicator || motionMs(180) === 0;
+  const snap = immediate || !hadIndicator || motionMs(220) === 0;
   if (snap) group.classList.add('seg-no-anim');
   group.classList.add('has-seg-indicator');
   group.style.setProperty('--seg-x', `${active.offsetLeft}px`);
@@ -290,7 +292,7 @@ function syncAllSegmentedIndicators({ immediate = true } = {}) {
 
 function dismissToast(toast) {
   if (!toast || !toast.isConnected) return;
-  const ms = document.hidden ? 0 : motionMs(130);
+  const ms = document.hidden ? 0 : motionMs(160);
   if (ms === 0) {
     cancelMotion(toast);
     toast.remove();
@@ -309,7 +311,7 @@ function dismissToast(toast) {
 
 function closeDetailsSmooth(details, { immediate = false } = {}) {
   if (!details || !details.open) return;
-  const ms = immediate || document.hidden ? 0 : motionMs(110);
+  const ms = immediate || document.hidden ? 0 : motionMs(140);
   if (ms === 0) {
     window.clearTimeout(terminalOptionsCloseTimer);
     details.classList.remove('is-closing');
@@ -803,7 +805,7 @@ function renderNotifications({ highlightNewest = false, animateEmpty = false } =
   const empty = $('notification-empty');
   const shouldShowEmpty = items.length === 0;
   empty.hidden = !shouldShowEmpty;
-  if (animateEmpty && shouldShowEmpty) restartMotionClass(empty, 'is-entering', 150);
+  if (animateEmpty && shouldShowEmpty) restartMotionClass(empty, 'is-entering', 200);
   $('notification-clear').disabled = items.length === 0 || clearingNotifications;
   $('notification-count').textContent = t('notifications_2', {
     0: items.length,
@@ -829,13 +831,14 @@ function clearNotifications() {
   if (!state.notifications.length || clearingNotifications) return;
   if (!window.confirm(t('clear_all_notifications'))) return;
   const maxId = state.notifications.reduce((max, item) => Math.max(max, item.id || 0), 0);
+  const clearedAt = Math.max(state.notificationClearedAt, Date.now());
   const clearBtn = $('notification-clear');
   const list = $('notification-list');
-  const ms = document.hidden ? 0 : motionMs(190);
+  const ms = document.hidden ? 0 : motionMs(230);
   const commit = () => {
     clearingNotifications = false;
     state.notifications = state.notifications.filter((item) => (item.id || 0) > maxId);
-    state.notificationClearedAt = Date.now();
+    state.notificationClearedAt = Math.max(state.notificationClearedAt, clearedAt);
     persistNotifications();
     updateNotificationBadge();
     renderNotifications({ animateEmpty: true });
@@ -1618,7 +1621,7 @@ async function login(ev, token = null, ticket = null) {
     $('token').value = '';
     $('login').hidden = true;
     $('loading').hidden = true;
-    showWithMotion($('shell'), { durationMs: 180 });
+    showWithMotion($('shell'), { durationMs: 220 });
     updateBackToTop();
     syncAllSegmentedIndicators({ immediate: true });
     if (state.page === 'logs') renderLogs();
@@ -1756,7 +1759,7 @@ function resetLogin(message = '', kind = 'error', { keepUpdate = false, keepActi
   destroyFrames();
   $('loading').hidden = true;
   $('shell').hidden = true;
-  showWithMotion($('login'), { durationMs: 180 });
+  showWithMotion($('login'), { durationMs: 220 });
   initialStatusCardsRendered = false;
   clearingNotifications = false;
   cancelMotion($('notification-list'));
@@ -1934,8 +1937,8 @@ async function navigate(page) {
     if (node.id !== page) node.classList.remove('is-entering');
   });
   if (changed && prevPage) {
-    restartMotionClass($(page), 'is-entering', 160);
-    restartMotionClass($('page-title'), 'is-entering', 110);
+    restartMotionClass($(page), 'is-entering', 220);
+    restartMotionClass($('page-title'), 'is-entering', 160);
   }
   if (changed) $('page-scroll').scrollTop = 0;
   updateBackToTop();
@@ -2881,7 +2884,7 @@ function setPerformanceCategory(category, { refreshProcesses = false, reveal = f
     if (view.hidden) view.classList.remove('is-entering');
   });
   if (previous !== selected) {
-    restartMotionClass(document.querySelector(`[data-performance-view="${selected}"]`), 'is-entering', 150);
+    restartMotionClass(document.querySelector(`[data-performance-view="${selected}"]`), 'is-entering', 200);
   }
   if (selected === 'processes') {
     if (previous !== selected) renderProcessTree(state.performanceProcesses);
@@ -3962,7 +3965,7 @@ async function refreshStatus() {
   }
   if (!initialStatusCardsRendered) {
     initialStatusCardsRendered = true;
-    restartMotionClass(cards, 'is-entering', 180);
+    restartMotionClass(cards, 'is-entering', 220);
   }
   applyUptimeStatus(status, startedAt, receivedAt);
   updateUptime(receivedAt);
@@ -4064,12 +4067,12 @@ function toggleAccountSearch(open) {
   const search = $('account-search');
   $('account-search-toggle').setAttribute('aria-expanded', String(open));
   if (open) {
-    showWithMotion(search, { durationMs: 160 });
+    showWithMotion(search, { durationMs: 200 });
     search.focus({ preventScroll: true });
     loadAccountNicknames().catch(notifyError);
   } else {
     search.value = state.accountSearch = '';
-    hideWithMotion(search, { durationMs: 120 });
+    hideWithMotion(search, { durationMs: 140 });
   }
 }
 
@@ -4141,8 +4144,8 @@ function syncAccountsDirtyBar() {
   const bar = $('accounts-dirty-bar');
   if (!bar) return;
   const visible = state.dirty && state.page === 'accounts';
-  if (visible) showWithMotion(bar, { durationMs: 160 });
-  else hideWithMotion(bar, { durationMs: 110 });
+  if (visible) showWithMotion(bar, { durationMs: 200 });
+  else hideWithMotion(bar, { durationMs: 140 });
   const text = $('accounts-dirty-bar-text');
   if (text) text.textContent = t('unsaved_changes');
 }
@@ -5548,7 +5551,7 @@ function closeSelectMenu(focusSelect = false, { immediate = false } = {}) {
   window.removeEventListener('scroll', handleSelectViewportScroll, true);
   window.removeEventListener('blur', handleSelectWindowBlur);
   if (menu?.parentNode) {
-    const ms = immediate || document.hidden ? 0 : motionMs(105);
+    const ms = immediate || document.hidden ? 0 : motionMs(140);
     if (ms === 0) {
       cancelMotion(menu);
       menu.remove();
@@ -5616,7 +5619,7 @@ function closeSplitMenu(restoreFocus = false, { immediate = false } = {}) {
   const toggle = activeSplitMenu.querySelector('.account-split-toggle');
   activeSplitMenu = null;
   toggle.setAttribute('aria-expanded', 'false');
-  hideWithMotion(menu, { durationMs: 110, immediate });
+  hideWithMotion(menu, { durationMs: 140, immediate });
   if (restoreFocus) toggle.focus();
 }
 
@@ -6200,7 +6203,7 @@ function renderLogs() {
     renderLogCards(output, lines, controlPressed('log-scroll'), enterCount);
   }
   if (modeChanged || (!lastLogAnimMeta.initialized && lines.length > 0)) {
-    restartMotionClass(output, 'is-view-switching', 120);
+    restartMotionClass(output, 'is-view-switching', 180);
   }
   lastLogAnimMeta = {
     viewMode: state.logViewMode,
@@ -6358,7 +6361,7 @@ function renderTerminalLogs() {
     renderOutput(output, lines, follow, false, enterCount);
   }
   if (modeChanged || (!lastTerminalAnimMeta.initialized && lines.length > 0)) {
-    restartMotionClass(output, 'is-view-switching', 120);
+    restartMotionClass(output, 'is-view-switching', 180);
   }
   lastTerminalAnimMeta = {
     key: termKey,
@@ -6433,7 +6436,7 @@ function setTerminalDrawerOpen(open, { restoreFocus = true } = {}) {
   } else {
     drawer.dataset.open = 'false';
     backdrop.dataset.open = 'false';
-    const ms = document.hidden ? 0 : motionMs(180);
+    const ms = document.hidden ? 0 : motionMs(220);
     if (ms === 0) {
       drawer.hidden = true;
       backdrop.hidden = true;
@@ -6512,7 +6515,7 @@ function openTerminal(terminal) {
   renderTerminals();
   updateTerminalViewControl();
   updateTerminalOptions(terminal);
-  if (switched) restartMotionClass($('terminal-content'), 'is-view-switching', 120);
+  if (switched) restartMotionClass($('terminal-content'), 'is-view-switching', 180);
   $('terminal-output').replaceChildren();
   $('terminal-state').textContent = t('connecting');
   $('terminal-qr-wrap').hidden = !(terminal.qrcode || terminal.qrcode_url);
@@ -7565,7 +7568,7 @@ function applyPluginTabUi(tab) {
     if (pane) {
       pane.hidden = !active;
       if (!active) pane.classList.remove('is-entering');
-      else if (changed) restartMotionClass(pane, 'is-entering', 150);
+      else if (changed) restartMotionClass(pane, 'is-entering', 200);
     }
   }
   syncSegmentedIndicator(document.querySelector('.plugin-tabs'), { immediate: !pluginTabBootInitialized });
@@ -7598,7 +7601,7 @@ function setPluginOptionsOpen(open, { restoreFocus = false, immediate = false } 
     popover.classList.remove('is-closing');
     popover.hidden = false;
   } else {
-    hideWithMotion(popover, { durationMs: 110, immediate });
+    hideWithMotion(popover, { durationMs: 140, immediate });
     if (restoreFocus) toggle.focus({ preventScroll: true });
   }
 }
@@ -10250,7 +10253,7 @@ function setMarketView(view, { namespace = '', sourceId = '', bundleId = '' } = 
   renderMarketPage();
   if (previousView !== view) {
     const target = $(`market-view-${view}`);
-    if (target && !target.hidden) restartMotionClass(target, 'is-entering', 150);
+    if (target && !target.hidden) restartMotionClass(target, 'is-entering', 200);
   }
   if ($('page-scroll')) $('page-scroll').scrollTop = 0;
   updateBackToTop();
@@ -10590,11 +10593,11 @@ function renderMarketTasksPanel() {
   const tasks = [...state.market.tasks.values()]
     .filter((task) => task.status !== 'done' || state.opk.uploads.has(task.upload_id)).reverse();
   if (tasks.length) {
-    showWithMotion(panel, { durationMs: 160 });
+    showWithMotion(panel, { durationMs: 200 });
     list.replaceChildren();
   } else {
     hideWithMotion(panel, {
-      durationMs: 110,
+      durationMs: 140,
       onHidden: () => {
         if (panel.hidden) list.replaceChildren();
       },
@@ -10797,7 +10800,7 @@ function refreshMarketShowcase(target) {
   renderMarketHomeView();
   const grid = $(target === 'bundles' ? 'market-home-bundles-grid' : 'market-featured-grid');
   const card = grid?.firstElementChild;
-  if (card) restartMotionClass(card, 'is-card-swapped', 160);
+  if (card) restartMotionClass(card, 'is-card-swapped', 200);
 }
 
 function appendMarketBundleStatusBadges(container, counts) {
@@ -12305,7 +12308,7 @@ function closeMarketMoreActions({ immediate = false } = {}) {
   toggle?.setAttribute('aria-expanded', 'false');
   if (!actions.classList.contains('is-more-open') && !actions.classList.contains('is-more-closing')) return;
   actions.classList.remove('is-more-open');
-  const ms = immediate || document.hidden ? 0 : motionMs(110);
+  const ms = immediate || document.hidden ? 0 : motionMs(140);
   if (ms === 0 || window.matchMedia('(min-width: 641px)').matches) {
     cancelMotion(actions);
     actions.classList.remove('is-more-closing');
@@ -14148,7 +14151,7 @@ function setPluginGroupExpanded(group, expanded, { animate = false } = {}) {
   group.querySelector('.plugin-group-toggle').setAttribute('aria-expanded', String(expanded));
   const children = group.querySelector('.plugin-group-children');
   children.hidden = !expanded;
-  if (expanded && animate) restartMotionClass(children, 'is-entering', 160);
+  if (expanded && animate) restartMotionClass(children, 'is-entering', 200);
   else if (!expanded) children.classList.remove('is-entering');
   if (expanded) state.collapsedPluginGroups.delete(group.dataset.pluginNamespace);
   else state.collapsedPluginGroups.add(group.dataset.pluginNamespace);
@@ -14654,11 +14657,11 @@ function renderUpdateDownload(progress) {
   const download = $('update-download');
   const visible = progress?.stage === 'downloading';
   if (visible) {
-    showWithMotion(download, { durationMs: 160 });
+    showWithMotion(download, { durationMs: 200 });
   } else {
     clearTimeout(updateSpeedTimer);
     hideWithMotion(download, {
-      durationMs: 110,
+      durationMs: 140,
       onHidden: () => {
         if (counts.textContent) counts.textContent = '';
         speed.textContent = '';
@@ -14758,10 +14761,10 @@ function renderUpdateStatus() {
   if (stopText !== prevStopText) stop.textContent = stopText;
   if (stopWasHidden && !stopShouldHide) {
     $('update-split')?.querySelector('.update-stop-ghost')?.remove();
-    restartMotionClass(stop, 'is-entering', 140);
+    restartMotionClass(stop, 'is-entering', 180);
   } else if (!stopWasHidden && stopShouldHide) {
     // stop.hidden 已同步置 true（满足测试即时断言 not stop.is_displayed()），仅用视觉残影做淡出。
-    const ms = document.hidden ? 0 : motionMs(110);
+    const ms = document.hidden ? 0 : motionMs(140);
     if (ms > 0) {
       const split = $('update-split');
       if (split) {
@@ -14773,8 +14776,8 @@ function renderUpdateStatus() {
         split.append(ghost);
         window.setTimeout(() => ghost.remove(), ms + 24);
       }
-      restartMotionClass(checkBtn, 'is-returning', 160);
-      restartMotionClass(toggleBtn, 'is-returning', 160);
+      restartMotionClass(checkBtn, 'is-returning', 200);
+      restartMotionClass(toggleBtn, 'is-returning', 200);
     }
   }
   for (const button of $('update-channel-menu').children) {
@@ -15382,7 +15385,7 @@ document
   .forEach((node) => node.addEventListener('click', () => closeDialogSmooth($(node.dataset.close))));
 document.addEventListener('cancel', (event) => {
   const dialog = event.target;
-  if (!(dialog instanceof HTMLDialogElement) || dialog.id === 'account-delete-dialog') return;
+  if (typeof HTMLDialogElement === 'undefined' || !(dialog instanceof HTMLDialogElement) || dialog.id === 'account-delete-dialog') return;
   event.preventDefault();
   closeDialogSmooth(dialog);
 }, true);
@@ -15867,8 +15870,8 @@ function updateBackToTop() {
   const scroller = $('page-scroll');
   if (!btn || !scroller) return;
   const visible = state.page !== 'plugin-page' && scroller.scrollTop > 200;
-  if (visible) showWithMotion(btn, { durationMs: 160 });
-  else hideWithMotion(btn, { durationMs: 110 });
+  if (visible) showWithMotion(btn, { durationMs: 200 });
+  else hideWithMotion(btn, { durationMs: 140 });
 }
 if ($('page-scroll')) {
   $('page-scroll').addEventListener('scroll', updateBackToTop, { passive: true });

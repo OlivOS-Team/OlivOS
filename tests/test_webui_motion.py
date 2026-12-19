@@ -1,0 +1,507 @@
+# -*- encoding: utf-8 -*-
+r'''
+_______________________    ________________
+__  __ \__  /____  _/_ |  / /_  __ \_  ___/
+_  / / /_  /  __  / __ | / /_  / / /____ \
+/ /_/ /_  /____/ /  __ |/ / / /_/ /____/ /
+\____/ /_____/___/  _____/  \____/ /____/
+
+@File      :   tests/test_webui_motion.py
+@Author    :   Desom-fu
+@Contact   :   desom233@outlook.com
+@License   :   AGPL
+@Copyright :   (C) 2020-2026, OlivOS-Team
+@Desc      :   WebUI 轻量动效令牌、异步状态保护与样式契约测试
+'''
+
+import json
+import re
+from pathlib import Path
+
+import pytest
+
+from test_plugin_accounts import run_frontend_scenario
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+WEBUI_STATIC = REPO_ROOT / 'OlivOS/webUI/static'
+STYLE_CSS = WEBUI_STATIC / 'style.css'
+CONSOLE_THEME_JSON = REPO_ROOT / 'OlivOS/webUI/themes/console/theme.json'
+
+_MOTION_CLOCK_JS = r"""
+function installMotionClock(h, { scale = '1', reduced = false, hasGetComputedStyle = true } = {}) {
+  const { ctx } = h;
+  let now = 0;
+  let nextId = 1;
+  const timers = new Map();
+  ctx.matchMedia = (query) => ({
+    matches: reduced && String(query).includes('prefers-reduced-motion'),
+    addEventListener() {},
+  });
+  if (hasGetComputedStyle) {
+    ctx.getComputedStyle = () => ({
+      getPropertyValue: (name) => (name === '--motion-scale' ? scale : ''),
+    });
+  }
+  ctx.setTimeout = (fn, delay = 0) => {
+    const id = nextId++;
+    timers.set(id, { at: now + Math.max(0, Number(delay) || 0), fn });
+    return id;
+  };
+  ctx.clearTimeout = (id) => {
+    timers.delete(id);
+  };
+  return {
+    pendingCount: () => timers.size,
+    advance(ms) {
+      const target = now + ms;
+      while (true) {
+        let pickId = null;
+        let pickAt = Infinity;
+        for (const [id, entry] of timers.entries()) {
+          if (entry.at <= target && entry.at < pickAt) {
+            pickId = id;
+            pickAt = entry.at;
+          }
+        }
+        if (pickId === null) break;
+        const entry = timers.get(pickId);
+        timers.delete(pickId);
+        now = entry.at;
+        entry.fn();
+      }
+      now = target;
+    },
+  };
+}
+"""
+
+_ANIMATION_KEYWORDS = {
+    'none', 'infinite', 'normal', 'reverse', 'alternate', 'alternate-reverse',
+    'forwards', 'backwards', 'both', 'running', 'paused',
+    'linear', 'ease', 'ease-in', 'ease-out', 'ease-in-out', 'step-start', 'step-end',
+}
+
+
+def _strip_css_comments(css_text):
+    return re.sub(r'/\*.*?\*/', '', css_text, flags=re.S)
+
+
+def test_app_js_boots_without_get_computed_style():
+    result = run_frontend_scenario(r"""
+const h = createHarness();
+console.log(JSON.stringify({
+  hasGcs: typeof h.ctx.getComputedStyle,
+  scale: h.ctx.motionScale(),
+  ms: h.ctx.motionMs(200),
+}));
+""")
+    assert result == {'hasGcs': 'undefined', 'scale': 0, 'ms': 0}
+
+
+@pytest.mark.parametrize(
+    ('reduced', 'token', 'has_gcs', 'expected'),
+    [
+        (True, '1', True, 0),
+        (False, '0', True, 0),
+        (False, '1', True, 1),
+        (False, '1.5', True, 1.5),
+        (False, '-2', True, 0),
+        (False, 'invalid', True, 1),
+        (False, '1', False, 0),
+    ],
+)
+def test_motion_scale_boundaries(reduced, token, has_gcs, expected):
+    payload = json.dumps({'reduced': reduced, 'token': token, 'hasGcs': has_gcs})
+    result = run_frontend_scenario(
+        f"""
+const cfg = {payload};
+const h = createHarness();
+const env = {{
+  window: null,
+  document: h.doc,
+  navigator: {{}},
+  location: {{
+    hash: '', pathname: '/', search: '', host: '127.0.0.1', protocol: 'http:', origin: 'http://127.0.0.1',
+  }},
+  history: {{ replaceState() {{}}, state: null }},
+  localStorage: {{ getItem: () => null, setItem() {{}}, removeItem() {{}} }},
+  matchMedia: (query) => ({{
+    matches: cfg.reduced && String(query).includes('prefers-reduced-motion'),
+    addEventListener() {{}},
+  }}),
+  CSS: {{ supports: () => true }},
+  fetch: async () => ({{ ok: true, status: 200, json: async () => ({{}}) }}),
+  AbortSignal: {{ timeout: () => ({{}}) }},
+  Event: class {{ constructor(type) {{ this.type = type; }} }},
+  FormData: class {{}},
+  URLSearchParams,
+  URL,
+  setTimeout: () => 1,
+  clearTimeout: () => {{}},
+  setInterval: () => 1,
+  clearInterval: () => {{}},
+  requestAnimationFrame: () => 0,
+  cancelAnimationFrame: () => {{}},
+  performance: {{ now: () => Date.now() }},
+  Element: class {{}},
+  WebSocket: {{ OPEN: 1 }},
+  console,
+}};
+if (cfg.hasGcs) {{
+  env.getComputedStyle = () => ({{
+    getPropertyValue: (name) => (name === '--motion-scale' ? cfg.token : ''),
+  }});
+}}
+env.window = env;
+env.addEventListener = () => {{}};
+env.removeEventListener = () => {{}};
+const ctx = vm.createContext(env);
+vm.runInContext(i18nCode, ctx);
+vm.runInContext(appCode, ctx);
+console.log(JSON.stringify({{ scale: ctx.motionScale() }}));
+"""
+    )
+    assert result['scale'] == expected
+
+
+def test_open_dialog_smooth_reopens_while_closing_without_close_event():
+    result = run_frontend_scenario(
+        _MOTION_CLOCK_JS
+        + r"""
+const h = createHarness();
+const clock = installMotionClock(h, { scale: '1' });
+const dialog = h.getEl('account-dialog');
+h.ctx.openDialogSmooth(dialog);
+const opened = dialog.open;
+h.ctx.closeDialogSmooth(dialog);
+const midClose = {
+  open: dialog.open,
+  closing: dialog.classList.contains('is-closing'),
+};
+h.ctx.openDialogSmooth(dialog);
+const reopened = {
+  open: dialog.open,
+  closing: dialog.classList.contains('is-closing'),
+  reopening: dialog.classList.contains('is-reopening'),
+};
+clock.advance(400);
+console.log(JSON.stringify({
+  opened,
+  midClose,
+  reopened,
+  afterClockOpen: dialog.open,
+  afterClockReopening: dialog.classList.contains('is-reopening'),
+}));
+"""
+    )
+    assert result == {
+        'opened': True,
+        'midClose': {'open': True, 'closing': True},
+        'reopened': {'open': True, 'closing': False, 'reopening': True},
+        'afterClockOpen': True,
+        'afterClockReopening': False,
+    }
+
+
+def test_clear_notifications_ignores_mid_clear_rerender_and_keeps_newer_item():
+    result = run_frontend_scenario(
+        _MOTION_CLOCK_JS
+        + r"""
+const h = createHarness();
+const clock = installMotionClock(h, { scale: '1' });
+h.ctx.confirm = () => true;
+const confirmAt = Date.now();
+h.ctx.state.notifications = [
+  { id: 1, kind: 'info', message: 'old', time: confirmAt - 1000, page: 'status', read: true },
+];
+h.ctx.renderNotifications();
+h.ctx.clearNotifications();
+const list = h.getEl('notification-list');
+const clearBtn = h.getEl('notification-clear');
+const midClear = {
+  clearing: list.classList.contains('is-clearing'),
+  disabled: clearBtn.disabled,
+  count: list.children.length,
+};
+h.ctx.state.notifications.push(
+  { id: 2, kind: 'info', message: 'new', time: confirmAt + 50, page: 'status', read: false },
+);
+h.ctx.renderNotifications();
+const duringClearRerender = {
+  clearing: list.classList.contains('is-clearing'),
+  count: list.children.length,
+};
+clock.advance(260);
+console.log(JSON.stringify({
+  midClear,
+  duringClearRerender,
+  afterClear: {
+    clearing: list.classList.contains('is-clearing'),
+    ids: h.ctx.state.notifications.map((item) => item.id),
+    renderedCount: list.children.length,
+  },
+}));
+"""
+    )
+    assert result == {
+        'midClear': {'clearing': True, 'disabled': True, 'count': 1},
+        'duringClearRerender': {'clearing': True, 'count': 1},
+        'afterClear': {'clearing': False, 'ids': [2], 'renderedCount': 1},
+    }
+
+
+def test_update_stop_hides_synchronously_with_disabled_ghost():
+    result = run_frontend_scenario(
+        _MOTION_CLOCK_JS
+        + r"""
+const h = createHarness();
+const clock = installMotionClock(h, { scale: '1' });
+const split = h.getEl('update-split');
+const checkBtn = h.getEl('check-update');
+const toggleBtn = h.getEl('update-channel-toggle');
+const stop = h.getEl('update-stop');
+split.append(checkBtn, toggleBtn, stop);
+stop.hidden = true;
+h.ctx.state.updateSettings = { channel: 'release' };
+h.ctx.state.instance = { operation: { phase: 'idle' } };
+h.ctx.state.actions = {
+  update: {
+    offer: { version: '1.0' },
+    startedAt: 1000,
+    stopRequested: true,
+    progress: { stage: 'cancelling' },
+  },
+};
+h.ctx.renderUpdateStatus();
+const shown = { hidden: stop.hidden, disabled: stop.disabled, entering: stop.classList.contains('is-entering') };
+h.ctx.state.actions.update = null;
+h.ctx.renderUpdateStatus();
+const ghost = split.children.find((child) => (child.className || '').includes('update-stop-ghost'));
+const immediate = {
+  stopHidden: stop.hidden,
+  ghostPresent: Boolean(ghost),
+  ghostClass: ghost ? ghost.className : '',
+  checkReturning: checkBtn.classList.contains('is-returning'),
+  toggleReturning: toggleBtn.classList.contains('is-returning'),
+};
+clock.advance(250);
+const ghostAfter = split.children.some((child) => (child.className || '').includes('update-stop-ghost'));
+console.log(JSON.stringify({ shown, immediate, ghostAfter }));
+"""
+    )
+    assert result == {
+        'shown': {'hidden': False, 'disabled': True, 'entering': True},
+        'immediate': {
+            'stopHidden': True,
+            'ghostPresent': True,
+            'ghostClass': 'update-stop-ghost is-disabled',
+            'checkReturning': True,
+            'toggleReturning': True,
+        },
+        'ghostAfter': False,
+    }
+
+
+def test_theme_mode_switch_reuses_buttons_in_order():
+    result = run_frontend_scenario(r"""
+const h = createHarness();
+const rawCreateElement = h.doc.createElement;
+h.doc.createElement = (tag) => {
+  const node = rawCreateElement(tag);
+  const rawSetAttr = node.setAttribute.bind(node);
+  node.setAttribute = (key, value) => {
+    rawSetAttr(key, value);
+    if (key === 'data-theme-mode') node.dataset.themeMode = String(value);
+    if (key === 'class') {
+      node.classList._s.clear();
+      String(value).split(/\s+/).filter(Boolean).forEach((cls) => node.classList.add(cls));
+    }
+  };
+  return node;
+};
+let currentMode = 'system';
+h.ctx.OlivOSThemes = {
+  list: () => [],
+  current: () => ({ id: 'classic', name: 'Classic', mode: currentMode, darkOnly: false, lightOnly: false }),
+  setMode: (mode) => { currentMode = mode; },
+};
+h.ctx.renderThemes();
+const modeHost = h.getEl('theme-mode-switch');
+const firstNodes = [...modeHost.children];
+currentMode = 'dark';
+h.ctx.renderThemes();
+const secondNodes = [...modeHost.children];
+console.log(JSON.stringify({
+  modes: secondNodes.map((btn) => btn.getAttribute('data-theme-mode')),
+  reused: firstNodes.length === secondNodes.length && firstNodes.every((btn, idx) => btn === secondNodes[idx]),
+  activeFlags: secondNodes.map((btn) => btn.classList.contains('active')),
+  pressedFlags: secondNodes.map((btn) => btn.getAttribute('aria-pressed')),
+}));
+""")
+    assert result == {
+        'modes': ['system', 'light', 'dark'],
+        'reused': True,
+        'activeFlags': [False, False, True],
+        'pressedFlags': ['false', 'false', 'true'],
+    }
+
+
+@pytest.mark.parametrize(
+    ('scale', 'expected_mid_hidden', 'expected_mid_items'),
+    [
+        ('1', False, 1),
+        ('0', True, 0),
+    ],
+)
+def test_market_tasks_panel_clears_list_only_after_exit(scale, expected_mid_hidden, expected_mid_items):
+    payload = json.dumps({'scale': scale})
+    result = run_frontend_scenario(
+        _MOTION_CLOCK_JS
+        + f"""
+const cfg = {payload};
+const h = createHarness();
+const clock = installMotionClock(h, {{ scale: cfg.scale }});
+const panel = h.getEl('market-tasks-panel');
+const list = h.getEl('market-tasks-list');
+panel.hidden = true;
+h.ctx.state.market.tasks = new Map([
+  ['task-1', {{
+    task_id: 'task-1',
+    name: 'Demo',
+    namespace: 'demo',
+    tag: 'v1.0.0',
+    mode: 'backend',
+    status: 'downloading',
+    downloaded: 10,
+    total: 100,
+    resumed_from: 0,
+  }}],
+]);
+h.ctx.renderMarketTasksPanel();
+const initialItems = list.children.length;
+h.ctx.state.market.tasks.clear();
+h.ctx.renderMarketTasksPanel();
+const mid = {{ hidden: panel.hidden, closing: panel.classList.contains('is-closing'), items: list.children.length }};
+clock.advance(220);
+const after = {{ hidden: panel.hidden, closing: panel.classList.contains('is-closing'), items: list.children.length }};
+console.log(JSON.stringify({{ initialItems, mid, after }}));
+"""
+    )
+    assert result['initialItems'] == 1
+    assert result['mid']['hidden'] is expected_mid_hidden
+    assert result['mid']['items'] == expected_mid_items
+    assert result['after'] == {'hidden': True, 'closing': False, 'items': 0}
+
+
+def test_terminal_options_immediate_close_cancels_pending_timer():
+    result = run_frontend_scenario(
+        _MOTION_CLOCK_JS
+        + r"""
+const h = createHarness();
+const clock = installMotionClock(h, { scale: '1' });
+const details = h.getEl('terminal-options');
+details.open = true;
+h.ctx.closeDetailsSmooth(details);
+const closingStarted = details.classList.contains('is-closing');
+h.ctx.updateTerminalOptions({ model: 'onebot' });
+const closedImmediately = {
+  open: details.open,
+  closing: details.classList.contains('is-closing'),
+};
+details.open = true;
+clock.advance(250);
+console.log(JSON.stringify({
+  closingStarted,
+  closedImmediately,
+  reopenedStillOpen: details.open,
+}));
+"""
+    )
+    assert result == {
+        'closingStarted': True,
+        'closedImmediately': {'open': False, 'closing': False},
+        'reopenedStillOpen': True,
+    }
+
+
+def test_account_search_focuses_synchronously_and_reopens_while_closing():
+    result = run_frontend_scenario(
+        _MOTION_CLOCK_JS
+        + r"""
+const h = createHarness();
+const clock = installMotionClock(h, { scale: '1' });
+const search = h.getEl('account-search');
+search.hidden = true;
+h.ctx.toggleAccountSearch(true);
+const opened = {
+  hidden: search.hidden,
+  focused: h.doc.activeElement === search,
+  entering: search.classList.contains('is-entering'),
+};
+h.ctx.toggleAccountSearch(false);
+const closing = {
+  hidden: search.hidden,
+  closing: search.classList.contains('is-closing'),
+};
+h.ctx.toggleAccountSearch(true);
+const reopened = {
+  hidden: search.hidden,
+  focused: h.doc.activeElement === search,
+  closing: search.classList.contains('is-closing'),
+  entering: search.classList.contains('is-entering'),
+};
+clock.advance(300);
+console.log(JSON.stringify({
+  opened,
+  closing,
+  reopened,
+  afterClockHidden: search.hidden,
+}));
+"""
+    )
+    assert result == {
+        'opened': {'hidden': False, 'focused': True, 'entering': True},
+        'closing': {'hidden': False, 'closing': True},
+        'reopened': {'hidden': False, 'focused': True, 'closing': False, 'entering': True},
+        'afterClockHidden': False,
+    }
+
+
+def test_style_css_no_theme_id_and_balanced_braces():
+    css = _strip_css_comments(STYLE_CSS.read_text(encoding='utf-8'))
+    assert 'data-theme-id' not in css
+    assert css.count('{') == css.count('}')
+
+
+def test_style_css_all_animation_names_defined():
+    css = _strip_css_comments(STYLE_CSS.read_text(encoding='utf-8'))
+    defined = set(re.findall(r'@keyframes\s+([A-Za-z0-9_-]+)', css))
+    referenced = set()
+    for match in re.finditer(r'animation-name\s*:\s*([^;}{]+)', css):
+        for token in match.group(1).split(','):
+            name = token.strip()
+            if name and name not in _ANIMATION_KEYWORDS:
+                referenced.add(name)
+    for match in re.finditer(r'(?<!-)\banimation\s*:\s*([^;}{]+)', css):
+        for part in match.group(1).split(','):
+            cleaned = part
+            while re.search(r'\([^()]*\)', cleaned):
+                cleaned = re.sub(r'[A-Za-z0-9_-]*\([^()]*\)', '', cleaned)
+            for token in cleaned.split():
+                if re.fullmatch(r'[A-Za-z_-][A-Za-z0-9_-]*', token) and token not in _ANIMATION_KEYWORDS:
+                    referenced.add(token)
+    missing = sorted(referenced - defined)
+    assert not missing, f'Undefined @keyframes referenced in style.css: {missing}'
+
+
+def test_style_css_account_select_all_and_check_update_idle_contracts():
+    css = _strip_css_comments(STYLE_CSS.read_text(encoding='utf-8'))
+    select_all = re.search(r'\.account-select-all-control\s*\{([^}]*)\}', css)
+    assert select_all is not None
+    assert 'min-width: 96px' in select_all.group(1)
+    assert 'padding: 0 16px' in select_all.group(1)
+    check_before = re.search(r'#check-update::before\s*\{([^}]*)\}', css)
+    assert check_before is not None
+    assert 'border: 0 solid transparent' in check_before.group(1)
+    console_theme = json.loads(CONSOLE_THEME_JSON.read_text(encoding='utf-8'))
+    assert console_theme['tokens']['shared']['--motion-scale'] == '0'
