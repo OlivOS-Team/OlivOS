@@ -12889,6 +12889,56 @@ def test_sidebar_head_divider_matches_footer_on_desktop_and_mobile(browser, mode
 
 
 @pytest.mark.browser
+def test_plugin_file_card_delete_button_is_bottom_right_and_plugin_sized(browser):
+    import zipfile
+
+    opk_dir = browser.host.root / 'plugin/app' / '实用'
+    opk_dir.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(opk_dir / 'ActionDemo.opk', 'w') as archive:
+        archive.writestr('app.json', json.dumps({
+            'name': '按钮尺寸演示', 'namespace': 'ActionDemo', 'version': '1.0.0', 'svn': 1,
+            'compatible_svn': 190,
+        }))
+        archive.writestr('__init__.py', 'from . import main\n')
+        archive.writestr('main.py', 'class Event:\n    pass\n')
+
+    driver = browser.driver
+    set_viewport(browser, 1280, 800, mobile_device=False)
+    browser.click('[data-page="plugins"]')
+    browser.wait.until(lambda _: driver.find_elements(
+        'css selector', '#plugin-rows .plugin-card .actions button'))
+    browser.click('#manage-plugin-files')
+    browser.wait.until(lambda _: driver.find_elements(
+        'css selector', '#plugin-file-rows .opk-file-card .opk-file-card-actions button'))
+    metrics = driver.execute_script('''
+        const card = document.querySelector('#plugin-file-rows .opk-file-card');
+        const actions = card.querySelector('.opk-file-card-actions');
+        const button = actions.querySelector('button');
+        const reference = document.querySelector('#plugin-rows .plugin-card .actions button');
+        const cr = card.getBoundingClientRect();
+        const ar = actions.getBoundingClientRect();
+        const br = button.getBoundingClientRect();
+        const bs = getComputedStyle(button);
+        const rs = getComputedStyle(reference);
+        const props = ['minHeight', 'paddingTop', 'paddingRight', 'paddingBottom',
+          'paddingLeft', 'fontSize', 'lineHeight'];
+        return {
+          justify: getComputedStyle(actions).justifyContent,
+          rightAligned: Math.abs(br.right - ar.right) <= 1,
+          bottomAnchored: ar.bottom <= cr.bottom && cr.bottom - ar.bottom <= 16,
+          inLowerRight: br.left >= cr.left + cr.width / 2 && br.top >= cr.top + cr.height / 2,
+          sameSize: props.every((prop) => bs[prop] === rs[prop]),
+          buttonHeight: br.height,
+          referenceMinHeight: rs.minHeight,
+        };
+    ''')
+    assert metrics['justify'] in ('flex-end', 'flow-end'), metrics
+    assert metrics['rightAligned'] and metrics['bottomAnchored'], metrics
+    assert metrics['inLowerRight'], metrics
+    assert metrics['sameSize'], metrics
+
+
+@pytest.mark.browser
 @pytest.mark.parametrize('width,height,mobile,columns', [
     (1600, 900, False, 4),
     (320, 760, True, 1),

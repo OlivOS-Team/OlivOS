@@ -4766,8 +4766,15 @@ body.account-dragging-active {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
   margin-top: auto;
+}
+.opk-file-card-actions > :is(button, .button-link) {
+  min-width: 0;
+  min-height: var(--control-height-sm);
+  padding: 5px 10px;
+  font-size: 13px;
 }
 #plugin-files-table:not([hidden]) + .opk-sources {
   margin-top: 12px;
