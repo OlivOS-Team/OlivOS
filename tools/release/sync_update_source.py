@@ -321,15 +321,6 @@ def check_follow_release(manifest, release_tag, release_assets):
         raise SyncError('release 缺少资产: ' + ', '.join(missing))
 
 
-def check_publish_addresses(manifest, publisher):
-    '''确认每个平台都保留 COS 发布目标地址，允许它位于 url 或 mirrors 中。'''
-    for key in PLATFORM_KEYS:
-        item = manifest['platforms'][key]
-        expected = publisher.public_url(item['asset'])
-        if expected not in [item['url']] + item['mirrors']:
-            raise SyncError('%s 缺少发布目标地址: %s' % (key, expected))
-
-
 def expected_executables(key):
     return WINDOWS_EXECUTABLES if key in WINDOWS_KEYS else UNIX_EXECUTABLES
 
@@ -594,7 +585,6 @@ def run(args):
     probe_rate = None
     if not args.dry_run:
         publisher = CosPublisher(args.channel)
-        check_publish_addresses(manifest, publisher)
         probe_rate = publisher.probe()
 
     with tempfile.TemporaryDirectory(prefix='olivos-update-sync-') as temporary:
