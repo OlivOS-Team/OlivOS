@@ -94,6 +94,12 @@
   --focus-ring-width: 3px;
   --icon-stroke-width: var(--icon-stroke-width);
   --motion-scale: 1;
+  --motion-fast: calc(110ms * var(--motion-scale));
+  --motion-base: calc(160ms * var(--motion-scale));
+  --motion-slow: calc(210ms * var(--motion-scale));
+  --motion-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --motion-ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --motion-ease-pop: cubic-bezier(0.2, 0.9, 0.3, 1.15);
   --control-text: var(--text);
   --control-placeholder: var(--muted);
   --control-focus-ring: #00a0ea47;
@@ -998,6 +1004,10 @@ nav h2 {
 }
 .disclosure-arrow {
   display: inline-block;
+  transition: transform calc(140ms * var(--motion-scale)) var(--motion-ease-out);
+}
+.plugin-group-children:not([hidden]) {
+  animation: ui-disclosure-in var(--motion-base) var(--motion-ease-out);
 }
 .sidebar-footer {
   flex: 0 0 auto;
@@ -1167,7 +1177,11 @@ nav h2 {
   scrollbar-width: none;
   overscroll-behavior: contain;
   transform-origin: top center;
-  animation: select-menu-in calc(100ms * var(--motion-scale)) cubic-bezier(0.2, 0.8, 0.2, 1);
+  animation: select-menu-in calc(140ms * var(--motion-scale)) var(--motion-ease-out);
+}
+.select-menu.is-closing {
+  pointer-events: none;
+  animation: select-menu-out var(--motion-fast) var(--motion-ease-in) forwards;
 }
 .select-menu.is-scrollable {
   overflow-y: auto;
@@ -1197,6 +1211,9 @@ nav h2 {
 }
 .select-menu.enter-from-above {
   animation-name: select-menu-in-up;
+}
+.select-menu.enter-from-above.is-closing {
+  animation-name: select-menu-out-up;
 }
 .select-menu-option {
   position: relative;
@@ -1286,6 +1303,351 @@ nav h2 {
     opacity: 1;
     transform: translateY(0) scale(1);
   }
+}
+@keyframes select-menu-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.975);
+  }
+}
+@keyframes select-menu-out-up {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(4px) scale(0.975);
+  }
+}
+@keyframes ui-page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes ui-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes ui-title-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes ui-disclosure-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes ui-pop-up-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes ui-pop-up-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+}
+@keyframes ui-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes ui-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes ui-dialog-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+}
+@keyframes ui-backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes ui-backdrop-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes ui-badge-in {
+  from {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes ui-badge-out {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+}
+@keyframes ui-badge-bump {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.22);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes ui-log-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes ui-bubble-in-left {
+  from {
+    opacity: 0;
+    transform: translate(-6px, 4px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(0, 0);
+  }
+}
+@keyframes ui-bubble-in-right {
+  from {
+    opacity: 0;
+    transform: translate(6px, 4px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(0, 0);
+  }
+}
+@keyframes ui-view-crossfade {
+  from {
+    opacity: 0.65;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes ui-search-in {
+  from {
+    opacity: 0;
+    transform: translateX(-8px) scaleX(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scaleX(1);
+  }
+}
+@keyframes ui-search-out {
+  from {
+    opacity: 1;
+    transform: translateX(0) scaleX(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(-8px) scaleX(0.94);
+  }
+}
+@keyframes ui-search-in-y {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scaleY(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scaleY(1);
+  }
+}
+@keyframes ui-search-out-y {
+  from {
+    opacity: 1;
+    transform: translateY(0) scaleY(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-4px) scaleY(0.94);
+  }
+}
+@keyframes ui-card-swap {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes ui-chip-in {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes ui-dock-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes ui-dock-out {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@keyframes ui-flyout-in {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+@keyframes ui-stop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes ui-stop-out {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}
+@keyframes ui-split-return {
+  from {
+    opacity: 0.4;
+    transform: scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes ui-toast-out {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.page.is-entering {
+  animation: ui-page-enter var(--motion-base) var(--motion-ease-out);
+}
+#plugin-page.is-entering {
+  animation: ui-fade-in var(--motion-base) var(--motion-ease-out);
+}
+#page-title.is-entering {
+  animation: ui-title-in var(--motion-fast) var(--motion-ease-out);
+}
+#login.is-entering,
+#shell.is-entering,
+#status-cards.is-entering {
+  animation: ui-fade-in calc(180ms * var(--motion-scale)) var(--motion-ease-out);
+}
+.plugin-pane.is-entering,
+.market-view.is-entering {
+  animation: ui-page-enter calc(150ms * var(--motion-scale)) var(--motion-ease-out);
+}
+.performance-view.is-entering {
+  animation: ui-fade-in calc(150ms * var(--motion-scale)) var(--motion-ease-out);
+}
+.is-view-switching {
+  animation: ui-view-crossfade calc(120ms * var(--motion-scale)) var(--motion-ease-out);
+}
+#shell[data-plugin-pages-open='true'] #plugin-navigation {
+  animation: ui-flyout-in var(--motion-base) var(--motion-ease-out);
 }
 #sidebar-backdrop {
   display: none;
@@ -1564,6 +1926,13 @@ main {
   background-image: var(--panel-image, none);
   box-shadow: var(--shadow-dialog);
 }
+.floating-dirty-bar.is-entering {
+  animation: ui-dock-in var(--motion-base) var(--motion-ease-out);
+}
+.floating-dirty-bar.is-closing {
+  pointer-events: none;
+  animation: ui-dock-out var(--motion-fast) var(--motion-ease-in) forwards;
+}
 #accounts-dirty-bar-text {
   color: var(--text);
   font-size: 13px;
@@ -1601,6 +1970,13 @@ main {
   border-color: var(--accent);
   background: var(--hover);
   color: var(--brand);
+}
+.floating-top-btn.is-entering {
+  animation: ui-stop-in var(--motion-base) var(--motion-ease-out);
+}
+.floating-top-btn.is-closing {
+  pointer-events: none;
+  animation: ui-stop-out var(--motion-fast) var(--motion-ease-in) forwards;
 }
 .floating-top-btn svg {
   width: 18px;
@@ -1786,10 +2162,42 @@ header h1 {
   color: var(--muted);
   font-size: 12px;
 }
+.toast.is-leaving {
+  pointer-events: none;
+  animation: ui-toast-out calc(130ms * var(--motion-scale)) var(--motion-ease-in) forwards;
+}
 .notification-list {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+.notification-list.is-clearing {
+  pointer-events: none;
+  opacity: 0;
+  transform: translateX(12px);
+  transition:
+    opacity calc(170ms * var(--motion-scale)) var(--motion-ease-in),
+    transform calc(170ms * var(--motion-scale)) var(--motion-ease-in);
+}
+.notification-list.is-clearing > .notification-item:nth-child(-n + 8) {
+  opacity: 0;
+  transform: translateX(10px);
+  transition:
+    opacity calc(120ms * var(--motion-scale)) var(--motion-ease-in),
+    transform calc(120ms * var(--motion-scale)) var(--motion-ease-in);
+}
+.notification-list.is-clearing > .notification-item:nth-child(2) { transition-delay: calc(10ms * var(--motion-scale)); }
+.notification-list.is-clearing > .notification-item:nth-child(3) { transition-delay: calc(20ms * var(--motion-scale)); }
+.notification-list.is-clearing > .notification-item:nth-child(4) { transition-delay: calc(30ms * var(--motion-scale)); }
+.notification-list.is-clearing > .notification-item:nth-child(5) { transition-delay: calc(40ms * var(--motion-scale)); }
+.notification-list.is-clearing > .notification-item:nth-child(6) { transition-delay: calc(50ms * var(--motion-scale)); }
+.notification-list.is-clearing > .notification-item:nth-child(7) { transition-delay: calc(60ms * var(--motion-scale)); }
+.notification-list.is-clearing > .notification-item:nth-child(8) { transition-delay: calc(70ms * var(--motion-scale)); }
+.notification-item.is-new {
+  animation: ui-log-in var(--motion-base) var(--motion-ease-out);
+}
+#notification-empty.is-entering {
+  animation: ui-fade-in calc(150ms * var(--motion-scale)) var(--motion-ease-out);
 }
 .notification-item {
   position: relative;
@@ -1861,8 +2269,20 @@ header h1 {
   text-align: center;
   pointer-events: none;
 }
-.nav-badge[hidden] {
+.nav-badge[hidden],
+.plugin-tab-badge[hidden],
+.plugin-nav-count[hidden],
+.sidebar-rail-count[hidden] {
   display: none;
+}
+:is(.nav-badge, .plugin-tab-badge, .plugin-nav-count, .sidebar-rail-count).is-pop-in {
+  animation: ui-badge-in calc(180ms * var(--motion-scale)) var(--motion-ease-pop);
+}
+:is(.nav-badge, .plugin-tab-badge, .plugin-nav-count, .sidebar-rail-count).is-pop-out {
+  animation: ui-badge-out calc(130ms * var(--motion-scale)) var(--motion-ease-in) forwards;
+}
+:is(.nav-badge, .plugin-tab-badge, .plugin-nav-count, .sidebar-rail-count).is-bumping {
+  animation: ui-badge-bump calc(150ms * var(--motion-scale)) var(--motion-ease-pop);
 }
 @media (max-width: 800px) {
   #toast-stack {
@@ -1942,6 +2362,12 @@ header h1 {
   color: var(--text);
   font-variant-numeric: tabular-nums;
 }
+#update-download.is-entering {
+  animation: ui-disclosure-in var(--motion-base) var(--motion-ease-out);
+}
+#update-download.is-closing {
+  animation: select-menu-out var(--motion-fast) var(--motion-ease-in) forwards;
+}
 #update-progress {
   flex: 1 1 220px;
   min-width: 0;
@@ -1955,7 +2381,41 @@ header h1 {
 #update-split:has(> #update-stop:not([hidden])) > :is(.account-split-primary, .account-split-toggle) {
   visibility: hidden;
 }
-#update-stop {
+#check-update {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+#check-update::before {
+  content: '';
+  flex: 0 0 auto;
+  width: 0;
+  height: 12px;
+  margin-inline-end: 0;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  opacity: 0;
+  transform: scale(0.4);
+  transition:
+    width var(--motion-base) var(--motion-ease-out),
+    margin-inline-end var(--motion-base) var(--motion-ease-out),
+    opacity calc(140ms * var(--motion-scale)) var(--motion-ease-out),
+    transform var(--motion-base) var(--motion-ease-out);
+}
+#check-update.is-checking::before {
+  width: 12px;
+  margin-inline-end: 6px;
+  border-top-color: currentColor;
+  border-right-color: currentColor;
+  opacity: 1;
+  transform: scale(1);
+  animation: ui-spin calc(720ms * var(--motion-scale)) linear infinite;
+}
+#update-split > :is(.account-split-primary, .account-split-toggle).is-returning {
+  animation: ui-split-return var(--motion-base) var(--motion-ease-out);
+}
+#update-stop,
+.update-stop-ghost {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -1966,7 +2426,23 @@ header h1 {
   gap: 8px;
   padding-inline: 8px;
 }
-#update-stop::before {
+#update-stop.is-entering {
+  animation: ui-stop-in calc(140ms * var(--motion-scale)) var(--motion-ease-out);
+}
+.update-stop-ghost {
+  z-index: 2;
+  margin: 0;
+  border: 1px var(--border-style) var(--control-border);
+  border-radius: var(--control-radius);
+  background: var(--control-bg);
+  color: var(--control-text);
+  font: inherit;
+  font-weight: 500;
+  pointer-events: none;
+  animation: ui-stop-out var(--motion-fast) var(--motion-ease-in) forwards;
+}
+#update-stop::before,
+.update-stop-ghost::before {
   content: '';
   width: 10px;
   height: 10px;
@@ -2455,6 +2931,7 @@ header h1 {
 }
 .performance-window-switch,
 .segmented-switch {
+  position: relative;
   display: inline-flex;
   align-items: center;
   min-width: 0;
@@ -2467,6 +2944,48 @@ header h1 {
   box-shadow: var(--shadow-small);
   scrollbar-color: var(--line) transparent;
   scrollbar-width: none;
+}
+.segmented-switch.has-seg-indicator::before,
+.plugin-tabs.has-seg-indicator::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 0;
+  width: 100px;
+  background: var(--selected-bg);
+  box-shadow: inset 0 -2px 0 var(--accent);
+  opacity: var(--seg-opacity, 0);
+  pointer-events: none;
+  transform-origin: 0 0;
+  transform: translateX(var(--seg-x, 0px)) scaleX(var(--seg-sx, 0));
+  transition:
+    transform calc(180ms * var(--motion-scale)) var(--motion-ease-out),
+    opacity var(--motion-fast) ease;
+}
+.segmented-switch.has-seg-indicator.seg-no-anim::before,
+.plugin-tabs.has-seg-indicator.seg-no-anim::before {
+  transition: none;
+}
+.segmented-switch.has-seg-indicator button,
+.plugin-tabs.has-seg-indicator .plugin-tab {
+  position: relative;
+  z-index: 1;
+}
+.segmented-switch.has-seg-indicator button:is(.active, [aria-pressed='true'], [aria-selected='true']),
+.plugin-tabs.has-seg-indicator .plugin-tab:is(.active, [aria-selected='true']) {
+  background: transparent;
+  box-shadow: none;
+}
+#log-level-filter button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+#log-level-filter button {
+  transition:
+    background-color calc(120ms * var(--motion-scale)) ease,
+    color calc(120ms * var(--motion-scale)) ease,
+    transform calc(90ms * var(--motion-scale)) var(--motion-ease-out);
 }
 .performance-window-switch button,
 .segmented-switch button {
@@ -2938,6 +3457,9 @@ body.performance-nav-open .performance-nav-toggle svg {
   gap: 6px;
   padding: 0 0 8px 18px;
 }
+.process-branch[open] > .process-body {
+  animation: ui-disclosure-in var(--motion-base) var(--motion-ease-out);
+}
 .process-facts {
   display: flex;
   flex-wrap: wrap;
@@ -3371,10 +3893,12 @@ body.performance-nav-open .performance-nav-toggle svg {
   stroke-width: var(--icon-stroke-width);
   stroke-linecap: round;
   stroke-linejoin: round;
-  transition: transform calc(140ms * var(--motion-scale)) ease;
+  transition: transform calc(120ms * var(--motion-scale)) var(--motion-ease-in);
 }
 .account-split-toggle[aria-expanded='true'] svg {
   transform: rotate(180deg);
+  transition-duration: var(--motion-base);
+  transition-timing-function: var(--motion-ease-out);
 }
 .account-split-menu {
   position: absolute;
@@ -3388,7 +3912,11 @@ body.performance-nav-open .performance-nav-toggle svg {
   background-color: var(--popover); background-image: var(--panel-image, none);
   box-shadow: var(--menu-shadow);
   transform-origin: top left;
-  animation: select-menu-in calc(100ms * var(--motion-scale)) ease-out;
+  animation: select-menu-in calc(150ms * var(--motion-scale)) var(--motion-ease-out);
+}
+.account-split-menu.is-closing {
+  pointer-events: none;
+  animation: select-menu-out var(--motion-fast) var(--motion-ease-in) forwards;
 }
 .account-split-menu button {
   text-align: start;
@@ -3410,17 +3938,30 @@ html:has(#shell:not([hidden]) #accounts:not([hidden])) {
   display: inline-flex;
   flex-direction: row;
   align-items: center;
-  gap: 8px;
+  justify-content: center;
+  gap: 10px;
+  min-width: 96px;
   min-height: var(--control-height);
-  padding: 0 12px;
+  padding: 0 16px;
   border: 1px var(--border-style) var(--control-border);
   border-radius: var(--control-radius);
   background: var(--control-bg);
   color: var(--control-text);
   white-space: nowrap;
+  transition:
+    background-color calc(120ms * var(--motion-scale)) ease,
+    border-color calc(120ms * var(--motion-scale)) ease;
 }
 .account-filters > input {
   width: min(100%, 18rem);
+  transform-origin: left center;
+}
+.account-filters > input.is-entering {
+  animation: ui-search-in var(--motion-base) var(--motion-ease-out);
+}
+.account-filters > input.is-closing {
+  pointer-events: none;
+  animation: ui-search-out calc(120ms * var(--motion-scale)) var(--motion-ease-in) forwards;
 }
 .account-filters .select-shell {
   min-width: 0;
@@ -3749,6 +4290,7 @@ body.account-dragging-active {
     height 150ms ease;
 }
 .plugin-tabs {
+  position: relative;
   display: inline-flex;
   align-items: stretch;
   max-width: 100%;
@@ -3842,7 +4384,11 @@ body.account-dragging-active {
   background-image: var(--panel-image, none);
   box-shadow: var(--menu-shadow);
   transform-origin: top right;
-  animation: select-menu-in calc(100ms * var(--motion-scale)) ease-out;
+  animation: select-menu-in calc(150ms * var(--motion-scale)) var(--motion-ease-out);
+}
+.plugin-options-popover.is-closing {
+  pointer-events: none;
+  animation: select-menu-out var(--motion-fast) var(--motion-ease-in) forwards;
 }
 .plugin-options-row {
   display: flex;
@@ -4324,6 +4870,13 @@ body.account-dragging-active {
 .opk-drop.dragging {
   border-color: var(--accent);
   background: var(--primary-hover);
+  transform: scale(1.01);
+}
+.opk-drop {
+  transition:
+    background-color calc(120ms * var(--motion-scale)) ease,
+    border-color calc(120ms * var(--motion-scale)) ease,
+    transform var(--motion-fast) var(--motion-ease-out);
 }
 .opk-card.opk-batch-card {
   display: flex;
@@ -4801,6 +5354,15 @@ td .actions button {
   overflow-wrap: anywhere;
   padding: 3px 6px;
 }
+:is(.log-line, .log-card).is-entering {
+  animation: ui-log-in calc(130ms * var(--motion-scale)) var(--motion-ease-out);
+}
+.output-bubble.is-entering {
+  animation: ui-bubble-in-left calc(150ms * var(--motion-scale)) var(--motion-ease-out);
+}
+.output-bubble-self.is-entering {
+  animation-name: ui-bubble-in-right;
+}
 .log-card {
   --log-level-color: var(--muted);
   --log-level-text: var(--text);
@@ -4990,12 +5552,23 @@ td .actions button {
   stroke-linecap: round;
   stroke-linejoin: round;
   stroke-width: 2;
+  transition: transform calc(120ms * var(--motion-scale)) var(--motion-ease-in);
+}
+.terminal-picker[aria-expanded='true'] .terminal-picker-chevron {
+  transform: rotate(180deg);
+  transition-duration: var(--motion-base);
+  transition-timing-function: var(--motion-ease-out);
 }
 .terminal-drawer-backdrop {
   position: fixed;
   inset: 0;
   z-index: 30;
   background: var(--overlay);
+  opacity: 0;
+  transition: opacity calc(180ms * var(--motion-scale)) var(--motion-ease-out);
+}
+.terminal-drawer-backdrop[data-open='true'] {
+  opacity: 1;
 }
 .terminal-drawer {
   position: fixed;
@@ -5209,6 +5782,14 @@ td .actions button {
   border-radius: var(--control-radius);
   background-color: var(--popover); background-image: var(--panel-image, none);
   box-shadow: var(--menu-shadow);
+  transform-origin: bottom right;
+}
+.terminal-options[open] > .terminal-options-panel {
+  animation: ui-pop-up-in calc(150ms * var(--motion-scale)) var(--motion-ease-out);
+}
+.terminal-options.is-closing > .terminal-options-panel {
+  pointer-events: none;
+  animation: ui-pop-up-out var(--motion-fast) var(--motion-ease-in) forwards;
 }
 .terminal-options-panel .form-grid {
   margin: 0;
@@ -5276,6 +5857,9 @@ details[open] > summary::before {
   background: var(--primary-bg);
   color: var(--primary-text);
 }
+details[open]:not(.terminal-options):not(.process-branch) > :not(summary) {
+  animation: ui-disclosure-in var(--motion-base) var(--motion-ease-out);
+}
 .options-disclosure > .form-grid {
   margin-top: 0;
 }
@@ -5300,8 +5884,21 @@ dialog {
   padding: 24px;
   box-shadow: var(--shadow-dialog);
 }
+dialog[open] {
+  animation: ui-dialog-in var(--motion-slow) var(--motion-ease-out);
+}
+dialog.is-closing {
+  pointer-events: none;
+  animation: ui-dialog-out var(--motion-fast) var(--motion-ease-in) forwards;
+}
 dialog::backdrop {
   background: var(--overlay);
+}
+dialog[open]::backdrop {
+  animation: ui-backdrop-in var(--motion-base) var(--motion-ease-out);
+}
+dialog.is-closing::backdrop {
+  animation: ui-backdrop-out var(--motion-fast) var(--motion-ease-in) forwards;
 }
 dialog a:not(.button-link) {
   color: var(--brand);
@@ -5367,9 +5964,52 @@ dialog a.button-link:focus-visible {
   .sidebar-action-label,
   #sidebar-backdrop,
   .metric-ring-progress,
-  .metric-ring-secondary {
-    animation: none;
-    transition: none;
+  .metric-ring-secondary,
+  .disclosure-arrow,
+  .terminal-picker-chevron,
+  .terminal-drawer-backdrop,
+  .terminal-options-panel,
+  .segmented-switch::before,
+  .plugin-tabs::before,
+  .floating-dirty-bar,
+  .floating-top-btn,
+  .notification-list,
+  .notification-item,
+  #notification-empty,
+  .nav-badge,
+  .plugin-tab-badge,
+  .plugin-nav-count,
+  .sidebar-rail-count,
+  #check-update::before,
+  #update-stop,
+  .update-stop-ghost,
+  #update-download,
+  .page,
+  #page-title,
+  #login,
+  #shell,
+  #status-cards,
+  .plugin-pane,
+  .market-view,
+  .performance-view,
+  .is-view-switching,
+  .log-line,
+  .log-card,
+  .output-bubble,
+  #account-search,
+  .market-more-actions-menu,
+  .market-filter-list,
+  .market-active-chips > *,
+  .market-alert-banner,
+  .market-state-box,
+  .market-tasks-panel,
+  .is-card-swapped,
+  .opk-drop,
+  .toast,
+  dialog,
+  dialog::backdrop {
+    animation: none !important;
+    transition: none !important;
   }
 }
 .dialog-title,
@@ -6589,6 +7229,13 @@ dialog a.button-link:focus-visible {
   }
   .account-filters > input {
     width: 100%;
+    transform-origin: top center;
+  }
+  .account-filters > input.is-entering {
+    animation-name: ui-search-in-y;
+  }
+  .account-filters > input.is-closing {
+    animation-name: ui-search-out-y;
   }
   .account-filters > label:not(.check) {
     flex: 1 1 180px;
@@ -7177,6 +7824,9 @@ dialog a.button-link:focus-visible {
   gap: 8px;
   margin: 0;
 }
+.market-alert-banner:not([hidden]) {
+  animation: ui-disclosure-in var(--motion-base) var(--motion-ease-out);
+}
 .market-alert-row {
   display: flex;
   flex-wrap: wrap;
@@ -7500,6 +8150,7 @@ dialog a.button-link:focus-visible {
   gap: 2px;
   padding: 6px;
   min-width: 0;
+  animation: ui-disclosure-in var(--motion-base) var(--motion-ease-out);
 }
 .market-filter-list.is-scrollable {
   max-height: calc(var(--control-height-sm) * 10 + 30px);
@@ -7619,6 +8270,9 @@ dialog a.button-link:focus-visible {
   align-items: center;
   gap: 6px;
   min-width: 0;
+}
+.market-active-chips > * {
+  animation: ui-chip-in var(--motion-fast) var(--motion-ease-out);
 }
 .market-filter-chip {
   min-height: 26px;
@@ -7995,6 +8649,9 @@ dialog a.button-link:focus-visible {
   min-width: 0;
   padding: 18px;
 }
+.market-state-box:not([hidden]) {
+  animation: ui-fade-in calc(150ms * var(--motion-scale)) var(--motion-ease-out);
+}
 .market-state-box h3 {
   margin: 0;
   font-size: 16px;
@@ -8016,6 +8673,16 @@ dialog a.button-link:focus-visible {
   gap: 10px;
   min-width: 0;
   padding: 12px 14px;
+}
+.market-tasks-panel.is-entering {
+  animation: ui-disclosure-in var(--motion-base) var(--motion-ease-out);
+}
+.market-tasks-panel.is-closing {
+  pointer-events: none;
+  animation: select-menu-out var(--motion-fast) var(--motion-ease-in) forwards;
+}
+.is-card-swapped {
+  animation: ui-card-swap var(--motion-base) var(--motion-ease-out);
 }
 .market-tasks-head {
   display: flex;
@@ -8527,6 +9194,14 @@ dialog a.button-link:focus-visible {
   }
   .market-top-actions.is-more-open .market-more-actions-menu {
     display: flex;
+    transform-origin: top right;
+    animation: select-menu-in calc(150ms * var(--motion-scale)) var(--motion-ease-out);
+  }
+  .market-top-actions.is-more-closing .market-more-actions-menu {
+    display: flex;
+    pointer-events: none;
+    transform-origin: top right;
+    animation: select-menu-out var(--motion-fast) var(--motion-ease-in) forwards;
   }
   .market-more-actions-menu > :is(button, .button-link) {
     width: 100%;
