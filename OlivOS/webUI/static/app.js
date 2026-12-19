@@ -1997,6 +1997,7 @@ async function navigate(page) {
   setPluginOptionsOpen(false, { immediate: true });
   const prevPage = state.page;
   state.page = page;
+  if (page !== 'plugins') resetOpkBatchDragState();
   syncAccountsDirtyBar();
   document.querySelectorAll('.page').forEach((node) => {
     node.hidden = node.id !== page;
@@ -7780,7 +7781,7 @@ if ($('plugin-search')) {
   }, 'input');
 }
 if ($('market-upload-opk')) {
-  bind('market-upload-opk', () => $('upload-plugin')?.click());
+  bind('market-upload-opk', () => openOpkBatch());
 }
 if ($('market-open-files')) {
   bind('market-open-files', () => switchPluginTab('files'));
@@ -7839,19 +7840,42 @@ function hasDraggedFiles(event) {
   return Boolean(types && Array.from(types).includes('Files'));
 }
 
-function isOpkBatchDropActive() {
+function isOpkBatchDialogOpen() {
   const dialog = $('plugin-batch-dialog');
   return Boolean(dialog?.open && !dialog.classList.contains('is-closing'));
 }
 
+function isOpkBatchDropActive() {
+  if ($('shell')?.hidden) return false;
+  if (isOpkBatchDialogOpen()) return true;
+  if (state.page !== 'plugins') return false;
+  if (typeof document.querySelector === 'function'
+      && document.querySelector('dialog[open]:not(#plugin-batch-dialog)')) {
+    return false;
+  }
+  return true;
+}
+
 function setOpkBatchDragActive(active) {
-  $('plugin-batch-dialog')?.classList.toggle('is-file-dragover', active);
-  $('plugin-batch-drop')?.classList.toggle('dragging', active);
+  const dialogOpen = isOpkBatchDialogOpen();
+  $('plugin-batch-dialog')?.classList.toggle('is-file-dragover', active && dialogOpen);
+  $('plugin-batch-drop')?.classList.toggle('dragging', active && dialogOpen);
+  $('plugins')?.classList.toggle('is-file-dragover', active && !dialogOpen);
 }
 
 function resetOpkBatchDragState() {
   opkBatchDragDepth = 0;
   setOpkBatchDragActive(false);
+}
+
+function handleOpkBatchDrop(files) {
+  if (!files?.length) return;
+  const dialog = $('plugin-batch-dialog');
+  if (dialog && (!dialog.open || dialog.classList.contains('is-closing'))) {
+    renderOpkBatch();
+    openDialogSmooth(dialog);
+  }
+  return stageOpkFiles(files);
 }
 
 document.addEventListener('dragenter', (event) => {
@@ -7882,7 +7906,7 @@ document.addEventListener('drop', (event) => {
   }
   event.preventDefault();
   resetOpkBatchDragState();
-  return stageOpkFiles(event.dataTransfer?.files || []);
+  return handleOpkBatchDrop(event.dataTransfer?.files || []);
 });
 document.addEventListener('dragend', resetOpkBatchDragState);
 window.addEventListener('blur', resetOpkBatchDragState);

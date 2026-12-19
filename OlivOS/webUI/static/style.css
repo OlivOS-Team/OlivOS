@@ -3980,14 +3980,13 @@ body.performance-nav-open .performance-nav-toggle svg {
 html:has(#shell:not([hidden]) #accounts:not([hidden])) {
   overflow-anchor: none;
 }
-.account-select-all-control {
+label.check.account-select-all-control {
   display: inline-flex;
   flex-direction: row;
   align-items: center;
   justify-content: center;
   gap: 10px;
   min-width: 96px;
-  min-height: var(--control-height);
   padding: 7px 16px;
   border: 1px var(--border-style) var(--control-border);
   border-radius: var(--control-radius);
@@ -4957,6 +4956,11 @@ body.account-dragging-active {
 }
 #plugin-batch-dialog.is-file-dragover::backdrop {
   background: color-mix(in srgb, var(--accent) 16%, var(--overlay));
+}
+#plugins.is-file-dragover {
+  outline: 2px dashed var(--accent);
+  outline-offset: -2px;
+  border-radius: var(--control-radius);
 }
 .opk-drop {
   transition:
@@ -7024,6 +7028,7 @@ dialog a.button-link:focus-visible {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
   }
+  .plugin-toolbar > #reload-plugins,
   .plugin-toolbar > #configure-plugins-by-account,
   .plugin-toolbar > #plugin-search,
   .plugin-toolbar > .plugin-options-anchor {
@@ -7106,6 +7111,9 @@ dialog a.button-link:focus-visible {
     width: 100%;
     min-width: 0;
     padding-inline: 8px;
+  }
+  .opk-toolbar-actions > #plugin-files-review {
+    grid-column: 1 / -1;
   }
   .floating-top-btn {
     width: 44px;

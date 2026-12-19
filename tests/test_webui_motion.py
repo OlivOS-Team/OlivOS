@@ -496,9 +496,10 @@ def test_style_css_all_animation_names_defined():
 
 def test_style_css_account_select_all_and_check_update_idle_contracts():
     css = _strip_css_comments(STYLE_CSS.read_text(encoding='utf-8'))
-    select_all = re.search(r'\.account-select-all-control\s*\{([^}]*)\}', css)
+    select_all = re.search(r'label\.check\.account-select-all-control\s*\{([^}]*)\}', css)
     assert select_all is not None
     assert 'min-width: 96px' in select_all.group(1)
+    assert 'min-height:' not in select_all.group(1)
     assert 'padding: 7px 16px' in select_all.group(1)
     assert 'line-height: 1.6' in select_all.group(1)
     assert 'padding-block: 7px;' in css
@@ -827,10 +828,18 @@ ctx.removeEventListener = () => {};
 vm.runInContext(i18nCode, ctx);
 vm.runInContext(appCode, ctx);
 const staged = [];
+let renderedBatch = 0;
 ctx.stageOpkFiles = (files) => { staged.push(...files); };
+ctx.renderOpkBatch = () => { renderedBatch += 1; };
+let otherDialogOpen = false;
+h.doc.querySelector = (sel) => (
+  sel === 'dialog[open]:not(#plugin-batch-dialog)' && otherDialogOpen ? {} : null
+);
 const emit = (type, event) => {
   for (const fn of docListeners.get(type) || []) fn(event);
 };
+const shell = h.getEl('shell');
+const pluginsPage = h.getEl('plugins');
 const dialog = h.getEl('plugin-batch-dialog');
 const dropZone = h.getEl('plugin-batch-drop');
 const makeEvent = (types, files = []) => ({
@@ -839,10 +848,42 @@ const makeEvent = (types, files = []) => ({
   preventDefault() { this.prevented = true; },
 });
 dialog.open = false;
+shell.hidden = false;
+vm.runInContext("state.page = 'accounts'", ctx);
 const closedDrop = makeEvent(['Files'], [{ name: 'ignored.opk' }]);
 emit('drop', closedDrop);
 const closedStaged = staged.length;
 
+vm.runInContext("state.page = 'plugins'", ctx);
+shell.hidden = true;
+const loggedOutDrop = makeEvent(['Files'], [{ name: 'logged-out.opk' }]);
+emit('drop', loggedOutDrop);
+const loggedOutStaged = staged.length;
+shell.hidden = false;
+
+otherDialogOpen = true;
+const blockedDrop = makeEvent(['Files'], [{ name: 'blocked.opk' }]);
+emit('drop', blockedDrop);
+const blockedStaged = staged.length;
+otherDialogOpen = false;
+
+const pluginEnter = makeEvent(['Files']);
+emit('dragenter', pluginEnter);
+const pluginHighlightDuringDrag = {
+  page: pluginsPage.classList.contains('is-file-dragover'),
+  dialog: dialog.classList.contains('is-file-dragover'),
+};
+const pluginDrop = makeEvent(['Files'], [{ name: 'direct.opk' }]);
+emit('drop', pluginDrop);
+const afterPluginDrop = {
+  prevented: pluginDrop.prevented,
+  dialogOpen: dialog.open,
+  renderedBatch,
+  pageHighlight: pluginsPage.classList.contains('is-file-dragover'),
+  stagedNames: staged.map((item) => item.name),
+};
+
+staged.length = 0;
 dialog.open = true;
 const textDrag = makeEvent(['text/plain']);
 emit('dragenter', textDrag);
@@ -864,6 +905,13 @@ emit('drop', drop);
 console.log(JSON.stringify({
   closedPrevented: closedDrop.prevented,
   closedStaged,
+  loggedOutPrevented: loggedOutDrop.prevented,
+  loggedOutStaged,
+  blockedPrevented: blockedDrop.prevented,
+  blockedStaged,
+  pluginEnterPrevented: pluginEnter.prevented,
+  pluginHighlightDuringDrag,
+  afterPluginDrop,
   afterTextDrag,
   enterPrevented: enter1.prevented,
   stillActiveAfterNestedLeave,
@@ -877,6 +925,19 @@ console.log(JSON.stringify({
     assert result == {
         'closedPrevented': False,
         'closedStaged': 0,
+        'loggedOutPrevented': False,
+        'loggedOutStaged': 0,
+        'blockedPrevented': False,
+        'blockedStaged': 0,
+        'pluginEnterPrevented': True,
+        'pluginHighlightDuringDrag': {'page': True, 'dialog': False},
+        'afterPluginDrop': {
+            'prevented': True,
+            'dialogOpen': True,
+            'renderedBatch': 1,
+            'pageHighlight': False,
+            'stagedNames': ['direct.opk'],
+        },
         'afterTextDrag': False,
         'enterPrevented': True,
         'stillActiveAfterNestedLeave': {'dialog': True, 'dropZone': True},
@@ -886,3 +947,16 @@ console.log(JSON.stringify({
         'afterDropZone': False,
         'stagedNames': ['demo.opk'],
     }
+
+
+def test_upload_plugin_lives_in_manage_tab_with_mobile_layout_contracts():
+    html = (WEBUI_STATIC / 'index.html').read_text(encoding='utf-8')
+    loaded_pane = html.split('id="plugin-pane-loaded"', 1)[1].split('id="plugin-pane-files"', 1)[0]
+    files_pane = html.split('id="plugin-pane-files"', 1)[1].split('id="plugin-pane-market"', 1)[0]
+    assert 'id="upload-plugin"' not in loaded_pane
+    assert 'id="upload-plugin"' in files_pane
+    css = _strip_css_comments(STYLE_CSS.read_text(encoding='utf-8'))
+    assert '#plugins.is-file-dragover' in css
+    mobile_block = css.split('@media (max-width: 800px), (orientation: portrait)', 1)[1]
+    assert '.plugin-toolbar > #reload-plugins' in mobile_block
+    assert '.opk-toolbar-actions > #plugin-files-review' in mobile_block
