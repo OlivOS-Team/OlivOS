@@ -548,11 +548,6 @@ def test_market_mobile_layout_across_themes(browser, monkeypatch):
                 const button = form.querySelector('button[type="submit"]');
                 const actions = document.querySelector('#market-view-home .market-section-actions');
                 const stats = document.querySelector('#market-stats-grid');
-                const probe = document.createElement('span');
-                probe.style.color = 'var(--toast-warning)';
-                document.body.append(probe);
-                const warningColor = getComputedStyle(probe).color;
-                probe.remove();
                 const fileReload = document.getElementById('plugin-files-pending');
                 const marketBanner = document.getElementById('market-alert-banner');
                 const fileHidden = fileReload.hidden;
@@ -560,8 +555,34 @@ def test_market_mobile_layout_across_themes(browser, monkeypatch):
                 fileReload.hidden = false;
                 marketBanner.hidden = false;
                 marketBanner.classList.add('market-reload-callout');
-                const fileReloadBorder = getComputedStyle(fileReload).borderLeftColor;
-                const marketReloadBorder = getComputedStyle(marketBanner).borderLeftColor;
+                const reloadBox = (node) => {
+                  const style = getComputedStyle(node);
+                  const probe = document.createElement('span');
+                  probe.style.backgroundColor = 'color-mix(in srgb, var(--toast-warning) 14%, var(--panel))';
+                  probe.style.border = '1px solid color-mix(in srgb, var(--toast-warning) 55%, var(--line))';
+                  node.append(probe);
+                  const probeStyle = getComputedStyle(probe);
+                  const expected = {
+                    background: probeStyle.backgroundColor,
+                    border: probeStyle.borderTopColor,
+                  };
+                  probe.remove();
+                  return {
+                    widths: [style.borderTopWidth, style.borderRightWidth,
+                      style.borderBottomWidth, style.borderLeftWidth],
+                    colors: [style.borderTopColor, style.borderRightColor,
+                      style.borderBottomColor, style.borderLeftColor],
+                    background: style.backgroundColor,
+                    expected,
+                  };
+                };
+                const fileReloadBox = reloadBox(fileReload);
+                const marketReloadBox = reloadBox(marketBanner);
+                const reloadClean = [fileReloadBox, marketReloadBox].every((box) => (
+                  box.widths.every((width) => width === '1px')
+                  && box.colors.every((color) => color === box.expected.border)
+                  && box.background === box.expected.background
+                ));
                 fileReload.hidden = fileHidden;
                 marketBanner.hidden = bannerHidden;
                 marketBanner.classList.remove('market-reload-callout');
@@ -590,8 +611,8 @@ def test_market_mobile_layout_across_themes(browser, monkeypatch):
                   actionsPadding: getComputedStyle(actions).paddingRight,
                   actionsRightAligned: shr.right - ar.right <= 1,
                   statsMargin: getComputedStyle(stats).marginTop,
-                  reloadYellow: fileReloadBorder === warningColor && marketReloadBorder === warningColor,
-                  reloadBorders: [fileReloadBorder, marketReloadBorder, warningColor],
+                  reloadClean,
+                  reloadBoxes: [fileReloadBox, marketReloadBox],
                   overlapTop: Boolean(tr && !(ar.right < tr.left || ar.left > tr.right ||
                     ar.bottom < tr.top || ar.top > tr.bottom)),
                   overflow: document.documentElement.scrollWidth - window.innerWidth,
@@ -603,7 +624,7 @@ def test_market_mobile_layout_across_themes(browser, monkeypatch):
             assert metrics['actionsPadding'] == '0px', (theme, metrics)
             assert metrics['actionsRightAligned'], (theme, metrics)
             assert metrics['statsMargin'] == '16px', (theme, metrics)
-            assert metrics['reloadYellow'], (theme, metrics)
+            assert metrics['reloadClean'], (theme, metrics)
             assert not metrics['overlapTop'], (theme, metrics)
             assert metrics['overflow'] <= 1, (theme, metrics)
 
@@ -1428,11 +1449,6 @@ def test_market_bundles_and_batch_dialog_layout_across_themes(browser, navigatio
                 const dirShell = dlg.querySelector('.opk-batch-dir-field > .select-shell');
                 const titleH3 = dlg.querySelector('.opk-batch-card-title h3');
                 const delCard = dlg.querySelector('.opk-card.opk-batch-card.is-delete');
-                const probe = document.createElement('span');
-                probe.style.color = 'var(--danger)';
-                dlg.append(probe);
-                const dangerColor = getComputedStyle(probe).color;
-                probe.remove();
                 const delStyle = getComputedStyle(delCard);
                 return {
                   doc: document.documentElement.scrollWidth - window.innerWidth,
@@ -1442,7 +1458,8 @@ def test_market_bundles_and_batch_dialog_layout_across_themes(browser, navigatio
                   hasDirShell: Boolean(dirShell),
                   titleMarginBottom: titleH3 ? parseFloat(getComputedStyle(titleH3).marginBottom) : -1,
                   delBorderLeftWidth: parseFloat(delStyle.borderLeftWidth),
-                  delBorderMatchesDanger: delStyle.borderLeftColor === dangerColor,
+                  delBorderRightWidth: parseFloat(delStyle.borderRightWidth),
+                  delBorderMatchesRight: delStyle.borderLeftColor === delStyle.borderRightColor,
                 };
             ''')
             assert (
@@ -1452,8 +1469,9 @@ def test_market_bundles_and_batch_dialog_layout_across_themes(browser, navigatio
                 and dlg_check['dirHeight'] <= 64
                 and dlg_check['hasDirShell'] is True
                 and dlg_check['titleMarginBottom'] == 0
-                and dlg_check['delBorderLeftWidth'] >= 3
-                and dlg_check['delBorderMatchesDanger'] is True
+                and dlg_check['delBorderLeftWidth'] == 1
+                and dlg_check['delBorderLeftWidth'] == dlg_check['delBorderRightWidth']
+                and dlg_check['delBorderMatchesRight'] is True
             ), (theme, dlg_check)
     finally:
         driver.execute_script('''
@@ -5390,7 +5408,10 @@ def test_reload_plugin_callout_layout_on_desktop_and_mobile(browser):
                 return {
                   padding: style.padding,
                   radius: style.borderTopLeftRadius,
-                  leftBorderWidth: style.borderLeftWidth,
+                  borderWidths: [
+                    style.borderTopWidth, style.borderRightWidth,
+                    style.borderBottomWidth, style.borderLeftWidth,
+                  ],
                   paneVisible: !pane.hidden,
                   calloutInside: cr.left >= 0 && cr.right <= innerWidth + 1,
                   buttonInside: br.left >= cr.left && br.right <= cr.right - 1
@@ -5401,7 +5422,7 @@ def test_reload_plugin_callout_layout_on_desktop_and_mobile(browser):
             """, pane, selector)
             assert metrics['padding'] == '14px 16px', (width, tab, metrics)
             assert metrics['radius'] != '0px', (width, tab, metrics)
-            assert metrics['leftBorderWidth'] == '4px', (width, tab, metrics)
+            assert metrics['borderWidths'] == ['1px', '1px', '1px', '1px'], (width, tab, metrics)
             assert metrics['paneVisible'] and metrics['calloutInside'], (width, tab, metrics)
             assert metrics['buttonInside'] and metrics['textInside'], (width, tab, metrics)
             assert metrics['overflow'] <= 1, (width, tab, metrics)

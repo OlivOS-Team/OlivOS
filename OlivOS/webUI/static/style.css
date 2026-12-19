@@ -1942,7 +1942,6 @@ main {
   max-width: 100%;
   padding: 10px 14px;
   border: 1px var(--border-style) var(--primary-border);
-  border-left: 3px solid var(--accent);
   border-radius: var(--radius-surface);
   background-color: var(--popover);
   background-image: var(--panel-image, none);
@@ -4676,11 +4675,9 @@ body.account-dragging-active {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  border-inline-start: 4px solid var(--danger);
 }
 #page-scroll .opk-callout:is(.reload-callout, .opk-pending, .market-reload-callout) {
   border-color: color-mix(in srgb, var(--toast-warning) 55%, var(--line));
-  border-inline-start: 4px solid var(--toast-warning);
   background: color-mix(in srgb, var(--toast-warning) 14%, var(--panel));
 }
 #page-scroll .opk-callout:is(.reload-callout, .opk-pending, .market-reload-callout) :is(h2, strong) {
@@ -4979,7 +4976,6 @@ body.account-dragging-active {
 .opk-binary-warning {
   padding: 8px 10px;
   border: 1px var(--border-style) var(--danger-border);
-  border-inline-start: 4px solid var(--danger);
   border-radius: var(--radius-sm);
   background: var(--danger-bg);
   color: var(--danger);
@@ -5044,13 +5040,9 @@ body.account-dragging-active {
   background: var(--panel);
   min-width: 0;
 }
-#plugin-batch-dialog .opk-card.opk-batch-card.is-delete {
-  border-inline-start: 3px solid var(--danger);
-}
 .opk-card.has-errors,
 #plugin-batch-dialog .opk-card.has-errors {
   border-color: var(--danger-border);
-  border-inline-start: 4px solid var(--danger);
 }
 .opk-batch-card-head {
   display: flex;
@@ -6202,7 +6194,6 @@ dialog a.button-link:focus-visible {
   margin: 12px 0 0;
   padding: 8px 10px;
   border: 1px var(--border-style) var(--primary-border);
-  border-left: 3px solid var(--accent);
   border-radius: var(--radius-panel);
   background: var(--primary-bg);
   color: var(--primary-text);

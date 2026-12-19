@@ -105,7 +105,6 @@
 
 :root[data-theme-id='classic'] .floating-dirty-bar {
   border-color: var(--primary-border);
-  border-left: 3px solid var(--accent);
 }
 
 :root[data-theme-id='classic'] .floating-top-btn:hover:not(:disabled) {

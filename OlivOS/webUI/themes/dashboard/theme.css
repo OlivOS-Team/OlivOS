@@ -137,10 +137,6 @@ display: none;
   box-shadow: var(--menu-shadow);
 }
 
-:root[data-theme-id='dashboard'] .floating-dirty-bar {
-  border-left: 3px solid var(--accent);
-}
-
 :root[data-theme-id='dashboard'] .floating-top-btn:hover:not(:disabled) {
   border-color: var(--accent);
   box-shadow:

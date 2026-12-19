@@ -1601,7 +1601,6 @@
 
 :root[data-theme-id='tactical-terminal'] .floating-dirty-bar {
   border-color: #111318;
-  border-left: 4px solid #ff6a00;
   background-color: #f3f3ef;
   background-image: linear-gradient(180deg, #ffffff, #efefe9);
   box-shadow: 6px 6px 0 #ff6a0059, 0 18px 44px #00000073;

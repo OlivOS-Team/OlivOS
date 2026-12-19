@@ -233,6 +233,33 @@ def test_bundle_member_status_bars_share_notification_indicator_contract():
         assert matched and all(decl.get('--toast-color') == token for decl in matched), (status, matched)
 
 
+def test_prompt_boxes_do_not_render_left_indicator_bars():
+    """提示框、警告卡和浮动操作条统一使用完整边框，不再用贯穿的左侧提示条。"""
+    tokens = (
+        '.opk-callout', '.opk-pending', '.opk-binary-warning',
+        '#plugin-batch-dialog .opk-card.opk-batch-card.is-delete',
+        '.opk-card.has-errors', '#account-info-note', '.floating-dirty-bar',
+    )
+    forbidden = (
+        'border-left', 'border-inline-start', 'border-left-width',
+        'border-left-color', 'border-inline-start-color',
+    )
+
+    def assert_clean(source, rules):
+        for selectors, declarations in rules:
+            for selector in selectors:
+                if not any(token in selector for token in tokens):
+                    continue
+                hit = [name for name in forbidden if name in declarations]
+                assert not hit, (source, selector, hit)
+
+    assert_clean('style.css', _style_rules((STATIC / 'style.css').read_text(encoding='utf-8')))
+    for theme_id in EXPECTED_IDS:
+        text = (THEMES / theme_id / 'theme.css').read_text(encoding='utf-8')
+        assert_clean(theme_id, _style_rules(text))
+        assert '.floating-dirty-bar::before' not in text, theme_id
+
+
 def test_market_filter_hover_does_not_override_selected_state():
     style = (STATIC / 'style.css').read_text(encoding='utf-8')
     hover_rules = []

@@ -592,28 +592,12 @@ display: none;
 }
 
 :root[data-theme-id='dense-ai-plus'] .floating-dirty-bar {
-  position: relative;
-  padding-left: 20px;
   border-color: var(--ai-edge);
-  border-left: 1px solid var(--ai-edge);
   border-radius: var(--radius-panel);
   background: var(--panel-image), var(--ai-glass);
   -webkit-backdrop-filter: blur(24px) saturate(130%);
   backdrop-filter: blur(24px) saturate(130%);
   box-shadow: var(--shadow-dialog);
-}
-
-:root[data-theme-id='dense-ai-plus'] .floating-dirty-bar::before {
-  content: '';
-  position: absolute;
-  top: 12px;
-  bottom: 12px;
-  left: 6px;
-  width: 3.5px;
-  border-radius: var(--radius-pill);
-  background: var(--ai-gradient);
-  box-shadow: 0 0 10px var(--ai-glow);
-  pointer-events: none;
 }
 
 :root[data-theme-id='dense-ai-plus'] .floating-top-btn {

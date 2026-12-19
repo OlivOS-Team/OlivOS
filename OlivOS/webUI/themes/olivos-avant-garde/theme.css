@@ -520,12 +520,6 @@ color: rgba(255, 255, 255, 0.72);
   background-color: var(--control-bg-active);
 }
 
-:root[data-theme-id='olivos-avant-garde'] .opk-callout {
-  border-color: transparent;
-  border-inline-start: 3px solid var(--danger);
-  background: var(--danger-bg);
-}
-
 :root[data-theme-id='olivos-avant-garde'] .opk-callout :is(h2, strong) {
   color: var(--danger);
 }
@@ -548,7 +542,6 @@ color: rgba(255, 255, 255, 0.72);
 }
 
 :root[data-theme-id='olivos-avant-garde'] .floating-dirty-bar {
-  border-left: 3px solid var(--accent);
   box-shadow: var(--shadow-dialog);
 }
 

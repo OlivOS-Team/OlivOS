@@ -1026,7 +1026,9 @@ def test_upload_plugin_lives_in_manage_tab_with_mobile_layout_contracts():
         r'#page-scroll \.opk-callout:is\(\.reload-callout, \.opk-pending, \.market-reload-callout\)'
         r'\s*\{([^}]*)\}', css)
     assert warning is not None
-    assert 'border-inline-start: 4px solid var(--toast-warning)' in warning.group(1)
+    assert 'border-inline-start' not in warning.group(1)
+    assert 'border-left' not in warning.group(1)
+    assert 'border-color: color-mix(in srgb, var(--toast-warning) 55%, var(--line))' in warning.group(1)
     for theme_css in (REPO_ROOT / 'OlivOS/webUI/themes').glob('*/theme.css'):
         assert '.opk-management' not in theme_css.read_text(encoding='utf-8'), theme_css
     assert '#plugins.is-file-dragover' in css

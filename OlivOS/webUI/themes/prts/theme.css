@@ -916,10 +916,6 @@
   color: #18d1ff;
 }
 
-:root[data-theme-id='prts'] .floating-dirty-bar {
-  border-left: 3px solid #18d1ff;
-}
-
 :root[data-theme-id='prts'] .floating-top-btn:hover:not(:disabled) {
   border-color: #18d1ff;
   background: rgba(24, 209, 255, 0.10);

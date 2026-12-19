@@ -245,7 +245,6 @@
 
 :root[data-theme-id='olivos-tech'] .floating-dirty-bar {
   border-color: var(--accent);
-  border-left: 3px solid var(--accent);
 }
 
 :root[data-theme-id='olivos-tech'] .floating-top-btn:hover:not(:disabled) {

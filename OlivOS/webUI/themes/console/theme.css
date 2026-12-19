@@ -181,7 +181,6 @@
 
 :root[data-theme-id='console'] .floating-dirty-bar {
   border-color: var(--accent);
-  border-left: 3px solid var(--accent);
 }
 
 :root[data-theme-id='console'] .floating-top-btn:hover:not(:disabled) {

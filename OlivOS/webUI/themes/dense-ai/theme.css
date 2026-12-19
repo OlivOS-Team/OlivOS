@@ -453,24 +453,8 @@ background: rgba(2,4,12,.58);
 }
 
 :root[data-theme-id='dense-ai'] .floating-dirty-bar {
-  position: relative;
-  padding-left: 18px;
   border-color: rgba(139,92,246,.35);
-  border-left: 1px solid rgba(139,92,246,.35);
   box-shadow: var(--shadow-dialog);
-}
-
-:root[data-theme-id='dense-ai'] .floating-dirty-bar::before {
-  content: '';
-  position: absolute;
-  top: 10px;
-  bottom: 10px;
-  left: 4px;
-  width: 3.5px;
-  border-radius: var(--radius-pill);
-  background: linear-gradient(#22d3ee, #8b5cf6);
-  box-shadow: 0 0 10px rgba(34,211,238,.55);
-  pointer-events: none;
 }
 
 :root[data-theme-id='dense-ai'] .floating-top-btn:hover:not(:disabled) {
