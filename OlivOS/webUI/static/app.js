@@ -7227,7 +7227,9 @@ function renderOpkFiles() {
     remove.disabled = queued || draft.busy;
     actions.append(remove);
 
-    card.append(head, regions, status, actions);
+    const footer = element('div', null, { class: 'opk-file-card-footer' });
+    footer.append(status, actions);
+    card.append(head, regions, footer);
     rows.append(card);
   }
   renderOpkSelection();

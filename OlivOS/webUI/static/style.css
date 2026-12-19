@@ -4762,13 +4762,28 @@ body.account-dragging-active {
   font-size: 12px;
   overflow-wrap: anywhere;
 }
+.opk-file-card-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.opk-file-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+}
 .opk-file-card-actions {
   display: flex;
+  flex: 0 0 auto;
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  margin-top: 0;
+  margin: 0 0 0 auto;
 }
 .opk-file-card-actions > :is(button, .button-link) {
   min-width: 0;

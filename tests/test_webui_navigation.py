@@ -12897,7 +12897,7 @@ def test_plugin_file_card_delete_button_is_bottom_right_and_plugin_sized(browser
     with zipfile.ZipFile(opk_dir / 'ActionDemo.opk', 'w') as archive:
         archive.writestr('app.json', json.dumps({
             'name': '按钮尺寸演示', 'namespace': 'ActionDemo', 'version': '1.0.0', 'svn': 1,
-            'compatible_svn': 190,
+            'compatible_svn': 190, 'priority': 1, 'support': ['all'],
         }))
         archive.writestr('__init__.py', 'from . import main\n')
         archive.writestr('main.py', 'class Event:\n    pass\n')
@@ -12930,6 +12930,7 @@ def test_plugin_file_card_delete_button_is_bottom_right_and_plugin_sized(browser
           bottomAnchored: ar.bottom <= cr.bottom && cr.bottom - ar.bottom <= 16,
           inLowerRight: br.left >= cr.left + cr.width / 2 && br.top >= cr.top + cr.height / 2,
           compactGap: ar.top - sr.bottom,
+          sameRow: Math.abs((br.top + br.height / 2) - (sr.top + sr.height / 2)) <= 6,
           sameSize: props.every((prop) => bs[prop] === rs[prop]),
           buttonHeight: br.height,
           referenceMinHeight: rs.minHeight,
@@ -12939,6 +12940,7 @@ def test_plugin_file_card_delete_button_is_bottom_right_and_plugin_sized(browser
     assert metrics['rightAligned'] and metrics['bottomAnchored'], metrics
     assert metrics['inLowerRight'], metrics
     assert metrics['compactGap'] <= 12, metrics
+    assert metrics['sameRow'], metrics
     assert metrics['sameSize'], metrics
 
 
