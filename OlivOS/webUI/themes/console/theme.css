@@ -22,9 +22,9 @@
   .account-card,
   .plugin-card,
   .opk-file-card,
+  .metric-card,
   .account-empty,
   .plugin-empty,
-  .market-guide,
   .opk-management
 ) {
   border-color: var(--line);
@@ -79,13 +79,17 @@
   content: none;
 }
 
+:root[data-theme-id='console'] .account-card.is-selected {
+  background-color: color-mix(in srgb, var(--selected-bg) 32%, var(--panel));
+}
+
 :root[data-theme-id='console'] .opk-file-card {
   background-color: var(--bg);
 }
 
 :root[data-theme-id='console'] .opk-file-card.is-selected {
   border-color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--accent);
+  background-color: color-mix(in srgb, var(--selected-bg) 32%, var(--panel));
 }
 
 :root[data-theme-id='console'] :is(
@@ -116,7 +120,6 @@
   .plugin-accounts-count,
   .opk-file-path,
   .opk-source code,
-  .market-roadmap code,
   #menu-namespace,
   #menu-priority,
   .account-details code
@@ -151,10 +154,7 @@
   .plugin-options-popover,
   .floating-dirty-bar,
   .floating-top-btn,
-  #account-info-dialog,
-  #menu-dialog,
-  #plugin-accounts-dialog,
-  #account-plugins-dialog
+  dialog
 ) {
   border-color: var(--line);
   background: var(--popover);
@@ -184,4 +184,114 @@
   border-color: var(--accent);
   background: var(--hover);
   color: var(--accent);
+}
+
+/* ===== 插件市场 ===== */
+:root[data-theme-id='console'] :is(
+  .market-stat-value,
+  .market-meta-item.mono,
+  .market-version-head .mono,
+  .market-chip-count
+) {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-theme-id='console'] .market-stat-label,
+:root[data-theme-id='console'] .market-filter-group-toggle {
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+:root[data-theme-id='console'] :is(
+  .market-stat-card,
+  .market-task-card,
+  .market-version-item,
+  .market-filter-group,
+  .market-detail-header-card
+) {
+  border-color: var(--line);
+  background-color: var(--panel);
+  box-shadow: none;
+}
+
+/* ===== 插件市场：后续新增组件主题适配 ===== */
+:root[data-theme-id='console'] :is(
+  .market-bundle-preview,
+  .market-about-hero,
+  .opk-batch-summary,
+  .opk-plan-group,
+  .opk-batch-empty,
+  .market-source-edit-card
+) {
+  border-color: var(--line);
+  border-radius: 0;
+  background-color: var(--panel);
+  background-image: none;
+  box-shadow: none;
+}
+
+:root[data-theme-id='console'] .market-bundle-member-row {
+  border-radius: 0;
+  background-color: var(--panel);
+  background-image: none;
+  box-shadow: none;
+}
+
+:root[data-theme-id='console'] .market-quote {
+  border-radius: 0;
+  background-color: var(--panel);
+  background-image: none;
+  box-shadow: none;
+}
+
+:root[data-theme-id='console'] .opk-group-head {
+  border-color: var(--line);
+}
+
+:root[data-theme-id='console'] .opk-batch-note:not(.is-accent):not(.opk-errors) {
+  border-color: var(--line);
+  border-radius: var(--radius-sm);
+  background-color: var(--panel);
+}
+
+:root[data-theme-id='console'] :is(
+  .opk-badge,
+  .market-tag,
+  .market-flag,
+  .market-badge,
+  .market-bundle-preview-chip,
+  .market-bundle-preview-more,
+  .opk-batch-meta-chip
+) {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+:root[data-theme-id='console'] .market-pagination :is(.market-page-input, button, .button-link) {
+  border-radius: var(--radius-control);
+}
+
+:root[data-theme-id='console'] .market-about-title h2 {
+  font-family: var(--font-display);
+  font-weight: 600;
+}
+
+:root[data-theme-id='console'] :is(
+  .market-card-title-btn,
+  .market-detail-title-wrap h2,
+  .market-hero-head h2,
+  .market-section-head h3
+) {
+  font-family: var(--font-display);
+  font-weight: 600;
+}
+
+/* 设置弹窗与探测列表继承主题文字色 */
+:root[data-theme-id='console'] :is(
+  .market-settings-dialog,
+  .market-settings-section,
+  .market-probe-list
+) {
+  color: var(--text);
 }

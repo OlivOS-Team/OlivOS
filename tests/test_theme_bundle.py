@@ -118,11 +118,160 @@ def test_host_contains_no_theme_specific_payload():
     app = (STATIC / 'app.js').read_text(encoding='utf-8')
     index = (STATIC / 'index.html').read_text(encoding='utf-8')
     i18n = (STATIC / 'i18n.js').read_text(encoding='utf-8')
+    style = (STATIC / 'style.css').read_text(encoding='utf-8')
+    assert 'data-theme-id' not in style
     assert 'pageIntros' not in app
     assert 'theme-atmosphere' not in app and 'theme-intro' not in app
     assert 'theme-atmosphere' not in index and 'theme-intro' not in index
     for text in ('经典', '青果先锋', '浓郁智能', '青果新粗野派'):
         assert f"'{text}':" not in i18n
+
+
+def _style_rules(text):
+    return _theme_rules(text)
+
+
+def test_host_style_defines_global_mono_and_warning_callout_without_theme_selector():
+    style = (STATIC / 'style.css').read_text(encoding='utf-8')
+    assert 'data-theme-id' not in style
+    rules = _style_rules(style)
+    assert any('.mono' in selectors and declarations.get('font-family') == 'var(--font-mono)'
+               for selectors, declarations in rules), 'missing global .mono rule'
+    assert 'color-mix(in srgb, var(--muted) 45%, var(--text))' in style
+    assert '#page-scroll .opk-callout:is(.reload-callout, .opk-pending, .market-reload-callout)' in style
+    assert "[data-queued='true']" in style
+    assert "appearance: none;" in style
+    assert '.market-guide' not in style and '.market-roadmap' not in style and '.market-actions' not in style
+
+
+def test_theme_market_adaptation_contract_across_all_themes():
+    style = (STATIC / 'style.css').read_text(encoding='utf-8')
+    for dead in ('.market-guide', '.market-roadmap', '.market-actions'):
+        assert dead not in style
+    required = (
+        '.market-bundle-preview',
+        '.market-bundle-member-row',
+        '.market-about-hero',
+        '.market-about-title',
+        '.market-quote',
+        '.opk-batch-summary',
+        '.opk-plan-group',
+        '.opk-batch-empty',
+        '.market-source-edit-card',
+        '.market-tag',
+        '.market-flag',
+        '.market-badge',
+        '.opk-badge',
+        '.market-pagination',
+    )
+    for theme_id in EXPECTED_IDS:
+        text = (THEMES / theme_id / 'theme.css').read_text(encoding='utf-8')
+        for dead in ('.market-guide', '.market-roadmap', '.market-actions',
+                     '#account-info-dialog', '#menu-dialog',
+                     '#plugin-accounts-dialog', '#account-plugins-dialog'):
+            assert dead not in text, (theme_id, dead)
+        for selector in required:
+            assert selector in text, (theme_id, selector)
+        rules = _style_rules(text)
+        assert any('market-card-title-btn' in selector
+                   and declarations.get('font-family') == 'var(--font-display)'
+                   for selectors, declarations in rules for selector in selectors), theme_id
+        if theme_id in ('classic', 'fluent', 'dashboard', 'metro'):
+            assert '.opk-file-card.is-selected' in text, theme_id
+        if theme_id in ('fluent', 'dashboard', 'olivos-tech', 'olivos-neo-brutalism', 'console', 'metro'):
+            assert '.metric-card' in text, theme_id
+        if theme_id in ('fluent', 'olivos-tech', 'olivos-neo-brutalism', 'dashboard', 'console', 'olivos-avant-garde'):
+            assert 'dialog' in text, theme_id
+    metro_tokens = json.loads((THEMES / 'metro' / 'theme.json').read_text(encoding='utf-8'))['tokens']['shared']
+    assert metro_tokens['--nav-active-bg'] != 'transparent'
+    assert metro_tokens['--nav-hover-bg'] != 'transparent'
+    assert metro_tokens['--nav-indicator-width'] != '0'
+
+
+def test_bundle_member_status_bars_share_notification_indicator_contract():
+    style = (STATIC / 'style.css').read_text(encoding='utf-8')
+    rules = _style_rules(style)
+    indicator_declarations = {}
+    pseudo_declarations = {}
+    for selectors, declarations in rules:
+        if '.notification-item' in selectors and '--notification-indicator-width' in declarations:
+            assert '.market-bundle-member-row' in selectors
+            indicator_declarations.update(declarations)
+        if '.notification-item::before' in selectors:
+            assert '.market-bundle-member-row::before' in selectors
+            pseudo_declarations.update(declarations)
+    assert indicator_declarations.get('--notification-indicator-card-radius') == 'var(--radius-surface)'
+    assert pseudo_declarations.get('background') == 'var(--toast-color)'
+    assert '--notification-indicator-card-radius' in pseudo_declarations.get('top', '')
+    assert '--notification-indicator-card-radius' in pseudo_declarations.get('bottom', '')
+    assert '--notification-indicator-card-radius' in pseudo_declarations.get('width', '')
+
+    member_declarations = {}
+    status_tokens = {
+        'is-up_to_date': 'var(--toast-success)',
+        'is-updatable': 'var(--accent)',
+        'is-missing': 'var(--accent)',
+        'is-unavailable': 'var(--toast-warning)',
+        'is-source_occupied': 'var(--toast-warning)',
+        'is-blocked': 'var(--toast-error)',
+    }
+    status_declarations = {status: [] for status in status_tokens}
+    for selectors, declarations in rules:
+        for selector in selectors:
+            if selector == '.market-bundle-member-row':
+                member_declarations.update(declarations)
+            if selector.startswith('.market-bundle-member-row.is-'):
+                assert 'border-inline-start' not in declarations, selector
+            for status in status_tokens:
+                if selector == f'.market-bundle-member-row.{status}':
+                    status_declarations[status].append(declarations)
+    assert member_declarations.get('position') == 'relative'
+    assert member_declarations.get('--toast-color') == 'transparent'
+    assert member_declarations.get('--notification-indicator-card-radius') == 'var(--radius-panel)'
+    for status, token in status_tokens.items():
+        matched = status_declarations[status]
+        assert matched and all(decl.get('--toast-color') == token for decl in matched), (status, matched)
+
+
+def test_market_filter_hover_does_not_override_selected_state():
+    style = (STATIC / 'style.css').read_text(encoding='utf-8')
+    hover_rules = []
+    for selectors, declarations in _style_rules(style):
+        for selector in selectors:
+            if selector.startswith('.market-filter-row:hover'):
+                hover_rules.append((selector, declarations))
+    assert hover_rules, 'missing market filter hover rule'
+    for selector, declarations in hover_rules:
+        assert ':not(:disabled, .is-active)' in selector, selector
+        assert declarations.get('background') == 'var(--hover)', selector
+    active_hover = None
+    for selectors, declarations in _style_rules(style):
+        if '.market-filter-row.is-active:hover:not(:disabled)' in selectors:
+            active_hover = declarations
+            break
+    assert active_hover is not None, 'missing active market filter hover rule'
+    assert active_hover.get('background') == 'var(--selected-bg)', active_hover
+
+
+def test_theme_market_hover_selectors_exclude_link_and_filter_controls():
+    excluded = (
+        'market-card-title-btn',
+        'market-dep-link',
+        'market-filter-row',
+        'market-filter-group-toggle',
+    )
+    for theme_id in ('olivos-neo-brutalism', 'olivos-avant-garde'):
+        text = (THEMES / theme_id / 'theme.css').read_text(encoding='utf-8')
+        matched = []
+        for selectors, declarations in _style_rules(text):
+            if 'box-shadow' not in declarations:
+                continue
+            for selector in selectors:
+                if '#page-scroll' in selector and 'button:not(' in selector:
+                    matched.append(selector)
+                    for cls in excluded:
+                        assert f':not(.{cls})' in selector, (theme_id, cls, selector)
+        assert matched, theme_id
 
 
 def test_avant_garde_dashboard_action_buttons_are_themed():

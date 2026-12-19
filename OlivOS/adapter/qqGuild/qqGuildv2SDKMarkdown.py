@@ -55,6 +55,16 @@ def _dispose_qq_markdown_send_images(target_event, result, uploaded):
 
 def _log_qq_rich_message_failure(target_event, api_obj, operation):
     """Same bounded response preview/logging, with the original per-entry callback label."""
+    if getattr(api_obj, '_qq_failure_logged', False):
+        return
+    if target_event is None or getattr(target_event, 'log_func', None) is None:
+        _common._log_qq_api_failure(
+            api_obj,
+            operation=operation,
+            target_event=target_event,
+            flag_success=False
+        )
+        return
     response_text = str(api_obj.res) if api_obj.res is not None else 'no response'
     if len(response_text) > _common._policy.API_ERROR_PREVIEW_LENGTH:
         response_text = response_text[:_common._policy.API_ERROR_PREVIEW_LENGTH] + '...'
@@ -619,6 +629,12 @@ class event_action_common(object):
         )
         http_status, error_code, _ = _common.event_action._extract_markdown_image_api_meta(last_api)
         if upload_error is not None or uploaded_image is None:
+            _common._log_qq_api_failure(
+                last_api,
+                operation='upload_markdown_image',
+                target_event=target_event,
+                flag_success=False
+            )
             res_data['data'].update({
                 'http_status': http_status,
                 'error_code': error_code,
@@ -692,6 +708,13 @@ class event_action_common(object):
             and error_code in [None, 0]
         )
         res_data['active'] = ok
+        if not ok:
+            _common._log_qq_api_failure(
+                delete,
+                operation='delete_markdown_image',
+                target_event=target_event,
+                flag_success=False
+            )
         res_data['data'].update({
             'http_status': http_status,
             'error_code': None if ok else error_code,
@@ -754,6 +777,12 @@ class event_action_common(object):
         listing, payload = _common.event_action._retry_markdown_image_api(list_once, list_ok)
         http_status, error_code, parsed_raw = _common.event_action._extract_markdown_image_api_meta(listing)
         if payload is None:
+            _common._log_qq_api_failure(
+                listing,
+                operation='get_markdown_images',
+                target_event=target_event,
+                flag_success=False
+            )
             res_data['data'].update({
                 'http_status': http_status,
                 'error_code': error_code,

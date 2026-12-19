@@ -13,7 +13,8 @@ from OlivOS.userModule import UserConfDB
 @pytest.fixture
 def database(tmp_path, monkeypatch):
     monkeypatch.setattr(UserConfDB, 'DATABASE_PATH', str(tmp_path / 'config.db'))
-    db = UserConfDB.DataBaseAPI(Mock(), max_thread=2, timeout=5)
+    # 并发写入会连续提交多次，Windows CI 慢磁盘上 5 秒预算容易被 fsync 拖超
+    db = UserConfDB.DataBaseAPI(Mock(), max_thread=2, timeout=30)
     for namespace in ('one', 'two'):
         db._init_namespace(namespace)
     yield db

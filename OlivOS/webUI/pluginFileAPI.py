@@ -5,16 +5,26 @@
 @Desc      :   WebUI OPK 文件清单、暂存和批量变更
 '''
 
+import copy
 import hashlib
+import importlib.machinery
+import importlib.util
 import json
+import re
 import stat
 import time
-from pathlib import PureWindowsPath
+from pathlib import Path, PureWindowsPath
 from uuid import UUID, uuid4
 
 from flask import abort, g, jsonify, request
 
 from OlivOS.core.core import opkAPI
+try:
+    from importlib import metadata
+except ImportError:  # Python 3.7
+    import importlib_metadata as metadata
+
+from OlivOS.core.info import infoAPI
 from . import resourceAPI
 from OlivOS.core.L10N import L10NAPI
 
@@ -78,9 +88,10 @@ class StageStore:
                 raise ValueError(L10NAPI.t('The plugin upload staging directory is unavailable: neither it nor its parent may be a link'))  # noqa: E501
 
     def _staged_bytes(self):
-        return sum(item.get('size', 0) for item in self.active().values())
+        # 过期但因文件占用等原因未能回收的暂存仍占用磁盘配额。
+        return sum(item['size'] for item in self.items.values())
 
-    def save(self, stream):
+    def save_with_hash(self, stream):
         self.expire()
         if len(self.items) >= MAX_STAGE_ITEMS:
             raise ValueError(L10NAPI.t(
@@ -96,6 +107,7 @@ class StageStore:
         path = directory / 'upload.opk'
         max_bytes = min(MAX_STAGE_FILE_BYTES, remaining)
         written = 0
+        digest = hashlib.sha256()
         try:
             with path.open('xb') as output:
                 while True:
@@ -106,6 +118,7 @@ class StageStore:
                     if written > max_bytes:
                         raise ValueError(L10NAPI.t('The uploaded file exceeds the per-file or total staging limit'))
                     output.write(chunk)
+                    digest.update(chunk)
         except BaseException:
             # 即使磁盘满或文件被锁定，也保留原始写入错误。
             try:
@@ -113,6 +126,10 @@ class StageStore:
             except OSError:
                 pass
             raise
+        return upload_id, path, written, digest.hexdigest()
+
+    def save(self, stream):
+        upload_id, path, written, _ = self.save_with_hash(stream)
         return upload_id, path, written
 
     def _cleanup(self, upload_id):
@@ -316,32 +333,135 @@ def _placement(files, namespace, target):
     return errors, existing, options
 
 
+MARKET_SHA256_RE = re.compile(r'^[0-9a-f]{64}$')
+SPECIFIER_CLAUSE_RE = re.compile(r'^(~=|==|!=|<=|>=|<|>)\s*([^\s,]+)$')
+
+
+def validate_market_meta(market_meta, *, require_market=False):
+    if market_meta is None:
+        if require_market:
+            raise ValueError(L10NAPI.t('market_meta with sha256 is required for market uploads'))
+        return None
+    if not isinstance(market_meta, dict):
+        raise ValueError(L10NAPI.t('market_meta must be a valid JSON object'))
+
+    normalized = copy.deepcopy(market_meta)
+    schema_version = normalized.get('schema_version', 1)
+    if type(schema_version) is not int or schema_version != 1:
+        raise ValueError(L10NAPI.t('market_meta.schema_version must be 1'))
+    normalized['schema_version'] = 1
+
+    if require_market or 'sha256' in normalized:
+        sha = normalized.get('sha256')
+        if not isinstance(sha, str) or not MARKET_SHA256_RE.fullmatch(sha):
+            raise ValueError(L10NAPI.t('market_meta.sha256 must be a 64-character lowercase hex string'))
+
+    if require_market or 'namespace' in normalized:
+        ns = normalized.get('namespace')
+        if not isinstance(ns, str) or not ns.strip() or len(ns) > 128:
+            raise ValueError(L10NAPI.t('market_meta.namespace is invalid'))
+        normalized['namespace'] = ns.strip()
+
+    if require_market or 'version' in normalized:
+        ver = normalized.get('version')
+        if not isinstance(ver, str) or not ver.strip() or len(ver) > 64:
+            raise ValueError(L10NAPI.t('market_meta.version is invalid'))
+        normalized['version'] = ver.strip()
+
+    if require_market or 'svn' in normalized:
+        svn = normalized.get('svn')
+        if type(svn) is not int or svn < 0:
+            raise ValueError(L10NAPI.t('market_meta.svn must be a non-negative integer'))
+
+    for key, max_len in (('source_id', 64), ('source_name', 120), ('tag', 128), ('asset_name', 132), ('channel', 16)):
+        if key in normalized and normalized[key] is not None:
+            val = normalized[key]
+            if not isinstance(val, str) or len(val) > max_len:
+                raise ValueError(L10NAPI.t('market_meta field {0} is invalid', key))
+
+    if 'size' in normalized and normalized['size'] is not None:
+        size_val = normalized['size']
+        if type(size_val) is not int or size_val <= 0:
+            raise ValueError(L10NAPI.t('market_meta.size must be a positive integer'))
+
+    for key in ('min_olivos_svn', 'max_olivos_svn', 'compatible_svn'):
+        if key in normalized and normalized[key] is not None:
+            svn_num = normalized[key]
+            if type(svn_num) is not int or svn_num < 0:
+                raise ValueError(L10NAPI.t('market_meta field {0} must be a non-negative integer', key))
+
+    deps = normalized.get('dependencies')
+    if deps is not None:
+        if not isinstance(deps, dict):
+            raise ValueError(L10NAPI.t('market_meta.dependencies must be an object'))
+        for dep_key in ('plugins', 'optional_plugins', 'conflicts', 'python'):
+            if dep_key in deps and deps[dep_key] is not None:
+                items = deps[dep_key]
+                if not isinstance(items, list) or any(not isinstance(entry, dict) for entry in items):
+                    raise ValueError(L10NAPI.t('market_meta.dependencies.{0} must be a list of objects', dep_key))
+    return normalized
+
+
 def _stage_summary(item, files):
     data = item['summary']
     errors, existing, options = _placement(files, data['namespace'], data['target_dir'])
     errors = data['validation_errors'] + errors
-    return dict(data, errors=errors, can_commit=not errors, existing_opks=existing,
+    return dict(data, sha256=item.get('sha256', ''), errors=errors, can_commit=not errors, existing_opks=existing,
                 same_dir_overwrite=bool(existing) and not options, placement_options=options)
 
 
-def _stage(host, upload, target, source, market_meta):
-    upload_id, path, size = host.plugin_stage.save(upload.stream)
-    data = {'upload_id': upload_id, 'filename': upload.filename, 'target_dir': target, 'source': source,
-            'market_meta': market_meta, 'namespace': None, 'name': None, 'version': None, 'svn': None,
+def _stage_stream(host, stream, filename, target, source='manual', market_meta=None):
+    if not isinstance(filename, str) or not filename or not filename.lower().endswith('.opk'):
+        raise ValueError(L10NAPI.t('Only .opk files are supported; .zip is not accepted'))
+    if not _safe_name(filename):
+        raise ValueError(L10NAPI.t('The uploaded .opk filename is invalid; rename it first'))
+    if source not in ('manual', 'market'):
+        raise ValueError(L10NAPI.t('Invalid upload source'))
+    normalized_meta = validate_market_meta(market_meta, require_market=(source == 'market'))
+    upload_id, path, size, sha256_hex = host.plugin_stage.save_with_hash(stream)
+    data = {'upload_id': upload_id, 'filename': filename, 'target_dir': target, 'source': source,
+            'market_meta': normalized_meta, 'namespace': None, 'name': None, 'version': None, 'svn': None,
             'nested': None, 'binary_warnings': [], 'warnings': [], 'validation_errors': [], 'bom_error': False}
+    validation_code = None
     try:
-        package = opkAPI.inspect_opk(path, require_exact_filename=True, filename=upload.filename)
+        package = opkAPI.inspect_opk(path, require_exact_filename=True, filename=filename)
+        manifest = package['manifest']
         data.update(_metadata(package['manifest'], package['namespace']), nested=package['nested'],
                     binary_warnings=package['binary_warnings'], warnings=package['warnings'])
     except (OSError, ValueError) as error:
+        validation_code = getattr(error, 'code', None)
+        manifest = getattr(error, 'manifest', None) or {}
         data.update(_error_metadata(error, {}, None), nested=getattr(error, 'nested', None),
                     binary_warnings=getattr(error, 'binary_warnings', []), warnings=getattr(error, 'warnings', []),
-                    validation_errors=[str(error)], bom_error=getattr(error, 'code', None) == 'utf8_bom')
+                    validation_errors=[str(error)], bom_error=validation_code == 'utf8_bom')
     item = {'upload_id': upload_id, 'summary': data, 'deadline': time.monotonic() + STAGE_TTL,
-            'stamp': _stamp(path.lstat()), 'size': size}
+            'stamp': _stamp(path.lstat()), 'size': size, 'sha256': sha256_hex, 'validation_code': validation_code,
+            'manifest': {key: manifest.get(key) for key in ('namespace', 'version', 'svn')}}
+    for existing in host.plugin_stage.items.values():
+        existing_summary = existing.get('summary') or {}
+        if (
+            existing.get('sha256') == sha256_hex
+            and existing_summary.get('filename') == filename
+            and existing_summary.get('target_dir') == target
+            and existing_summary.get('source') == source
+            and existing_summary.get('market_meta') == normalized_meta
+        ):
+            existing['deadline'] = time.monotonic() + STAGE_TTL
+            host.plugin_stage._cleanup(upload_id)
+            files, _ = _scan(host)
+            return _stage_summary(existing, files)
     host.plugin_stage.items[upload_id] = item
     files, _ = _scan(host)
     return _stage_summary(item, files)
+
+
+def _stage_file_path(host, path, filename, target='', source='manual', market_meta=None):
+    with Path(path).open('rb') as stream:
+        return _stage_stream(host, stream, filename, target, source=source, market_meta=market_meta)
+
+
+def _stage(host, upload, target, source, market_meta):
+    return _stage_stream(host, upload.stream, upload.filename, target, source=source, market_meta=market_meta)
 
 
 def _opk_path(host, relative, expected):
@@ -365,9 +485,451 @@ def _opk_path(host, relative, expected):
     return path
 
 
+def _file_sha256_and_size(path):
+    digest = hashlib.sha256()
+    total = 0
+    with Path(path).open('rb') as stream:
+        while True:
+            chunk = stream.read(COPY_CHUNK)
+            if not chunk:
+                break
+            total += len(chunk)
+            digest.update(chunk)
+    return digest.hexdigest(), total
+
+
+def _version_tuple(text):
+    parts = re.findall(r'\d+|[A-Za-z]+', str(text or '').strip())
+    result = []
+    for part in parts:
+        if part.isdigit():
+            result.append((1, int(part)))
+        else:
+            result.append((0, part.lower()))
+    return tuple(result) or ((1, 0),)
+
+
+def _trim_trailing_zeros(nums):
+    trimmed = list(nums)
+    while len(trimmed) > 1 and trimmed[-1] == 0:
+        trimmed.pop()
+    return tuple(trimmed)
+
+
+def _numeric_segments(text):
+    return [int(part) for part in text.split('.')]
+
+
+def _version_at_least(actual, minimum):
+    try:
+        from packaging.version import Version
+        return Version(str(actual)) >= Version(str(minimum))
+    except (ImportError, ValueError):
+        try:
+            return _version_tuple(actual) >= _version_tuple(minimum)
+        except ValueError:
+            return False
+
+
+def _matches_pep440_specifier(installed_version, specifier):
+    if not specifier or not specifier.strip():
+        return True
+    try:
+        from packaging.specifiers import SpecifierSet
+        from packaging.version import Version
+    except ImportError:
+        # 未打包 packaging 时只支持纯数字版本；不能把无效约束当作版本 0。
+        if not re.fullmatch(r'[0-9]+(?:\.[0-9]+)*', installed_version):
+            return False
+    else:
+        try:
+            return Version(str(installed_version)) in SpecifierSet(specifier)
+        except ValueError:
+            return False
+    try:
+        return _matches_numeric_specifier(installed_version, specifier)
+    except ValueError:
+        return False
+
+
+def _matches_numeric_specifier(installed_version, specifier):
+    actual_nums = _numeric_segments(installed_version)
+    actual_norm = _trim_trailing_zeros(actual_nums)
+    for raw_clause in specifier.split(','):
+        clause = raw_clause.strip()
+        if not clause:
+            continue
+        match = SPECIFIER_CLAUSE_RE.fullmatch(clause)
+        if match is None:
+            return False
+        op, target = match.group(1), match.group(2)
+        wildcard = target.endswith('.*') and op in ('==', '!=')
+        if wildcard:
+            target = target[:-2]
+        if not re.fullmatch(r'[0-9]+(?:\.[0-9]+)*', target):
+            return False
+        target_nums = _numeric_segments(target)
+        if wildcard:
+            same_prefix = _trim_trailing_zeros(actual_nums[:len(target_nums)]) == _trim_trailing_zeros(target_nums)
+            if (op == '==' and not same_prefix) or (op == '!=' and same_prefix):
+                return False
+            continue
+        target_norm = _trim_trailing_zeros(target_nums)
+        if op == '==' and actual_norm != target_norm:
+            return False
+        if op == '!=' and actual_norm == target_norm:
+            return False
+        if op == '>=' and actual_norm < target_norm:
+            return False
+        if op == '<=' and actual_norm > target_norm:
+            return False
+        if op == '>' and actual_norm <= target_norm:
+            return False
+        if op == '<' and actual_norm >= target_norm:
+            return False
+        if op == '~=':
+            if len(target_nums) < 2 or actual_norm < target_norm:
+                return False
+            upper = target_nums[:-1]
+            upper[-1] += 1
+            if actual_norm >= _trim_trailing_zeros(upper):
+                return False
+    return True
+
+
+def _find_python_module_spec(import_name, extra_lib_dir):
+    if not isinstance(import_name, str) or not import_name.strip():
+        return False
+    parts = import_name.strip().split('.')
+    if not all(part.isidentifier() for part in parts):
+        return False
+    # find_spec('pkg.child') 会导入并执行 pkg；静态检查只沿搜索路径逐层探测。
+    try:
+        spec = importlib.util.find_spec(parts[0])
+        if spec is None and extra_lib_dir is not None:
+            spec = importlib.machinery.PathFinder.find_spec(parts[0], [str(extra_lib_dir)])
+        for segment in parts[1:]:
+            if spec is None or not spec.submodule_search_locations:
+                return False
+            spec = importlib.machinery.PathFinder.find_spec(segment, spec.submodule_search_locations)
+        return spec is not None
+    except (ImportError, ValueError, AttributeError):
+        return False
+
+
+def _find_python_package_version(package_name, extra_lib_dir):
+    if not isinstance(package_name, str) or not package_name.strip():
+        return None
+    clean = package_name.strip()
+    try:
+        return metadata.version(clean)
+    except metadata.PackageNotFoundError:
+        pass
+    if extra_lib_dir is not None and Path(extra_lib_dir).is_dir():
+        folded = re.sub(r'[-_.]+', '-', clean).lower()
+        for dist in metadata.distributions(path=[str(extra_lib_dir)]):
+            dist_name = re.sub(r'[-_.]+', '-', str(dist.metadata.get('Name') or '')).lower()
+            if dist_name == folded:
+                return dist.version
+    return None
+
+
+def _run_market_item_static_checks(host, item):
+    summary = item['summary']
+    meta = summary.get('market_meta') if isinstance(summary.get('market_meta'), dict) else {}
+    report = {
+        'ok': True,
+        'sha256_ok': True,
+        'size_ok': True,
+        'manifest_ok': not summary['validation_errors'],
+        'compatibility_ok': item['validation_code'] != 'incompatible',
+        'dependencies_ok': True,
+        'python_ok': True,
+        'actual_sha256': None,
+        'actual_size': None,
+        'missing_plugins': [],
+        'outdated_plugins': [],
+        'incompatible_plugins': [],
+        'optional_plugin_warnings': [],
+        'conflicts': [],
+        'python_missing': [],
+        'python_incompatible': [],
+        'python_optional_warnings': [],
+        'errors': list(summary['validation_errors']),
+        'warnings': [],
+    }
+    try:
+        staged_path = host.plugin_stage.source(item)
+        actual_sha, actual_size = _file_sha256_and_size(staged_path)
+    except (OSError, ValueError) as exc:
+        report['sha256_ok'] = False
+        report['size_ok'] = False
+        report['errors'].append(str(exc))
+        report['ok'] = False
+        return report
+
+    report['actual_sha256'] = actual_sha
+    report['actual_size'] = actual_size
+    expected_sha = meta.get('sha256')
+    if not isinstance(expected_sha, str) or actual_sha != expected_sha:
+        report['sha256_ok'] = False
+        report['errors'].append(
+            L10NAPI.t('Market OPK SHA-256 verification failed for {0}', summary.get('filename') or '')
+        )
+
+    expected_size = meta.get('size')
+    if expected_size is not None and actual_size != expected_size:
+        report['size_ok'] = False
+        report['errors'].append(
+            L10NAPI.t(
+                'Market OPK size mismatch for {0}: expected {1}, got {2}',
+                summary.get('filename') or '',
+                expected_size,
+                actual_size,
+            )
+        )
+
+    manifest = item['manifest']
+
+    meta_ns = meta.get('namespace')
+    actual_ns = manifest.get('namespace')
+    if meta_ns and actual_ns != meta_ns:
+        report['manifest_ok'] = False
+        report['errors'].append(
+            L10NAPI.t(
+                'OPK app.json namespace ({0}) does not match market metadata ({1})',
+                actual_ns or '',
+                meta_ns,
+            )
+        )
+    expected_asset_name = f'{meta_ns or actual_ns}.opk' if (meta_ns or actual_ns) else ''
+    if expected_asset_name:
+        if summary.get('filename') != expected_asset_name or (
+            meta.get('asset_name') and meta['asset_name'] != expected_asset_name
+        ):
+            report['manifest_ok'] = False
+            report['errors'].append(
+                L10NAPI.t('Market OPK asset filename must be {0}', expected_asset_name)
+            )
+    if 'version' in meta and meta['version'] is not None:
+        app_version = manifest.get('version')
+        if not isinstance(app_version, str) or app_version != meta['version']:
+            report['manifest_ok'] = False
+            report['errors'].append(
+                L10NAPI.t(
+                    'OPK app.json version ({0}) does not match market metadata ({1})',
+                    str(app_version or ''),
+                    meta['version'],
+                )
+            )
+    if 'svn' in meta and meta['svn'] is not None:
+        app_svn = manifest.get('svn')
+        if type(app_svn) is not int or app_svn != meta['svn']:
+            report['manifest_ok'] = False
+            report['errors'].append(
+                L10NAPI.t(
+                    'OPK app.json svn ({0}) does not match market metadata ({1})',
+                    str(app_svn if app_svn is not None else ''),
+                    str(meta['svn']),
+                )
+            )
+
+    min_olivos_svn = meta.get('min_olivos_svn')
+    if type(min_olivos_svn) is int and min_olivos_svn > infoAPI.OlivOS_SVN:
+        report['compatibility_ok'] = False
+        report['errors'].append(
+            L10NAPI.t(
+                'Plugin {0} requires OlivOS SVN >= {1} (current SVN is {2})',
+                meta_ns or actual_ns or summary.get('filename', ''),
+                min_olivos_svn,
+                infoAPI.OlivOS_SVN,
+            )
+        )
+    max_olivos_svn = meta.get('max_olivos_svn')
+    if type(max_olivos_svn) is int and infoAPI.OlivOS_SVN > max_olivos_svn:
+        report['compatibility_ok'] = False
+        report['errors'].append(
+            L10NAPI.t(
+                'Plugin {0} supports OlivOS SVN <= {1} (current SVN is {2})',
+                meta_ns or actual_ns or summary.get('filename', ''),
+                max_olivos_svn,
+                infoAPI.OlivOS_SVN,
+            )
+        )
+
+    deps = meta.get('dependencies') if isinstance(meta.get('dependencies'), dict) else {}
+    lib_dir = host.root / 'lib/Lib'
+    for py_dep in deps.get('python') or []:
+        if not isinstance(py_dep, dict) or not isinstance(py_dep.get('package'), str):
+            continue
+        pkg = py_dep['package']
+        raw_imp = py_dep.get('import_name')
+        imp = raw_imp if isinstance(raw_imp, str) and raw_imp else pkg
+        spec_str = py_dep.get('specifier') if isinstance(py_dep.get('specifier'), str) else ''
+        optional = bool(py_dep.get('optional'))
+        builtin_expected = bool(py_dep.get('builtin_expected'))
+        found_spec = _find_python_module_spec(imp, lib_dir)
+        if not found_spec:
+            record = {'package': pkg, 'import_name': imp, 'specifier': spec_str, 'reason': py_dep.get('reason', '')}
+            if optional:
+                msg = L10NAPI.t('Optional Python dependency {0} is not installed', pkg)
+                report['python_optional_warnings'].append(dict(record, message=msg))
+                report['warnings'].append(msg)
+            else:
+                report['python_ok'] = False
+                msg = L10NAPI.t('Required Python dependency {0} (import {1}) is missing', pkg, imp)
+                report['python_missing'].append(record)
+                report['errors'].append(msg)
+            continue
+        if spec_str.strip():
+            installed_ver = _find_python_package_version(pkg, lib_dir)
+            if installed_ver is None and imp != pkg:
+                installed_ver = _find_python_package_version(imp.split('.', 1)[0], lib_dir)
+            if installed_ver is None and builtin_expected:
+                continue
+            if installed_ver is None or not _matches_pep440_specifier(installed_ver, spec_str):
+                record = {
+                    'package': pkg,
+                    'import_name': imp,
+                    'specifier': spec_str,
+                    'installed_version': installed_ver or 'unknown',
+                    'reason': py_dep.get('reason', ''),
+                }
+                if optional:
+                    msg = L10NAPI.t(
+                        'Optional Python dependency {0} ({1}) does not satisfy {2}',
+                        pkg,
+                        installed_ver or 'unknown',
+                        spec_str,
+                    )
+                    report['python_optional_warnings'].append(dict(record, message=msg))
+                    report['warnings'].append(msg)
+                else:
+                    report['python_ok'] = False
+                    msg = L10NAPI.t(
+                        'Required Python dependency {0} ({1}) does not satisfy {2}',
+                        pkg,
+                        installed_ver or 'unknown',
+                        spec_str,
+                    )
+                    report['python_incompatible'].append(record)
+                    report['errors'].append(msg)
+
+    report['ok'] = not report['errors']
+    return report
+
+
+def _run_market_dependency_graph_checks(report, item, projected):
+    summary = item['summary']
+    meta = summary.get('market_meta') if isinstance(summary.get('market_meta'), dict) else {}
+    plugin_label = summary.get('namespace') or meta.get('namespace') or summary.get('filename', '')
+    deps = meta.get('dependencies') if isinstance(meta.get('dependencies'), dict) else {}
+
+    for dep in deps.get('plugins') or []:
+        if not isinstance(dep, dict) or not isinstance(dep.get('namespace'), str):
+            continue
+        dep_ns = dep['namespace']
+        min_svn = dep.get('min_svn')
+        max_svn = dep.get('max_svn')
+        min_ver = dep.get('min_version') if isinstance(dep.get('min_version'), str) else ''
+        installed = projected.get(dep_ns)
+        if installed is None:
+            report['dependencies_ok'] = False
+            report['missing_plugins'].append(dep)
+            report['errors'].append(
+                L10NAPI.t('Plugin {0} requires dependency plugin {1}', plugin_label, dep_ns)
+            )
+            continue
+        inst_svn = installed['svn']
+        inst_ver = installed['version']
+        if type(min_svn) is int and inst_svn < min_svn:
+            report['dependencies_ok'] = False
+            report['outdated_plugins'].append(dict(dep, installed_svn=inst_svn, installed_version=inst_ver))
+            report['errors'].append(
+                L10NAPI.t(
+                    'Plugin {0} requires {1} SVN >= {2} (current SVN is {3})',
+                    plugin_label,
+                    dep_ns,
+                    min_svn,
+                    inst_svn,
+                )
+            )
+        elif min_ver and not _version_at_least(inst_ver, min_ver):
+            report['dependencies_ok'] = False
+            report['outdated_plugins'].append(dict(dep, installed_svn=inst_svn, installed_version=inst_ver))
+            report['errors'].append(
+                L10NAPI.t(
+                    'Plugin {0} requires {1} version >= {2} (current version is {3})',
+                    plugin_label,
+                    dep_ns,
+                    min_ver,
+                    inst_ver,
+                )
+            )
+        if type(max_svn) is int and inst_svn > max_svn:
+            report['dependencies_ok'] = False
+            report['incompatible_plugins'].append(dict(dep, installed_svn=inst_svn, installed_version=inst_ver))
+            report['errors'].append(
+                L10NAPI.t(
+                    'Plugin {0} requires {1} SVN <= {2} (current SVN is {3})',
+                    plugin_label,
+                    dep_ns,
+                    max_svn,
+                    inst_svn,
+                )
+            )
+
+    for dep in deps.get('optional_plugins') or []:
+        if not isinstance(dep, dict) or not isinstance(dep.get('namespace'), str):
+            continue
+        dep_ns = dep['namespace']
+        min_svn = dep.get('min_svn')
+        max_svn = dep.get('max_svn')
+        min_ver = dep.get('min_version') if isinstance(dep.get('min_version'), str) else ''
+        installed = projected.get(dep_ns)
+        if installed is None:
+            msg = L10NAPI.t('Optional linked plugin {0} for {1} is not installed', dep_ns, plugin_label)
+            report['optional_plugin_warnings'].append(dict(dep, status='missing', message=msg))
+            report['warnings'].append(msg)
+        elif ((type(min_svn) is int and installed['svn'] < min_svn)
+              or (type(max_svn) is int and installed['svn'] > max_svn)
+              or (min_ver and not _version_at_least(installed['version'], min_ver))):
+            msg = L10NAPI.t(
+                'Optional linked plugin {0} (SVN {1}) does not match the recommended version for {2}',
+                dep_ns,
+                installed['svn'],
+                plugin_label,
+            )
+            report['optional_plugin_warnings'].append(
+                dict(dep, status='version_mismatch', installed_svn=installed['svn'],
+                     installed_version=installed['version'], message=msg)
+            )
+            report['warnings'].append(msg)
+
+    for conf in deps.get('conflicts') or []:
+        if not isinstance(conf, dict) or not isinstance(conf.get('namespace'), str):
+            continue
+        conf_ns = conf['namespace']
+        if conf_ns in projected and conf_ns != plugin_label:
+            report['dependencies_ok'] = False
+            report['conflicts'].append(conf)
+            reason = conf.get('reason') if isinstance(conf.get('reason'), str) and conf.get('reason') else ''
+            if reason:
+                report['errors'].append(
+                    L10NAPI.t('Plugin {0} conflicts with {1}: {2}', plugin_label, conf_ns, reason)
+                )
+            else:
+                report['errors'].append(
+                    L10NAPI.t('Plugin {0} conflicts with {1}', plugin_label, conf_ns)
+                )
+
+    report['ok'] = not report['errors']
+
+
 def _validate(host, body, files, stamps):
     plan = {key: [] for key in ('will_write', 'will_overwrite', 'will_delete', 'will_dedup_delete', 'warnings')}
-    result = {'ok': False, 'errors': [], 'item_errors': {}, 'plan': plan}
+    market_checks = {}
+    result = {'ok': False, 'errors': [], 'item_errors': {}, 'plan': plan, 'market_checks': market_checks}
     writes, deletes, dedup = {}, {}, {}
     errors = result['errors']
     item_errors = result['item_errors']
@@ -389,6 +951,8 @@ def _validate(host, body, files, stamps):
     by_path = {item['path']: item for item in files['opks']}
     by_filename = {(item['parent_dir'], item['filename'].casefold()): item['path'] for item in by_path.values()}
     names = {}
+    market_items = []
+
     for index, upload in enumerate(uploads, 1):
         if not isinstance(upload, dict) or not isinstance(upload.get('upload_id'), str):
             errors.append(L10NAPI.t('Upload item {0} is missing upload_id', index))
@@ -399,9 +963,15 @@ def _validate(host, body, files, stamps):
             continue
         item = active[upload_id]
         summary = item['summary']
+        is_market = summary.get('source') == 'market' or isinstance(summary.get('market_meta'), dict)
+        static_report = None
+        if is_market:
+            static_report = _run_market_item_static_checks(host, item)
+            market_checks[upload_id] = static_report
+            market_items.append((upload_id, item, static_report))
         namespace = summary['namespace']
         if summary['validation_errors']:
-            item_errors[upload_id] = summary['validation_errors']
+            item_errors[upload_id] = list(static_report['errors'] if static_report else summary['validation_errors'])
             continue
         target = upload.get('target_dir', summary['target_dir'])
         failures, existing, options = _placement(files, namespace, target)
@@ -424,6 +994,8 @@ def _validate(host, body, files, stamps):
             final_dir = upload.get('keep_dir')
             if final_dir not in options:
                 failures.append(L10NAPI.t('Choose the final directory to keep; same-name OPKs elsewhere will be deleted'))  # noqa: E501
+        if static_report and static_report['errors']:
+            failures.extend(static_report['errors'])
         if failures:
             item_errors.setdefault(upload_id, []).extend(failures)
             continue
@@ -469,6 +1041,59 @@ def _validate(host, body, files, stamps):
             continue
         if path not in writes and path not in dedup:
             deletes[path] = None
+
+    if market_items:
+        projected = {}
+        excluded_opks = set(deletes) | set(dedup) | set(writes)
+
+        def consider(plugin):
+            if plugin.get('parse_error') or not plugin.get('namespace'):
+                return
+            ns = plugin['namespace']
+            svn = plugin['svn'] if type(plugin.get('svn')) is int else 0
+            # 重复副本按加载器实际选中的路径判断；未加载时才按 SVN 估算。
+            previous = projected.get(ns)
+            if previous is None or (plugin.get('loaded', False), svn) > (previous['loaded'], previous['svn']):
+                projected[ns] = {'version': str(plugin.get('version', '0')), 'svn': svn,
+                                 'loaded': plugin.get('loaded', False)}
+
+        for plugin in files['source_plugins']:
+            consider(plugin)
+        for plugin in files['opks']:
+            if plugin['path'] not in excluded_opks:
+                consider(plugin)
+        for pending in writes.values():
+            consider(pending['summary'])
+
+        failed_market_ids = set()
+        for upload_id, item, report in market_items:
+            prior_err_count = len(report['errors'])
+            _run_market_dependency_graph_checks(report, item, projected)
+            new_graph_errors = report['errors'][prior_err_count:]
+            if new_graph_errors:
+                existing_errs = item_errors.setdefault(upload_id, [])
+                for err in new_graph_errors:
+                    if err not in existing_errs:
+                        existing_errs.append(err)
+            if report['warnings']:
+                for warn in report['warnings']:
+                    formatted = f'{item["summary"]["filename"]}：{warn}'
+                    if formatted not in plan['warnings']:
+                        plan['warnings'].append(formatted)
+            if not report['ok']:
+                failed_market_ids.add(upload_id)
+
+        if failed_market_ids:
+            removed_write_paths = [p for p, w_item in writes.items() if w_item['upload_id'] in failed_market_ids]
+            for path in removed_write_paths:
+                writes.pop(path, None)
+                if path in plan['will_write']:
+                    plan['will_write'].remove(path)
+                if path in plan['will_overwrite']:
+                    plan['will_overwrite'].remove(path)
+            for path in [p for p, uid in dedup.items() if uid in failed_market_ids]:
+                dedup.pop(path, None)
+
     plan['will_delete'] = list(deletes)
     plan['will_dedup_delete'] = sorted(dedup)
     for path in writes.keys() & dedup.keys():
@@ -561,6 +1186,10 @@ def register_routes(host):
                 return jsonify(error=L10NAPI.t('market_meta must be a valid JSON object')), 400
             if not isinstance(market_meta, dict):
                 return jsonify(error=L10NAPI.t('market_meta must be a valid JSON object')), 400
+        try:
+            market_meta = validate_market_meta(market_meta, require_market=(source == 'market'))
+        except ValueError as error:
+            return jsonify(error=str(error)), 400
         with host.plugin_fs_lock:
             check_auth_revision()
             host.plugin_stage.expire()

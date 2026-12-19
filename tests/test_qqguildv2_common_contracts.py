@@ -82,6 +82,57 @@ def test_payload_template_dump_skips_empty_fields():
     assert json.loads(common.PAYLOAD.sendHeartbeat(None).dump()) == {'op': 1, 'd': None}
 
 
+def test_raw_api_failure_logs_unrecognized_error_code(monkeypatch):
+    '''原始 API 失败时应把未硬编码的错误码与响应原文统一打到终端。'''
+
+    logs = []
+
+    class FakeProc(object):
+        def log(self, level, text, labels=None):
+            logs.append((level, text, labels or []))
+
+    monkeypatch.setattr(common.OlivOS.pluginAPI, 'gProc', FakeProc(), raising=False)
+    body = json.dumps({
+        'code': 400,
+        'err_code': 40103004,
+        'message': '目标成员为机器人/群主/管理员，不允许被禁言或解除禁言',
+    }, ensure_ascii=False)
+    res = ACTION._run_raw_api(FakeAPI(body, 400), 'set_group_ban')
+    assert res['active'] is False
+    assert res['data']['error_code'] == 40103004
+    assert any(
+        'HTTP 400' in text
+        and '40103004' in text
+        and '目标成员为机器人/群主/管理员' in text
+        for level, text, labels in logs
+    )
+
+
+def test_token_refresh_failure_logs_error_response(monkeypatch):
+    '''获取 access_token 失败时也应走统一日志，避免未认证错误静默消失。'''
+
+    logs = []
+
+    class FakeProc(object):
+        def log(self, level, text, labels=None):
+            logs.append((level, text, labels or []))
+
+    monkeypatch.setattr(common.OlivOS.pluginAPI, 'gProc', FakeProc(), raising=False)
+    monkeypatch.setattr(common, 'sdkTokenInfo', {})
+    monkeypatch.setattr(common.req, 'request', lambda *a, **kw: SimpleNamespace(
+        status_code=401,
+        text=json.dumps({'code': 10001, 'message': 'invalid client secret'})
+    ))
+    bot = common.bot_info_T(id=10001, access_token='bad-secret')
+    assert common.getTokenNow(bot) is None
+    assert any(
+        'get_access_token' in text
+        and 'HTTP 401' in text
+        and '10001' in text
+        for level, text, labels in logs
+    )
+
+
 @pytest.mark.parametrize('model,intents_attr', [
     ('private', None),
     ('public', None),

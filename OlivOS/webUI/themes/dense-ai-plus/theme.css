@@ -137,7 +137,6 @@ content: '';
   .plugin-card,
   .account-empty,
   .plugin-empty,
-  .market-guide,
   .opk-management
 ) {
   border-color: var(--line);
@@ -490,8 +489,7 @@ display: none;
   .plugin-prio-cell:not(.is-custom),
   .plugin-path-line,
   .plugin-accounts-row:not(:hover):not(.is-disabled),
-  .account-plugins-accounts-pane,
-  .market-roadmap
+  .account-plugins-accounts-pane
 ) {
   background: var(--control-bg);
 }
@@ -500,8 +498,7 @@ display: none;
   .plugin-prio-cell,
   .plugin-path-line,
   .plugin-accounts-row,
-  .account-plugins-accounts-pane,
-  .market-roadmap
+  .account-plugins-accounts-pane
 ) {
   border-radius: 14px;
 }
@@ -519,7 +516,7 @@ display: none;
 
 :root[data-theme-id='dense-ai-plus'] .opk-file-card.is-selected {
   border-color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--accent), 0 6px 20px var(--ai-glow);
+  background-color: var(--selected-bg);
 }
 
 :root[data-theme-id='dense-ai-plus'] :is(
@@ -538,7 +535,6 @@ display: none;
   .plugin-accounts-count,
   .opk-file-path,
   .opk-source code,
-  .market-roadmap code,
   #menu-namespace,
   #menu-priority,
   .account-details code
@@ -577,14 +573,6 @@ display: none;
   .plugin-prio-default
 ) {
   color: var(--nav-active-text);
-}
-
-:root[data-theme-id='dense-ai-plus'] .market-guide-icon {
-  border-color: transparent;
-  border-radius: 14px;
-  background: var(--ai-gradient);
-  color: #ffffff;
-  box-shadow: 0 6px 18px var(--ai-glow);
 }
 
 :root[data-theme-id='dense-ai-plus'] .plugin-options-popover {
@@ -635,4 +623,113 @@ display: none;
   background: var(--popover);
   color: var(--brand);
   box-shadow: 0 6px 20px var(--ai-glow), var(--shadow-dialog);
+}
+
+/* ===== 插件市场 ===== */
+:root[data-theme-id='dense-ai-plus'] :is(
+  .market-stat-card,
+  .market-task-card,
+  .market-version-item,
+  .market-filter-group,
+  .market-detail-header-card
+) {
+  border-color: var(--line);
+  background-color: var(--control-bg);
+  background-image: var(--panel-image, none);
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='dense-ai-plus'] :is(
+  .market-meta-item.mono,
+  .market-stat-value,
+  .market-chip-count,
+  .market-version-head .mono
+) {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-theme-id='dense-ai-plus'] :is(
+  .market-card-title-btn,
+  .market-detail-title-wrap h2,
+  .market-hero-head h2,
+  .market-section-head h3
+) {
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
+:root[data-theme-id='dense-ai-plus'] .market-card-title-btn:hover:not(:disabled) {
+  color: var(--brand);
+}
+
+/* ===== 插件市场：后续新增组件主题适配 ===== */
+:root[data-theme-id='dense-ai-plus'] :is(
+  .market-bundle-preview,
+  .market-about-hero,
+  .opk-batch-summary,
+  .opk-plan-group,
+  .opk-batch-empty,
+  .market-source-edit-card
+) {
+  border-color: var(--line);
+  border-radius: var(--radius-panel);
+  background-color: var(--control-bg);
+  background-image: var(--panel-image, none);
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='dense-ai-plus'] .market-bundle-member-row {
+  border-radius: var(--radius-panel);
+  background-color: var(--control-bg);
+  background-image: var(--panel-image, none);
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='dense-ai-plus'] .market-quote {
+  border-radius: var(--radius-panel);
+  background-color: var(--control-bg);
+  background-image: var(--panel-image, none);
+  box-shadow: none;
+}
+
+:root[data-theme-id='dense-ai-plus'] .opk-group-head {
+  border-color: var(--line);
+}
+
+:root[data-theme-id='dense-ai-plus'] .opk-batch-note:not(.is-accent):not(.opk-errors) {
+  border-color: var(--line);
+  border-radius: var(--radius-sm);
+  background-color: var(--control-bg);
+}
+
+:root[data-theme-id='dense-ai-plus'] :is(
+  .opk-badge,
+  .market-tag,
+  .market-flag,
+  .market-badge,
+  .market-bundle-preview-chip,
+  .market-bundle-preview-more,
+  .opk-batch-meta-chip
+) {
+  border-radius: var(--radius-badge);
+  box-shadow: none;
+}
+
+:root[data-theme-id='dense-ai-plus'] .market-pagination :is(.market-page-input, button, .button-link) {
+  border-radius: var(--radius-control);
+}
+
+:root[data-theme-id='dense-ai-plus'] .market-about-title h2 {
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
+/* 设置弹窗与探测列表继承主题文字色 */
+:root[data-theme-id='dense-ai-plus'] :is(
+  .market-settings-dialog,
+  .market-settings-section,
+  .market-probe-list
+) {
+  color: var(--text);
 }

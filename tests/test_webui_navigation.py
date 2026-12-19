@@ -472,9 +472,906 @@ def test_plugin_menu_priority_refreshes_while_dialog_open(browser):
     assert browser.attribute(field, 'value') == '75'
 
 
+def configure_backend_market(host, extra_sources=None):
+    import copy
+    from OlivOS.webUI import pluginMarketAPI
+
+    sources = [copy.deepcopy(pluginMarketAPI.BUILTIN_OFFICIAL_SOURCE)]
+    if extra_sources:
+        sources.extend(copy.deepcopy(extra_sources))
+    config = pluginMarketAPI.validate_and_normalize_market_config({
+        'download_mode': 'backend',
+        'sources': sources,
+    })
+    pluginMarketAPI.save_market_config_document(host.root, config)
+
+
 @pytest.mark.browser
-def test_plugin_tabs_and_options_keep_actions_in_their_own_panels(browser):
+def test_market_title_and_settings_use_theme_and_valid_fractional_timeout(browser, monkeypatch):
+    from test_plugin_market import OFFICIAL_URL, FakeResponse, entry_raw, index_raw, install_fake_network
+
+    configure_backend_market(browser.host)
+    install_fake_network(monkeypatch, {
+        OFFICIAL_URL: FakeResponse(200, index_raw([entry_raw()])),
+    })
+    browser.click('[data-page="themes"]')
+    browser.click('#theme-list .theme-card[data-theme-id="fluent"]')
+    browser.click('#theme-mode-switch button:nth-child(2)')
+    browser.click('[data-page="plugins"]')
+    browser.click('#plugin-tab-market')
+    title = '#market-featured-grid .market-card-title-btn'
+    browser.wait.until(lambda _: browser.driver.find_elements('css selector', title))
+    browser.hover(title)
+    assert browser.driver.execute_script('''
+        const button = document.querySelector(arguments[0]);
+        return button.matches(':hover') && getComputedStyle(button).color !==
+          getComputedStyle(button.closest('.plugin-card')).backgroundColor;
+    ''', title)
+    browser.click(title)
+    assert browser.find('#market-detail-back.market-detail-back').is_displayed()
+    browser.click('#market-detail-back')
+    browser.click('#market-settings-btn')
+    browser.click('#plugin-market-settings-dialog details:has(#market-cfg-timeout) > summary')
+    timeout = browser.find('#market-cfg-timeout')
+    timeout.raw().clear()
+    timeout.send_keys('1.5')
+    assert browser.driver.execute_script("return document.querySelector('#market-cfg-timeout').checkValidity()")
+
+
+@pytest.mark.browser
+def test_market_mobile_layout_across_themes(browser, monkeypatch):
+    from test_plugin_market import OFFICIAL_URL, FakeResponse, entry_raw, index_raw, install_fake_network
+
+    configure_backend_market(browser.host)
+    install_fake_network(monkeypatch, {
+        OFFICIAL_URL: FakeResponse(200, index_raw([entry_raw()])),
+    })
+    driver = browser.driver
+    browser.click('[data-page="plugins"]')
+    browser.click('#plugin-tab-market')
+    browser.wait.until(lambda _: driver.find_elements('css selector', '#market-featured-grid .market-card-title-btn'))
+    themes = [
+        'classic', 'console', 'dashboard', 'dense-ai', 'dense-ai-plus', 'fluent',
+        'metro', 'olivos-avant-garde', 'olivos-neo-brutalism', 'olivos-tech',
+        'prts', 'tactical-terminal',
+    ]
+    try:
+        set_viewport(browser, 390, 844, mobile_device=True)
+        for theme in themes:
+            driver.execute_script('OlivOSThemes.apply(arguments[0])', theme)
+            browser.wait.until(
+                lambda _, target=theme: driver.execute_script(
+                    'return document.documentElement.dataset.themeId === arguments[0]', target))
+            metrics = driver.execute_script('''
+                const form = document.querySelector('#market-hero-form');
+                const input = document.querySelector('#market-hero-search');
+                const button = form.querySelector('button[type="submit"]');
+                const actions = document.querySelector('#market-view-home .market-section-actions');
+                const stats = document.querySelector('#market-stats-grid');
+                const probe = document.createElement('span');
+                probe.style.color = 'var(--toast-warning)';
+                document.body.append(probe);
+                const warningColor = getComputedStyle(probe).color;
+                probe.remove();
+                const fileReload = document.getElementById('plugin-files-pending');
+                const marketBanner = document.getElementById('market-alert-banner');
+                const fileHidden = fileReload.hidden;
+                const bannerHidden = marketBanner.hidden;
+                fileReload.hidden = false;
+                marketBanner.hidden = false;
+                marketBanner.classList.add('market-reload-callout');
+                const fileReloadBorder = getComputedStyle(fileReload).borderLeftColor;
+                const marketReloadBorder = getComputedStyle(marketBanner).borderLeftColor;
+                fileReload.hidden = fileHidden;
+                marketBanner.hidden = bannerHidden;
+                marketBanner.classList.remove('market-reload-callout');
+                const fr = form.getBoundingClientRect();
+                const br = button.getBoundingClientRect();
+                const ir = input.getBoundingClientRect();
+                const ar = actions.getBoundingClientRect();
+                const sectionHead = actions.closest('.market-section-head');
+                const shr = sectionHead ? sectionHead.getBoundingClientRect() : ar;
+                const top = document.getElementById('back-to-top');
+                const tr = top && !top.hidden ? top.getBoundingClientRect() : null;
+                const moreBtn = document.getElementById('market-more-actions-btn');
+                const moreMenu = document.getElementById('market-more-actions-menu');
+                const review = document.getElementById('market-review-draft');
+                const mr = moreBtn ? moreBtn.getBoundingClientRect() : null;
+                const rr = review ? review.getBoundingClientRect() : null;
+                const mmStyle = moreMenu ? getComputedStyle(moreMenu) : null;
+                return {
+                  btnAtRight: fr.right - br.right <= 18,
+                  btnInline: br.left >= ir.right - 1
+                    && Math.abs((br.top + br.height / 2) - (ir.top + ir.height / 2)) <= 6,
+                  moreBtnVisible: Boolean(mr && mr.width > 0 && mr.left >= -1 && mr.right <= innerWidth + 1),
+                  moreMenuClosed: Boolean(mmStyle && (mmStyle.display === 'none' || mmStyle.visibility === 'hidden')),
+                  reviewVisible: Boolean(rr && rr.width > 0 && rr.left >= -1 && rr.right <= innerWidth + 1),
+                  reviewLeftOfMore: Boolean(rr && mr && rr.left < mr.left && rr.top < mr.bottom && rr.bottom > mr.top),
+                  actionsPadding: getComputedStyle(actions).paddingRight,
+                  actionsRightAligned: shr.right - ar.right <= 1,
+                  statsMargin: getComputedStyle(stats).marginTop,
+                  reloadYellow: fileReloadBorder === warningColor && marketReloadBorder === warningColor,
+                  reloadBorders: [fileReloadBorder, marketReloadBorder, warningColor],
+                  overlapTop: Boolean(tr && !(ar.right < tr.left || ar.left > tr.right ||
+                    ar.bottom < tr.top || ar.top > tr.bottom)),
+                  overflow: document.documentElement.scrollWidth - window.innerWidth,
+                };
+            ''')
+            assert metrics['btnAtRight'] and metrics['btnInline'], (theme, metrics)
+            assert metrics['moreBtnVisible'] and metrics['moreMenuClosed'], (theme, metrics)
+            assert metrics['reviewVisible'] and metrics['reviewLeftOfMore'], (theme, metrics)
+            assert metrics['actionsPadding'] == '0px', (theme, metrics)
+            assert metrics['actionsRightAligned'], (theme, metrics)
+            assert metrics['statsMargin'] == '16px', (theme, metrics)
+            assert metrics['reloadYellow'], (theme, metrics)
+            assert not metrics['overlapTop'], (theme, metrics)
+            assert metrics['overflow'] <= 1, (theme, metrics)
+
+        browser.click('#market-more-actions-btn')
+        browser.wait.until(lambda _: driver.execute_script(
+            "return document.querySelector('.market-top-actions').classList.contains('is-more-open')"))
+        more_metrics = driver.execute_script('''
+            const menu = document.getElementById('market-more-actions-menu');
+            const review = document.getElementById('market-review-draft');
+            const mr = menu.getBoundingClientRect();
+            const rr = review.getBoundingClientRect();
+            const style = getComputedStyle(menu);
+            return {
+              display: style.display,
+              visibility: style.visibility,
+              withinViewport: mr.left >= -1 && mr.right <= innerWidth + 1
+                && mr.top >= -1 && mr.bottom <= innerHeight + 1,
+              reviewVisible: rr.width > 0 && rr.left >= -1 && rr.right <= innerWidth + 1,
+              controlCount: menu.querySelectorAll('button').length,
+              toggleExpanded: document.getElementById('market-more-actions-btn').getAttribute('aria-expanded'),
+              overflow: document.documentElement.scrollWidth - window.innerWidth,
+            };
+        ''')
+        assert more_metrics['display'] == 'flex', more_metrics
+        assert more_metrics['visibility'] == 'visible', more_metrics
+        assert more_metrics['withinViewport'], more_metrics
+        assert more_metrics['reviewVisible'], more_metrics
+        assert more_metrics['controlCount'] >= 8, more_metrics
+        assert more_metrics['toggleExpanded'] == 'true', more_metrics
+        assert more_metrics['overflow'] <= 1, more_metrics
+        browser.click('#market-more-actions-btn')
+        browser.wait.until(lambda _: not driver.execute_script(
+            "return document.querySelector('.market-top-actions').classList.contains('is-more-open')"))
+
+        # 移动端筛选按钮打开筛选弹窗（不能被侧栏 aside 规则拦截/挪出视口）
+        browser.click('#market-nav-browse')
+        browser.wait.until(lambda _: driver.find_elements(
+            'css selector', '#market-browse-layout .market-plugin-card'))
+        browser.click('#market-mobile-filter-btn')
+        browser.wait.until(lambda _: driver.execute_script('''
+            const dialog = document.getElementById('market-filters-dialog');
+            const panel = document.getElementById('market-filters-aside');
+            const style = getComputedStyle(panel);
+            return dialog.open && style.display !== 'none' && style.visibility !== 'hidden';
+        '''))
+        for theme in themes:
+            driver.execute_script('OlivOSThemes.apply(arguments[0])', theme)
+            browser.wait.until(
+                lambda _, target=theme: driver.execute_script(
+                    'return document.documentElement.dataset.themeId === arguments[0]', target))
+            filter_metrics = driver.execute_script('''
+                const dialog = document.getElementById('market-filters-dialog');
+                const panel = document.getElementById('market-filters-aside');
+                const button = document.getElementById('market-mobile-filter-btn');
+                const sidebar = document.getElementById('sidebar');
+                const style = getComputedStyle(panel);
+                const rect = panel.getBoundingClientRect();
+                const dr = dialog.getBoundingClientRect();
+                const btnRect = button.getBoundingClientRect();
+                const sidebarRect = sidebar.getBoundingClientRect();
+                const sidebarVisible = getComputedStyle(sidebar).visibility !== 'hidden'
+                  && sidebarRect.width > 0 && sidebarRect.right > 0;
+                const overlapSidebar = sidebarVisible && !(
+                  dr.right < sidebarRect.left || dr.left > sidebarRect.right
+                  || dr.bottom < sidebarRect.top || dr.top > sidebarRect.bottom);
+                return {
+                  tag: panel.tagName,
+                  dialogOpen: dialog.open,
+                  dialogTag: dialog.tagName,
+                  display: style.display,
+                  visibility: style.visibility,
+                  pointerEvents: style.pointerEvents,
+                  withinViewport: rect.left >= -1 && rect.right <= innerWidth + 1
+                    && rect.width > 80 && rect.height > 40,
+                  dialogWithinViewport: dr.left >= -1 && dr.right <= innerWidth + 1
+                    && dr.top >= -1 && dr.bottom <= innerHeight + 1,
+                  btnVisible: btnRect.width > 0 && btnRect.left >= -1 && btnRect.right <= innerWidth + 1,
+                  expanded: button.getAttribute('aria-expanded'),
+                  overlapSidebar,
+                  overflow: document.documentElement.scrollWidth - window.innerWidth,
+                };
+            ''')
+            assert filter_metrics['tag'] == 'SECTION', (theme, filter_metrics)
+            assert filter_metrics['dialogOpen'], (theme, filter_metrics)
+            assert filter_metrics['dialogTag'] == 'DIALOG', (theme, filter_metrics)
+            assert filter_metrics['display'] == 'flex', (theme, filter_metrics)
+            assert filter_metrics['visibility'] == 'visible', (theme, filter_metrics)
+            assert filter_metrics['pointerEvents'] != 'none', (theme, filter_metrics)
+            assert filter_metrics['withinViewport'], (theme, filter_metrics)
+            assert filter_metrics['dialogWithinViewport'], (theme, filter_metrics)
+            assert filter_metrics['btnVisible'], (theme, filter_metrics)
+            assert filter_metrics['expanded'] == 'true', (theme, filter_metrics)
+            assert not filter_metrics['overlapSidebar'], (theme, filter_metrics)
+            assert filter_metrics['overflow'] <= 1, (theme, filter_metrics)
+        browser.click('#market-filters-close')
+        browser.wait.until(lambda _: not driver.execute_script(
+            "return document.getElementById('market-filters-dialog').open"))
+    finally:
+        set_viewport(browser, 1440, 900)
+
+
+@pytest.mark.browser
+def test_market_filter_active_hover_keeps_selected_colors_across_themes(browser):
+    from selenium.webdriver.common.action_chains import ActionChains
+    from selenium.webdriver.common.by import By
+
+    driver = browser.driver
+    driver.execute_script('''
+        const page = document.querySelector('#page-scroll > .page:not([hidden])');
+        const host = document.createElement('div');
+        host.id = 'market-filter-hover-probes';
+        host.style.cssText = 'position:fixed;left:20px;top:40px;z-index:3000;'
+          + 'display:flex;flex-direction:column;gap:6px;background:#fff;padding:8px;width:180px;';
+        for (const [id, cls, text] of [
+          ['probe-filter-active', 'market-filter-row is-active', '可更新'],
+          ['probe-filter-normal', 'market-filter-row', '已安装'],
+        ]) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.id = id;
+          button.className = cls;
+          button.textContent = text;
+          host.append(button);
+        }
+        const selectedProbe = document.createElement('span');
+        selectedProbe.id = 'probe-filter-selected-color';
+        selectedProbe.style.color = 'var(--selected-text)';
+        selectedProbe.style.backgroundColor = 'var(--selected-bg)';
+        const hoverProbe = document.createElement('span');
+        hoverProbe.id = 'probe-filter-hover-color';
+        hoverProbe.style.backgroundColor = 'var(--hover)';
+        host.append(selectedProbe, hoverProbe);
+        page.append(host);
+    ''')
+    themes = (
+        'classic', 'console', 'dashboard', 'dense-ai', 'dense-ai-plus', 'fluent',
+        'metro', 'olivos-avant-garde', 'olivos-neo-brutalism', 'olivos-tech',
+        'prts', 'tactical-terminal',
+    )
+    try:
+        for theme_id in themes:
+            driver.execute_script('OlivOSThemes.apply(arguments[0])', theme_id)
+            browser.wait.until(lambda _, target=theme_id: driver.execute_script(
+                "return document.documentElement.dataset.themeId === arguments[0]", target))
+            active = driver.find_element(By.CSS_SELECTOR, '#probe-filter-active')
+            ActionChains(driver).move_to_element(active).perform()
+            hovered = driver.execute_script('''
+                const active = document.getElementById('probe-filter-active');
+                const activeStyle = getComputedStyle(active);
+                const selected = getComputedStyle(
+                  document.getElementById('probe-filter-selected-color'));
+                return {
+                  isHovered: active.matches(':hover'),
+                  background: activeStyle.backgroundColor,
+                  color: activeStyle.color,
+                  expectedBackground: selected.backgroundColor,
+                  expectedColor: selected.color,
+                };
+            ''')
+            assert hovered['isHovered'], (theme_id, hovered)
+            assert hovered['background'] == hovered['expectedBackground'], (theme_id, hovered)
+            assert hovered['color'] == hovered['expectedColor'], (theme_id, hovered)
+            if theme_id == 'olivos-avant-garde':
+                assert hovered['background'] == 'rgb(0, 160, 234)', (theme_id, hovered)
+            normal = driver.find_element(By.CSS_SELECTOR, '#probe-filter-normal')
+            ActionChains(driver).move_to_element(normal).perform()
+            normal_hovered = driver.execute_script('''
+                const normal = document.getElementById('probe-filter-normal');
+                const style = getComputedStyle(normal);
+                const hover = getComputedStyle(document.getElementById('probe-filter-hover-color'));
+                return {
+                  isHovered: normal.matches(':hover'),
+                  background: style.backgroundColor,
+                  expectedBackground: hover.backgroundColor,
+                };
+            ''')
+            assert normal_hovered['isHovered'], (theme_id, normal_hovered)
+            assert normal_hovered['background'] == normal_hovered['expectedBackground'], (
+                theme_id, normal_hovered)
+    finally:
+        driver.execute_script("document.getElementById('market-filter-hover-probes')?.remove()")
+
+
+@pytest.mark.browser
+def test_market_more_actions_menu_stays_open_for_inner_clicks(browser, monkeypatch):
+    from test_plugin_market import OFFICIAL_URL, FakeResponse, entry_raw, index_raw, install_fake_network
+
+    configure_backend_market(browser.host)
+    install_fake_network(monkeypatch, {
+        OFFICIAL_URL: FakeResponse(200, index_raw([entry_raw()])),
+    })
+    driver = browser.driver
+    browser.click('[data-page="plugins"]')
+    browser.click('#plugin-tab-market')
+    browser.wait.until(lambda _: driver.find_elements(
+        'css selector', '#market-featured-grid .market-card-title-btn'))
+    try:
+        set_viewport(browser, 390, 844, mobile_device=True)
+        browser.click('#market-more-actions-btn')
+        browser.wait.until(lambda _: driver.execute_script(
+            "return document.querySelector('.market-top-actions').classList.contains('is-more-open')"))
+        browser.click('#market-mode-frontend')
+        assert driver.execute_script(
+            "return document.querySelector('.market-top-actions').classList.contains('is-more-open')")
+        browser.click('#market-nav-home')
+        browser.wait.until(lambda _: not driver.execute_script(
+            "return document.querySelector('.market-top-actions').classList.contains('is-more-open')"))
+        assert driver.execute_script(
+            "return document.getElementById('market-more-actions-btn').getAttribute('aria-expanded')"
+        ) == 'false'
+    finally:
+        set_viewport(browser, 1440, 900)
+
+
+@pytest.mark.browser
+def test_market_desktop_hides_mobile_filter_button(browser, monkeypatch):
+    from test_plugin_market import OFFICIAL_URL, FakeResponse, entry_raw, index_raw, install_fake_network
+
+    configure_backend_market(browser.host)
+    install_fake_network(monkeypatch, {
+        OFFICIAL_URL: FakeResponse(200, index_raw([entry_raw()])),
+    })
+    driver = browser.driver
+    set_viewport(browser, 1440, 900)
+    browser.click('[data-page="plugins"]')
+    browser.click('#plugin-tab-market')
+    browser.wait.until(lambda _: driver.find_elements(
+        'css selector', '#market-featured-grid .market-card-title-btn'))
+    browser.click('#market-nav-browse')
+    browser.wait.until(lambda _: driver.find_elements(
+        'css selector', '#market-browse-layout .market-plugin-card'))
+    metrics = driver.execute_script('''
+        const button = document.getElementById('market-mobile-filter-btn');
+        const aside = document.getElementById('market-filters-aside');
+        const br = button.getBoundingClientRect();
+        const ar = aside.getBoundingClientRect();
+        return {
+          buttonDisplay: getComputedStyle(button).display,
+          buttonWidth: br.width,
+          asideDisplay: getComputedStyle(aside).display,
+          asideWidth: ar.width,
+        };
+    ''')
+    assert metrics['buttonDisplay'] == 'none' and metrics['buttonWidth'] == 0, metrics
+    assert metrics['asideDisplay'] != 'none' and metrics['asideWidth'] > 80, metrics
+
+
+@pytest.mark.browser
+def test_market_mobile_results_search_keeps_button_inline(browser, monkeypatch):
+    from test_plugin_market import OFFICIAL_URL, FakeResponse, entry_raw, index_raw, install_fake_network
+
+    configure_backend_market(browser.host)
+    install_fake_network(monkeypatch, {
+        OFFICIAL_URL: FakeResponse(200, index_raw([entry_raw()])),
+    })
+    driver = browser.driver
+    browser.click('[data-page="plugins"]')
+    browser.click('#plugin-tab-market')
+    browser.wait.until(lambda _: driver.find_elements(
+        'css selector', '#market-featured-grid .market-card-title-btn'))
+    try:
+        set_viewport(browser, 390, 844, mobile_device=True)
+        browser.click('#market-nav-browse')
+        browser.wait.until(lambda _: driver.find_elements(
+            'css selector', '#market-browse-layout .market-plugin-card'))
+        metrics = driver.execute_script('''
+            const form = document.getElementById('market-browse-search-form');
+            const input = document.getElementById('market-browse-search');
+            const button = form.querySelector('button[type="submit"]');
+            const fr = form.getBoundingClientRect();
+            const ir = input.getBoundingClientRect();
+            const br = button.getBoundingClientRect();
+            return {
+              inline: br.left >= ir.right - 1
+                && Math.abs((br.top + br.height / 2) - (ir.top + ir.height / 2)) <= 6,
+              withinViewport: fr.left >= -1 && fr.right <= innerWidth + 1,
+              overflow: document.documentElement.scrollWidth - window.innerWidth,
+            };
+        ''')
+        assert metrics['inline'], metrics
+        assert metrics['withinViewport'], metrics
+        assert metrics['overflow'] <= 1, metrics
+    finally:
+        set_viewport(browser, 1440, 900)
+
+
+@pytest.mark.browser
+def test_market_pagination_is_centered_and_supports_first_last_select(browser, monkeypatch):
+    from test_plugin_market import OFFICIAL_URL, FakeResponse, entry_raw, index_raw, install_fake_network
+
+    configure_backend_market(browser.host)
+    entries = [entry_raw(f'Demo{i}', name=f'Demo {i}') for i in range(25)]
+    install_fake_network(monkeypatch, {
+        OFFICIAL_URL: FakeResponse(200, index_raw(entries)),
+    })
+    driver = browser.driver
+    set_viewport(browser, 1440, 900)
+    browser.click('[data-page="plugins"]')
+    browser.click('#plugin-tab-market')
+    browser.click('#market-nav-browse')
+    browser.wait.until(lambda _: driver.find_elements('css selector', '#market-browse-layout .market-plugin-card'))
+    metrics = driver.execute_script('''
+        const pag = document.querySelector('#market-pagination');
+        const input = pag.querySelector('.market-page-input');
+        const total = pag.querySelector('.market-page-total');
+        const center = pag.querySelector('.market-pagination-center');
+        const pr = pag.getBoundingClientRect();
+        const cr = center.getBoundingClientRect();
+        const ir = input.getBoundingClientRect();
+        const tr = total ? total.getBoundingClientRect() : ir;
+        return {
+          centered: Math.abs((cr.left + cr.width / 2) - (pr.left + pr.width / 2)) <= 2,
+          pageAligned: Math.abs((ir.top + ir.height / 2) - (tr.top + tr.height / 2)) <= 3,
+          buttons: [...pag.querySelectorAll('button')].map((b) => b.textContent.trim()),
+          value: input.value,
+          total: total ? total.textContent.trim() : '',
+        };
+    ''')
+    assert metrics['centered'], metrics
+    assert metrics['pageAligned'], metrics
+    assert metrics['buttons'] == ['首页', '上一页', '下一页', '末页'], metrics
+    assert metrics['value'] == '1', metrics
+    assert metrics['total'] == '/ 2', metrics
+    driver.execute_script('''
+        const input = document.querySelector('#market-pagination .market-page-input');
+        input.value = '2';
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+    ''')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.querySelector('#market-pagination .market-page-input').value") == '2')
+    driver.execute_script(
+        'document.querySelector(arguments[0]).scrollIntoView({block: "center"})', '#market-pagination')
+    browser.click('#market-pagination .market-pagination-side:first-child button:first-child')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.querySelector('#market-pagination .market-page-input').value") == '1')
+    driver.execute_script(
+        'document.querySelector(arguments[0]).scrollIntoView({block: "center"})', '#market-pagination')
+    browser.click('#market-pagination .market-pagination-side:last-child button:last-child')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.querySelector('#market-pagination .market-page-input').value") == '2')
+
+
+@pytest.mark.browser
+def test_market_frontend_mode_fetches_from_browser_and_surfaces_errors(browser):
+    from test_plugin_market import entry_raw, index_raw
+
+    driver = browser.driver
+    index_text = index_raw([
+        entry_raw('FrontendDemo', name='Frontend Demo', detail_url=(
+            'https://plugin.olivos.run/api/v1/feed/plugins/FrontendDemo.json'
+        )),
+    ]).decode('utf-8')
+    browser.click('[data-page="plugins"]')
+    driver.execute_script('''
+        const originalFetch = window.fetch.bind(window);
+        const indexBody = arguments[0];
+        window.__marketSourceCalls = [];
+        window.__marketSourceFail = false;
+        window.fetch = async (url, opts) => {
+            const target = typeof url === 'string' ? url : url.url;
+            if (/^https:\\/\\//.test(target) && !target.startsWith(location.origin)) {
+                window.__marketSourceCalls.push(target);
+                if (window.__marketSourceFail) throw new TypeError('Failed to fetch');
+                return new Response(indexBody, {
+                    status: 200,
+                    headers: { 'Content-Type': 'application/json' },
+                });
+            }
+            return originalFetch(url, opts);
+        };
+    ''', index_text)
+    browser.click('#plugin-tab-market')
+    title = '#market-featured-grid .market-card-title-btn'
+    browser.wait.until(lambda _: driver.find_elements('css selector', title))
+    initial_calls = driver.execute_script('return window.__marketSourceCalls.slice()')
+    assert any('plugin.olivos.run' in url for url in initial_calls), initial_calls
+
+    driver.execute_script('window.__marketSourceCalls = [];')
+    browser.click('#market-refresh-btn')
+    browser.wait.until(lambda _: driver.execute_script('return window.__marketSourceCalls.length') > 0)
+    assert any('plugin.olivos.run' in url for url in driver.execute_script(
+        'return window.__marketSourceCalls.slice()'))
+
+    with browser.host.plugin_market.lock:
+        browser.host.plugin_market.source_caches.clear()
+    driver.execute_script('''
+        window.__marketSourceCalls = [];
+        window.__marketSourceFail = true;
+    ''')
+    browser.click('#market-refresh-btn')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return (state.market.errorDetails || []).some((item) => item.includes('后端下载'))"))
+    error_payload = driver.execute_script('''return {
+        summary: state.market.error || '',
+        details: state.market.errorDetails || [],
+        banner: document.getElementById('market-alert-banner').textContent,
+    };''')
+    error_text = ' '.join([error_payload['summary'], *error_payload['details']])
+    assert '无法从浏览器获取市场源' in error_text
+    assert '跨域' in error_text
+    assert error_payload['banner'].strip()
+    assert '后端下载' in error_payload['banner']
+
+
+@pytest.mark.browser
+def test_market_settings_dialog_close_hides_overlay_scrollbar(browser, monkeypatch):
+    from test_plugin_market import OFFICIAL_URL, FakeResponse, entry_raw, index_raw, install_fake_network
+
+    configure_backend_market(browser.host)
+    install_fake_network(monkeypatch, {
+        OFFICIAL_URL: FakeResponse(200, index_raw([entry_raw()])),
+    })
+    driver = browser.driver
+    set_viewport(browser, 1280, 520)
+    try:
+        browser.click('[data-page="plugins"]')
+        browser.click('#plugin-tab-market')
+        browser.wait.until(lambda _: driver.find_elements(
+            'css selector', '#market-featured-grid .market-card-title-btn'))
+        browser.click('#market-settings-btn')
+        browser.wait.until(lambda _: browser.find('#plugin-market-settings-dialog').is_displayed())
+        driver.execute_script('''
+            const dialog = document.getElementById('plugin-market-settings-dialog');
+            dialog.scrollTop = dialog.scrollHeight;
+            dialog.dispatchEvent(new Event('scroll'));
+        ''')
+        browser.wait.until(lambda _: driver.execute_script('''
+            return [...document.querySelectorAll('#overlay-scrollbars .overlay-scrollbar')]
+              .some((node) => !node.hidden && node.dataset.visible === 'true');
+        '''))
+        driver.execute_script('''
+            window.__dialogScrollThumbs = [...document.querySelectorAll(
+              '#overlay-scrollbars .overlay-scrollbar')]
+              .filter((node) => !node.hidden && node.dataset.visible === 'true');
+        ''')
+        browser.click('#plugin-market-settings-dialog [data-close="plugin-market-settings-dialog"]')
+        browser.wait.until(lambda _: not driver.execute_script(
+            "return document.getElementById('plugin-market-settings-dialog').open"))
+        browser.wait.until(lambda _: driver.execute_script('''
+            return window.__dialogScrollThumbs.length > 0 &&
+              window.__dialogScrollThumbs.every((node) => node.hidden || node.dataset.visible !== 'true');
+        '''))
+        browser.wait.until(lambda _: driver.execute_script('''
+            return [...document.querySelectorAll('#overlay-scrollbars .overlay-scrollbar')]
+              .every((node) => node.hidden || node.dataset.visible !== 'true');
+        '''))
+        driver.execute_script('delete window.__dialogScrollThumbs')
+    finally:
+        set_viewport(browser, 1440, 900)
+
+
+@pytest.mark.browser
+def test_market_bundles_and_batch_dialog_layout_across_themes(browser, navigation_host, monkeypatch):
+    import copy
+    from OlivOS.webUI import pluginMarketAPI
+    from test_plugin_market import (
+        OFFICIAL_URL,
+        FakeResponse,
+        bundle_raw,
+        entry_raw,
+        index_raw,
+        install_fake_network,
+        make_source,
+        write_config,
+    )
+
+    bundle_url = 'https://plugin.olivos.run/api/v1/feed/bundles/olivadice-standard.json'
+    mirror_feed_url = 'https://mirror.example/feed.json'
+    mirror_bundle_url = 'https://mirror.example/bundles/olivadice-standard.json'
+    mirror_source = make_source(
+        'community-mirror', 'Community Mirror Long Source Name', mirror_feed_url, 20
+    )
+    write_config(
+        navigation_host,
+        [copy.deepcopy(pluginMarketAPI.BUILTIN_OFFICIAL_SOURCE), mirror_source],
+        download_mode='backend',
+    )
+
+    members = [
+        {'namespace': 'DiceCore', 'note': '核心模块', 'optional': False},
+        {'namespace': 'DiceLog', 'note': '跑团日志', 'optional': False},
+        {'namespace': 'DiceDeck', 'note': '牌堆扩展', 'optional': True},
+        {'namespace': 'DiceHelp', 'note': '帮助文档', 'optional': True},
+        {'namespace': 'MissingMember', 'note': '未收录占位', 'optional': True},
+    ]
+    plugins = [
+        entry_raw('DiceCore', name='Dice Core'),
+        entry_raw('DiceLog', name='Dice Log'),
+        entry_raw('DiceDeck', name='Dice Deck'),
+        entry_raw('DiceHelp', name='Dice Help'),
+    ]
+    mirror_plugins = [
+        entry_raw(
+            'DiceCore', name='Dice Core Mirror',
+            detail_url='https://mirror.example/plugins/DiceCore.json',
+        ),
+    ]
+    bundle = bundle_raw(
+        bundle_id='olivadice-standard',
+        name='OlivaDice 常规组件',
+        summary='常用骰点与跑团基础组件集合',
+        tags=['olivadice', 'dice'],
+        plugins=members,
+        detail_url=bundle_url,
+    )
+    mirror_bundle = bundle_raw(
+        bundle_id='olivadice-standard',
+        name='OlivaDice 社区镜像合集',
+        summary='来自社区镜像的组合包变体',
+        tags=['olivadice', 'dice'],
+        plugins=members,
+        detail_url=mirror_bundle_url,
+    )
+    bundle_detail = {
+        'schema_version': 1,
+        'bundle_id': 'olivadice-standard',
+        'name': 'OlivaDice 常规组件',
+        'summary': '常用骰点与跑团基础组件集合',
+        'description': '包含核心模块、日志与常用扩展组件。',
+        'tags': ['olivadice', 'dice'],
+        'maintainers': [{'name': 'OlivOS-Team', 'github': 'OlivOS-Team'}],
+        'links': {'repository': 'https://github.com/OlivOS-Team/OlivOSPluginHub'},
+        'plugins': members,
+        'generated_at': '2026-12-18T00:00:00Z',
+    }
+    mirror_bundle_detail = {
+        **bundle_detail,
+        'name': 'OlivaDice 社区镜像合集',
+        'description': '来自社区镜像的组合包详情说明。',
+    }
+    routes = {
+        OFFICIAL_URL: FakeResponse(200, index_raw(plugins, bundles=[bundle])),
+        mirror_feed_url: FakeResponse(
+            200, index_raw(mirror_plugins, source_id='community-mirror',
+                           name='Community Mirror Long Source Name', bundles=[mirror_bundle])
+        ),
+        bundle_url: FakeResponse(200, bundle_detail),
+        mirror_bundle_url: FakeResponse(200, mirror_bundle_detail),
+        'https://plugin.olivos.run/api/v1/feed/plugins/DiceCore.json': FakeResponse(
+            200, {'namespace': 'DiceCore', 'description': 'Core detail'}
+        ),
+        'https://mirror.example/plugins/DiceCore.json': FakeResponse(
+            200, {'namespace': 'DiceCore', 'description': 'Mirror core detail'}
+        ),
+    }
+    install_fake_network(monkeypatch, routes)
+
+    driver = browser.driver
+    themes = [
+        'classic', 'console', 'dashboard', 'dense-ai', 'dense-ai-plus', 'fluent',
+        'metro', 'olivos-avant-garde', 'olivos-neo-brutalism', 'olivos-tech',
+        'prts', 'tactical-terminal',
+    ]
+
+    def count_nodes(selector):
+        return driver.execute_script('return document.querySelectorAll(arguments[0]).length', selector)
+
+    try:
+        set_viewport(browser, 1440, 900)
+        browser.click('[data-page="plugins"]')
+        browser.click('#plugin-tab-market')
+        browser.wait.until(lambda _: count_nodes('#market-home-bundles-grid .market-bundle-card') >= 1)
+        home_layout = driver.execute_script('''
+            const featured = document.querySelector('#market-featured-heading').closest('.panel');
+            const bundles = document.querySelector('#market-home-bundles-heading').closest('.panel');
+            const first = featured.getBoundingClientRect();
+            const second = bundles.getBoundingClientRect();
+            const featuredCard = featured.querySelector('.market-plugin-card');
+            const bundleCard = bundles.querySelector('.market-bundle-card');
+            const firstCard = featuredCard.getBoundingClientRect();
+            const secondCard = bundleCard.getBoundingClientRect();
+            return {
+              sameRow: Math.abs(first.top - second.top) <= 1,
+              sideBySide: second.left >= first.right - 1,
+              sameHeight: Math.abs(first.height - second.height) <= 1,
+              sameCardHeight: Math.abs(firstCard.height - secondCard.height) <= 1,
+              featuredCount: document.querySelectorAll('#market-featured-grid .market-card-title-btn').length,
+              bundleCount: document.querySelectorAll('#market-home-bundles-grid .market-bundle-card').length,
+            };
+        ''')
+        assert home_layout['sameRow'] and home_layout['sideBySide'], home_layout
+        assert home_layout['sameHeight'] and home_layout['sameCardHeight'], home_layout
+        assert home_layout['featuredCount'] == 1 and home_layout['bundleCount'] == 1, home_layout
+        browser.click('#market-nav-bundles')
+        card_title = '#market-bundles-grid .market-bundle-card .market-card-title-btn'
+        browser.wait.until(lambda _: count_nodes(card_title) >= 1)
+        preview_more = browser.text('#market-bundles-grid .market-bundle-preview-more')
+        assert preview_more == '+1'
+
+        # 多源组合包下拉框必须走 enhanceSelect 并能通过自定义菜单切源
+        select_sel = (
+            '#market-bundles-grid .market-bundle-card-source '
+            '> .select-shell > select.market-bundle-source-select'
+        )
+        assert count_nodes(select_sel) == 1
+        assert browser.attribute(select_sel, 'data-custom-select-ready') == '1'
+        browser.click(select_sel)
+        browser.wait.until(lambda _: browser.find('.select-menu').is_displayed())
+        browser.click('.select-menu .select-menu-option:nth-of-type(2)')
+        browser.wait.until(lambda _: browser.text(card_title) == 'OlivaDice 社区镜像合集')
+
+        # 进入社区镜像源组合包详情，校验跨源回退徽标、同源成员跳转与返回
+        browser.click(card_title)
+        member_sel = '#market-bundle-content .market-bundle-member-row'
+        browser.wait.until(lambda _: count_nodes(member_sel) == 5)
+        assert count_nodes('#market-bundle-content [data-bundle-member="DiceLog"] .market-bundle-member-source') == 1
+        assert count_nodes('#market-bundle-content [data-bundle-member="DiceCore"] .market-bundle-member-source') == 0
+        browser.click('#market-bundle-content [data-bundle-member="DiceCore"] .market-bundle-member-link')
+        browser.wait.until(lambda _: browser.find('#market-view-detail').is_displayed())
+        assert driver.execute_script('return state.market.detailSourceId') == 'community-mirror'
+        browser.click('#market-detail-back')
+        browser.wait.until(lambda _: browser.find('#market-view-bundle').is_displayed())
+
+        # 在 12 套主题 + 移动端 390×844 视口检查组合包详情、列表（含多源下拉框）与待执行变更弹窗
+        set_viewport(browser, 390, 844, mobile_device=True)
+        for theme in themes:
+            driver.execute_script('OlivOSThemes.apply(arguments[0])', theme)
+            browser.wait.until(
+                lambda _, target=theme: driver.execute_script(
+                    'return document.documentElement.dataset.themeId === arguments[0]', target))
+            detail_check = driver.execute_script('''
+                const rows = [...document.querySelectorAll(
+                  '#market-bundle-content .market-bundle-member-row')];
+                if (!rows.length) return { overflow: 999, bars: [] };
+                const rowStyle = getComputedStyle(rows[0]);
+                const rootStyle = getComputedStyle(document.documentElement);
+                return {
+                  overflow: document.documentElement.scrollWidth - window.innerWidth,
+                  pill: rootStyle.getPropertyValue('--radius-pill').trim(),
+                  cardRadius: parseFloat(
+                    rowStyle.getPropertyValue('--notification-indicator-card-radius')),
+                  maxRadius: parseFloat(rowStyle.getPropertyValue('--notification-indicator-max-radius')),
+                  offsetWidth: parseFloat(rowStyle.getPropertyValue('--notification-indicator-width')),
+                  insetBlock: parseFloat(
+                    rowStyle.getPropertyValue('--notification-indicator-inset-block')),
+                  bars: rows.map((row) => {
+                    const style = getComputedStyle(row);
+                    const bar = getComputedStyle(row, '::before');
+                    return {
+                      borderLeftWidth: style.borderLeftWidth,
+                      width: parseFloat(bar.width),
+                      left: parseFloat(bar.left),
+                      top: parseFloat(bar.top),
+                      bottom: parseFloat(bar.bottom),
+                      radius: bar.borderTopLeftRadius,
+                      background: bar.backgroundColor,
+                      height: row.getBoundingClientRect().height,
+                    };
+                  }),
+                };
+            ''')
+            assert detail_check['overflow'] <= 1, (theme, 'bundle-detail', detail_check)
+            assert detail_check['bars'], (theme, 'bundle-detail', 'missing member rows')
+            expected_width = (
+                0 if detail_check['cardRadius'] >= detail_check['maxRadius']
+                else detail_check['offsetWidth']
+            )
+            inset = 0 if detail_check['cardRadius'] == 0 else detail_check['insetBlock']
+            for bar in detail_check['bars']:
+                assert bar['borderLeftWidth'] == '1px', (theme, 'bundle-detail', detail_check)
+                assert bar['width'] == expected_width and bar['left'] == 0, (
+                    theme, 'bundle-detail', detail_check)
+                assert bar['top'] == inset and bar['bottom'] == inset, (
+                    theme, 'bundle-detail', detail_check)
+                assert bar['radius'] == detail_check['pill'], (theme, 'bundle-detail', detail_check)
+                assert 0 < bar['height'] - bar['top'] - bar['bottom'] <= bar['height'], (
+                    theme, 'bundle-detail', detail_check)
+                assert bar['background'] != 'rgba(0, 0, 0, 0)', (theme, 'bundle-detail', detail_check)
+
+        browser.click('#market-bundle-back')
+        browser.wait.until(lambda _: browser.find('#market-view-bundles').is_displayed())
+        for theme in themes:
+            driver.execute_script('OlivOSThemes.apply(arguments[0])', theme)
+            browser.wait.until(
+                lambda _, target=theme: driver.execute_script(
+                    'return document.documentElement.dataset.themeId === arguments[0]', target))
+            list_check = driver.execute_script('''
+                const card = document.querySelector('#market-bundles-grid .market-bundle-card');
+                const shell = card.querySelector('.market-bundle-card-source > .select-shell');
+                const cardRect = card.getBoundingClientRect();
+                const shellRect = shell.getBoundingClientRect();
+                return {
+                  overflow: document.documentElement.scrollWidth - window.innerWidth,
+                  shellInsideCard: shellRect.right <= cardRect.right + 1 && shellRect.height <= 64,
+                };
+            ''')
+            assert list_check['overflow'] <= 1 and list_check['shellInsideCard'], (theme, 'bundles-list', list_check)
+
+        browser.click('#market-review-draft')
+        browser.wait.until(lambda _: browser.find('#plugin-batch-dialog').is_displayed())
+        driver.execute_script('''
+            state.opk.uploads.set('demo-up', {
+              target: '',
+              summary: {
+                upload_id: 'demo-up', filename: 'DiceCore.opk', name: 'Dice Core',
+                namespace: 'DiceCore', version: '1.2', svn: 12, source: 'market',
+                target_dir: '', warnings: [], validation_errors: [], binary_warnings: [],
+                existing_opks: [],
+              },
+            });
+            state.opk.deletes.add('OldPlugin.opk');
+            renderOpkBatch();
+        ''')
+        assert count_nodes('#plugin-batch-dialog .opk-batch-card.is-upload') == 1
+        assert count_nodes('#plugin-batch-dialog .opk-batch-card.is-delete') == 1
+        for theme in themes:
+            driver.execute_script('OlivOSThemes.apply(arguments[0])', theme)
+            browser.wait.until(
+                lambda _, target=theme: driver.execute_script(
+                    'return document.documentElement.dataset.themeId === arguments[0]', target))
+            dlg_check = driver.execute_script('''
+                const dlg = document.getElementById('plugin-batch-dialog');
+                const content = dlg.querySelector('.opk-batch-content');
+                const dirField = dlg.querySelector('.opk-batch-dir-field');
+                const dirShell = dlg.querySelector('.opk-batch-dir-field > .select-shell');
+                const titleH3 = dlg.querySelector('.opk-batch-card-title h3');
+                const delCard = dlg.querySelector('.opk-card.opk-batch-card.is-delete');
+                const probe = document.createElement('span');
+                probe.style.color = 'var(--danger)';
+                dlg.append(probe);
+                const dangerColor = getComputedStyle(probe).color;
+                probe.remove();
+                const delStyle = getComputedStyle(delCard);
+                return {
+                  doc: document.documentElement.scrollWidth - window.innerWidth,
+                  dlg: dlg.scrollWidth - dlg.clientWidth,
+                  content: content.scrollWidth - content.clientWidth,
+                  dirHeight: dirField ? dirField.getBoundingClientRect().height : 999,
+                  hasDirShell: Boolean(dirShell),
+                  titleMarginBottom: titleH3 ? parseFloat(getComputedStyle(titleH3).marginBottom) : -1,
+                  delBorderLeftWidth: parseFloat(delStyle.borderLeftWidth),
+                  delBorderMatchesDanger: delStyle.borderLeftColor === dangerColor,
+                };
+            ''')
+            assert (
+                dlg_check['doc'] <= 1
+                and dlg_check['dlg'] <= 2
+                and dlg_check['content'] <= 2
+                and dlg_check['dirHeight'] <= 64
+                and dlg_check['hasDirShell'] is True
+                and dlg_check['titleMarginBottom'] == 0
+                and dlg_check['delBorderLeftWidth'] >= 3
+                and dlg_check['delBorderMatchesDanger'] is True
+            ), (theme, dlg_check)
+    finally:
+        driver.execute_script('''
+            if (typeof state !== 'undefined' && state.opk) {
+              state.opk.uploads.clear();
+              state.opk.deletes.clear();
+              if (typeof renderOpkBatch === 'function') renderOpkBatch();
+            }
+            const dlg = document.getElementById('plugin-batch-dialog');
+            if (dlg && dlg.open) dlg.close();
+        ''')
+        set_viewport(browser, 1440, 900)
+
+
+@pytest.mark.browser
+def test_plugin_tabs_and_options_keep_actions_in_their_own_panels(browser, monkeypatch):
     from selenium.webdriver.common.keys import Keys
+    from OlivOS.webUI import pluginMarketAPI
+
+    configure_backend_market(browser.host)
+
+    def offline(hostname, port):
+        raise pluginMarketAPI.MarketUpstreamError('offline')
+
+    monkeypatch.setattr(pluginMarketAPI, 'resolve_host_ips', offline)
 
     browser.click('[data-page="plugins"]')
     first_card = '#plugin-rows .plugin-card'
@@ -500,10 +1397,13 @@ def test_plugin_tabs_and_options_keep_actions_in_their_own_panels(browser):
     browser.find(tabs[1]).send_keys(Keys.END)
     expect_tab(tabs[2], '#plugin-pane-market')
     assert not browser.find(first_card).is_displayed()
-    assert browser.attribute('.market-actions a', 'href') == 'https://forum.olivos.run/'
     browser.click('#market-upload-opk')
     assert browser.find('#plugin-batch-dialog').is_displayed()
     browser.click('#plugin-batch-dialog .dialog-title [data-close="plugin-batch-dialog"]')
+    browser.click('#market-nav-about')
+    forum_link = '#market-view-about .market-detail-actions a[href="https://forum.olivos.run/"]'
+    assert browser.find(forum_link).is_displayed()
+    assert browser.attribute(forum_link, 'href') == 'https://forum.olivos.run/'
     browser.click('#market-open-files')
     expect_tab(tabs[1], '#plugin-pane-files')
     browser.find(tabs[1]).send_keys(Keys.HOME)
@@ -1218,7 +2118,7 @@ def test_notification_cards_and_toasts_use_inset_accent_bars(browser):
     for theme_id in (
         'classic', 'fluent', 'console', 'dashboard', 'olivos-tech',
         'olivos-neo-brutalism', 'olivos-avant-garde', 'dense-ai', 'dense-ai-plus',
-        'prts', 'metro',
+        'prts', 'metro', 'tactical-terminal',
     ):
         driver.execute_script(
             "OlivOSThemes.apply(arguments[0]); notify('侧条样式通知 ' + arguments[0])", theme_id)
@@ -3423,6 +4323,49 @@ def test_neo_brutalism_hover_shadow_scope(browser):
     assert '3px 3px 0px' not in hover_shadow('#navigation [data-page="notifications"]')
     assert '3px 3px 0px' in hover_shadow('#check-update')
 
+    # 市场页的标题按钮/依赖链接/筛选行/筛选分组头不应命中通用硬阴影按钮规则
+    driver.execute_script("""
+        const page = document.querySelector('#page-scroll > .page:not([hidden])');
+        const wrap = document.createElement('div');
+        wrap.id = 'neo-market-hover-probes';
+        wrap.style.cssText = 'position:fixed;left:20px;top:40px;z-index:3000;'
+          + 'display:flex;gap:8px;background:#fff;padding:8px;';
+        for (const cls of [
+          'market-card-title-btn',
+          'market-dep-link',
+          'market-filter-row',
+          'market-filter-group-toggle',
+        ]) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = cls;
+          btn.id = 'neo-probe-' + cls;
+          btn.textContent = cls;
+          btn.style.width = '160px';
+          btn.style.height = '32px';
+          wrap.append(btn);
+        }
+        page.append(wrap);
+    """)
+    for cls in (
+        'market-card-title-btn',
+        'market-dep-link',
+        'market-filter-row',
+        'market-filter-group-toggle',
+    ):
+        assert '3px 3px 0px' not in hover_shadow(f'#neo-probe-{cls}'), cls
+    driver.execute_script("""
+        const dep = document.getElementById('neo-probe-market-dep-link');
+        if (dep) {
+          dep.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+        }
+    """)
+    assert driver.execute_script("""
+        const dep = document.getElementById('neo-probe-market-dep-link');
+        return getComputedStyle(dep).backgroundColor;
+    """) == 'rgba(0, 0, 0, 0)'
+    driver.execute_script("document.getElementById('neo-market-hover-probes')?.remove()")
+
 
 @pytest.mark.browser
 def test_console_theme_uses_square_corners(browser):
@@ -3771,6 +4714,39 @@ def test_refresh_restores_selected_plugin_page(browser):
     browser.driver.refresh()
     browser.wait.until(lambda _: browser.find('#shell').is_displayed())
     assert browser.driver.execute_script('return state.framePath') == 'webui/settings/index.html'
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize('tab_id,pane_id', [
+    ('manage-plugin-files', 'plugin-pane-files'),
+    ('plugin-tab-market', 'plugin-pane-market'),
+])
+def test_refresh_restores_selected_plugin_tab(browser, tab_id, pane_id, monkeypatch):
+    from test_plugin_market import OFFICIAL_URL, FakeResponse, entry_raw, index_raw, install_fake_network
+
+    configure_backend_market(browser.host)
+    install_fake_network(monkeypatch, {
+        OFFICIAL_URL: FakeResponse(200, index_raw([entry_raw()])),
+    })
+    driver = browser.driver
+    browser.click('[data-page="plugins"]')
+    browser.wait.until(lambda _: driver.find_elements('css selector', '#plugin-rows .plugin-card'))
+    browser.click(f'#{tab_id}')
+    browser.wait.until(lambda _: driver.execute_script('''
+        const pane = document.getElementById(arguments[0]);
+        const tab = document.getElementById(arguments[1]);
+        return !document.getElementById('plugins').hidden && !pane.hidden
+          && tab.getAttribute('aria-selected') === 'true';
+    ''', pane_id, tab_id))
+    driver.refresh()
+    browser.wait.until(lambda _: browser.find('#shell').is_displayed())
+    assert driver.execute_script('''
+        const pane = document.getElementById(arguments[0]);
+        const tab = document.getElementById(arguments[1]);
+        return !document.getElementById('plugins').hidden && !pane.hidden
+          && tab.getAttribute('aria-selected') === 'true'
+          && document.querySelectorAll('[data-plugin-tab][aria-selected="true"]').length === 1;
+    ''', pane_id, tab_id)
 
 
 @pytest.mark.browser
@@ -12490,3 +13466,247 @@ def test_account_plugins_dialog_switches_accounts_and_saves_changes(browser):
 
     saved = json.loads((browser.host.root / pageAPI.PLUGIN_ACCOUNTS_PATH).read_text(encoding='utf-8'))
     assert saved['plugins']['multi']['disabled_accounts'] == [bot_disabled.hash]
+
+
+@pytest.mark.browser
+def test_avant_garde_market_hover_controls_have_no_button_glow(browser):
+    from selenium.webdriver.common.action_chains import ActionChains
+    from selenium.webdriver.common.by import By
+
+    driver = browser.driver
+    driver.execute_script("""
+        localStorage.removeItem('olivos.webui.theme');
+        localStorage.removeItem('olivos.webui.theme.id');
+    """)
+    driver.refresh()
+    browser.wait.until(lambda _: browser.find('#shell').is_displayed())
+    driver.execute_script("OlivOSThemes.apply('olivos-avant-garde')")
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.documentElement.dataset.themeId === 'olivos-avant-garde'"))
+    driver.execute_script("""
+        const page = document.querySelector('#page-scroll > .page:not([hidden])');
+        const wrap = document.createElement('div');
+        wrap.id = 'avant-market-hover-probes';
+        wrap.style.cssText = 'position:fixed;left:20px;top:40px;z-index:3000;'
+          + 'display:flex;gap:8px;background:#fff;padding:8px;';
+        for (const cls of [
+          'market-card-title-btn',
+          'market-dep-link',
+          'market-filter-row',
+          'market-filter-group-toggle',
+        ]) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = cls;
+          btn.id = 'avant-probe-' + cls;
+          btn.textContent = cls;
+          btn.style.width = '160px';
+          btn.style.height = '32px';
+          wrap.append(btn);
+        }
+        page.append(wrap);
+    """)
+    for cls in (
+        'market-card-title-btn',
+        'market-dep-link',
+        'market-filter-row',
+        'market-filter-group-toggle',
+    ):
+        selector = f'#avant-probe-{cls}'
+        ActionChains(driver).move_to_element(driver.find_element(By.CSS_SELECTOR, selector)).perform()
+        values = driver.execute_script("""
+            const node = document.querySelector(arguments[0]);
+            const style = getComputedStyle(node);
+            return { shadow: style.boxShadow, background: style.backgroundColor };
+        """, selector)
+        assert 'rgba(255, 255, 255' not in values['shadow'], (cls, values)
+        if cls == 'market-dep-link':
+            assert values['background'] == 'rgba(0, 0, 0, 0)', (cls, values)
+    driver.execute_script("document.getElementById('avant-market-hover-probes')?.remove()")
+
+
+@pytest.mark.browser
+def test_theme_components_cover_market_opk_metric_dialog_and_metro_states(browser):
+    driver = browser.driver
+    driver.execute_script("""
+        localStorage.removeItem('olivos.webui.theme');
+        localStorage.removeItem('olivos.webui.theme.id');
+    """)
+    driver.refresh()
+    browser.wait.until(lambda _: browser.find('#shell').is_displayed())
+    driver.execute_script("""
+        const page = document.getElementById('page-scroll') || document.body;
+        const host = document.createElement('div');
+        host.id = 'theme-matrix-probes';
+        host.style.cssText = 'position:fixed;left:20px;top:80px;z-index:3000;width:320px;'
+          + 'display:flex;flex-direction:column;gap:6px;';
+        page.append(host);
+        const make = (tag, id, cls, text = '') => {
+          const node = document.createElement(tag);
+          node.id = id;
+          node.className = cls;
+          node.textContent = text;
+          host.append(node);
+          return node;
+        };
+        make('div', 'probe-opk-normal', 'opk-file-card');
+        make('div', 'probe-opk-selected', 'opk-file-card is-selected');
+        make('div', 'probe-account-selected', 'account-card is-selected');
+        const queued = make('div', 'probe-opk-queued', 'opk-file-card');
+        queued.dataset.queued = 'true';
+        make('div', 'probe-metric', 'metric-card');
+        const chipWrap = document.createElement('div');
+        chipWrap.className = 'panel';
+        chipWrap.style.padding = '4px';
+        host.append(chipWrap);
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.id = 'probe-empty-chip';
+        chip.className = 'market-category-chip is-empty';
+        chip.textContent = '空';
+        chipWrap.append(chip);
+        make('div', 'probe-perf-active', 'performance-category active', '概览');
+        make('div', 'probe-terminal-list', 'terminal-drawer-list');
+        const terminal = document.createElement('button');
+        terminal.type = 'button';
+        terminal.id = 'probe-terminal-selected';
+        terminal.setAttribute('aria-selected', 'true');
+        terminal.textContent = '终端';
+        document.getElementById('probe-terminal-list').append(terminal);
+        const accent = document.createElement('span');
+        accent.id = 'probe-accent-color';
+        accent.style.color = 'var(--accent)';
+        const panel = document.createElement('span');
+        panel.id = 'probe-panel-color';
+        panel.style.backgroundColor = 'var(--panel)';
+        host.append(accent, panel);
+        const link = document.createElement('button');
+        link.type = 'button';
+        link.id = 'probe-plugin-active';
+        link.className = 'plugin-link-entry active';
+        link.textContent = 'active';
+        const pluginLinks = document.getElementById('plugin-links');
+        if (pluginLinks) pluginLinks.append(link);
+    """)
+    themes = (
+        'classic', 'olivos-avant-garde', 'fluent', 'olivos-tech',
+        'olivos-neo-brutalism', 'dashboard', 'console', 'dense-ai',
+        'dense-ai-plus', 'tactical-terminal', 'prts', 'metro',
+    )
+    try:
+        for theme_id in themes:
+            driver.execute_script('OlivOSThemes.apply(arguments[0])', theme_id)
+            browser.wait.until(lambda _, target=theme_id: driver.execute_script(
+                "return document.documentElement.dataset.themeId === arguments[0]", target))
+            driver.execute_async_script('const done = arguments[0]; setTimeout(done, 250);')
+            values = driver.execute_script("""
+                const styleOf = (selector, pseudo = null) => {
+                  const node = document.querySelector(selector);
+                  return node ? getComputedStyle(node, pseudo) : null;
+                };
+                const pick = (style) => style ? {
+                  bg: style.backgroundColor,
+                  border: style.borderTopColor,
+                  borderStyle: style.borderTopStyle,
+                  shadow: style.boxShadow,
+                  radius: style.borderTopLeftRadius,
+                } : null;
+                const before = (selector) => {
+                  const style = styleOf(selector, '::before');
+                  return style ? { width: style.width, bg: style.backgroundColor } : null;
+                };
+                const settingsDialog = styleOf('#plugin-market-settings-dialog');
+                const oldDialog = styleOf('#account-info-dialog');
+                const rgba = (value) => {
+                  const parts = value.match(/[0-9.]+/g).map(Number);
+                  const scale = value.startsWith('color(srgb') ? 255 : 1;
+                  const alpha = parts.length > 3 ? parts[3] : 1;
+                  return [parts[0] * scale, parts[1] * scale, parts[2] * scale, alpha];
+                };
+                const blend = (front, back) => [0, 1, 2].map((index) => (
+                  front[index] * front[3] + back[index] * (1 - front[3])
+                ));
+                const luminanceRgb = (rgb) => {
+                  const [r, g, b] = rgb.map((part) => {
+                    const c = part / 255;
+                    return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+                  });
+                  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+                };
+                const contrastRgb = (foreground, background) => {
+                  const first = luminanceRgb(foreground);
+                  const second = luminanceRgb(background);
+                  return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
+                };
+                const chipStyle = styleOf('#probe-empty-chip');
+                const chipElement = document.getElementById('probe-empty-chip');
+                const chipBg = blend(
+                  rgba(chipStyle.backgroundColor),
+                  rgba(getComputedStyle(chipElement.parentElement).backgroundColor),
+                );
+                return {
+                  accent: styleOf('#probe-accent-color').color,
+                  emptyChip: {
+                    opacity: chipStyle.opacity,
+                    color: chipStyle.color,
+                    bg: chipStyle.backgroundColor,
+                    contrast: contrastRgb(rgba(chipStyle.color).slice(0, 3), chipBg),
+                  },
+                  panelBg: styleOf('#probe-panel-color').backgroundColor,
+                  opkNormal: pick(styleOf('#probe-opk-normal')),
+                  opkSelected: pick(styleOf('#probe-opk-selected')),
+                  accountSelected: pick(styleOf('#probe-account-selected')),
+                  opkQueued: pick(styleOf('#probe-opk-queued')),
+                  metric: pick(styleOf('#probe-metric')),
+                  perfActive: pick(styleOf('#probe-perf-active')),
+                  perfBefore: before('#probe-perf-active'),
+                  terminalSelected: pick(styleOf('#probe-terminal-selected')),
+                  terminalBefore: before('#probe-terminal-selected'),
+                  pluginActive: pick(styleOf('#probe-plugin-active')),
+                  pluginBefore: before('#probe-plugin-active'),
+                  settingsDialog: {
+                    bg: settingsDialog.backgroundColor,
+                    border: settingsDialog.borderTopColor,
+                    shadow: settingsDialog.boxShadow,
+                  },
+                  oldDialog: {
+                    bg: oldDialog.backgroundColor,
+                    border: oldDialog.borderTopColor,
+                    shadow: oldDialog.boxShadow,
+                  },
+                };
+            """)
+            opk_selected_changed = any(
+                values['opkSelected'][key] != values['opkNormal'][key]
+                for key in ('bg', 'border', 'shadow')
+            )
+            assert opk_selected_changed, (theme_id, values['opkNormal'], values['opkSelected'])
+            if theme_id == 'olivos-neo-brutalism':
+                assert 'inset' in values['opkSelected']['shadow'], (theme_id, values['opkSelected'])
+            else:
+                assert values['opkSelected']['bg'] == values['accountSelected']['bg'], (theme_id, values)
+                assert 'inset' not in values['opkSelected']['shadow'], (theme_id, values['opkSelected'])
+            assert values['opkQueued']['borderStyle'] == 'dashed', (theme_id, values['opkQueued'])
+            assert values['emptyChip']['opacity'] == '1', (theme_id, values['emptyChip'])
+            assert values['emptyChip']['contrast'] >= 4.5, (theme_id, values['emptyChip'])
+            if theme_id in ('classic', 'fluent', 'dashboard', 'metro'):
+                assert values['opkSelected']['border'] == values['accent'], (theme_id, values)
+            if theme_id in ('fluent', 'dashboard', 'olivos-neo-brutalism', 'olivos-tech'):
+                assert values['metric']['shadow'] != 'none', (theme_id, values['metric'])
+            if theme_id == 'olivos-neo-brutalism':
+                assert '3px 3px 0px' in values['metric']['shadow'], values['metric']
+            if theme_id in ('console', 'metro'):
+                assert values['metric']['bg'] == values['panelBg'], (theme_id, values['metric'])
+                assert values['metric']['shadow'] == 'none', (theme_id, values['metric'])
+            if theme_id == 'metro':
+                assert values['metric']['radius'] == '0px', values['metric']
+                for key in ('perfActive', 'terminalSelected', 'pluginActive'):
+                    assert values[key]['bg'] != 'rgba(0, 0, 0, 0)', (theme_id, key, values[key])
+                for key in ('perfBefore', 'terminalBefore', 'pluginBefore'):
+                    assert values[key]['width'] != '0px', (theme_id, key, values[key])
+            assert values['settingsDialog'] == values['oldDialog'], (theme_id, values)
+    finally:
+        driver.execute_script("""
+            document.getElementById('theme-matrix-probes')?.remove();
+            document.getElementById('probe-plugin-active')?.remove();
+        """)

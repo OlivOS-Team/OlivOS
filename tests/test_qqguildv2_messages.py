@@ -353,6 +353,61 @@ def test_other_ark_types_remain_json(bot, ark_type):
     assert json.loads(event.data.message_sdk.data[0].data['data']) == data['ark_data']
 
 
+def test_nested_forward_text_preserves_onebot_style_tree():
+    content = '''[群聊的聊天记录]
+=== 消息 1 ===
+[消息内容] [群聊的聊天记录]
+[发送者] 未知用户
+[消息类型] 合并转发消息
+[关联消息]
+--- 第1条 ---
+    [消息内容] 测试聊天记录
+    [发送者] 嘿壳机器人
+--- 第2条 ---
+    [消息内容] 这是第二条
+    [发送者] 嘿壳机器人
+'''
+    nodes = common._get_qq_forward_text_nodes(content)
+
+    assert len(nodes) == 1
+    outer = nodes[0]['data']
+    assert outer['name'] == '未知用户'
+    assert outer['content'][0] == {'type': 'text', 'data': {'text': '[群聊的聊天记录]'}}
+    assert outer['content'][1]['type'] == 'forward'
+    inner = outer['content'][1]['data']['content']
+    assert [node['data']['name'] for node in inner] == ['嘿壳机器人', '嘿壳机器人']
+    assert [node['data']['content'][0]['data']['text'] for node in inner] == [
+        '测试聊天记录', '这是第二条'
+    ]
+
+
+def test_nested_chat_record_element_preserves_tree():
+    element = {
+        'message_type': 102,
+        'id': 'outer-card',
+        'content': '[聊天记录]',
+        'author': {'username': '外层用户'},
+        'msg_elements': [
+            {
+                'message_type': 0,
+                'content': '内层内容',
+                'author': {'username': '嘿壳机器人'}
+            }
+        ]
+    }
+    nodes = common._get_qq_forward_nodes_from_elements([element])
+
+    assert len(nodes) == 1
+    outer = nodes[0]['data']
+    assert outer['name'] == '外层用户'
+    assert outer['content'][0]['type'] == 'text'
+    assert outer['content'][1]['type'] == 'forward'
+    assert outer['content'][1]['data']['id'] == 'outer-card'
+    inner = outer['content'][1]['data']['content']
+    assert inner[0]['data']['name'] == '嘿壳机器人'
+    assert inner[0]['data']['content'][0]['data']['text'] == '内层内容'
+
+
 @pytest.mark.parametrize('event_type', EVENT_TYPES)
 def test_picture_in_nested_forward_nodes(bot, event_type):
     data = picture_data()

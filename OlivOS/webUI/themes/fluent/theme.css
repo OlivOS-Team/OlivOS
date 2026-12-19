@@ -16,12 +16,23 @@
 :root[data-theme-id='fluent'] :is(
   .account-card,
   .plugin-card,
+  .opk-file-card,
+  .metric-card,
   .account-empty,
   .plugin-empty,
-  .market-guide,
   .opk-management
 ) {
   box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='fluent'] :is(.opk-file-card, .metric-card) {
+  background-color: var(--panel);
+  background-image: var(--panel-image, none);
+}
+
+:root[data-theme-id='fluent'] .opk-file-card.is-selected {
+  border-color: var(--accent);
+  background-color: color-mix(in srgb, var(--selected-bg) 32%, var(--panel));
 }
 
 :root[data-theme-id='fluent'] .account-card:is(
@@ -61,7 +72,6 @@
   .plugin-accounts-count,
   .opk-file-path,
   .opk-source code,
-  .market-roadmap code,
   #menu-namespace,
   #menu-priority,
   .account-details code
@@ -85,10 +95,7 @@
   .plugin-options-popover,
   .floating-dirty-bar,
   .floating-top-btn,
-  #account-info-dialog,
-  #menu-dialog,
-  #plugin-accounts-dialog,
-  #account-plugins-dialog
+  dialog
 ) {
   box-shadow: var(--menu-shadow);
 }
@@ -96,4 +103,107 @@
 :root[data-theme-id='fluent'] .floating-dirty-bar {
   border-color: var(--line);
   border-left: 3px solid var(--accent);
+}
+
+/* ===== 插件市场 ===== */
+:root[data-theme-id='fluent'] :is(
+  .market-stat-card,
+  .market-task-card,
+  .market-version-item,
+  .market-filter-group,
+  .market-detail-header-card
+) {
+  border-color: var(--line);
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='fluent'] :is(
+  .market-meta-item.mono,
+  .market-stat-value,
+  .market-chip-count,
+  .market-version-head .mono
+) {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ===== 插件市场：后续新增组件主题适配 ===== */
+:root[data-theme-id='fluent'] :is(
+  .market-bundle-preview,
+  .market-about-hero,
+  .opk-batch-summary,
+  .opk-plan-group,
+  .opk-batch-empty,
+  .market-source-edit-card
+) {
+  border-color: var(--line);
+  border-radius: var(--radius-panel);
+  background-color: var(--panel);
+  background-image: var(--panel-image, none);
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='fluent'] .market-bundle-member-row {
+  border-radius: var(--radius-panel);
+  background-color: var(--panel);
+  background-image: var(--panel-image, none);
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='fluent'] .market-quote {
+  border-radius: var(--radius-panel);
+  background-color: var(--panel);
+  background-image: var(--panel-image, none);
+  box-shadow: none;
+}
+
+:root[data-theme-id='fluent'] .opk-group-head {
+  border-color: var(--line);
+}
+
+:root[data-theme-id='fluent'] .opk-batch-note:not(.is-accent):not(.opk-errors) {
+  border-color: var(--line);
+  border-radius: var(--radius-sm);
+  background-color: var(--panel);
+}
+
+:root[data-theme-id='fluent'] :is(
+  .opk-badge,
+  .market-tag,
+  .market-flag,
+  .market-badge,
+  .market-bundle-preview-chip,
+  .market-bundle-preview-more,
+  .opk-batch-meta-chip
+) {
+  border-radius: var(--radius-badge);
+  box-shadow: none;
+}
+
+:root[data-theme-id='fluent'] .market-pagination :is(.market-page-input, button, .button-link) {
+  border-radius: var(--radius-control);
+}
+
+:root[data-theme-id='fluent'] .market-about-title h2 {
+  font-family: var(--font-display);
+  font-weight: 600;
+}
+
+:root[data-theme-id='fluent'] :is(
+  .market-card-title-btn,
+  .market-detail-title-wrap h2,
+  .market-hero-head h2,
+  .market-section-head h3
+) {
+  font-family: var(--font-display);
+  font-weight: 600;
+}
+
+/* 设置弹窗与探测列表继承主题文字色 */
+:root[data-theme-id='fluent'] :is(
+  .market-settings-dialog,
+  .market-settings-section,
+  .market-probe-list
+) {
+  color: var(--text);
 }

@@ -225,7 +225,23 @@ def _get_qq_attachment_message_segment(attachment):
 
 
 @_common._restore_qqguildv2_metadata
-def _get_qq_forward_element_content(element):
+def _get_qq_forward_segment(nested_nodes, forward_id=None):
+    if not isinstance(nested_nodes, list) or not nested_nodes:
+        return None
+    segment_data = {'content': nested_nodes}
+    if forward_id is not None and str(forward_id) != '':
+        segment_data = {
+            'content': nested_nodes,
+            'id': str(forward_id)
+        }
+    return {
+        'type': 'forward',
+        'data': segment_data
+    }
+
+
+@_common._restore_qqguildv2_metadata
+def _get_qq_forward_element_content(element, include_nested=True):
     if not isinstance(element, dict):
         return []
     content = []
@@ -253,9 +269,14 @@ def _get_qq_forward_element_content(element):
     )
     content.extend(_common._get_qq_face_fallback_data(face_data, image_count))
     nested_elements = element.get('msg_elements', None)
-    if isinstance(nested_elements, list):
-        for nested_element in nested_elements:
-            content.extend(_common._get_qq_forward_element_content(nested_element))
+    if include_nested and isinstance(nested_elements, list):
+        nested_nodes = _common._get_qq_forward_nodes_from_elements(nested_elements)
+        segment = _common._get_qq_forward_segment(
+            nested_nodes,
+            element.get('id', None)
+        )
+        if segment is not None:
+            content.append(segment)
     if not content and isinstance(content_text, str) and content_text != '':
         content.append({
             'type': 'text',
@@ -314,7 +335,7 @@ def _get_qq_forward_nodes_from_elements(elements):
             continue
         nested_elements = element.get('msg_elements', None)
         message_type = _common._get_qq_message_type(element)
-        if message_type in [101, 102] and isinstance(nested_elements, list):
+        if message_type == 101 and isinstance(nested_elements, list):
             nested_nodes = _common._get_qq_forward_nodes_from_elements(nested_elements)
             if nested_nodes:
                 nodes.extend(nested_nodes)
@@ -459,6 +480,28 @@ def _get_qq_forward_text_block_nodes(block, attachment_state):
                 attachment_state
             ))
         if nodes:
+            marker_match = _common.re.search(
+                r'(?m)^[ \t]*\[关联消息\][ \t]*$',
+                block
+            )
+            outer_block = (
+                block[:marker_match.start()]
+                if marker_match is not None
+                else block
+            )
+            has_outer = _common.re.search(
+                r'(?m)^[ \t]*\[(?:消息内容|发送者|附件\d+)\]',
+                outer_block
+            )
+            if has_outer:
+                outer_node = _common._get_qq_forward_text_node(
+                    outer_block,
+                    attachment_state
+                )
+                segment = _common._get_qq_forward_segment(nodes)
+                if segment is not None:
+                    outer_node['data']['content'].append(segment)
+                return [outer_node]
             return nodes
     return [_common._get_qq_forward_text_node(block, attachment_state)]
 

@@ -16,7 +16,6 @@ box-shadow: none;
 :root[data-theme-id='olivos-avant-garde'] .plugin-options-popover,
 :root[data-theme-id='olivos-avant-garde'] .opk-callout,
 :root[data-theme-id='olivos-avant-garde'] .opk-management,
-:root[data-theme-id='olivos-avant-garde'] .market-guide,
 :root[data-theme-id='olivos-avant-garde'] .floating-dirty-bar,
 :root[data-theme-id='olivos-avant-garde'] .floating-top-btn,
 :root[data-theme-id='olivos-avant-garde'] .performance-categories,
@@ -106,7 +105,6 @@ background: #ffffff;
 :root[data-theme-id='olivos-avant-garde'] .account-empty,
 :root[data-theme-id='olivos-avant-garde'] .plugin-empty,
 :root[data-theme-id='olivos-avant-garde'] .opk-management,
-:root[data-theme-id='olivos-avant-garde'] .market-guide,
 :root[data-theme-id='olivos-avant-garde'] #plugin-batch-plan,
 :root[data-theme-id='olivos-avant-garde'] .performance-categories,
 :root[data-theme-id='olivos-avant-garde'] .performance-nav-toggle,
@@ -309,21 +307,21 @@ color: var(--control-text);
 }
 
 :root[data-theme-id='olivos-avant-garde'] #page-scroll
-  button:not(.segmented-switch button):not(.performance-window-switch button):not(.performance-category):not(.theme-card):not(.terminal-drawer-list button):not(.plugin-tab):not(.account-drag-handle):not(.active):not(.danger):not(:disabled),
+  button:not(.segmented-switch button):not(.performance-window-switch button):not(.performance-category):not(.theme-card):not(.terminal-drawer-list button):not(.plugin-tab):not(.account-drag-handle):not(.market-card-title-btn):not(.market-dep-link):not(.market-filter-row):not(.market-filter-group-toggle):not(.active):not(.danger):not(:disabled),
 :root[data-theme-id='olivos-avant-garde'] #page-scroll .button-link:not(.primary),
 :root[data-theme-id='olivos-avant-garde'] #page-scroll .select-shell > select:not(:disabled) {
   box-shadow: var(--button-glow);
 }
 
 :root[data-theme-id='olivos-avant-garde'] #page-scroll
-  button:not(.segmented-switch button):not(.performance-window-switch button):not(.performance-category):not(.theme-card):not(.terminal-drawer-list button):not(.plugin-tab):not(.account-drag-handle):not(.active):not(.danger):hover:not(:disabled),
+  button:not(.segmented-switch button):not(.performance-window-switch button):not(.performance-category):not(.theme-card):not(.terminal-drawer-list button):not(.plugin-tab):not(.account-drag-handle):not(.market-card-title-btn):not(.market-dep-link):not(.market-filter-row):not(.market-filter-group-toggle):not(.active):not(.danger):hover:not(:disabled),
 :root[data-theme-id='olivos-avant-garde'] #page-scroll .button-link:not(.primary):hover,
 :root[data-theme-id='olivos-avant-garde'] #page-scroll .select-shell > select:not(:disabled):hover {
   box-shadow: var(--button-glow-hover);
 }
 
 :root[data-theme-id='olivos-avant-garde'] #page-scroll
-  button:not(.segmented-switch button):not(.performance-window-switch button):not(.performance-category):not(.theme-card):not(.terminal-drawer-list button):not(.plugin-tab):not(.account-drag-handle):not(.active):not(.danger):active:not(:disabled),
+  button:not(.segmented-switch button):not(.performance-window-switch button):not(.performance-category):not(.theme-card):not(.terminal-drawer-list button):not(.plugin-tab):not(.account-drag-handle):not(.market-card-title-btn):not(.market-dep-link):not(.market-filter-row):not(.market-filter-group-toggle):not(.active):not(.danger):active:not(:disabled),
 :root[data-theme-id='olivos-avant-garde'] #page-scroll .button-link:not(.primary):active {
   transform: translate(2px, 2px);
   box-shadow: var(--button-glow-active);
@@ -359,10 +357,7 @@ color: rgba(255, 255, 255, 0.72);
 :root[data-theme-id='olivos-avant-garde'] .account-nickname,
 :root[data-theme-id='olivos-avant-garde'] .plugin-card-name,
 :root[data-theme-id='olivos-avant-garde'] .opk-file-card-name,
-:root[data-theme-id='olivos-avant-garde'] #account-info-dialog,
-:root[data-theme-id='olivos-avant-garde'] #menu-dialog,
-:root[data-theme-id='olivos-avant-garde'] #plugin-accounts-dialog,
-:root[data-theme-id='olivos-avant-garde'] #account-plugins-dialog {
+:root[data-theme-id='olivos-avant-garde'] dialog {
   color: var(--text);
 }
 
@@ -371,7 +366,6 @@ color: rgba(255, 255, 255, 0.72);
   .plugin-card,
   .account-empty,
   .plugin-empty,
-  .market-guide,
   .opk-management
 ) {
   background-color: var(--panel);
@@ -411,8 +405,7 @@ color: rgba(255, 255, 255, 0.72);
   .account-card-name,
   .account-nickname,
   .plugin-card-name,
-  .opk-file-card-name,
-  .market-guide-copy h2
+  .opk-file-card-name
 ) {
   font-family: var(--font-display);
   font-weight: 700;
@@ -434,7 +427,6 @@ color: rgba(255, 255, 255, 0.72);
   .plugin-accounts-count,
   .opk-file-path,
   .opk-source code,
-  .market-roadmap code,
   #menu-namespace,
   #menu-priority,
   .account-details code
@@ -451,7 +443,6 @@ color: rgba(255, 255, 255, 0.72);
 :root[data-theme-id='olivos-avant-garde'] :is(
   .card-region,
   .account-detail-item,
-  .market-roadmap,
   .plugin-path-line,
   .plugin-accounts-row:not(:hover):not(.is-disabled),
   .account-plugins-accounts-pane
@@ -517,7 +508,7 @@ color: rgba(255, 255, 255, 0.72);
 
 :root[data-theme-id='olivos-avant-garde'] .opk-file-card.is-selected {
   border-color: var(--accent);
-  box-shadow: inset 3px 0 0 var(--accent);
+  background-color: var(--control-bg-active);
 }
 
 :root[data-theme-id='olivos-avant-garde'] .opk-callout {
@@ -684,4 +675,122 @@ color: rgba(255, 255, 255, 0.72);
   box-shadow: var(--button-glow);
   transform: none;
   cursor: not-allowed;
+}
+
+/* ===== 插件市场 ===== */
+:root[data-theme-id='olivos-avant-garde'] :is(
+  .market-stat-card,
+  .market-task-card,
+  .market-version-item,
+  .market-filter-group
+) {
+  border-color: transparent;
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='olivos-avant-garde'] :is(
+  .market-card-title-btn,
+  .market-detail-title-wrap h2,
+  .market-hero-head h2,
+  .market-section-head h3
+) {
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
+:root[data-theme-id='olivos-avant-garde'] :is(
+  .market-meta-item.mono,
+  .market-stat-value,
+  .market-chip-count,
+  .market-version-head .mono
+) {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-theme-id='olivos-avant-garde'] .market-detail-back {
+  box-shadow: var(--button-glow);
+}
+
+:root[data-theme-id='olivos-avant-garde'] .market-detail-back:hover:not(:disabled) {
+  box-shadow: var(--button-glow-hover);
+}
+
+/* ===== 插件市场：后续新增组件主题适配 ===== */
+:root[data-theme-id='olivos-avant-garde'] :is(
+  .market-bundle-preview,
+  .market-about-hero,
+  .opk-batch-summary,
+  .opk-plan-group,
+  .opk-batch-empty,
+  .market-source-edit-card
+) {
+  border-color: transparent;
+  border-radius: var(--radius-panel);
+  background-color: var(--panel);
+  background-image: none;
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='olivos-avant-garde'] .market-bundle-member-row {
+  border-radius: var(--radius-panel);
+  background-color: var(--panel);
+  background-image: none;
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='olivos-avant-garde'] .market-quote {
+  border-radius: var(--radius-panel);
+  background-color: var(--panel);
+  background-image: none;
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='olivos-avant-garde'] .opk-group-head {
+  border-color: transparent;
+}
+
+:root[data-theme-id='olivos-avant-garde'] .opk-batch-note:not(.is-accent):not(.opk-errors) {
+  border-color: transparent;
+  border-radius: var(--radius-sm);
+  background-color: var(--panel);
+}
+
+:root[data-theme-id='olivos-avant-garde'] :is(
+  .opk-badge,
+  .market-tag,
+  .market-flag,
+  .market-badge,
+  .market-bundle-preview-chip,
+  .market-bundle-preview-more,
+  .opk-batch-meta-chip
+) {
+  border-radius: var(--radius-badge);
+  box-shadow: none;
+}
+
+:root[data-theme-id='olivos-avant-garde'] .market-pagination :is(.market-page-input, button, .button-link) {
+  border-radius: var(--radius-control);
+}
+
+:root[data-theme-id='olivos-avant-garde'] .market-about-title h2 {
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
+:root[data-theme-id='olivos-avant-garde'] :is(
+  .market-settings-dialog,
+  .market-settings-section,
+  .market-probe-list
+) {
+  color: var(--text);
+}
+
+/* 设置弹窗与探测列表继承主题文字色 */
+:root[data-theme-id='olivos-avant-garde'] :is(
+  .market-settings-dialog,
+  .market-settings-section,
+  .market-probe-list
+) {
+  color: var(--text);
 }

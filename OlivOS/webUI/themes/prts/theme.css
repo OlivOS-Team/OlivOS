@@ -721,7 +721,6 @@
   .plugin-card,
   .account-empty,
   .plugin-empty,
-  .market-guide,
   .opk-management
 ) {
   border-color: #2f3133;
@@ -769,8 +768,7 @@
   .account-card-name,
   .account-nickname,
   .plugin-card-name,
-  .opk-file-card-name,
-  .market-guide-copy h2
+  .opk-file-card-name
 ) {
   color: #f0f0f0;
   font-family: var(--font-display);
@@ -806,7 +804,6 @@
   .plugin-accounts-count,
   .opk-file-path,
   .opk-source code,
-  .market-roadmap code,
   #menu-namespace,
   #menu-priority,
   .account-details code
@@ -830,10 +827,12 @@
   .plugin-prio-cell:not(.is-custom),
   .plugin-path-line,
   .plugin-accounts-row:not(:hover):not(.is-disabled),
-  .account-plugins-accounts-pane,
-  .market-roadmap,
-  .opk-file-card
+  .account-plugins-accounts-pane
 ) {
+  background: #141516;
+}
+
+:root[data-theme-id='prts'] .opk-file-card {
   background: #141516;
 }
 
@@ -848,7 +847,7 @@
 
 :root[data-theme-id='prts'] .opk-file-card.is-selected {
   border-color: #18d1ff;
-  box-shadow: inset 3px 0 0 #18d1ff;
+  background-color: color-mix(in srgb, var(--accent) 12%, var(--panel));
 }
 
 :root[data-theme-id='prts'] .plugin-tabs {
@@ -908,18 +907,6 @@
   color: #18d1ff;
 }
 
-:root[data-theme-id='prts'] .market-guide-icon {
-  border-color: #18d1ff;
-  background: rgba(24, 209, 255, 0.10);
-  color: #18d1ff;
-}
-
-:root[data-theme-id='prts'] .market-roadmap code {
-  border-color: #4a4c4f;
-  background: #1a1b1c;
-  color: #18d1ff;
-}
-
 :root[data-theme-id='prts'] .floating-dirty-bar {
   border-left: 3px solid #18d1ff;
 }
@@ -928,4 +915,136 @@
   border-color: #18d1ff;
   background: rgba(24, 209, 255, 0.10);
   color: #18d1ff;
+}
+
+/* ===== 插件市场 ===== */
+:root[data-theme-id='prts'] :is(
+  .market-stat-card,
+  .market-task-card,
+  .market-version-item,
+  .market-filter-group,
+  .market-detail-header-card
+) {
+  border-color: var(--line);
+  border-radius: 0;
+  background-color: var(--panel);
+  background-image: none;
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='prts'] .market-filter-row.is-active {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+:root[data-theme-id='prts'] :is(
+  .market-card-title-btn,
+  .market-detail-title-wrap h2,
+  .market-hero-head h2,
+  .market-section-head h3,
+  .market-stat-label,
+  .market-filter-group-toggle
+) {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+:root[data-theme-id='prts'] .market-stat-label,
+:root[data-theme-id='prts'] .market-filter-group-toggle {
+  font-family: var(--font-mono-ui);
+  font-size: 10px;
+  text-transform: uppercase;
+}
+
+:root[data-theme-id='prts'] :is(
+  .market-meta-item.mono,
+  .market-stat-value,
+  .market-chip-count,
+  .market-version-head .mono
+) {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ===== 插件市场：后续新增组件主题适配 ===== */
+:root[data-theme-id='prts'] :is(
+  .market-bundle-preview,
+  .market-about-hero,
+  .opk-batch-summary,
+  .opk-plan-group,
+  .opk-batch-empty,
+  .market-source-edit-card
+) {
+  border-color: var(--line);
+  border-radius: 0;
+  background-color: var(--panel);
+  background-image: none;
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='prts'] .market-bundle-member-row {
+  border-radius: 0;
+  background-color: var(--panel);
+  background-image: none;
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='prts'] .market-quote {
+  border-radius: 0;
+  background-color: var(--panel);
+  background-image: none;
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='prts'] .opk-group-head {
+  border-color: var(--line);
+}
+
+:root[data-theme-id='prts'] .opk-batch-note:not(.is-accent):not(.opk-errors) {
+  border-color: var(--line);
+  border-radius: var(--radius-sm);
+  background-color: var(--panel);
+}
+
+:root[data-theme-id='prts'] :is(
+  .opk-badge,
+  .market-tag,
+  .market-flag,
+  .market-badge,
+  .market-bundle-preview-chip,
+  .market-bundle-preview-more,
+  .opk-batch-meta-chip
+) {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+:root[data-theme-id='prts'] .market-pagination :is(.market-page-input, button, .button-link) {
+  border-radius: var(--radius-control);
+}
+
+:root[data-theme-id='prts'] .market-about-title h2 {
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
+:root[data-theme-id='prts'] :is(
+  .opk-badge,
+  .market-tag,
+  .market-flag,
+  .market-badge
+) {
+  font-family: var(--font-mono-ui);
+  font-size: 11px;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+/* 设置弹窗与探测列表继承主题文字色 */
+:root[data-theme-id='prts'] :is(
+  .market-settings-dialog,
+  .market-settings-section,
+  .market-probe-list
+) {
+  color: var(--text);
 }

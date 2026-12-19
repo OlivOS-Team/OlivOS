@@ -901,6 +901,7 @@ def getTokenNow(bot_info: bot_info_T):
         # 文档建议在过期前 60s 内换取新 token,旧 token 在此期间仍然有效
         tmp_new_token = None
         tmp_new_expire_at = -1
+        msg_this = None
         try:
             msg_this = API.getAppAccessToken(bot_info)
             msg_this.data.clientSecret = client_secret
@@ -914,8 +915,21 @@ def getTokenNow(bot_info: bot_info_T):
                 ):
                     tmp_new_token = raw_obj['access_token']
                     tmp_new_expire_at = tmpTime + int(raw_obj.get('expires_in', _policy.TOKEN_DEFAULT_TTL))
+            if tmp_new_token is None:
+                _log_qq_api_failure(
+                    msg_this,
+                    operation='get_access_token',
+                    flag_success=False
+                )
         except Exception:
+            traceback.print_exc()
             tmp_new_token = None
+            if msg_this is not None:
+                _log_qq_api_failure(
+                    msg_this,
+                    operation='get_access_token',
+                    flag_success=False
+                )
         if tmp_new_token is not None:
             sdkTokenInfo[plugin_event_bot_hash] = (credential_tag, tmp_new_token, tmp_new_expire_at)
             access_token = tmp_new_token
@@ -2496,6 +2510,7 @@ _get_message_attachments = _message._get_message_attachments
 _append_qq_message_attachments = _message._append_qq_message_attachments
 _get_qq_message_type = _message._get_qq_message_type
 _get_qq_attachment_message_segment = _message._get_qq_attachment_message_segment
+_get_qq_forward_segment = _message._get_qq_forward_segment
 _get_qq_forward_element_content = _message._get_qq_forward_element_content
 _get_qq_forward_node = _message._get_qq_forward_node
 _get_qq_forward_nodes_from_elements = _message._get_qq_forward_nodes_from_elements
@@ -2663,6 +2678,7 @@ _interaction_ack_pool = _InteractionAckPool()
 from . import qqGuildv2SDKSend as _send  # noqa: E402
 _finish_qq_active_result = _send._finish_qq_active_result
 _qq_standard_group_fields = _send._qq_standard_group_fields
+_log_qq_api_failure = _send._log_qq_api_failure
 _record_qq_pool_permission = _send._record_qq_pool_permission
 _hydrate_qq_pool_permission = _send._hydrate_qq_pool_permission
 _track_qq_pool_permission_event = _send._track_qq_pool_permission_event
@@ -2701,6 +2717,7 @@ class event_action_common(object):
     _prepare_qq_passive_message = _send.event_action_common._prepare_qq_passive_message
     _make_local_result = _send.event_action_common._make_local_result
     _get_api_error_code = _send.event_action_common._get_api_error_code
+    _log_qq_api_failure = _send._log_qq_api_failure
     _is_api_async_accepted = _send.event_action_common._is_api_async_accepted
     _make_api_result = _send.event_action_common._make_api_result
     _get_qq_passive_reply_info = _send.event_action_common._get_qq_passive_reply_info

@@ -1340,6 +1340,7 @@ def get_Event_from_SDK(target_event):
         api_msg_obj = _common.API.getMe(tmp_bot_info)
         try:
             api_msg_obj.do_api('GET')
+            _common._log_qq_api_failure(api_msg_obj, operation='get_me', target_event=target_event)
             api_res_json = _common.json.loads(api_msg_obj.res)
             if (
                 type(api_res_json) is dict
@@ -1509,6 +1510,7 @@ class event_action_common(object):
             this_msg.metadata.interaction_id = str(interaction_id)
             this_msg.data.code = int(code)
             this_msg.do_api('PUT')
+            _common._log_qq_api_failure(this_msg, operation='ack_interaction')
             return this_msg.res_code, _common.event_action._get_api_error_code(_common.init_api_json(this_msg.res))
         except Exception:
             _common.traceback.print_exc()

@@ -1041,6 +1041,8 @@ class server(OlivOS.API.Proc_templet):
         self.stop_event.set()
         self.qr_bind_manager.close()
         self.tk_bridge.stop()
+        if getattr(self, 'plugin_market', None) is not None:
+            self.plugin_market.shutdown()
         if self.local_manager is not None:
             self.local_manager.close()
 
