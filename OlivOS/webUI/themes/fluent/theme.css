@@ -19,8 +19,7 @@
   .opk-file-card,
   .metric-card,
   .account-empty,
-  .plugin-empty,
-  .opk-management
+  .plugin-empty
 ) {
   box-shadow: var(--shadow-small);
 }

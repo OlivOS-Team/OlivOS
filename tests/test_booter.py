@@ -1338,9 +1338,10 @@ def test_subprocess_helper_timeout_fails_fast_and_reaps_core(tmp_path):
     while time.monotonic() < deadline:
         try:
             process = psutil.Process(pid)
+            status = process.status()
         except psutil.Error:
             break
-        if process.status() == getattr(psutil, 'STATUS_ZOMBIE', 'zombie'):
+        if status == getattr(psutil, 'STATUS_ZOMBIE', 'zombie'):
             break
         time.sleep(.05)
     else:

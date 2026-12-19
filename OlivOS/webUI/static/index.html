@@ -833,7 +833,7 @@
                     aria-controls="account-search" data-i18n="search_accounts">搜索账号</button>
             <input id="account-search" type="search" aria-label="搜索账号" data-i18n-aria-label="search_accounts"
                    placeholder="ID / AppID、昵称或分类" data-i18n-placeholder="id_appid_nickname_or_category" hidden />
-            <label><span data-i18n="category">分类</span> <select id="account-category"><option value="" data-i18n="all_categories">全部分类</option></select></label>
+            <select id="account-category" aria-label="分类" data-i18n-aria-label="category"><option value="" data-i18n="all_categories">全部分类</option></select>
             <span id="account-filter-note" class="muted" hidden data-i18n="order_cannot_be_changed_while_filtering">筛选时不能调整顺序</span>
           </div>
           <div id="account-rows" class="account-grid" role="list"></div>
@@ -983,7 +983,6 @@
           </div>
           <div id="plugin-pane-loaded" class="plugin-pane" role="tabpanel" aria-labelledby="plugin-tab-loaded">
             <div class="toolbar plugin-toolbar">
-              <button id="upload-plugin" class="primary" type="button" data-i18n="upload_plugin_opk">上传插件 (.opk)</button>
               <button id="reload-plugins" class="primary" type="button" data-i18n="reload_plugins">重载插件</button>
               <button id="configure-plugins-by-account" type="button" data-i18n="configure_plugin_switches_by_account">按账号配置插件开关</button>
               <input id="plugin-search" type="search" aria-label="搜索插件" data-i18n-aria-label="search_plugins"
@@ -1031,16 +1030,30 @@
               <p data-i18n="multiple_files_in_the_same_namespace_may">同一命名空间的多份文件可能互相覆盖。选择「保留此份」只会将其它 OPK 加入删除草稿，源码目录不可删除。</p>
               <div id="opk-duplicate-groups"></div>
             </section>
-            <section id="plugin-files" class="panel opk-management" aria-labelledby="plugin-files-title">
+            <section id="plugin-files" class="opk-management" aria-labelledby="plugin-files-title">
               <h2 id="plugin-files-title" data-i18n="plugin_file_management">插件文件管理</h2>
               <div class="toolbar opk-toolbar">
-                <div class="opk-filter-field">
-                  <label for="plugin-files-filter" data-i18n="directory">目录</label>
-                  <select id="plugin-files-filter"></select>
+                <div class="opk-filter-controls">
+                  <label class="check account-select-all-control opk-select-all-control">
+                    <input id="plugin-files-select-all" type="checkbox" aria-label="全选当前列表插件文件"
+                           data-i18n-aria-label="select_all_plugin_files_in_the_list" disabled />
+                    <span data-i18n="select_all">全选</span>
+                  </label>
+                  <button id="plugin-files-search-toggle" type="button" aria-expanded="false"
+                          aria-controls="plugin-files-search" data-i18n="search_plugins">搜索插件</button>
+                  <input id="plugin-files-search" type="search" aria-label="搜索插件"
+                         data-i18n-aria-label="search_plugins"
+                         placeholder="插件名、文件名、路径或命名空间"
+                         data-i18n-placeholder="plugin_name_filename_path_or_namespace" hidden />
+                  <div class="opk-filter-field">
+                    <select id="plugin-files-filter" aria-label="目录" data-i18n-aria-label="directory"></select>
+                  </div>
                 </div>
                 <div class="opk-toolbar-actions">
                   <button id="plugin-files-delete-selected" type="button" disabled data-i18n="delete_selected_opk">删除所选 OPK</button>
                   <button id="plugin-files-review" type="button" class="primary" data-i18n="review_pending_changes_0">查看待执行变更 (0)</button>
+                  <button id="upload-plugin" type="button" data-i18n="upload_plugin_opk">上传插件 (.opk)</button>
+                  <button id="plugin-files-reload" type="button" class="primary" data-i18n="reload_plugins">重载插件</button>
                 </div>
               </div>
               <p id="plugin-files-status" class="hint" role="status"></p>

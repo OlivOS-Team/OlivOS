@@ -65,8 +65,7 @@ min-width: 0;
 :root[data-theme-id='olivos-neo-brutalism'] .opk-file-card,
 :root[data-theme-id='olivos-neo-brutalism'] .metric-card,
 :root[data-theme-id='olivos-neo-brutalism'] .account-empty,
-:root[data-theme-id='olivos-neo-brutalism'] .plugin-empty,
-:root[data-theme-id='olivos-neo-brutalism'] .opk-management {
+:root[data-theme-id='olivos-neo-brutalism'] .plugin-empty {
   border-color: var(--text);
   box-shadow: var(--shadow-small), inset 0 0 0 1px var(--text);
 }
@@ -250,6 +249,11 @@ min-width: 0;
   background: var(--accent);
   color: var(--on-accent);
   font-weight: 800;
+  box-shadow: inset 0 -3px 0 var(--text);
+}
+
+:root[data-theme-id='olivos-neo-brutalism'] .plugin-tabs.has-seg-indicator::before {
+  background: var(--accent);
   box-shadow: inset 0 -3px 0 var(--text);
 }
 

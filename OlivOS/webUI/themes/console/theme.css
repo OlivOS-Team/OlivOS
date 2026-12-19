@@ -24,8 +24,7 @@
   .opk-file-card,
   .metric-card,
   .account-empty,
-  .plugin-empty,
-  .opk-management
+  .plugin-empty
 ) {
   border-color: var(--line);
   background-color: var(--panel);
@@ -142,6 +141,11 @@
   background: var(--accent);
   color: var(--on-accent);
   font-weight: 700;
+  box-shadow: none;
+}
+
+:root[data-theme-id='console'] .plugin-tabs.has-seg-indicator::before {
+  background: var(--accent);
   box-shadow: none;
 }
 

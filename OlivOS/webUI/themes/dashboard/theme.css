@@ -40,8 +40,7 @@ display: none;
   .opk-file-card,
   .metric-card,
   .account-empty,
-  .plugin-empty,
-  .opk-management
+  .plugin-empty
 ) {
   border-color: color-mix(in srgb, var(--accent) 16%, var(--line));
   box-shadow: var(--shadow-small);

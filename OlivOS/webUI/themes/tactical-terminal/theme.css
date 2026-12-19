@@ -25,7 +25,6 @@
   .plugin-empty,
   .plugin-options-popover,
   .opk-callout,
-  .opk-management,
   .floating-dirty-bar,
   .floating-top-btn,
   details:not(.process-detail-group),
@@ -323,6 +322,11 @@
 ) {
   background: #111318;
   color: #f4f5f7;
+  box-shadow: inset 0 -2px 0 #1cc3e6;
+}
+
+:root[data-theme-id='tactical-terminal'] :is(.segmented-switch.has-seg-indicator, .performance-window-switch.has-seg-indicator, .plugin-tabs.has-seg-indicator)::before {
+  background: #111318;
   box-shadow: inset 0 -2px 0 #1cc3e6;
 }
 
@@ -1401,8 +1405,7 @@
   .account-card,
   .plugin-card,
   .account-empty,
-  .plugin-empty,
-  .opk-management
+  .plugin-empty
 ) {
   border-color: #00000030;
   background-color: #ececea;
