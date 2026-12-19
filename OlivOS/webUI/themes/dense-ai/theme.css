@@ -223,7 +223,6 @@ background: linear-gradient(100deg, rgba(34,211,238,.09), rgba(139,92,246,.09));
 :root[data-theme-id='dense-ai'] .plugin-card,
 :root[data-theme-id='dense-ai'] .account-empty,
 :root[data-theme-id='dense-ai'] .plugin-empty,
-:root[data-theme-id='dense-ai'] .opk-management,
 :root[data-theme-id='dense-ai'] .plugin-options-popover,
 :root[data-theme-id='dense-ai'] .floating-dirty-bar,
 :root[data-theme-id='dense-ai'] .floating-top-btn {
@@ -265,8 +264,7 @@ background: rgba(2,4,12,.58);
   .account-card,
   .plugin-card,
   .account-empty,
-  .plugin-empty,
-  .opk-management
+  .plugin-empty
 ) {
   border-color: var(--line);
   background-color: rgba(13,16,32,.58);

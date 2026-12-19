@@ -4648,10 +4648,12 @@ body.account-dragging-active {
 }
 .opk-callout,
 .opk-management {
-  margin: 12px 0;
-  padding: 14px 16px;
-  border: 1px var(--border-style) var(--line);
-  border-radius: var(--control-radius);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
   overflow-wrap: anywhere;
 }
 .opk-callout {

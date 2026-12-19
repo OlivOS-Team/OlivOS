@@ -954,6 +954,8 @@ def test_upload_plugin_lives_in_manage_tab_with_mobile_layout_contracts():
     loaded_pane = html.split('id="plugin-pane-loaded"', 1)[1].split('id="plugin-pane-files"', 1)[0]
     files_pane = html.split('id="plugin-pane-files"', 1)[1].split('id="plugin-pane-market"', 1)[0]
     toolbar_actions = files_pane.split('class="opk-toolbar-actions"', 1)[1].split('</div>', 1)[0]
+    assert 'id="plugin-files" class="opk-management"' in html
+    assert 'id="plugin-files" class="panel opk-management"' not in html
     assert 'id="upload-plugin"' not in loaded_pane
     assert 'id="plugin-files-delete-selected"' in toolbar_actions
     assert 'id="plugin-files-review"' in toolbar_actions
@@ -969,6 +971,13 @@ def test_upload_plugin_lives_in_manage_tab_with_mobile_layout_contracts():
     assert expected_buttons in app_js
     assert "for (const id of ['reload-plugins', 'dashboard-reload-plugins', 'plugin-files-reload'])" in app_js
     css = _strip_css_comments(STYLE_CSS.read_text(encoding='utf-8'))
+    mgmt = re.search(r'\.opk-management\s*\{([^}]*)\}', css)
+    assert mgmt is not None
+    assert 'border: 0' in mgmt.group(1)
+    assert 'padding: 0' in mgmt.group(1)
+    assert 'background: transparent' in mgmt.group(1)
+    for theme_css in (REPO_ROOT / 'OlivOS/webUI/themes').glob('*/theme.css'):
+        assert '.opk-management' not in theme_css.read_text(encoding='utf-8'), theme_css
     assert '#plugins.is-file-dragover' in css
     actions = re.search(r'\.opk-toolbar-actions\s*\{([^}]*)\}', css)
     assert actions is not None

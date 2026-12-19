@@ -720,8 +720,7 @@
   .account-card,
   .plugin-card,
   .account-empty,
-  .plugin-empty,
-  .opk-management
+  .plugin-empty
 ) {
   border-color: #2f3133;
   background-color: #1a1b1c;

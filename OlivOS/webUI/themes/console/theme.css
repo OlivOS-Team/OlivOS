@@ -24,8 +24,7 @@
   .opk-file-card,
   .metric-card,
   .account-empty,
-  .plugin-empty,
-  .opk-management
+  .plugin-empty
 ) {
   border-color: var(--line);
   background-color: var(--panel);

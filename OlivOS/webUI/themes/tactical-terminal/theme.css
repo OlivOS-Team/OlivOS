@@ -25,7 +25,6 @@
   .plugin-empty,
   .plugin-options-popover,
   .opk-callout,
-  .opk-management,
   .floating-dirty-bar,
   .floating-top-btn,
   details:not(.process-detail-group),
@@ -1401,8 +1400,7 @@
   .account-card,
   .plugin-card,
   .account-empty,
-  .plugin-empty,
-  .opk-management
+  .plugin-empty
 ) {
   border-color: #00000030;
   background-color: #ececea;

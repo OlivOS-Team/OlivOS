@@ -65,8 +65,7 @@ min-width: 0;
 :root[data-theme-id='olivos-neo-brutalism'] .opk-file-card,
 :root[data-theme-id='olivos-neo-brutalism'] .metric-card,
 :root[data-theme-id='olivos-neo-brutalism'] .account-empty,
-:root[data-theme-id='olivos-neo-brutalism'] .plugin-empty,
-:root[data-theme-id='olivos-neo-brutalism'] .opk-management {
+:root[data-theme-id='olivos-neo-brutalism'] .plugin-empty {
   border-color: var(--text);
   box-shadow: var(--shadow-small), inset 0 0 0 1px var(--text);
 }
