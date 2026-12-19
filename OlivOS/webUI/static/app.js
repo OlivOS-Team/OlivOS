@@ -14665,7 +14665,7 @@ window.addEventListener('message', async (ev) => {
 // 同一个操作在插件页和仪表盘各有一个按钮，禁用状态必须同步。
 function actionButtons(kind) {
   if (kind === 'restart') return ['dashboard-restart'];
-  return ['reload-plugins', 'dashboard-reload-plugins', 'reload-plugin-files'];
+  return ['reload-plugins', 'dashboard-reload-plugins', 'reload-plugin-files', 'plugin-files-reload'];
 }
 const busyInstancePhases = ['pending', 'preparing', 'cancelling', 'saving', 'stopping'];
 function syncRestartButton() {
@@ -16164,7 +16164,7 @@ document.addEventListener('visibilitychange', () => {
     refreshStatus().then(() => ensureSession()).catch(notifyError);
   }
 });
-for (const id of ['reload-plugins', 'dashboard-reload-plugins']) {
+for (const id of ['reload-plugins', 'dashboard-reload-plugins', 'plugin-files-reload']) {
   bind(id, async () => {
     if (confirm(t('reload_all_plugins'))) {
       await runAction('reload', '/api/plugins/reload', t('reloading_plugins'));

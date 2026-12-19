@@ -953,10 +953,24 @@ def test_upload_plugin_lives_in_manage_tab_with_mobile_layout_contracts():
     html = (WEBUI_STATIC / 'index.html').read_text(encoding='utf-8')
     loaded_pane = html.split('id="plugin-pane-loaded"', 1)[1].split('id="plugin-pane-files"', 1)[0]
     files_pane = html.split('id="plugin-pane-files"', 1)[1].split('id="plugin-pane-market"', 1)[0]
+    head = files_pane.split('class="opk-management-head"', 1)[1].split('class="toolbar opk-toolbar"', 1)[0]
     assert 'id="upload-plugin"' not in loaded_pane
-    assert 'id="upload-plugin"' in files_pane
+    assert 'id="upload-plugin"' in head
+    assert 'id="plugin-files-reload"' in head
+    app_js = (WEBUI_STATIC / 'app.js').read_text(encoding='utf-8')
+    expected_buttons = (
+        "return ['reload-plugins', 'dashboard-reload-plugins', "
+        "'reload-plugin-files', 'plugin-files-reload'];"
+    )
+    assert expected_buttons in app_js
+    assert "for (const id of ['reload-plugins', 'dashboard-reload-plugins', 'plugin-files-reload'])" in app_js
     css = _strip_css_comments(STYLE_CSS.read_text(encoding='utf-8'))
     assert '#plugins.is-file-dragover' in css
+    actions = re.search(r'\.opk-management-actions\s*\{([^}]*)\}', css)
+    assert actions is not None
+    assert 'margin-inline-start: auto' in actions.group(1)
     mobile_block = css.split('@media (max-width: 800px), (orientation: portrait)', 1)[1]
     assert '.plugin-toolbar > #reload-plugins' in mobile_block
-    assert '.opk-toolbar-actions > #plugin-files-review' in mobile_block
+    assert '.opk-management-actions' in mobile_block
+    assert 'repeat(2, minmax(0, 1fr))' in mobile_block
+    assert '.opk-toolbar-actions > #plugin-files-review' not in mobile_block
