@@ -283,7 +283,7 @@
                 </div>
                 <button id="update-stop" type="button" aria-describedby="update-message" data-i18n="stop_update" hidden disabled>停止更新</button>
               </div>
-              <button id="dashboard-reload-plugins" data-i18n="reload_plugins">重载插件</button>
+              <button id="dashboard-reload-plugins" data-reload-button data-reload-label="reload_plugins" data-i18n="reload_plugins">重载插件</button>
               <a
                 id="community-forum"
                 class="button-link"
@@ -983,7 +983,7 @@
           </div>
           <div id="plugin-pane-loaded" class="plugin-pane" role="tabpanel" aria-labelledby="plugin-tab-loaded">
             <div class="toolbar plugin-toolbar">
-              <button id="reload-plugins" class="primary" type="button" data-i18n="reload_plugins">重载插件</button>
+              <button id="reload-plugins" class="primary" type="button" data-reload-button data-reload-label="reload_plugins" data-i18n="reload_plugins">重载插件</button>
               <button id="configure-plugins-by-account" type="button" data-i18n="configure_plugin_switches_by_account">按账号配置插件开关</button>
               <input id="plugin-search" type="search" aria-label="搜索插件" data-i18n-aria-label="search_plugins"
                      placeholder="搜索插件名、作者或命名空间…" data-i18n-placeholder="search_plugin_name_author_or_namespace" />
@@ -1023,7 +1023,7 @@
           <div id="plugin-pane-files" class="plugin-pane" role="tabpanel" aria-labelledby="manage-plugin-files" hidden>
             <div id="plugin-files-pending" class="opk-callout opk-pending reload-callout" hidden>
               <strong role="status" data-i18n="plugin_files_changed_reload_plugins_to_apply">插件文件已变更，点击重载插件以生效</strong>
-              <button id="reload-plugin-files" class="primary" type="button" data-i18n="reload_plugins_now">立即重载插件</button>
+              <button id="reload-plugin-files" class="primary" type="button" data-reload-button data-reload-label="reload_plugins_now" data-i18n="reload_plugins_now">立即重载插件</button>
             </div>
             <section id="plugin-file-duplicates" class="opk-callout" aria-labelledby="opk-duplicates-title" hidden>
               <h2 id="opk-duplicates-title" data-i18n="duplicate_plugins_detected">检测到重复插件</h2>
@@ -1053,7 +1053,7 @@
                   <button id="plugin-files-delete-selected" type="button" disabled data-i18n="delete_selected_opk">删除所选 OPK</button>
                   <button id="plugin-files-review" type="button" class="primary" data-i18n="review_pending_changes_0">查看待执行变更 (0)</button>
                   <button id="upload-plugin" type="button" data-i18n="upload_plugin_opk">上传插件 (.opk)</button>
-                  <button id="plugin-files-reload" type="button" class="primary" data-i18n="reload_plugins">重载插件</button>
+                  <button id="plugin-files-reload" type="button" class="primary" data-reload-button data-reload-label="reload_plugins" data-i18n="reload_plugins">重载插件</button>
                 </div>
               </div>
               <p id="plugin-files-status" class="hint" role="status"></p>

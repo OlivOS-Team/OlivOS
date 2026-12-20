@@ -7406,6 +7406,11 @@ function renderOpkUpload(item, draft, index) {
   card.append(controlsRow);
 
   if (!errors.length && directories.length > 1) {
+    // 默认选覆盖已有同名 OPK 的目录；都不覆盖时取第一项。
+    const destPathFor = (dir) => (dir ? `${dir}/${summary.namespace}.opk` : `${summary.namespace}.opk`);
+    const overwritingDir = directories.find((dir) => existing.some((opk) =>
+      opk.parent_dir === dir && opk.path.toLowerCase() === destPathFor(dir).toLowerCase()));
+    if (!directories.includes(item.keep)) item.keep = overwritingDir ?? directories[0];
     const choices = element('fieldset', null, { class: 'opk-batch-placements' });
     choices.disabled = draft.busy;
     choices.append(element('legend', 'this_plugin_is_already_installed_choose_the'));
@@ -7413,7 +7418,7 @@ function renderOpkUpload(item, draft, index) {
       const choice = element('label', null, { class: 'check' });
       const radio = element('input', null, { type: 'radio', name: `opk-keep-${index}`, value: dir });
       radio.checked = item.keep === dir;
-      const destPath = dir ? `${dir}/${summary.namespace}.opk` : `${summary.namespace}.opk`;
+      const destPath = destPathFor(dir);
       const overwrites = existing.filter((opk) => opk.parent_dir === dir &&
         opk.path.toLowerCase() === destPath.toLowerCase()).map((opk) => opk.path);
       const deletes = existing.filter((opk) => !overwrites.includes(opk.path)).map((opk) => opk.path);
@@ -10826,7 +10831,13 @@ function renderMarketAlertBanner() {
     const row = element('div', null, { class: 'market-alert-row' });
     row.append(
       element('strong', 'plugin_files_changed_reload_plugins_to_apply'),
-      button('reload_plugins_now', () => runAction('reload', '/api/plugins/reload', t('reloading_plugins')), 'primary'),
+      (() => {
+        const reloadButton = button('reload_plugins_now', () => runAction('reload', '/api/plugins/reload', t('reloading_plugins')), 'primary');
+        reloadButton.id = 'market-reload-plugins';
+        reloadButton.dataset.reloadButton = '';
+        reloadButton.dataset.reloadLabel = 'reload_plugins_now';
+        return reloadButton;
+      })(),
     );
     banner.append(row);
   }
@@ -10844,6 +10855,7 @@ function renderMarketAlertBanner() {
   }
   if (messages.length) banner.append(opkMessages(messages));
   banner.hidden = !banner.childElementCount;
+  syncReloadButtons();
 }
 
 function renderMarketTasksPanel() {
@@ -13376,7 +13388,7 @@ function beginPendingPluginReload(page = state.page) {
     authGeneration: state.authGeneration,
   };
   state.actions.reload = pending;
-  for (const id of actionButtons('reload')) $(id).disabled = true;
+  syncReloadButtons();
   pending.timer = setTimeout(() => {
     if (state.actions.reload !== pending) return;
     clearAction('reload');
@@ -14686,7 +14698,16 @@ window.addEventListener('message', async (ev) => {
 // 同一个操作在插件页和仪表盘各有一个按钮，禁用状态必须同步。
 function actionButtons(kind) {
   if (kind === 'restart') return ['dashboard-restart'];
-  return ['reload-plugins', 'dashboard-reload-plugins', 'reload-plugin-files', 'plugin-files-reload'];
+  return ['reload-plugins', 'dashboard-reload-plugins', 'reload-plugin-files', 'plugin-files-reload', 'market-reload-plugins'];
+}
+// 所有页面的重载插件按钮共用同一状态：重载中转灰并显示「正在重载」。
+function syncReloadButtons() {
+  const busy = Boolean(state.actions.reload);
+  for (const node of document.querySelectorAll('[data-reload-button]')) {
+    node.disabled = busy;
+    node.textContent = t(busy ? 'reloading_plugins' : (node.dataset.reloadLabel || 'reload_plugins'));
+    node.setAttribute('aria-busy', String(busy));
+  }
 }
 const busyInstancePhases = ['pending', 'preparing', 'cancelling', 'saving', 'stopping'];
 function syncRestartButton() {
@@ -14706,7 +14727,8 @@ function clearAction(kind) {
     syncRestartButton();
     return;
   }
-  for (const id of actionButtons(kind)) $(id).disabled = false;
+  if (kind === 'reload') syncReloadButtons();
+  else for (const id of actionButtons(kind)) $(id).disabled = false;
   if (kind === 'restart') syncRestartButton();
 }
 function showActionResult(kind, message, { page = state.page, rejected = false } = {}) {
@@ -14745,7 +14767,8 @@ async function runAction(kind, path, progress) {
   const pending = { startedAt: null, result: null, timer: null, page: state.page,
     instanceId: state.instance?.instance_id, cancelled: false, authExpired: false, authGeneration: state.authGeneration };
   state.actions[kind] = pending;
-  for (const id of actionButtons(kind)) $(id).disabled = true;
+  if (kind === 'reload') syncReloadButtons();
+  else for (const id of actionButtons(kind)) $(id).disabled = true;
   notify(progress);
   // 重启保存预算由实例配置决定，不能被固定的前端超时截断。
   if (kind !== 'restart') {
@@ -15534,6 +15557,7 @@ function redrawLocalizedUi() {
   }
   if (state.performanceProcesses) renderProcessTree(state.performanceProcesses);
   if (state.uptimeClock) updateUptime(performance.now());
+  syncReloadButtons();
   if (state.token && !$('shell').hidden) refreshStatus().catch(notifyError);
 }
 window.addEventListener('olivos:language-changed', redrawLocalizedUi);
