@@ -1007,7 +1007,7 @@ def test_upload_plugin_lives_in_manage_tab_with_mobile_layout_contracts():
     app_js = (WEBUI_STATIC / 'app.js').read_text(encoding='utf-8')
     expected_buttons = (
         "return ['reload-plugins', 'dashboard-reload-plugins', "
-        "'reload-plugin-files', 'plugin-files-reload'];"
+        "'reload-plugin-files', 'plugin-files-reload', 'market-reload-plugins'];"
     )
     assert expected_buttons in app_js
     assert "for (const id of ['reload-plugins', 'dashboard-reload-plugins', 'plugin-files-reload'])" in app_js

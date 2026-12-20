@@ -14108,3 +14108,110 @@ def test_theme_components_cover_market_opk_metric_dialog_and_metro_states(browse
             document.getElementById('theme-matrix-probes')?.remove();
             document.getElementById('probe-plugin-active')?.remove();
         """)
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize('existing_name, expected', [('Foo.opk', 'sub'), ('Foo-old.opk', '')])
+def test_opk_batch_keep_dir_defaults_to_overwrite_else_first(browser, existing_name, expected):
+    driver = browser.driver
+    browser.open_sidebar()
+    browser.click('[data-page="plugins"]')
+    browser.wait.until(lambda _: driver.execute_script("return state.page === 'plugins'"))
+    browser.wait.until(lambda _: driver.execute_script("return !!state.opk.inventory"))
+    try:
+        driver.execute_script("""
+            const existingName = arguments[0];
+            state.opk.uploads.clear();
+            state.opk.inventory = {
+              folders: [{ path: '' }, { path: 'sub' }],
+              opks: [{
+                namespace: 'Foo', parent_dir: 'sub', path: 'sub/' + existingName,
+                filename: existingName, version: '0.9', svn: 1, name: 'Foo',
+              }],
+            };
+            state.opk.uploads.set('up-demo', {
+              target: '',
+              summary: {
+                upload_id: 'up-demo', filename: 'Foo.opk', name: 'Foo', namespace: 'Foo',
+                version: '1.0', svn: 1, source: 'local', target_dir: '',
+                warnings: [], validation_errors: [], binary_warnings: [], existing_opks: [],
+              },
+            });
+            renderOpkBatch();
+        """, existing_name)
+        result = driver.execute_script("""
+            const radios = [...document.querySelectorAll(
+              '#plugin-batch-dialog .opk-batch-placements input[type="radio"]')];
+            return {
+              values: radios.map((radio) => radio.value),
+              checked: radios.filter((radio) => radio.checked).map((radio) => radio.value),
+            };
+        """)
+        assert result['values'] == ['', 'sub'], result
+        assert result['checked'] == [expected], result
+        assert driver.execute_script("return state.opk.uploads.get('up-demo').keep === arguments[0]",
+                                     expected)
+    finally:
+        driver.execute_script("""
+            state.opk.uploads.clear();
+            state.opk.inventory = null;
+            if (typeof renderOpkBatch === 'function') renderOpkBatch();
+        """)
+
+
+@pytest.mark.browser
+def test_reload_buttons_show_reloading_on_every_page(browser):
+    driver = browser.driver
+    browser.open_sidebar()
+    browser.click('[data-page="plugins"]')
+    browser.wait.until(lambda _: driver.execute_script("return state.page === 'plugins'"))
+    browser.wait.until(lambda _: driver.execute_script("return !!state.opk.inventory"))
+    ids = ['reload-plugins', 'dashboard-reload-plugins', 'reload-plugin-files', 'plugin-files-reload']
+
+    def snapshot():
+        return driver.execute_script("""
+            return arguments[0].map((id) => {
+              const node = document.getElementById(id);
+              return { id, disabled: node.disabled, text: node.textContent, busy: node.getAttribute('aria-busy') };
+            });
+        """, ids)
+
+    before = snapshot()
+    assert [node['text'] for node in before] == ['重载插件', '重载插件', '立即重载插件', '重载插件']
+    assert all(not node['disabled'] and node['busy'] == 'false' for node in before), before
+    try:
+        driver.execute_script("""
+            window.__origApi = window.api;
+            window.api = () => new Promise(() => {});
+            state.opk.inventory = { reload_required: true };
+            document.getElementById('plugin-files-pending').hidden = false;
+            renderMarketAlertBanner();
+        """)
+        assert driver.execute_script("return !!document.getElementById('market-reload-plugins')")
+        driver.execute_script("applyPluginTabUi('files')")
+        # 走真实按钮触发的 runAction 路径（api 挂起，不会完成）。
+        browser.click('#reload-plugin-files')
+        browser.wait.until(lambda _: driver.execute_script("return Boolean(state.actions.reload)"))
+        busy = snapshot()
+        assert all(node['disabled'] and node['text'] == '正在重载插件…' and node['busy'] == 'true'
+                   for node in busy), busy
+        assert driver.execute_script("""
+            const node = document.getElementById('market-reload-plugins');
+            return node.disabled && node.textContent === '正在重载插件…' && node.getAttribute('aria-busy') === 'true';
+        """)
+        browser.click('[data-page="dashboard"]')
+        browser.wait.until(lambda _: driver.execute_script("return state.page === 'dashboard'"))
+        assert driver.execute_script("""
+            const node = document.getElementById('dashboard-reload-plugins');
+            return node.disabled && node.textContent === '正在重载插件…' && node.getAttribute('aria-busy') === 'true';
+        """)
+    finally:
+        driver.execute_script("""
+            clearAction('reload');
+            window.api = window.__origApi;
+            state.opk.inventory = null;
+            if (typeof renderMarketAlertBanner === 'function') renderMarketAlertBanner();
+        """)
+    after = snapshot()
+    assert [node['text'] for node in after] == ['重载插件', '重载插件', '立即重载插件', '重载插件']
+    assert all(not node['disabled'] and node['busy'] == 'false' for node in after), after
