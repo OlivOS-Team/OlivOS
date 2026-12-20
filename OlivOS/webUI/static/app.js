@@ -319,11 +319,19 @@ function syncSegmentedIndicator(group, { immediate = false } = {}) {
     return;
   }
   const hadIndicator = group.classList.contains('has-seg-indicator');
+  const targetX = active.offsetLeft;
+  const targetSx = active.offsetWidth / 100;
+  // ResizeObserver 常在切标签/切页面后的下一帧触发并带上 immediate；指标若已指向
+  // 新激活项就跳过，否则快照会打断正在进行的滑动过渡，表现为点击后瞬移。
+  const prevX = Number.parseFloat(group.style.getPropertyValue('--seg-x'));
+  const prevSx = Number.parseFloat(group.style.getPropertyValue('--seg-sx'));
+  if (hadIndicator && group.style.getPropertyValue('--seg-opacity') === '1' &&
+      Math.abs(prevX - targetX) < 0.5 && Math.abs(prevSx - targetSx) < 0.005) return;
   const snap = immediate || !hadIndicator || motionMs(220) === 0;
   if (snap) group.classList.add('seg-no-anim');
   group.classList.add('has-seg-indicator');
-  group.style.setProperty('--seg-x', `${active.offsetLeft}px`);
-  group.style.setProperty('--seg-sx', `${active.offsetWidth / 100}`);
+  group.style.setProperty('--seg-x', `${targetX}px`);
+  group.style.setProperty('--seg-sx', `${targetSx}`);
   group.style.setProperty('--seg-opacity', '1');
   if (snap) {
     void group.offsetWidth;

@@ -14215,3 +14215,38 @@ def test_reload_buttons_show_reloading_on_every_page(browser):
     after = snapshot()
     assert [node['text'] for node in after] == ['重载插件', '重载插件', '立即重载插件', '重载插件']
     assert all(not node['disabled'] and node['busy'] == 'false' for node in after), after
+
+@pytest.mark.browser
+def test_plugin_tab_indicator_slides_instead_of_snapping(browser):
+    driver = browser.driver
+    driver.execute_cdp_cmd('Emulation.setEmulatedMedia', {
+        'features': [{'name': 'prefers-reduced-motion', 'value': 'no-preference'}]})
+    browser.open_sidebar()
+    browser.click('[data-page="plugins"]')
+    browser.wait.until(lambda _: driver.execute_script("return state.page === 'plugins'"))
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.querySelector('.plugin-tabs').classList.contains('has-seg-indicator')"))
+    time.sleep(0.35)
+
+    def indicator():
+        return driver.execute_script("""
+            const group = document.querySelector('.plugin-tabs');
+            const matrix = new DOMMatrixReadOnly(getComputedStyle(group, '::before').transform);
+            return { x: matrix.m41, styleX: parseFloat(group.style.getPropertyValue('--seg-x')) };
+        """)
+
+    for tab_id in ('manage-plugin-files', 'plugin-tab-market', 'plugin-tab-loaded', 'plugin-tab-market'):
+        start = indicator()['x']
+        browser.click('#' + tab_id)
+        time.sleep(0.02)
+        mid = indicator()['x']
+        time.sleep(0.5)
+        end = indicator()
+        target = driver.execute_script(
+            "return document.querySelector('.plugin-tabs button.active').offsetLeft")
+        assert abs(end['styleX'] - target) < 1 and abs(end['x'] - target) < 1, (tab_id, end, target)
+        if abs(target - start) > 4:
+            travelled = abs(mid - start)
+            total = abs(target - start)
+            # 点击后 20ms 还在路上；如果直接到位，就是被 immediate 快照打断的瞬移。
+            assert 0 < travelled < total * 0.95, (tab_id, start, mid, target)
