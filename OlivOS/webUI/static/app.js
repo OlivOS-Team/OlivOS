@@ -319,11 +319,19 @@ function syncSegmentedIndicator(group, { immediate = false } = {}) {
     return;
   }
   const hadIndicator = group.classList.contains('has-seg-indicator');
+  const targetX = active.offsetLeft;
+  const targetSx = active.offsetWidth / 100;
+  // ResizeObserver 常在切标签/切页面后的下一帧触发并带上 immediate；指标若已指向
+  // 新激活项就跳过，否则快照会打断正在进行的滑动过渡，表现为点击后瞬移。
+  const prevX = Number.parseFloat(group.style.getPropertyValue('--seg-x'));
+  const prevSx = Number.parseFloat(group.style.getPropertyValue('--seg-sx'));
+  if (hadIndicator && group.style.getPropertyValue('--seg-opacity') === '1' &&
+      Math.abs(prevX - targetX) < 0.5 && Math.abs(prevSx - targetSx) < 0.005) return;
   const snap = immediate || !hadIndicator || motionMs(220) === 0;
   if (snap) group.classList.add('seg-no-anim');
   group.classList.add('has-seg-indicator');
-  group.style.setProperty('--seg-x', `${active.offsetLeft}px`);
-  group.style.setProperty('--seg-sx', `${active.offsetWidth / 100}`);
+  group.style.setProperty('--seg-x', `${targetX}px`);
+  group.style.setProperty('--seg-sx', `${targetSx}`);
   group.style.setProperty('--seg-opacity', '1');
   if (snap) {
     void group.offsetWidth;
@@ -5703,6 +5711,18 @@ function closeSplitMenu(restoreFocus = false, { immediate = false } = {}) {
   if (restoreFocus) toggle.focus();
 }
 
+function positionSplitMenu(split) {
+  const menu = split.querySelector('.account-split-menu');
+  if (!menu || menu.hidden) return;
+  // 用不含滚动条的可视宽度收口菜单宽度，与下面的夹取范围保持一致。
+  const visibleWidth = document.documentElement.clientWidth;
+  menu.style.maxWidth = `${Math.max(0, visibleWidth - 16)}px`;
+  const anchor = split.getBoundingClientRect();
+  const viewportRight = visibleWidth - 8;
+  const rightAligned = anchor.width - menu.offsetWidth;
+  menu.style.left = `${Math.max(8 - anchor.left, Math.min(rightAligned, viewportRight - anchor.left - menu.offsetWidth))}px`;
+}
+
 function openSplitMenu(split, edge = null) {
   const toggle = split.querySelector('.account-split-toggle');
   if (toggle.disabled) return;
@@ -5713,17 +5733,15 @@ function openSplitMenu(split, edge = null) {
   cancelMotion(menu);
   menu.classList.remove('is-closing');
   menu.hidden = false;
-  // 用不含滚动条的可视宽度收口菜单宽度，与下面的夹取范围保持一致。
-  const visibleWidth = document.documentElement.clientWidth;
-  menu.style.maxWidth = `${Math.max(0, visibleWidth - 16)}px`;
-  const anchor = split.getBoundingClientRect();
-  const viewportRight = visibleWidth - 8;
-  const rightAligned = anchor.width - menu.offsetWidth;
-  menu.style.left = `${Math.max(8 - anchor.left, Math.min(rightAligned, viewportRight - anchor.left - menu.offsetWidth))}px`;
+  positionSplitMenu(split);
   toggle.setAttribute('aria-expanded', 'true');
   const checked = edge === null && menu.querySelector('[aria-checked="true"]');
   (checked || (edge === 'last' ? menu.lastElementChild : menu.firstElementChild)).focus();
 }
+// 菜单开着时视口尺寸变化（转屏/分屏拖拽）重算宽度上限与位置，避免沿用旧上限。
+window.addEventListener('resize', () => {
+  if (activeSplitMenu) positionSplitMenu(activeSplitMenu);
+});
 
 function editAccount(index) {
   closeSplitMenu();
@@ -7410,9 +7428,11 @@ function renderOpkUpload(item, draft, index) {
 
   if (!errors.length && directories.length > 1) {
     // 默认选覆盖已有同名 OPK 的目录；都不覆盖时取第一项。
+    // 与后端 str.casefold() 对齐（ß/SS 等），否则 Unicode 同名时会选错目录。
+    const fold = (value) => String(value).toUpperCase().toLowerCase();
     const destPathFor = (dir) => (dir ? `${dir}/${summary.namespace}.opk` : `${summary.namespace}.opk`);
     const overwritingDir = directories.find((dir) => existing.some((opk) =>
-      opk.parent_dir === dir && opk.path.toLowerCase() === destPathFor(dir).toLowerCase()));
+      opk.parent_dir === dir && fold(opk.path) === fold(destPathFor(dir))));
     if (!directories.includes(item.keep)) item.keep = overwritingDir ?? directories[0];
     const choices = element('fieldset', null, { class: 'opk-batch-placements' });
     choices.disabled = draft.busy;
@@ -7423,7 +7443,7 @@ function renderOpkUpload(item, draft, index) {
       radio.checked = item.keep === dir;
       const destPath = destPathFor(dir);
       const overwrites = existing.filter((opk) => opk.parent_dir === dir &&
-        opk.path.toLowerCase() === destPath.toLowerCase()).map((opk) => opk.path);
+        fold(opk.path) === fold(destPath)).map((opk) => opk.path);
       const deletes = existing.filter((opk) => !overwrites.includes(opk.path)).map((opk) => opk.path);
       const effect = [opkDir(dir), ...overwrites.map((path) => t('overwrite_2', { 0: path })),
         ...deletes.map((path) => t('delete_3', { 0: path }))];
