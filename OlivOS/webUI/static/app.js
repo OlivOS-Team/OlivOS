@@ -5713,9 +5713,10 @@ function openSplitMenu(split, edge = null) {
   cancelMotion(menu);
   menu.classList.remove('is-closing');
   menu.hidden = false;
-  const left = split.getBoundingClientRect().left;
-  const right = document.documentElement.clientWidth - 8;
-  menu.style.left = `${Math.max(8 - left, Math.min(0, right - left - menu.offsetWidth))}px`;
+  const anchor = split.getBoundingClientRect();
+  const viewportRight = document.documentElement.clientWidth - 8;
+  const rightAligned = anchor.width - menu.offsetWidth;
+  menu.style.left = `${Math.max(8 - anchor.left, Math.min(rightAligned, viewportRight - anchor.left - menu.offsetWidth))}px`;
   toggle.setAttribute('aria-expanded', 'true');
   const checked = edge === null && menu.querySelector('[aria-checked="true"]');
   (checked || (edge === 'last' ? menu.lastElementChild : menu.firstElementChild)).focus();
