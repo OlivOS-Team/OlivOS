@@ -400,7 +400,8 @@
   background: #1a1b1c;
 }
 
-:root[data-theme-id='prts'] :is(dialog, .select-menu, .account-split-menu, .terminal-options-panel, .plugin-options-popover, .floating-dirty-bar, .floating-top-btn) {
+:root[data-theme-id='prts'] :is(dialog, .select-menu, .account-split-menu, .terminal-options-panel, .plugin-options-popover, .floating-dirty-bar, .floating-top-btn, .market-more-actions-menu) {
+  --menu-clip-bleed: 72px;
   border-color: #4a4c4f;
   border-radius: 0;
   background: #1a1b1c;

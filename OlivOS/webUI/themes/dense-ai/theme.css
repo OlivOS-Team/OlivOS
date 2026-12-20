@@ -444,7 +444,12 @@ background: rgba(2,4,12,.58);
 :root[data-theme-id='dense-ai'] :is(
   .plugin-options-popover,
   .floating-dirty-bar,
-  .floating-top-btn
+  .floating-top-btn,
+  .select-menu,
+  .account-split-menu,
+  .terminal-options-panel,
+  .chart-tooltip,
+  .market-more-actions-menu
 ) {
   border-color: var(--line);
   background-color: rgba(13,16,32,.78);

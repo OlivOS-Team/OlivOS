@@ -280,6 +280,11 @@ min-width: 0;
   .plugin-options-popover,
   .floating-dirty-bar,
   .floating-top-btn,
+  .select-menu,
+  .account-split-menu,
+  .terminal-options-panel,
+  .chart-tooltip,
+  .market-more-actions-menu,
   dialog
 ) {
   border-color: var(--text);
