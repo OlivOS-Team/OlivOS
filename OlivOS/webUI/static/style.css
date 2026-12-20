@@ -3954,15 +3954,16 @@ body.performance-nav-open .performance-nav-toggle svg {
 .account-split-menu {
   position: absolute;
   z-index: 10;
-  inset: calc(100% + 4px) auto auto 0;
+  inset: calc(100% + 4px) 0 auto auto;
   display: grid;
   width: max-content;
+  max-width: calc(100vw - 16px);
   padding: 4px;
   border: 1px var(--border-style) var(--control-border);
   border-radius: var(--control-radius);
   background-color: var(--popover); background-image: var(--panel-image, none);
   box-shadow: var(--menu-shadow);
-  transform-origin: top left;
+  transform-origin: top right;
   animation: select-menu-in calc(180ms * var(--motion-scale)) var(--motion-ease-out);
 }
 .account-split-menu.is-closing {
@@ -3971,6 +3972,8 @@ body.performance-nav-open .performance-nav-toggle svg {
 }
 .account-split-menu button {
   text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
   border: 0;
   box-shadow: none;
   background: transparent;

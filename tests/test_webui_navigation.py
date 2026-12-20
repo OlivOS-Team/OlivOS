@@ -7057,6 +7057,11 @@ def test_account_split_menu_and_qr_preset_visibility(browser, account_qr):
         const menu = document.getElementById('account-add-menu');
         return !menu.hidden && menu.getAnimations().every(animation => animation.playState === 'finished');
     '''))
+    assert browser.driver.execute_script('''
+        const menu = document.getElementById('account-add-menu').getBoundingClientRect();
+        const toggle = document.getElementById('add-account-menu-toggle').getBoundingClientRect();
+        return menu.left >= 0 && Math.abs(menu.right - toggle.right) <= 1;
+    ''')
     items = browser.find('#account-add-menu').find_elements(By.XPATH, './*')
     assert [item.text for item in items] == [
         '新增账号（通用）', 'QQ 官方扫码创建', '从剪贴板导入', '从 JSON 文件导入',
@@ -7083,6 +7088,23 @@ def test_account_split_menu_and_qr_preset_visibility(browser, account_qr):
 
 
 @pytest.mark.browser
+@pytest.mark.browser
+def test_split_menu_width_stays_inside_its_viewport(browser, account_qr):
+    set_viewport(browser, 320, 568, mobile_device=True)
+    browser.driver.execute_script("""
+        document.getElementById('account-add-general').textContent = '超长的新增账号方式文案'.repeat(8);
+    """)
+    browser.click('#add-account-menu-toggle')
+    browser.wait.until(lambda _: browser.driver.execute_script("""
+        const menu = document.getElementById('account-add-menu');
+        return !menu.hidden && menu.getAnimations().every(animation => animation.playState === 'finished');
+    """))
+    assert browser.driver.execute_script("""
+        const menu = document.getElementById('account-add-menu').getBoundingClientRect();
+        return menu.left >= 0 && menu.right <= innerWidth && menu.width <= innerWidth - 16;
+    """)
+
+
 def test_mobile_account_split_keeps_two_touch_targets_and_menu_in_view(browser, account_qr):
     set_viewport(browser, 320, 568)
     browser.click('#add-account-menu-toggle')
@@ -7666,6 +7688,11 @@ def test_account_selection_and_export_menu_follow_current_rows(account_transfer)
     browser.click(toggle)
     assert not browser.find(add_menu).is_displayed()
     wait_account_menu_open(browser, export_menu)
+    assert driver.execute_script('''
+        const menu = document.querySelector('#account-export-menu').getBoundingClientRect();
+        const toggle = document.querySelector('#export-accounts-menu-toggle').getBoundingClientRect();
+        return menu.left >= 0 && Math.abs(menu.right - toggle.right) <= 1;
+    ''')
     browser.click('#add-account-menu-toggle')
     assert not browser.find(export_menu).is_displayed()
     wait_account_menu_open(browser, add_menu)
@@ -9945,7 +9972,8 @@ def test_dashboard_update_channel_requires_install_confirmation(update_release, 
     assert beta.get_attribute('aria-checked') == 'false'
     assert browser.driver.execute_script('''
         const menu = document.querySelector('#update-channel-menu').getBoundingClientRect();
-        return menu.left >= 0 && menu.right <= innerWidth;
+        const toggle = document.querySelector('#update-channel-toggle').getBoundingClientRect();
+        return menu.left >= 0 && menu.right <= innerWidth && Math.abs(menu.right - toggle.right) <= 1;
     ''')
     stable.send_keys(Keys.ARROW_DOWN)
     assert browser.driver.switch_to.active_element == beta.raw()
