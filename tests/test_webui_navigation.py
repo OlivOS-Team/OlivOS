@@ -14117,6 +14117,7 @@ def test_opk_batch_keep_dir_defaults_to_overwrite_else_first(browser, existing_n
     browser.open_sidebar()
     browser.click('[data-page="plugins"]')
     browser.wait.until(lambda _: driver.execute_script("return state.page === 'plugins'"))
+    browser.wait.until(lambda _: driver.execute_script("return !!state.opk.inventory"))
     try:
         driver.execute_script("""
             const existingName = arguments[0];
@@ -14164,6 +14165,7 @@ def test_reload_buttons_show_reloading_on_every_page(browser):
     browser.open_sidebar()
     browser.click('[data-page="plugins"]')
     browser.wait.until(lambda _: driver.execute_script("return state.page === 'plugins'"))
+    browser.wait.until(lambda _: driver.execute_script("return !!state.opk.inventory"))
     ids = ['reload-plugins', 'dashboard-reload-plugins', 'reload-plugin-files', 'plugin-files-reload']
 
     def snapshot():
@@ -14178,9 +14180,18 @@ def test_reload_buttons_show_reloading_on_every_page(browser):
     assert [node['text'] for node in before] == ['重载插件', '重载插件', '立即重载插件', '重载插件']
     assert all(not node['disabled'] and node['busy'] == 'false' for node in before), before
     try:
-        driver.execute_script("state.opk.inventory = { reload_required: true }; renderMarketAlertBanner();")
+        driver.execute_script("""
+            window.__origApi = window.api;
+            window.api = () => new Promise(() => {});
+            state.opk.inventory = { reload_required: true };
+            document.getElementById('plugin-files-pending').hidden = false;
+            renderMarketAlertBanner();
+        """)
         assert driver.execute_script("return !!document.getElementById('market-reload-plugins')")
-        driver.execute_script("beginPendingPluginReload();")
+        driver.execute_script("applyPluginTabUi('files')")
+        # 走真实按钮触发的 runAction 路径（api 挂起，不会完成）。
+        browser.click('#reload-plugin-files')
+        browser.wait.until(lambda _: driver.execute_script("return Boolean(state.actions.reload)"))
         busy = snapshot()
         assert all(node['disabled'] and node['text'] == '正在重载插件…' and node['busy'] == 'true'
                    for node in busy), busy
@@ -14197,6 +14208,7 @@ def test_reload_buttons_show_reloading_on_every_page(browser):
     finally:
         driver.execute_script("""
             clearAction('reload');
+            window.api = window.__origApi;
             state.opk.inventory = null;
             if (typeof renderMarketAlertBanner === 'function') renderMarketAlertBanner();
         """)

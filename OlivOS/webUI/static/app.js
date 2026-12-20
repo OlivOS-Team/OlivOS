@@ -5713,8 +5713,11 @@ function openSplitMenu(split, edge = null) {
   cancelMotion(menu);
   menu.classList.remove('is-closing');
   menu.hidden = false;
+  // 用不含滚动条的可视宽度收口菜单宽度，与下面的夹取范围保持一致。
+  const visibleWidth = document.documentElement.clientWidth;
+  menu.style.maxWidth = `${Math.max(0, visibleWidth - 16)}px`;
   const anchor = split.getBoundingClientRect();
-  const viewportRight = document.documentElement.clientWidth - 8;
+  const viewportRight = visibleWidth - 8;
   const rightAligned = anchor.width - menu.offsetWidth;
   menu.style.left = `${Math.max(8 - anchor.left, Math.min(rightAligned, viewportRight - anchor.left - menu.offsetWidth))}px`;
   toggle.setAttribute('aria-expanded', 'true');
