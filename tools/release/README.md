@@ -4,7 +4,7 @@
 
 1. 读取仓库根目录的 `latest.json` / `beta.json`；
 2. 校验 manifest 与同一 tag 的 `OlivOS/core/info/infoAPI.py`；
-3. 从该 tag 的 GitHub Release 下载八个构建产物；
+3. 从该 tag 的 GitHub Release 下载 manifest 中列出的构建产物；
 4. 校验 zip 内容；
 5. 上传到 COS 的 `latest/` 或 `beta/` 前缀；
 6. 输出 manifest 与结果，供开发者手动上传到远端更新源。
@@ -27,7 +27,7 @@
 | `tag` | 必须严格等于 GitHub Release 的 tag |
 | `version` | 必须等于 `OlivOS/core/info/infoAPI.py` 的 `OlivOS_Version`，不带 `-beta.1` 后缀 |
 | `svn` | 必须等于同一文件的 `OlivOS_SVN` |
-| `platforms` | 八个平台/变体条目 |
+| `platforms` | 平台/变体条目（非空对象，键可随支持平台变化） |
 
 规则：
 
@@ -42,20 +42,25 @@
 ```json
 "windows-x64-gui": {
     "asset": "OlivOS-Win.zip",
-    "url": "https://olivos-update-1253866028.cos.ap-shanghai.myqcloud.com/latest/OlivOS-Win.zip",
+    "url": "https://gh-proxy.com/https://github.com/OlivOS-Team/OlivOS/releases/download/1.0.8/OlivOS-Win.zip",
     "mirrors": [
+        "https://gh-proxy.org/https://github.com/OlivOS-Team/OlivOS/releases/download/1.0.8/OlivOS-Win.zip",
+        "https://ghproxy.net/https://github.com/OlivOS-Team/OlivOS/releases/download/1.0.8/OlivOS-Win.zip",
+        "https://githubproxy.cc/https://github.com/OlivOS-Team/OlivOS/releases/download/1.0.8/OlivOS-Win.zip",
+        "https://fastgit.cc/https://github.com/OlivOS-Team/OlivOS/releases/download/1.0.8/OlivOS-Win.zip",
+        "https://olivos-update-1253866028.cos.ap-shanghai.myqcloud.com/latest/OlivOS-Win.zip",
         "https://github.com/OlivOS-Team/OlivOS/releases/download/1.0.8/OlivOS-Win.zip"
     ]
 }
 ```
 
 - `asset`：GitHub Release 中的构建产物文件名；
-- `url`：COS 主下载地址；
-- `mirrors`：该平台自己的绝对备用地址数组，顺序即回退顺序；
-- 每个 `mirrors` 元素必须是绝对 https URL，basename 等于 `asset`；
-- 版本更新时同时更新 `mirrors` 里的版本号，不使用全局模板或 base。
+- `url`：主下载地址，使用 `gh-proxy.com` 代理的 GitHub Release 地址；
+- `mirrors`：该平台自己的绝对备用地址数组，顺序即回退顺序，依次为其它 GitHub 代理站、COS 地址、GitHub 原 Release 地址；
+- 每个 `mirrors` 元素必须是绝对 https URL，basename 等于 `asset`，客户端限制最多 8 条；
+- 版本更新时同时更新代理地址、COS 地址和 GitHub 原地址里的版本号，不使用全局模板或 base。
 
-平台/变体键：
+当前平台/变体键（可随版本调整）：
 
 | 键 | 资产 |
 | --- | --- |
@@ -111,7 +116,7 @@ python tools/release/sync_update_source.py \
 - 默认通过 GitHub API 读取 main 的 `<channel>.json`（`contents` + `ref=main`），不依赖 tag checkout；
 - 使用 manifest 中的 `tag` 下载该 release 的资产，不检查 `OlivOS_Version`、`OlivOS_SVN`、
   `tag.startswith(version)` 或 release 的 prerelease 状态；
-- 仍然校验 manifest 结构、channel、release 存在且不是 draft、资产齐全、zip 内容和 COS 地址；
+- 仍然校验 manifest 结构、channel、release 存在且不是 draft、资产齐全和 zip 内容；
 - `--manifest-url` 指定其他 manifest URL；`--manifest` 可指定本地文件；优先级为 URL > 本地 > 默认 main；
 - `--state` 记录成功同步的 tag，相同 tag 跳过上传；`--force` 强制重跑；`--dry-run` 不写 state；
 - `--tag` 在 follow 模式下被忽略，实际使用 manifest 中的 tag。
@@ -132,8 +137,8 @@ python tools/release/sync_update_source.py \
 - 正式前缀：`latest/`
 - 预发布前缀：`beta/`
 - GitHub Actions secrets：`COS_SECRET_ID`、`COS_SECRET_KEY`
-- 如果 COS 前面有自定义 CDN，设置 `OLIVOS_PUBLISH_PUBLIC_BASE`；脚本会校验 manifest `url`
-  等于该基地址 + `/<channel>/<asset>`；
+- 如果 COS 前面有自定义 CDN，可设置 `OLIVOS_PUBLISH_PUBLIC_BASE`；同步流程不再校验 manifest
+  地址中是否包含 COS；
 - 如果需要自定义/加速上传域名，设置 `OLIVOS_COS_DOMAIN`，脚本会传给 `CosConfig(Domain=...)`；
 - 建议最小权限子账号只允许 `latest/`、`beta/` 写入；分片上传还需要
   `CreateMultipartUpload`、`UploadPart`、`CompleteMultipartUpload`、`AbortMultipartUpload`、
@@ -155,19 +160,19 @@ runner，或给 COS 配置全球加速域名；单纯调大 job timeout 不能�
 
 ### 正式版本
 
-1. 更新 `latest.json`：`tag`、`version`、`svn`、八个平台的 `mirrors`；
-2. 确认八个 `asset`/`url`/`mirrors`；
+1. 更新 `latest.json`：`tag`、`version`、`svn`、各平台的 `url` 与 `mirrors`；
+2. 确认各平台 `asset`/`url`/`mirrors`；
 3. 提交并合并；
 4. 打正式 tag（非 prerelease）；
 5. publish draft release；
 6. `Sync Update Source` 默认显示 skipped（CI 上传已停用）；
-7. 等待服务器每日定时任务完成，确认其日志 `result=success`、COS `latest/` 八个对象更新；
+7. 等待服务器每日定时任务完成，确认其日志 `result=success`、COS `latest/` 对应对象更新；
 8. 上传 `latest.json` 到 `https://api.oliva.icu/olivosver/latest/` 的目录 index（无 `.json` 后缀）；
 9. 检查远端 URL 返回 JSON，`channel`/`tag`/`version`/`svn` 正确。
 
 ### 预发布版本
 
-1. 更新 `beta.json`：`version` 为基础版本，`tag` 为完整预发布 tag，`svn` 与仓库一致，`mirrors` 同步更新；
+1. 更新 `beta.json`：`version` 为基础版本，`tag` 为完整预发布 tag，`svn` 与仓库一致，`url` 与 `mirrors` 同步更新；
 2. 确认 `tag.startswith(version)`；
 3. 打 prerelease tag 并 publish；
 4. CI 默认显示 skipped；由服务器定时任务写 COS `beta/`；

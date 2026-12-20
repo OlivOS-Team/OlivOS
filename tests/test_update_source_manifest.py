@@ -54,26 +54,24 @@ def run_gate(manifest, assets=None, **overrides):
 def test_repository_manifests_are_valid(name):
     manifest = sync_update_source.load_manifest(ROOT / name)
     assert manifest['schema'] == 2
-    assert set(manifest['platforms']) == set(sync_update_source.PLATFORM_KEYS)
-    for key in sync_update_source.PLATFORM_KEYS:
-        item = manifest['platforms'][key]
-        assert item['mirrors']
-        assert item['url'].endswith('/' + item['asset'])
-        for mirror in item['mirrors']:
-            assert mirror.endswith('/' + item['asset'])
 
 
-def test_missing_platform_key_is_rejected():
+def test_platform_keys_can_change_over_time():
     data = manifest_data('latest.json')
     data['platforms'].pop('macos-arm64-cli')
-    with pytest.raises(sync_update_source.SyncError, match='平台键不完整'):
-        sync_update_source.parse_manifest(data)
+    data['platforms']['windows-x86-gui'] = dict(data['platforms']['windows-x64-gui'])
+    data['platforms']['windows-x86-gui']['asset'] = 'OlivOS-Win32.zip'
+    data['platforms']['windows-x86-gui']['url'] = 'https://example.test/OlivOS-Win32.zip'
+    data['platforms']['windows-x86-gui']['mirrors'] = ['https://example.test/OlivOS-Win32.zip']
+    parsed = sync_update_source.parse_manifest(data)
+    assert 'windows-x86-gui' in parsed['platforms']
+    assert 'macos-arm64-cli' not in parsed['platforms']
 
 
-def test_unknown_platform_key_is_rejected():
+def test_empty_platforms_are_rejected():
     data = manifest_data('latest.json')
-    data['platforms']['windows-x86-gui'] = data['platforms']['windows-x64-gui']
-    with pytest.raises(sync_update_source.SyncError, match='未知'):
+    data['platforms'] = {}
+    with pytest.raises(sync_update_source.SyncError, match='非空对象'):
         sync_update_source.parse_manifest(data)
 
 

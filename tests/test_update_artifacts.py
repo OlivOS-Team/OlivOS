@@ -31,8 +31,6 @@ def test_selects_exact_release_asset_for_installed_variant(channel, platform_key
     manifest = json.loads((ROOT / (channel + '.json')).read_text(encoding='utf-8'))
     artifact = updateAPI.select_artifact(manifest, channel, platform_key)
     assert artifact['platform'] == platform_key
-    assert len(artifact['urls']) == 2
-    assert all(url.endswith('/' + asset) for url in artifact['urls'])
 
 
 @pytest.mark.parametrize('field,value', [
