@@ -105,6 +105,8 @@
   --control-focus-ring: #00a0ea47;
   --control-shadow: var(--shadow-small);
   --menu-shadow: var(--shadow-dialog);
+  --menu-clip-bleed: 56px;
+  --menu-clip-edge: calc(-1 * var(--menu-clip-bleed));
   --popover: var(--panel);
   --danger-bg: #fdeeee;
   --danger-border: #f0b6bb;
@@ -1287,48 +1289,48 @@ nav h2 {
 @keyframes select-menu-in {
   from {
     opacity: 1;
-    clip-path: inset(0 0 100% 0 round var(--control-radius));
+    clip-path: inset(var(--menu-clip-edge) var(--menu-clip-edge) calc(100% + var(--menu-clip-bleed)) var(--menu-clip-edge) round var(--control-radius));
     transform: translateY(-6px);
   }
   to {
     opacity: 1;
-    clip-path: inset(0 0 0 0 round var(--control-radius));
+    clip-path: inset(var(--menu-clip-edge) round var(--control-radius));
     transform: translateY(0);
   }
 }
 @keyframes select-menu-in-up {
   from {
     opacity: 1;
-    clip-path: inset(100% 0 0 0 round var(--control-radius));
+    clip-path: inset(calc(100% + var(--menu-clip-bleed)) var(--menu-clip-edge) var(--menu-clip-edge) var(--menu-clip-edge) round var(--control-radius));
     transform: translateY(6px);
   }
   to {
     opacity: 1;
-    clip-path: inset(0 0 0 0 round var(--control-radius));
+    clip-path: inset(var(--menu-clip-edge) round var(--control-radius));
     transform: translateY(0);
   }
 }
 @keyframes select-menu-out {
   from {
     opacity: 1;
-    clip-path: inset(0 0 0 0 round var(--control-radius));
+    clip-path: inset(var(--menu-clip-edge) round var(--control-radius));
     transform: translateY(0);
   }
   to {
     opacity: 1;
-    clip-path: inset(0 0 100% 0 round var(--control-radius));
+    clip-path: inset(var(--menu-clip-edge) var(--menu-clip-edge) calc(100% + var(--menu-clip-bleed)) var(--menu-clip-edge) round var(--control-radius));
     transform: translateY(-6px);
   }
 }
 @keyframes select-menu-out-up {
   from {
     opacity: 1;
-    clip-path: inset(0 0 0 0 round var(--control-radius));
+    clip-path: inset(var(--menu-clip-edge) round var(--control-radius));
     transform: translateY(0);
   }
   to {
     opacity: 1;
-    clip-path: inset(100% 0 0 0 round var(--control-radius));
+    clip-path: inset(calc(100% + var(--menu-clip-bleed)) var(--menu-clip-edge) var(--menu-clip-edge) var(--menu-clip-edge) round var(--control-radius));
     transform: translateY(6px);
   }
 }
@@ -1375,24 +1377,24 @@ nav h2 {
 @keyframes ui-pop-up-in {
   from {
     opacity: 1;
-    clip-path: inset(100% 0 0 0 round var(--control-radius));
+    clip-path: inset(calc(100% + var(--menu-clip-bleed)) var(--menu-clip-edge) var(--menu-clip-edge) var(--menu-clip-edge) round var(--control-radius));
     transform: translateY(6px);
   }
   to {
     opacity: 1;
-    clip-path: inset(0 0 0 0 round var(--control-radius));
+    clip-path: inset(var(--menu-clip-edge) round var(--control-radius));
     transform: translateY(0);
   }
 }
 @keyframes ui-pop-up-out {
   from {
     opacity: 1;
-    clip-path: inset(0 0 0 0 round var(--control-radius));
+    clip-path: inset(var(--menu-clip-edge) round var(--control-radius));
     transform: translateY(0);
   }
   to {
     opacity: 1;
-    clip-path: inset(100% 0 0 0 round var(--control-radius));
+    clip-path: inset(calc(100% + var(--menu-clip-bleed)) var(--menu-clip-edge) var(--menu-clip-edge) var(--menu-clip-edge) round var(--control-radius));
     transform: translateY(6px);
   }
 }

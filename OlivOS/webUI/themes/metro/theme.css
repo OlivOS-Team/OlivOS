@@ -307,3 +307,7 @@
 ) {
   color: var(--text);
 }
+
+:root[data-theme-id='metro'] :is(dialog, .select-menu, .account-split-menu, .terminal-options-panel, .plugin-options-popover, .floating-dirty-bar, .floating-top-btn, .chart-tooltip) {
+  border-radius: 0;
+}

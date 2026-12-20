@@ -131,6 +131,10 @@ display: none;
   .plugin-options-popover,
   .floating-dirty-bar,
   .floating-top-btn,
+  .select-menu,
+  .account-split-menu,
+  .terminal-options-panel,
+  .chart-tooltip,
   dialog
 ) {
   border-color: color-mix(in srgb, var(--accent) 22%, var(--line));

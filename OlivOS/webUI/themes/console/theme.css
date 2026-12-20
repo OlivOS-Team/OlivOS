@@ -158,6 +158,10 @@
   .plugin-options-popover,
   .floating-dirty-bar,
   .floating-top-btn,
+  .select-menu,
+  .account-split-menu,
+  .terminal-options-panel,
+  .chart-tooltip,
   dialog
 ) {
   border-color: var(--line);
