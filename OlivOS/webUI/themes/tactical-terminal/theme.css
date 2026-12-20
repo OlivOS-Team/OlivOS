@@ -330,7 +330,7 @@
   box-shadow: inset 0 -2px 0 #1cc3e6;
 }
 
-:root[data-theme-id='tactical-terminal'] :is(dialog, .select-menu, .account-split-menu, .terminal-options-panel) {
+:root[data-theme-id='tactical-terminal'] :is(dialog, .select-menu, .account-split-menu, .terminal-options-panel, .market-more-actions-menu) {
   --menu-clip-bleed: 84px;
   border-color: #111318;
   box-shadow: 6px 6px 0 #ff6a0059, 0 18px 44px #00000073;

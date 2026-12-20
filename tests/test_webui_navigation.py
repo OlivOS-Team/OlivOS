@@ -7088,7 +7088,6 @@ def test_account_split_menu_and_qr_preset_visibility(browser, account_qr):
 
 
 @pytest.mark.browser
-@pytest.mark.browser
 def test_split_menu_width_stays_inside_its_viewport(browser, account_qr):
     set_viewport(browser, 320, 568, mobile_device=True)
     browser.driver.execute_script("""
@@ -7099,12 +7098,15 @@ def test_split_menu_width_stays_inside_its_viewport(browser, account_qr):
         const menu = document.getElementById('account-add-menu');
         return !menu.hidden && menu.getAnimations().every(animation => animation.playState === 'finished');
     """))
+    assert browser.find('#account-add-menu').is_displayed()
     assert browser.driver.execute_script("""
         const menu = document.getElementById('account-add-menu').getBoundingClientRect();
-        return menu.left >= 0 && menu.right <= innerWidth && menu.width <= innerWidth - 16;
+        return menu.width > 0 && menu.height > 0 &&
+          menu.left >= 0 && menu.right <= innerWidth && menu.width <= innerWidth - 16;
     """)
 
 
+@pytest.mark.browser
 def test_mobile_account_split_keeps_two_touch_targets_and_menu_in_view(browser, account_qr):
     set_viewport(browser, 320, 568)
     browser.click('#add-account-menu-toggle')

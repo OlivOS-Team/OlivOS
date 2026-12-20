@@ -97,7 +97,7 @@
   box-shadow: inset 0 -2px 0 var(--accent);
 }
 
-:root[data-theme-id='classic'] :is(.plugin-options-popover, .floating-dirty-bar, .floating-top-btn, .select-menu, .account-split-menu, .terminal-options-panel, .chart-tooltip) {
+:root[data-theme-id='classic'] :is(.plugin-options-popover, .floating-dirty-bar, .floating-top-btn, .select-menu, .account-split-menu, .terminal-options-panel, .chart-tooltip, .market-more-actions-menu) {
   border-color: var(--line);
   background: var(--popover);
   box-shadow: var(--menu-shadow);

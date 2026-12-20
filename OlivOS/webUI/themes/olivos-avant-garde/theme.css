@@ -538,7 +538,8 @@ color: rgba(255, 255, 255, 0.72);
   .select-menu,
   .account-split-menu,
   .terminal-options-panel,
-  .chart-tooltip
+  .chart-tooltip,
+  .market-more-actions-menu
 ) {
   border-color: transparent;
   background: #ffffff;
