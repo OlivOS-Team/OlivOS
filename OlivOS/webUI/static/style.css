@@ -3957,6 +3957,7 @@ body.performance-nav-open .performance-nav-toggle svg {
   inset: calc(100% + 4px) 0 auto auto;
   display: grid;
   width: max-content;
+  max-width: calc(100vw - 16px);
   padding: 4px;
   border: 1px var(--border-style) var(--control-border);
   border-radius: var(--control-radius);
@@ -3971,6 +3972,8 @@ body.performance-nav-open .performance-nav-toggle svg {
 }
 .account-split-menu button {
   text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
   border: 0;
   box-shadow: none;
   background: transparent;
