@@ -7104,6 +7104,17 @@ def test_split_menu_width_stays_inside_its_viewport(browser, account_qr):
         return menu.width > 0 && menu.height > 0 &&
           menu.left >= 0 && menu.right <= innerWidth && menu.width <= innerWidth - 16;
     """)
+    # 菜单开着时把视口拉宽，宽度上限与位置要跟着重算，不能沿用窄屏时的内联上限。
+    set_viewport(browser, 900, 700)
+    browser.wait.until(lambda _: browser.driver.execute_script("""
+        const menu = document.getElementById('account-add-menu');
+        return parseFloat(menu.style.maxWidth) === document.documentElement.clientWidth - 16;
+    """))
+    assert browser.driver.execute_script("""
+        const menu = document.getElementById('account-add-menu').getBoundingClientRect();
+        const width = document.documentElement.clientWidth;
+        return menu.right <= width && menu.left >= 0;
+    """)
 
 
 @pytest.mark.browser
@@ -14216,6 +14227,7 @@ def test_reload_buttons_show_reloading_on_every_page(browser):
     assert [node['text'] for node in after] == ['重载插件', '重载插件', '立即重载插件', '重载插件']
     assert all(not node['disabled'] and node['busy'] == 'false' for node in after), after
 
+
 @pytest.mark.browser
 def test_plugin_tab_indicator_slides_instead_of_snapping(browser):
     driver = browser.driver
@@ -14250,3 +14262,49 @@ def test_plugin_tab_indicator_slides_instead_of_snapping(browser):
             total = abs(target - start)
             # 点击后 20ms 还在路上；如果直接到位，就是被 immediate 快照打断的瞬移。
             assert 0 < travelled < total * 0.95, (tab_id, start, mid, target)
+
+
+@pytest.mark.browser
+def test_opk_batch_keep_dir_default_matches_casefold_existing_name(browser):
+    driver = browser.driver
+    browser.open_sidebar()
+    browser.click('[data-page="plugins"]')
+    browser.wait.until(lambda _: driver.execute_script("return state.page === 'plugins'"))
+    browser.wait.until(lambda _: driver.execute_script("return !!state.opk.inventory"))
+    try:
+        driver.execute_script("""
+            state.opk.uploads.clear();
+            state.opk.inventory = {
+              folders: [{ path: '' }, { path: 'sub' }],
+              opks: [{
+                namespace: 'Straße', parent_dir: 'sub', path: 'sub/STRASSE.opk',
+                filename: 'STRASSE.opk', version: '0.9', svn: 1, name: 'Straße',
+              }],
+            };
+            state.opk.uploads.set('up-unicode', {
+              target: '',
+              summary: {
+                upload_id: 'up-unicode', filename: 'Straße.opk', name: 'Straße',
+                namespace: 'Straße', version: '1.0', svn: 1, source: 'local', target_dir: '',
+                warnings: [], validation_errors: [], binary_warnings: [], existing_opks: [],
+              },
+            });
+            renderOpkBatch();
+        """)
+        result = driver.execute_script("""
+            const radios = [...document.querySelectorAll(
+              '#plugin-batch-dialog .opk-batch-placements input[type="radio"]')];
+            return {
+              values: radios.map((radio) => radio.value),
+              checked: radios.filter((radio) => radio.checked).map((radio) => radio.value),
+              keep: state.opk.uploads.get('up-unicode').keep,
+            };
+        """)
+        assert result['values'] == ['', 'sub'], result
+        assert result['checked'] == ['sub'] and result['keep'] == 'sub', result
+    finally:
+        driver.execute_script("""
+            state.opk.uploads.clear();
+            state.opk.inventory = null;
+            if (typeof renderOpkBatch === 'function') renderOpkBatch();
+        """)
