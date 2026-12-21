@@ -8199,15 +8199,38 @@ function sanitizeMarketHost(url) {
   }
 }
 
+function parseMarketDate(value) {
+  if (typeof value !== 'string') return null;
+  const raw = value.trim();
+  if (!raw || /^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
+  const date = new Date(raw.includes('T') ? raw : raw.replace(' ', 'T'));
+  return Number.isFinite(date.getTime()) ? date : null;
+}
+
+function formatLocalMarketDate(date) {
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
 function formatMarketDate(value) {
-  if (typeof value !== 'string' || !value) return t('market_unknown');
-  const match = value.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  return match ? `${match[1]}-${match[2]}-${match[3]}` : value;
+  if (typeof value !== 'string' || !value.trim()) return t('market_unknown');
+  const raw = value.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+  const date = parseMarketDate(raw);
+  return date ? formatLocalMarketDate(date) : raw;
 }
 
 function formatMarketDateTime(value) {
-  if (typeof value !== 'string' || !value) return t('market_unknown');
-  return value.replace('T', ' ').replace(/\.\d+Z$/, 'Z').slice(0, 19);
+  if (typeof value !== 'string' || !value.trim()) return t('market_unknown');
+  const raw = value.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+  const date = parseMarketDate(raw);
+  if (!date) return raw;
+  const hours = String(date.getHours()).padStart(2, '0');
+  const minutes = String(date.getMinutes()).padStart(2, '0');
+  const seconds = String(date.getSeconds()).padStart(2, '0');
+  return `${formatLocalMarketDate(date)} ${hours}:${minutes}:${seconds}`;
 }
 
 function shortMarketHash(value) {
