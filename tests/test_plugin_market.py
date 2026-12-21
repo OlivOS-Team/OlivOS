@@ -2452,6 +2452,46 @@ console.log(JSON.stringify([card.querySelector('.market-card-title-btn').textCon
     assert result == ['b', 'b', 'b']
 
 
+def test_market_sort_options_labels_default_and_order():
+    result = run_market_frontend(r"""
+const { ctx } = createHarness();
+const options = vm.runInContext(
+  'MARKET_SORT_OPTIONS.map((item) => [item.id, OlivOSI18N.t(item.key)])',
+  ctx,
+);
+const defaultSort = ctx.defaultMarketFilters().sort;
+const plugins = [
+  { namespace: 'Zeta', name: 'Alpha', status: 'active', category: 'utility',
+    trust_tier: 'community', latest: { published_at: '2026-01-01T00:00:00Z' }, tags: [] },
+  { namespace: 'Alpha', name: 'Zeta', status: 'active', category: 'utility',
+    trust_tier: 'official', latest: { published_at: '2026-03-01T00:00:00Z' }, tags: [] },
+  { namespace: 'Mid', name: 'Mid', status: 'active', category: 'utility',
+    trust_tier: 'verified', latest: { published_at: '2026-02-01T00:00:00Z' }, tags: [] },
+];
+const m = ctx.state.market;
+m.filters = ctx.defaultMarketFilters();
+const byDefault = ctx.filterAndSortMarketPlugins(plugins).map((p) => p.namespace);
+m.filters.sort = 'name';
+const byName = ctx.filterAndSortMarketPlugins(plugins).map((p) => p.name);
+m.filters.sort = 'namespace';
+const byNamespace = ctx.filterAndSortMarketPlugins(plugins).map((p) => p.namespace);
+m.filters.sort = 'trust';
+const byTrust = ctx.filterAndSortMarketPlugins(plugins).map((p) => p.trust_tier);
+console.log(JSON.stringify({ options, defaultSort, byDefault, byName, byNamespace, byTrust }));
+""")
+    assert result['options'] == [
+        ['published_at', '最近更新'],
+        ['name', '名称 A-Z'],
+        ['namespace', '包名 A-Z'],
+        ['trust', '信任等级'],
+    ]
+    assert result['defaultSort'] == 'published_at'
+    assert result['byDefault'] == ['Alpha', 'Mid', 'Zeta']
+    assert result['byName'] == ['Alpha', 'Mid', 'Zeta']
+    assert result['byNamespace'] == ['Alpha', 'Mid', 'Zeta']
+    assert result['byTrust'] == ['official', 'verified', 'community']
+
+
 def test_market_offline_about_shows_forum_link():
     result = run_market_frontend(r"""
 const { ctx, getEl } = createHarness();
