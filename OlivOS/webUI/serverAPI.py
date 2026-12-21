@@ -864,17 +864,17 @@ class server(OlivOS.API.Proc_templet):
         if request.path.startswith('/ws/'):
             return await self.websocket(request)
         started_at = time.monotonic()
-        upload = request.method == 'POST' and request.path == pluginFileAPI.STAGE_URL
+        upload = request.method == 'POST' and request.path in (pluginFileAPI.STAGE_URL, '/api/plugin_event')
         limit = UPLOAD_BODY_LIMIT if upload else HTTP_BODY_LIMIT
         too_large = {'error': L10NAPI.t('Request body exceeds the {0} MiB limit', limit // (1024 * 1024))}
-        route = pluginFileAPI.STAGE_URL if upload else '<body-limit>'
+        route = request.path if upload else '<body-limit>'
         remote = getattr(request, 'remote', '')
         host_header = getattr(request, 'host', None)
         if request.content_length is not None and request.content_length > limit:
             self.log_access(request.method, route, 413, remote, started_at, too_large['error'],
                             request.headers.get('Origin'), host_header)
             return web.json_response(too_large, status=413)
-        # 上传体超过 1 MiB 后转入临时文件，避免同时在 aiohttp 和 Flask 中缓存整份上传。
+        # 上传体与插件事件体超过 1 MiB 后转入临时文件，避免同时在 aiohttp 和 Flask 中缓存整份请求。
         buffer = tempfile.SpooledTemporaryFile(max_size=1024 * 1024) if upload else io.BytesIO()
         with buffer as body:
             length = 0

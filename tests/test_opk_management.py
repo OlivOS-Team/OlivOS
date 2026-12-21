@@ -6,6 +6,7 @@ import json
 import queue
 import stat
 import sys
+import tempfile
 import time
 import zipfile
 from pathlib import Path
@@ -26,6 +27,7 @@ NAMESPACE = 'OpkManagementFixture'
 STAGE_URL = '/api/plugins/upload/stage'
 FILES_URL = '/api/plugins/files'
 BATCH_URL = '/api/plugins/batch/'
+PLUGIN_EVENT_URL = '/api/plugin_event'
 BOM = b'\xef\xbb\xbf'
 APPLEDOUBLE = b'\x00\x05\x16\x07'
 MACOS_NOISE = {
@@ -469,6 +471,9 @@ def test_duplicate_inventory_marks_only_the_loader_winner_active(app_dir, client
     ('POST', STAGE_URL, 100 * 1024 * 1024),
     ('GET', STAGE_URL, 10 * 1024 * 1024),
     ('POST', STAGE_URL + '/', 10 * 1024 * 1024),
+    ('POST', PLUGIN_EVENT_URL, 100 * 1024 * 1024),
+    ('GET', PLUGIN_EVENT_URL, 10 * 1024 * 1024),
+    ('POST', PLUGIN_EVENT_URL + '/', 10 * 1024 * 1024),
     ('POST', BATCH_URL + 'validate', 10 * 1024 * 1024),
 ])
 @pytest.mark.parametrize('over_limit', [False, True], ids=['exact-limit', 'limit-plus-one'])
@@ -501,6 +506,8 @@ def test_content_length_boundary_before_reading_any_body(host, monkeypatch, meth
 @pytest.mark.parametrize('method,path,limit', [
     ('POST', STAGE_URL, 8),
     ('GET', STAGE_URL, 4),
+    ('POST', PLUGIN_EVENT_URL, 8),
+    ('GET', PLUGIN_EVENT_URL, 4),
     ('POST', BATCH_URL + 'validate', 4),
 ])
 @pytest.mark.parametrize('over_limit', [False, True], ids=['exact-limit', 'limit-plus-one'])
@@ -535,6 +542,42 @@ def test_chunked_body_without_content_length_uses_route_specific_limit(
     assert response.status == (413 if over_limit else 200)
     if over_limit:
         assert json.loads(response.body)['error']
+
+
+def test_plugin_event_uses_spooled_temp_file_and_logs_own_route_on_413(host, monkeypatch):
+    monkeypatch.setattr(serverAPI, 'HTTP_BODY_LIMIT', 4)
+    monkeypatch.setattr(serverAPI, 'UPLOAD_BODY_LIMIT', 8)
+    logged = []
+    monkeypatch.setattr(host, 'log_access', lambda *args: logged.append(args))
+
+    async def chunks(chunk_size):
+        yield b'{}'
+
+    async def dispatch(request, body, length):
+        assert isinstance(body, tempfile.SpooledTemporaryFile)
+        assert length == 2
+        assert body.read() == b'{}'
+        return SimpleNamespace(status=202)
+
+    monkeypatch.setattr(host, '_dispatch_http', dispatch)
+    ok_req = SimpleNamespace(
+        method='POST', path=PLUGIN_EVENT_URL, content_length=2,
+        headers=CIMultiDict({'Content-Length': '2', 'X-Auth-Token': host.test_token}),
+        content=SimpleNamespace(iter_chunked=chunks),
+    )
+    assert asyncio.run(host.http(ok_req)).status == 202
+
+    over_req = SimpleNamespace(
+        method='POST', path=PLUGIN_EVENT_URL, content_length=9,
+        headers=CIMultiDict({'Content-Length': '9', 'X-Auth-Token': host.test_token}),
+        content=SimpleNamespace(iter_chunked=chunks),
+    )
+    over_res = asyncio.run(host.http(over_req))
+    assert over_res.status == 413
+    assert json.loads(over_res.body)['error']
+    assert logged[0][0] == 'POST'
+    assert logged[0][1] == PLUGIN_EVENT_URL
+    assert logged[0][2] == 413
 
 
 def test_authenticated_chunked_multipart_upload_crosses_http_wsgi_bridge(host, app_dir):
