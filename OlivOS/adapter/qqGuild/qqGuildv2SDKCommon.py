@@ -1089,27 +1089,17 @@ class _QQPassiveRoute:
         self.deadline = None
         self.is_active = False
         self.first_failure = None
-        origin = (_get_qq_passive_origin(self.bot_hash, self.initial_id, event)
-                  if self.initial_id is not None else None)
-        # 仅有仍有效、可归属的直接回复才不要求主动推送授权。
-        self.allow_ungranted_pool = origin is not None and origin[3] > time.monotonic() and (
-            origin[:2] == (chat_type, chat_id)
-            or (origin[0] == 'qq_group' and chat_type == 'qq_private' and origin[2] == chat_id)
-        )
 
     def _get_candidates(self):
         if self.candidates is None:
-            if not self.allow_ungranted_pool:
-                _hydrate_qq_pool_permission(self.bot_hash, self.chat_type, self.chat_id)
             with sdkMsgidinfoLock:
                 if self.chat_type == 'qq_private' and not _qq_friend_events.get(
                     (self.bot_hash, self.chat_id), (0, True)
                 )[1]:
                     self.candidates = deque()
                     return self.candidates
-                allowed = _qq_pool_permissions.get((self.bot_hash, self.chat_type, self.chat_id), (0, False))[1]
-                ids = (_qq_passive_pool.candidates(self.bot_hash, self.chat_type, self.chat_id, time.monotonic())
-                       if self.allow_ungranted_pool or allowed else ())
+                # 目标会话池内有有效候选时直接借用，不再要求主动消息授权；候选耗尽后才回退主动发送。
+                ids = _qq_passive_pool.candidates(self.bot_hash, self.chat_type, self.chat_id, time.monotonic())
             self.candidates = deque(candidate for candidate in ids if candidate != self.initial_id)
         return self.candidates
 
@@ -1129,7 +1119,7 @@ class _QQPassiveRoute:
             from_pool = self.msg_id is not None and self.msg_id != self.initial_id
             result = event_action._prepare_qq_passive_message(
                 self.event, api_obj, self.chat_type, self.chat_id, self.msg_id, None,
-                require_candidate=from_pool, require_permission=from_pool and not self.allow_ungranted_pool
+                require_candidate=from_pool, require_permission=False
             )
             if result is None:
                 if time.monotonic() >= self.deadline:

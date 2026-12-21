@@ -101,9 +101,22 @@ def test_event_send_selects_earliest_pool_id_not_current_id(chat, monkeypatch):
 
 
 @pytest.mark.parametrize('permission', [None, False], ids=['unknown', 'disabled'])
-def test_event_send_does_not_borrow_pool_id_without_permission(chat, monkeypatch, permission):
+def test_event_send_borrows_pool_id_without_permission(chat, monkeypatch, permission):
     if permission is not None:
         chat.set_permission(permission)
+    request = _record_requests(monkeypatch)
+
+    result = chat.event.send(chat.send_type, CHAT_ID, 'hello')
+
+    assert result['active']
+    assert _post_bodies(request, chat.path) == [
+        {'content': 'hello', 'msg_type': 0, 'msg_id': 'earlier', 'msg_seq': 1},
+    ]
+
+
+def test_event_send_falls_back_to_active_when_pool_is_empty(chat, monkeypatch):
+    chat_type = 'qq_private' if chat.direct else 'qq_group'
+    common._qq_passive_pool.discard_chat(str(chat.event.bot_info.hash), chat_type, CHAT_ID)
     request = _record_requests(monkeypatch)
 
     result = chat.event.send(chat.send_type, CHAT_ID, 'hello')
@@ -251,9 +264,7 @@ def test_evicted_revocation_cannot_be_replaced_by_older_grant(chat, monkeypatch)
     common._record_qq_pool_permission(bot_hash, chat_type, CHAT_ID, False, 200)
     common._record_qq_pool_permission(bot_hash, chat_type, 'another', True, 201)
     common._record_qq_pool_permission(bot_hash, chat_type, CHAT_ID, True, 199)
-    request = _record_requests(monkeypatch)
-    assert chat.event.send(chat.send_type, CHAT_ID, 'hello')['active']
-    assert 'msg_id' not in _post_bodies(request, chat.path)[0]
+    assert (str(bot_hash), chat_type, CHAT_ID) not in common._qq_pool_permissions
 
 
 def test_expired_known_msg_releases_last_sequence_slot(chat, monkeypatch):
@@ -322,13 +333,15 @@ def test_proactive_msg_change_updates_pool_permission_and_hydrates_after_restart
         })
         assert on_ev.active and on_ev.plugin_info['func_type'] == 'platform_event'
 
-        # 模拟进程重启后内存权限表为空 -> 从 SQLite 回填并成功借用被动候选池。
+        # 模拟进程重启后内存权限表为空 -> 从 SQLite 回填状态仍有效，且发送优先借用被动候选池。
         common._qq_pool_permissions.clear()
+        common._hydrate_qq_pool_permission(bot.hash, 'qq_group', 'g-proactive')
+        assert common._qq_pool_permissions[(str(bot.hash), 'qq_group', 'g-proactive')][1] is True
         request = _record_requests(monkeypatch, (200, {'id': 'sent-1'}))
         assert msg_ev.send('group', 'g-proactive', 'after-restart')['active']
         assert _post_bodies(request, '/v2/groups/g-proactive/messages')[0]['msg_id'] == 'pool-msg-1'
 
-        # 收到关闭主动消息事件 -> 不再借池，改走主动发送。
+        # 收到关闭主动消息事件 -> 权限状态更新为 False，但池内有候选时仍优先借池。
         off_ev = make_event('GROUP_BOT_PROACTIVE_MSG_CHANGE', {
             'timestamp': now + 1,
             'group_openid': 'g-proactive',
@@ -338,8 +351,10 @@ def test_proactive_msg_change_updates_pool_permission_and_hydrates_after_restart
             'previous_allow_proactive_msg': True,
         })
         assert off_ev.active
+        assert common._qq_pool_permissions[(str(bot.hash), 'qq_group', 'g-proactive')][1] is False
+        assert store.get_group(bot.hash, 'g-proactive')['allow_proactive_msg'] == 0
         request = _record_requests(monkeypatch, (200, {'id': 'sent-2'}))
         assert msg_ev.send('group', 'g-proactive', 'after-close')['active']
-        assert 'msg_id' not in _post_bodies(request, '/v2/groups/g-proactive/messages')[0]
+        assert _post_bodies(request, '/v2/groups/g-proactive/messages')[0]['msg_id'] == 'pool-msg-1'
     finally:
         store.close_db()
