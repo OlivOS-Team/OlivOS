@@ -358,3 +358,73 @@ def test_proactive_msg_change_updates_pool_permission_and_hydrates_after_restart
         assert _post_bodies(request, '/v2/groups/g-proactive/messages')[0]['msg_id'] == 'pool-msg-1'
     finally:
         store.close_db()
+
+
+def test_delayed_group_message_after_bot_removal_does_not_repopulate_pool(monkeypatch):
+    bot = OlivOS.API.bot_info_T(
+        id=10001, platform_sdk='qqGuildv2_link', platform_platform='qqGuild', platform_model='public'
+    )
+    monkeypatch.setattr(common, 'sdkSelfInfo', {bot.hash: {'id': 'bot', 'username': 'bot'}})
+    for name in (
+        'qqEventDedupeCache', 'sdkUserInfo', 'sdkSubSelfInfo', 'sdkRxMessageInfo', 'sdkMsgidinfo',
+        'sdkEventidinfo', '_qq_seq_origins',
+    ):
+        monkeypatch.setattr(common, name, {})
+    monkeypatch.setattr(common, '_qq_passive_pool', common._new_qq_passive_pool(common.sdkMsgidinfoLock))
+    monkeypatch.setattr(common, '_qq_pool_permissions', OrderedDict())
+    monkeypatch.setattr(common, '_qq_seq_deadlines', [])
+    monkeypatch.setattr(common, '_qq_friend_events', OrderedDict())
+    monkeypatch.setattr(common, '_qq_pool_permission_floor', 0)
+    monkeypatch.setattr(common, 'sdkQQGroupRemovedAt', OrderedDict())
+    monkeypatch.setattr(common, 'sdkQQGroupRemovalGeneration', OrderedDict())
+    monkeypatch.setattr(common, '_register_qq_group_bot_for_calibration', Mock())
+    monkeypatch.setattr(common, '_get_qq_group_self_open_id', lambda *args: 'bot')
+    monkeypatch.setattr(common, 'getTokenNow', lambda _: 'test-token')
+    monkeypatch.setattr(common.qqStore, 'touch_group', Mock())
+    now = int(time.time())
+
+    def make_event(event_type, data):
+        payload = SDK.PAYLOAD.rxPacket({'op': 0, 's': 1, 't': event_type, 'd': data})
+        ev = OlivOS.API.Event(SDK.event(payload, bot))
+        ev.bot_info = bot
+        return ev
+
+    del_ev = make_event('GROUP_DEL_ROBOT', {
+        'timestamp': now,
+        'group_openid': 'g-removed',
+        'op_member_openid': 'owner-1',
+    })
+    assert del_ev.active
+
+    # 退群前产生、退群后才延迟到达的群消息不得重新填回被动候选池。
+    delayed_ev = make_event('GROUP_MESSAGE_CREATE', {
+        'id': 'delayed-msg',
+        'group_openid': 'g-removed',
+        'content': 'stale message',
+        'timestamp': datetime.fromtimestamp(now - 5, timezone.utc).isoformat(),
+        'author': {'member_openid': 'member-1'},
+    })
+    assert delayed_ev.active
+    assert common._qq_passive_pool.candidates(str(bot.hash), 'qq_group', 'g-removed', time.monotonic()) == ()
+    request = _record_requests(monkeypatch, (200, {'id': 'sent-active'}))
+    assert delayed_ev.send('group', 'g-removed', 'after-del')['active']
+    assert 'msg_id' not in _post_bodies(request, '/v2/groups/g-removed/messages')[0]
+
+    # 重新进群后，新群消息恢复入池并可被 send 借用。
+    add_ev = make_event('GROUP_ADD_ROBOT', {
+        'timestamp': now + 10,
+        'group_openid': 'g-removed',
+        'op_member_openid': 'owner-1',
+    })
+    assert add_ev.active
+    rejoined_ev = make_event('GROUP_MESSAGE_CREATE', {
+        'id': 'rejoined-msg',
+        'group_openid': 'g-removed',
+        'content': 'fresh message',
+        'timestamp': datetime.fromtimestamp(now + 15, timezone.utc).isoformat(),
+        'author': {'member_openid': 'member-1'},
+    })
+    assert rejoined_ev.active
+    request = _record_requests(monkeypatch, (200, {'id': 'sent-passive'}))
+    assert rejoined_ev.send('group', 'g-removed', 'after-rejoin')['active']
+    assert _post_bodies(request, '/v2/groups/g-removed/messages')[0]['msg_id'] == 'rejoined-msg'

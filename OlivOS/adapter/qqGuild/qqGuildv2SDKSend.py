@@ -182,9 +182,13 @@ def _track_qq_pool_permission_event(bot_hash, event_type, data):
     if chat_type == 'qq_group' and event_type == 'GROUP_DEL_ROBOT':
         del_stamp = stamp if stamp > 0 else int(_common.time.time())
         if isinstance(chat_id, str) and chat_id:
-            _common._record_qq_group_removed(bot_hash, chat_id, removed_at=del_stamp)
-            _common._qq_passive_pool.discard_chat(str(bot_hash), chat_type, chat_id)
-        _common._record_qq_pool_permission(bot_hash, chat_type, chat_id, False, del_stamp)
+            # 与 _register_qq_passive_origin 共用 sdkQQGroupStateLock -> sdkMsgidinfoLock 锁序，保证清池与入池互斥。
+            with _common.sdkQQGroupStateLock:
+                _common._record_qq_group_removed(bot_hash, chat_id, removed_at=del_stamp)
+                _common._qq_passive_pool.discard_chat(str(bot_hash), chat_type, chat_id)
+                _common._record_qq_pool_permission(bot_hash, chat_type, chat_id, False, del_stamp)
+        else:
+            _common._record_qq_pool_permission(bot_hash, chat_type, chat_id, False, del_stamp)
         return
     if chat_type == 'qq_group' and event_type in ('GROUP_MSG_RECEIVE', 'GROUP_MSG_REJECT'):
         if isinstance(chat_id, str) and chat_id and stamp > 0:
@@ -276,16 +280,31 @@ def _register_qq_passive_origin(bot_hash, chat_type, chat_id, data, author, send
     age = max(0, _common.time.time() - stamp)
     origin = (chat_type, chat_id, sender_id, now + _common._policy.sdkMsgidinfoTTL - age)
     key = (str(bot_hash), msg_id)
-    with _common.sdkMsgidinfoLock:
-        if chat_type == 'qq_private' and not _common._qq_friend_events.get((key[0], chat_id), (0, True))[1]:
-            return None
-        seq_key = _common._qq_seq_origins.get(key)
-        record = _common.sdkMsgidinfo.get(seq_key)
-        if record is not None:
-            _common._remember_qq_seq_source(seq_key, record, (key, origin))
-            origin = record['origin']
-        if record is None or not (record.get('invalid') or record.get('exhausted')):
-            _common._qq_passive_pool.add(key[0], *origin[:2], msg_id, origin[2], origin[3], now)
+
+    def _add_to_pool():
+        nonlocal origin
+        with _common.sdkMsgidinfoLock:
+            if chat_type == 'qq_private' and not _common._qq_friend_events.get((key[0], chat_id), (0, True))[1]:
+                return None
+            seq_key = _common._qq_seq_origins.get(key)
+            record = _common.sdkMsgidinfo.get(seq_key)
+            if record is not None:
+                _common._remember_qq_seq_source(seq_key, record, (key, origin))
+                origin = record['origin']
+            if record is None or not (record.get('invalid') or record.get('exhausted')):
+                _common._qq_passive_pool.add(key[0], *origin[:2], msg_id, origin[2], origin[3], now)
+        return origin
+
+    if chat_type == 'qq_group':
+        # 锁序与 GROUP_DEL_ROBOT 一致：先 sdkQQGroupStateLock 再 sdkMsgidinfoLock，防止退群后延迟消息回填候选池。
+        with _common.sdkQQGroupStateLock:
+            if _common._is_qq_group_sync_superseded(key[0], chat_id, stamp):
+                return None
+            origin = _add_to_pool()
+    else:
+        origin = _add_to_pool()
+    if origin is None:
+        return None
     if chat_type == 'qq_private' and age < _common._policy.sdkMsgidinfoTTL:
         _common._record_qq_pool_permission(bot_hash, chat_type, chat_id, author.get('allow_proactive_msg'), stamp)
     return origin
