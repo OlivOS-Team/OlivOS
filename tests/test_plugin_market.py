@@ -1285,6 +1285,21 @@ def test_candidate_order_direct_urls_then_mirrors_then_origin():
     assert urls[-1] == asset['origin_url']
 
 
+def test_builtin_mirrors_doc_entries_are_valid_and_rewrite():
+    doc = copy.deepcopy(pluginMarketAPI.BUILTIN_MIRRORS_DOC)
+    normalized = pluginMarketAPI.normalize_mirrors_doc(doc)
+    assert normalized is not None
+    ids = [item['id'] for item in normalized['mirrors']]
+    assert len(ids) == len(set(ids))
+    origin = 'https://github.com/OlivOS-Team/Demo/releases/download/v1/Demo.opk'
+    prefix_mirrors = [item for item in normalized['mirrors'] if item['type'] == 'prefix']
+    assert prefix_mirrors
+    for mirror in prefix_mirrors:
+        assert mirror['base_url'].startswith('https://')
+        assert mirror['base_url'].endswith('/')
+        assert pluginMarketAPI.rewrite_url_with_mirror(origin, mirror) == mirror['base_url'] + origin
+
+
 def test_candidate_direct_strategy_never_uses_mirrors():
     asset = {
         'origin_url': 'https://github.com/OlivOS-Team/Demo/releases/download/v1/Demo.opk',
@@ -1354,7 +1369,10 @@ def test_candidate_auto_manual_selection_and_breaker():
         probe_results=probes,
         is_broken=lambda key: key == 'mirror:ghfast-top',
     )
-    assert [item['mirror_id'] for item in broken] == ['gh-proxy-com', 'direct']
+    broken_ids = [item['mirror_id'] for item in broken]
+    assert broken_ids[0] == 'gh-proxy-com'
+    assert 'ghfast-top' not in broken_ids
+    assert broken_ids[-1] == 'direct'
 
 
 def test_circuit_breaker_trips_and_expires(host, manager):

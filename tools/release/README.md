@@ -48,6 +48,8 @@
         "https://ghproxy.net/https://github.com/OlivOS-Team/OlivOS/releases/download/1.0.8/OlivOS-Win.zip",
         "https://githubproxy.cc/https://github.com/OlivOS-Team/OlivOS/releases/download/1.0.8/OlivOS-Win.zip",
         "https://fastgit.cc/https://github.com/OlivOS-Team/OlivOS/releases/download/1.0.8/OlivOS-Win.zip",
+        "https://ghfast.top/https://github.com/OlivOS-Team/OlivOS/releases/download/1.0.8/OlivOS-Win.zip",
+        "https://hub.ddayh.com/https://github.com/OlivOS-Team/OlivOS/releases/download/1.0.8/OlivOS-Win.zip",
         "https://olivos-update-1253866028.cos.ap-shanghai.myqcloud.com/latest/OlivOS-Win.zip",
         "https://github.com/OlivOS-Team/OlivOS/releases/download/1.0.8/OlivOS-Win.zip"
     ]
@@ -56,7 +58,7 @@
 
 - `asset`：GitHub Release 中的构建产物文件名；
 - `url`：主下载地址，使用 `gh-proxy.com` 代理的 GitHub Release 地址；
-- `mirrors`：该平台自己的绝对备用地址数组，顺序即回退顺序，依次为其它 GitHub 代理站、COS 地址、GitHub 原 Release 地址；
+- `mirrors`：该平台自己的绝对备用地址数组，顺序即回退顺序，依次为其它 GitHub 代理站（含 ghfast.top、hub.ddayh.com）、COS 地址、GitHub 原 Release 地址；
 - 每个 `mirrors` 元素必须是绝对 https URL，basename 等于 `asset`，客户端限制最多 8 条；
 - 版本更新时同时更新代理地址、COS 地址和 GitHub 原地址里的版本号，不使用全局模板或 base。
 
