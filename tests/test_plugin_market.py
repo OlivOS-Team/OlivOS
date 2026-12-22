@@ -5314,3 +5314,69 @@ const cards = getEl('market-stats-grid').children.map((card) => ({
 console.log(JSON.stringify(cards[0]));
 """)
     assert result == {'value': '2 / 1', 'label': '插件 / 组合包'}
+
+
+@pytest.mark.parametrize(
+    ('tz', 'expected'),
+    [
+        (
+            'Asia/Shanghai',
+            {
+                'date_utc': '2026-12-22',
+                'dt_utc': '2026-12-22 07:01:56',
+                'dt_frac': '2026-12-22 07:01:56',
+                'dt_offset': '2026-12-22 07:00:00',
+                'dt_space': '2026-12-22 07:01:56',
+                'date_only': '2026-12-14',
+                'dt_date_only': '2026-12-14',
+                'invalid': 'not-a-date',
+                'empty': '未知',
+                'blank': '未知',
+                'home_stat_date': '2026-12-22',
+            },
+        ),
+        (
+            'America/New_York',
+            {
+                'date_utc': '2026-12-21',
+                'dt_utc': '2026-12-21 18:01:56',
+                'dt_frac': '2026-12-21 18:01:56',
+                'dt_offset': '2026-12-21 18:00:00',
+                'dt_space': '2026-12-21 18:01:56',
+                'date_only': '2026-12-14',
+                'dt_date_only': '2026-12-14',
+                'invalid': 'not-a-date',
+                'empty': '未知',
+                'blank': '未知',
+                'home_stat_date': '2026-12-21',
+            },
+        ),
+    ],
+    ids=['utc_plus_8', 'utc_minus_5'],
+)
+def test_frontend_market_dates_follow_user_timezone(monkeypatch, tz, expected):
+    monkeypatch.setenv('TZ', tz)
+    result = run_market_frontend(r"""
+const { ctx, getEl } = createHarness();
+ctx.state.market.catalog = {
+  generated_at: '2026-12-21T23:01:56Z',
+  plugins: [],
+  bundles: [],
+};
+ctx.renderMarketHomeView();
+const cards = getEl('market-stats-grid').children;
+console.log(JSON.stringify({
+  date_utc: ctx.formatMarketDate('2026-12-21T23:01:56Z'),
+  dt_utc: ctx.formatMarketDateTime('2026-12-21T23:01:56Z'),
+  dt_frac: ctx.formatMarketDateTime('2026-12-21T23:01:56.789123Z'),
+  dt_offset: ctx.formatMarketDateTime('2026-12-22T01:00:00+02:00'),
+  dt_space: ctx.formatMarketDateTime('2026-12-21 23:01:56Z'),
+  date_only: ctx.formatMarketDate('2026-12-14'),
+  dt_date_only: ctx.formatMarketDateTime('2026-12-14'),
+  invalid: ctx.formatMarketDateTime('not-a-date'),
+  empty: ctx.formatMarketDateTime(''),
+  blank: ctx.formatMarketDate('   '),
+  home_stat_date: cards[3].children[0].textContent,
+}));
+""")
+    assert result == expected
