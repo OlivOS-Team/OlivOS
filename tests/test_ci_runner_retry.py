@@ -724,11 +724,30 @@ def test_execute_plan_treats_already_running_as_benign_skip():
     assert 'already running' in result['reason'] or '已在运行' in result['reason']
 
 
-def test_cli_observe_without_context_is_nonfatal(capsys):
+def _clear_ci_env(monkeypatch):
+    for name in (
+        'GITHUB_REPOSITORY',
+        'GITHUB_RUN_ID',
+        'GITHUB_RUN_ATTEMPT',
+        'GITHUB_TOKEN',
+        'GITHUB_API_URL',
+        'GITHUB_GRAPHQL_URL',
+        'GITHUB_STEP_SUMMARY',
+        'GITHUB_OUTPUT',
+        'SOURCE_RUN_ID',
+        'CI_RETRY_MAX_ATTEMPTS',
+        'CI_RETRY_ENQUEUE_TOKEN',
+    ):
+        monkeypatch.delenv(name, raising=False)
+
+
+def test_cli_observe_without_context_is_nonfatal(monkeypatch, capsys):
+    _clear_ci_env(monkeypatch)
     assert runner_retry_guard.main(['observe', '--stage', 'lint', '--repo', '', '--run-id', '']) == 0
     assert 'Runner 重试判断失败' in capsys.readouterr().out
 
 
-def test_cli_execute_without_context_returns_failure(capsys):
+def test_cli_execute_without_context_returns_failure(monkeypatch, capsys):
+    _clear_ci_env(monkeypatch)
     assert runner_retry_guard.main(['execute', '--repo', '', '--run-id', '']) == 1
     assert 'Runner 未分配取消自动重试失败' in capsys.readouterr().err
