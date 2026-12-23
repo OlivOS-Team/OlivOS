@@ -1,15 +1,49 @@
 name: Detect runner acquisition retry
-description: 判断本阶段失败是否由托管 runner 未分配导致，并输出自动重试建议。
+description: 按 stage 映射 job 匹配规则，并调用共享 CI Retry action 输出判断或执行自动重试。
 inputs:
   stage:
     description: 大步骤名称（lint、test、build 或 all）。
     required: true
+  mode:
+    description: observe（门控内只输出判断）或 execute（源 run 完成后执行重试）。
+    required: false
+    default: observe
+  max-attempts:
+    description: 最大自动重试尝试次数。
+    required: false
+    default: '10'
+  app-client-id:
+    description: 用于 merge_group 重新入队的 GitHub App Client ID（execute 模式可选）。
+    required: false
+    default: ''
+  app-private-key:
+    description: 用于 merge_group 重新入队的 GitHub App 私钥（execute 模式可选）。
+    required: false
+    default: ''
 runs:
   using: composite
   steps:
-    - name: Detect runner acquisition retry
+    - name: Resolve stage job pattern
+      id: resolve
       shell: bash
       env:
-        GITHUB_TOKEN: ${{ github.token }}
         RETRY_STAGE: ${{ inputs.stage }}
-      run: python tools/ci/runner_retry_guard.py observe --stage "$RETRY_STAGE"
+      run: |
+        set -euo pipefail
+        case "$RETRY_STAGE" in
+          lint) pattern='^lint / ' ;;
+          test) pattern='^test / Functional tests \(' ;;
+          build) pattern='^build-(windows|linux|macos).* / build$' ;;
+          all) pattern='^(lint / |test / Functional tests \(|build-(windows|linux|macos).* / build$)' ;;
+          *) echo "::error::Unsupported stage: $RETRY_STAGE"; exit 2 ;;
+        esac
+        echo "pattern=$pattern" >> "$GITHUB_OUTPUT"
+    - name: Detect runner acquisition retry
+      uses: OlivOS-Team/ci-retry@v1
+      with:
+        mode: ${{ inputs.mode }}
+        source-run-id: ${{ inputs.mode == 'execute' && github.event.workflow_run.id || '' }}
+        job-include-pattern: ${{ steps.resolve.outputs.pattern }}
+        max-attempts: ${{ inputs.max-attempts }}
+        app-client-id: ${{ inputs.app-client-id }}
+        app-private-key: ${{ inputs.app-private-key }}
