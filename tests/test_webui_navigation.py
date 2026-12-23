@@ -2702,7 +2702,9 @@ def test_tactical_terminal_collapsed_plugin_flyout_keeps_dark_text(browser):
         "getComputedStyle(nav).visibility === 'visible'"))
     browser.wait.until(lambda _: driver.execute_script(
         "return getComputedStyle(document.querySelector('#plugin-navigation-toggle')).color"
-        " === 'rgb(17, 19, 24)'"))
+        " === 'rgb(17, 19, 24)' && "
+        "getComputedStyle(document.getElementById('plugin-navigation')).backgroundColor"
+        " === 'rgb(236, 236, 234)'"))
     values = driver.execute_script("""
         const read = (selector) => {
           const node = document.querySelector(selector);
@@ -5383,6 +5385,8 @@ def test_reload_plugin_callout_layout_on_desktop_and_mobile(browser):
     browser.open_sidebar()
     browser.click('[data-page="plugins"]')
     browser.wait.until(lambda _: driver.execute_script("return state.page === 'plugins'"))
+    # 等进入插件页触发的 loadOpkFiles() 完成，避免晚到的空清单响应把 #plugin-files-pending 重新隐藏。
+    browser.wait.until(lambda _: driver.execute_script("return Boolean(state.opk.inventory)"))
     driver.execute_script("""
         state.opk.inventory = { reload_required: true };
         renderMarketAlertBanner();
@@ -5734,8 +5738,15 @@ def test_terminal_toolbar_reuses_output_controls(browser):
 @pytest.mark.browser
 def test_terminal_picker_uses_drawer_for_many_terminals(browser):
     driver = browser.driver
+    before = driver.execute_script(
+        "return performance.getEntriesByName(new URL('/api/terminals', location.href).href).length")
     browser.click('[data-page="terminals"]')
     browser.wait.until(lambda _: browser.find('#terminal-empty').is_displayed())
+    # 等进入终端页触发的 GET /api/terminals 完成，避免晚到的空列表覆盖注入的终端。
+    browser.wait.until(lambda _: driver.execute_script('''
+        const entries = performance.getEntriesByName(new URL('/api/terminals', location.href).href);
+        return entries.length > arguments[0] && entries.at(-1).responseEnd > 0;
+    ''', before))
     driver.execute_script("""
         state.terminals = Array.from({length: 6}, (_, index) => ({
           model: 'napcat', id: String(100000 + index), hash: 'fake' + index,
@@ -9376,13 +9387,17 @@ def _prepare_mobile_logs_output(browser, mode):
     browser.click('[data-page="logs"]')
     browser.wait.until(lambda _: browser.find('#logs').is_displayed())
     browser.wait.until(lambda _: script('return document.getElementById("sidebar").getBoundingClientRect().right <= 0'))
+    # 复用 install_log_lines 递增 logGeneration，避免在途的 /api/logs 响应覆盖注入的日志。
+    install_log_lines(browser.driver, [
+        {
+            'sequence': index + 1,
+            'level': 2,
+            'time': 1733400000 + index,
+            'message': f'[OlivOS][PluginAPI]<bot=12345> mobile swipe line #{index}',
+        }
+        for index in range(40)
+    ])
     script('''
-        state.logs = Array.from({length: 40}, (_, index) => ({
-            sequence: index + 1,
-            level: 2,
-            time: 1733400000 + index,
-            message: `[OlivOS][PluginAPI]<bot=12345> mobile swipe line #${index}`,
-        }));
         setLogViewMode(arguments[0]);
         document.getElementById('log-output').scrollTop = 0;
     ''', mode)
@@ -14249,19 +14264,50 @@ def test_plugin_tab_indicator_slides_instead_of_snapping(browser):
 
     for tab_id in ('manage-plugin-files', 'plugin-tab-market', 'plugin-tab-loaded', 'plugin-tab-market'):
         start = indicator()['x']
-        browser.click('#' + tab_id)
-        time.sleep(0.02)
-        mid = indicator()['x']
-        time.sleep(0.5)
-        end = indicator()
-        target = driver.execute_script(
-            "return document.querySelector('.plugin-tabs button.active').offsetLeft")
+        driver.execute_script("""
+            const group = document.querySelector('.plugin-tabs');
+            const probeState = { runs: 0, starts: 0, cancels: 0, ends: 0, snapped: false };
+            const onEvent = (kind) => (event) => {
+              if (event.target === group && event.pseudoElement === '::before'
+                  && event.propertyName === 'transform') probeState[kind] += 1;
+            };
+            const listeners = [
+              ['transitionrun', onEvent('runs')],
+              ['transitionstart', onEvent('starts')],
+              ['transitioncancel', onEvent('cancels')],
+              ['transitionend', onEvent('ends')],
+            ];
+            for (const [name, handler] of listeners) group.addEventListener(name, handler);
+            const origAdd = group.classList.add;
+            group.classList.add = function(...tokens) {
+              if (tokens.includes('seg-no-anim')) probeState.snapped = true;
+              return origAdd.apply(this, tokens);
+            };
+            window.__tabSlideProbe = {
+              state: probeState,
+              cleanup() {
+                for (const [name, handler] of listeners) group.removeEventListener(name, handler);
+                delete group.classList.add;
+                delete window.__tabSlideProbe;
+              },
+            };
+        """)
+        try:
+            browser.click('#' + tab_id)
+            target = driver.execute_script(
+                "return document.querySelector('.plugin-tabs button.active').offsetLeft")
+            browser.wait.until(lambda _: abs(indicator()['x'] - target) < 1)
+            end = indicator()
+            probe = driver.execute_script("return window.__tabSlideProbe.state")
+        finally:
+            driver.execute_script("if (window.__tabSlideProbe) window.__tabSlideProbe.cleanup()")
         assert abs(end['styleX'] - target) < 1 and abs(end['x'] - target) < 1, (tab_id, end, target)
         if abs(target - start) > 4:
-            travelled = abs(mid - start)
-            total = abs(target - start)
-            # 点击后 20ms 还在路上；如果直接到位，就是被 immediate 快照打断的瞬移。
-            assert 0 < travelled < total * 0.95, (tab_id, start, mid, target)
+            # 改用 transition 事件与 seg-no-anim 拦截替代固定 20ms 采样，避免慢速 CI 下
+            # 尚未出帧（mid == start）或已超过 95%/到达终点造成假失败。
+            assert not probe['snapped'], (tab_id, start, target, probe)
+            assert probe['cancels'] == 0, (tab_id, start, target, probe)
+            assert probe['runs'] > 0 or probe['starts'] > 0 or probe['ends'] > 0, (tab_id, start, target, probe)
 
 
 @pytest.mark.browser

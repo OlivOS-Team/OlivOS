@@ -272,6 +272,16 @@ def wait_for_task(manager, task_id, timeout=5.0):
     raise AssertionError(f'task {task_id} did not finish')
 
 
+def wait_for_event(host, predicate, timeout=5.0):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        events = host.snapshot('events')
+        if any(predicate(item) for item in events):
+            return events
+        time.sleep(0.02)
+    raise AssertionError(f'expected event not published within {timeout}s')
+
+
 # ---------------------------------------------------------------------------
 # 配置
 # ---------------------------------------------------------------------------
@@ -1611,7 +1621,9 @@ def test_backend_download_success_stages_and_publishes_events(host, client, mana
     assert task['status'] == 'done'
     assert task['upload_id']
     assert (host.root / 'plugin/tmp/webui-stage' / task['upload_id'] / 'upload.opk').is_file()
-    events = [item['type'] for item in host.snapshot('events')]
+    # 后端先更新任务状态、释放锁后再发布 market_task_done，需等待事件落地避免竞态。
+    events = [item['type'] for item in wait_for_event(
+        host, lambda item: item['type'] == 'market_task_done' and item.get('task_id') == task_id)]
     assert 'market_task_progress' in events
     assert 'market_task_done' in events
     listed = client.get('/api/plugins/market/tasks').json['tasks']
@@ -1914,7 +1926,13 @@ def test_backend_download_cancel_cleans_temp_files_and_emits_event(host, client,
     assert task['cancelled'] is True
     assert not (manager.download_dir / f'{task_id}.part').exists()
     assert not (manager.download_dir / f'{task_id}.meta.json').exists()
-    failed_events = [item for item in host.snapshot('events') if item['type'] == 'market_task_failed']
+    failed_events = [
+        item for item in wait_for_event(
+            host,
+            lambda item: item['type'] == 'market_task_failed' and item.get('task_id') == task_id,
+        )
+        if item['type'] == 'market_task_failed'
+    ]
     assert any(item['task_id'] == task_id and item['cancelled'] for item in failed_events)
 
 
