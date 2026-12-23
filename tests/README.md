@@ -121,6 +121,7 @@ V8 block 分支参考 **92.53%**（1401/1514）。报告识别并去除了 106 �
 | 功能范围 | 测试文件 | 检查内容 |
 | --- | --- | --- |
 | 发行包 HTTPS 根证书 | `test_release_ca.py` | 两套安装入口均拒绝陈旧 certifi。三个平台构建后、上传前离线核对 PEM 与 Requests 默认 CA 包一致，且 OpenSSL 可以加载其中的根证书。可在相同构建目录使用构建解释器运行 `python tests/test_release_ca.py pyinstaller`（或 `nuitka`、`pack`）。 |
+| CI 自动重试判断 | `test_ci_runner_retry.py` | 大步骤叶子 job 匹配、runner 未分配取消与并发/手动/超时/真实失败区分、guardian 的 run 结论/事件/attempt/PR 与分支新鲜度校验、单 job 与多 job 重跑选择及 API 错误处理 |
 | 账号配置 | `test_accounts.py` | 保存/读取、启停过滤、身份隔离、安全读取、端口分配 |
 | 消息结构 | `test_messages.py` | CQ/OP、OneBot V12、Milky、文本/提及/媒体/轻应用转换、无效输入 |
 | 消息结构扩展 | `test_messages_extended.py` | 全部 PARA 段往返、OBV12/Milky 解析、CQ/OP 转义、未知段与畸形中间值 |
@@ -217,6 +218,8 @@ DoDo Poll/Link/EA、KOOK、黑盒语音、B站直播、OPQ、米游社大别野�
 不再单独响应同一次 push 或 PR，以免重复执行。测试失败时仍上传失败报告。
 `pypiPublish.yml` 保留 Test → 发布的门禁，不额外运行 Lint。
 保留上游新合并的 Linux ARM64 构建与产物发布逻辑。
+`all-*-success` 门控失败时会判断本阶段叶子 job 是否均因托管 runner 未分配被取消；
+源 run 完成后由独立的 `ci-retry.yml` 复核并重跑对应 job（`merge_group` 事件不自动重试）。
 
 测试矩阵：Python 3.11，Linux x64（含 Chrome）、Windows x64（含 Chrome）、Linux ARM64、Windows ARM64、
 macOS Intel/Apple Silicon。不表示已在每个旧 Python 构建版本上运行测试。
