@@ -1,0 +1,15 @@
+name: Detect runner acquisition retry
+description: 判断本阶段失败是否由托管 runner 未分配导致，并输出自动重试建议。
+inputs:
+  stage:
+    description: 大步骤名称（lint、test、build 或 all）。
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Detect runner acquisition retry
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+        RETRY_STAGE: ${{ inputs.stage }}
+      run: python tools/ci/runner_retry_guard.py observe --stage "$RETRY_STAGE"
