@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.parse
@@ -14,9 +15,53 @@ ACQUISITION_ATTEMPTS_MARKER = 'after multiple attempts'
 CONCURRENCY_CANCEL_MARKER = 'canceling since a higher priority waiting request'
 MANUAL_CANCEL_MARKER = 'the run was canceled by'
 TIMEOUT_CANCEL_MARKER = 'has exceeded the maximum execution time'
-RETRYABLE_EVENTS = ('push', 'pull_request')
+RETRYABLE_EVENTS = ('push', 'pull_request', 'merge_group')
 DEFAULT_MAX_ATTEMPTS = 10
 JOB_PAGE_SIZE = 100
+MERGE_GROUP_BRANCH_RE = re.compile(r'^gh-readonly-queue/.+/pr-(?P<number>\d+)-[0-9a-fA-F]+$')
+MERGE_QUEUE_FAILED_CHECKS = 'failed_checks'
+MERGE_QUEUE_QUERY = '''query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      id
+      number
+      state
+      headRefOid
+      mergeQueueEntry { id state position }
+      commits(last: 1) {
+        nodes {
+          commit { oid committedDate }
+        }
+      }
+      timelineItems(last: 100, itemTypes: [
+        REMOVED_FROM_MERGE_QUEUE_EVENT,
+        ADDED_TO_MERGE_QUEUE_EVENT
+      ]) {
+        nodes {
+          __typename
+          ... on RemovedFromMergeQueueEvent {
+            createdAt
+            reason
+            beforeCommit { oid }
+            actor { login }
+          }
+          ... on AddedToMergeQueueEvent {
+            createdAt
+            actor { login }
+          }
+        }
+      }
+    }
+  }
+}'''
+ENQUEUE_PULL_REQUEST_MUTATION = '''mutation($pullRequestId: ID!, $expectedHeadOid: GitObjectID) {
+  enqueuePullRequest(input: {
+    pullRequestId: $pullRequestId,
+    expectedHeadOid: $expectedHeadOid
+  }) {
+    mergeQueueEntry { id state position }
+  }
+}'''
 
 KIND_LABELS = {
     'acquisition_cancel': 'runner 未分配取消',
@@ -43,9 +88,15 @@ class GitHubApiError(Exception):
 class GitHubClient:
     '''最小 REST 客户端；所有请求都限定在 Actions/Checks/Contents 只读范围。'''
 
-    def __init__(self, api_url, token):
+    def __init__(self, api_url, token, graphql_url=None):
         self.api_url = (api_url or 'https://api.github.com').rstrip('/')
         self.token = token or ''
+        if graphql_url:
+            self.graphql_url = graphql_url
+        elif self.api_url.endswith('/api/v3'):
+            self.graphql_url = self.api_url[:-len('/api/v3')] + '/api/graphql'
+        else:
+            self.graphql_url = 'https://api.github.com/graphql'
 
     def _request(self, method, path, payload=None, allow_not_found=False):
         url = path if path.startswith(('http://', 'https://')) else self.api_url + path
@@ -126,6 +177,49 @@ class GitHubClient:
 
     def rerun_failed_jobs(self, repo, run_id):
         self._request('POST', '/repos/%s/actions/runs/%s/rerun-failed-jobs' % (repo, run_id), payload={})
+
+    def graphql(self, query, variables=None, token=None):
+        headers = {
+            'Accept': 'application/json',
+            'Content-Type': 'application/json',
+            'User-Agent': 'OlivOS-CI-Runner-Retry',
+        }
+        auth_token = token if token is not None else self.token
+        if auth_token:
+            headers['Authorization'] = 'Bearer ' + auth_token
+        payload = json.dumps({'query': query, 'variables': variables or {}}).encode('utf-8')
+        request = urllib.request.Request(self.graphql_url, data=payload, headers=headers, method='POST')
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                body = response.read().decode('utf-8')
+        except urllib.error.HTTPError as exc:
+            body = exc.read().decode('utf-8', errors='replace')
+            raise GitHubApiError(exc.code, body, self.graphql_url)
+        data = json.loads(body) if body.strip() else {}
+        errors = data.get('errors') or []
+        if errors:
+            messages = [str(error.get('message') or error) for error in errors if isinstance(error, dict)]
+            if not messages:
+                messages = [str(error) for error in errors]
+            raise GitHubApiError(200, 'GraphQL error: ' + '; '.join(messages), self.graphql_url)
+        return data.get('data') or {}
+
+    def get_merge_queue_info(self, repo, pull_number):
+        owner, name = repo.split('/', 1)
+        data = self.graphql(
+            MERGE_QUEUE_QUERY,
+            {'owner': owner, 'name': name, 'number': int(pull_number)},
+        )
+        repository = data.get('repository') or {}
+        return repository.get('pullRequest')
+
+    def enqueue_pull_request(self, pull_request_id, expected_head_oid, token):
+        data = self.graphql(
+            ENQUEUE_PULL_REQUEST_MUTATION,
+            {'pullRequestId': pull_request_id, 'expectedHeadOid': expected_head_oid},
+            token=token,
+        )
+        return (data.get('enqueuePullRequest') or {}).get('mergeQueueEntry')
 
 
 def _is_build_leaf(name):
@@ -353,7 +447,78 @@ def check_run_freshness(api, repo, run):
     return False, '事件 %s 不在自动重试范围内' % event
 
 
-def plan_retry(api, repo, run_id, max_attempts=DEFAULT_MAX_ATTEMPTS):
+def parse_merge_group_pr_number(head_branch):
+    if not isinstance(head_branch, str):
+        return None
+    match = MERGE_GROUP_BRANCH_RE.match(head_branch)
+    if not match:
+        return None
+    return int(match.group('number'))
+
+
+def inspect_merge_queue_removal(info, run, max_attempts, enqueue_token):
+    if not info:
+        return False, '无法读取 PR 的合并队列信息', None
+    if info.get('state') != 'OPEN':
+        return False, 'PR 不是 OPEN 状态（state=%s）' % info.get('state'), None
+    if info.get('mergeQueueEntry'):
+        return False, 'PR 已在合并队列中，无需自动重入队', None
+    head_oid = info.get('headRefOid') or ''
+    if not head_oid:
+        return False, 'PR 缺少 headRefOid', None
+    head_nodes = ((info.get('commits') or {}).get('nodes') or [])
+    head_commit = ((head_nodes[0] or {}).get('commit') or {}) if head_nodes else {}
+    head_date = head_commit.get('committedDate') or ''
+    if not head_date:
+        return False, '无法读取 PR head 提交时间，跳过自动重入队', None
+    nodes = ((info.get('timelineItems') or {}).get('nodes') or [])
+    run_sha = run.get('head_sha') or ''
+    matching = []
+    for index, node in enumerate(nodes):
+        if node.get('__typename') != 'RemovedFromMergeQueueEvent':
+            continue
+        before_commit = node.get('beforeCommit') or {}
+        if run_sha and before_commit.get('oid') == run_sha:
+            matching.append((index, node))
+    if not matching:
+        return False, '未找到当前 merge group 的移出记录', None
+    removal_index, removal = matching[-1]
+    reason = removal.get('reason')
+    if reason != MERGE_QUEUE_FAILED_CHECKS:
+        return False, '合并队列移出原因不是 %s（reason=%s）' % (MERGE_QUEUE_FAILED_CHECKS, reason), None
+    if any(
+        node.get('__typename') == 'AddedToMergeQueueEvent'
+        for node in nodes[removal_index + 1:]
+    ):
+        return False, 'PR 在移出后已被重新加入合并队列', None
+    removal_created_at = removal.get('createdAt') or ''
+    if removal_created_at and head_date > removal_created_at:
+        return False, 'PR head 在移出后已更新', None
+    failed_count = 0
+    for index, node in enumerate(nodes):
+        if node.get('__typename') != 'RemovedFromMergeQueueEvent':
+            continue
+        if node.get('reason') != MERGE_QUEUE_FAILED_CHECKS:
+            continue
+        if index == removal_index or (node.get('createdAt') or '') >= head_date:
+            failed_count += 1
+    if failed_count >= max(1, int(max_attempts)):
+        return False, '当前 head 的 failed_checks 移出次数已达上限（%s/%s）' % (
+            failed_count,
+            max_attempts,
+        ), None
+    if not enqueue_token:
+        return False, '缺少 GitHub App token 凭据，跳过自动重入队', None
+    return True, '合并队列移出原因为 failed_checks', {
+        'id': info.get('id'),
+        'number': info.get('number'),
+        'head_oid': head_oid,
+        'failed_checks_count': failed_count,
+        'removal_created_at': removal_created_at,
+    }
+
+
+def plan_retry(api, repo, run_id, max_attempts=DEFAULT_MAX_ATTEMPTS, enqueue_token=''):
     run = api.get_run(repo, run_id)
     attempt = int(run.get('run_attempt') or 1)
     planned = {
@@ -363,6 +528,7 @@ def plan_retry(api, repo, run_id, max_attempts=DEFAULT_MAX_ATTEMPTS):
         'run_attempt': attempt,
         'decision': None,
         'candidates': [],
+        'action': 'none',
     }
     if run.get('name') != 'Build' or run.get('path') != '.github/workflows/build.yml':
         planned['reason'] = '触发 workflow 不是 Build'
@@ -377,10 +543,27 @@ def plan_retry(api, repo, run_id, max_attempts=DEFAULT_MAX_ATTEMPTS):
     if attempt >= max(1, int(max_attempts)):
         planned['reason'] = '已达到最大自动重试次数（run_attempt=%s）' % attempt
         return planned
-    fresh, fresh_reason = check_run_freshness(api, repo, run)
-    if not fresh:
-        planned['reason'] = fresh_reason
-        return planned
+    merge_queue_context = None
+    if event == 'merge_group':
+        pull_number = parse_merge_group_pr_number(run.get('head_branch'))
+        if pull_number is None:
+            planned['reason'] = '无法从 merge_group 分支解析 PR 编号'
+            return planned
+        info = api.get_merge_queue_info(repo, pull_number)
+        allowed, queue_reason, merge_queue_context = inspect_merge_queue_removal(
+            info,
+            run,
+            max_attempts,
+            enqueue_token,
+        )
+        if not allowed:
+            planned['reason'] = queue_reason
+            return planned
+    else:
+        fresh, fresh_reason = check_run_freshness(api, repo, run)
+        if not fresh:
+            planned['reason'] = fresh_reason
+            return planned
     jobs = api.get_jobs(repo, run_id, attempt)
     decision = build_decision('all', jobs, api.get_annotations)
     planned['decision'] = decision
@@ -390,10 +573,15 @@ def plan_retry(api, repo, run_id, max_attempts=DEFAULT_MAX_ATTEMPTS):
         return planned
     planned['should_retry'] = True
     planned['reason'] = decision.get('reason') or ''
+    if event == 'merge_group':
+        planned['action'] = 'enqueue_merge_queue'
+        planned['pull_request'] = merge_queue_context
+    else:
+        planned['action'] = 'rerun'
     return planned
 
 
-def execute_plan(api, repo, plan):
+def execute_plan(api, repo, plan, enqueue_token=''):
     if not plan.get('should_retry'):
         return {
             'performed': False,
@@ -403,6 +591,27 @@ def execute_plan(api, repo, plan):
     candidates = plan.get('candidates') or []
     if not candidates:
         return {'performed': False, 'reason': '没有可重试的候选 job', 'candidates': []}
+    if plan.get('action') == 'enqueue_merge_queue':
+        if not enqueue_token:
+            return {
+                'performed': False,
+                'reason': '缺少 GitHub App token 凭据，跳过自动重入队',
+                'candidates': candidates,
+            }
+        pull_request = plan.get('pull_request') or {}
+        entry = api.enqueue_pull_request(
+            pull_request.get('id'),
+            pull_request.get('head_oid'),
+            enqueue_token,
+        )
+        return {
+            'performed': True,
+            'method': 'merge_queue_enqueue',
+            'reason': '通过 GitHub App token 将 PR 重新加入合并队列',
+            'candidates': candidates,
+            'pull_request': pull_request,
+            'merge_queue_entry': entry,
+        }
     try:
         if len(candidates) == 1:
             job_id = candidates[0].get('id')
@@ -431,9 +640,9 @@ def execute_plan(api, repo, plan):
         raise
 
 
-def execute_guardian(api, repo, run_id, max_attempts):
-    plan = plan_retry(api, repo, run_id, max_attempts)
-    result = execute_plan(api, repo, plan)
+def execute_guardian(api, repo, run_id, max_attempts, enqueue_token=''):
+    plan = plan_retry(api, repo, run_id, max_attempts, enqueue_token)
+    result = execute_plan(api, repo, plan, enqueue_token)
     lines = [
         '### Runner 未分配取消自动重试',
         '',
@@ -442,6 +651,14 @@ def execute_guardian(api, repo, run_id, max_attempts):
     if result.get('performed'):
         lines.append('- 动作：已触发重试（%s）' % result.get('method'))
         lines.append('- 原因：%s' % result.get('reason'))
+        if result.get('method') == 'merge_queue_enqueue':
+            pull_request = result.get('pull_request') or {}
+            lines.append(
+                '- 目标 PR：`#%s`（failed_checks 次数 %s）' % (
+                    pull_request.get('number'),
+                    pull_request.get('failed_checks_count'),
+                )
+            )
         for entry in result.get('candidates') or []:
             lines.append('- 目标 job：`%s`（%s）' % (entry.get('name'), entry.get('id')))
     else:
@@ -457,6 +674,7 @@ def _add_common_arguments(parser):
     parser.add_argument('--repo', default=None)
     parser.add_argument('--token', default=None)
     parser.add_argument('--api-url', default=None)
+    parser.add_argument('--graphql-url', default=None)
 
 
 def main(argv=None):
@@ -471,6 +689,7 @@ def main(argv=None):
     _add_common_arguments(execute)
     execute.add_argument('--run-id', default=None)
     execute.add_argument('--max-attempts', type=int, default=None)
+    execute.add_argument('--enqueue-token', default=None)
     args = parser.parse_args(argv)
     if not args.mode:
         parser.print_help()
@@ -479,7 +698,8 @@ def main(argv=None):
     repo = args.repo or os.environ.get('GITHUB_REPOSITORY') or ''
     token = args.token or os.environ.get('GITHUB_TOKEN') or ''
     api_url = args.api_url or os.environ.get('GITHUB_API_URL') or 'https://api.github.com'
-    api = GitHubClient(api_url, token)
+    graphql_url = args.graphql_url or os.environ.get('GITHUB_GRAPHQL_URL') or None
+    api = GitHubClient(api_url, token, graphql_url)
 
     if args.mode == 'observe':
         try:
@@ -497,9 +717,10 @@ def main(argv=None):
     try:
         run_id = args.run_id or os.environ.get('SOURCE_RUN_ID')
         max_attempts = args.max_attempts or int(os.environ.get('CI_RETRY_MAX_ATTEMPTS') or DEFAULT_MAX_ATTEMPTS)
+        enqueue_token = args.enqueue_token or os.environ.get('CI_RETRY_ENQUEUE_TOKEN') or ''
         if not repo or not run_id:
             raise RuntimeError('缺少 GITHUB_REPOSITORY 或源 run id')
-        execute_guardian(api, repo, run_id, max_attempts)
+        execute_guardian(api, repo, run_id, max_attempts, enqueue_token)
         return 0
     except Exception as exc:
         message = 'Runner 未分配取消自动重试失败：%s' % exc

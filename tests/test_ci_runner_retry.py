@@ -37,7 +37,19 @@ def _acquisition_annotations():
 
 
 class FakeAPI:
-    def __init__(self, run=None, jobs=None, annotations=None, pulls=None, refs=None, tags=None, rerun_error=None):
+    def __init__(
+        self,
+        run=None,
+        jobs=None,
+        annotations=None,
+        pulls=None,
+        refs=None,
+        tags=None,
+        rerun_error=None,
+        merge_queue_info=None,
+        enqueue_error=None,
+        enqueue_result=None,
+    ):
         self.run = run
         self.jobs = jobs or []
         self.annotations = annotations or {}
@@ -45,6 +57,9 @@ class FakeAPI:
         self.refs = refs if refs is not None else {}
         self.tags = tags if tags is not None else {}
         self.rerun_error = rerun_error
+        self.merge_queue_info = merge_queue_info
+        self.enqueue_error = enqueue_error
+        self.enqueue_result = enqueue_result
         self.calls = []
 
     def get_run(self, repo, run_id):
@@ -80,6 +95,16 @@ class FakeAPI:
         self.calls.append(('rerun_failed_jobs', repo, run_id))
         if self.rerun_error is not None:
             raise self.rerun_error
+
+    def get_merge_queue_info(self, repo, pull_number):
+        self.calls.append(('get_merge_queue_info', repo, pull_number))
+        return self.merge_queue_info
+
+    def enqueue_pull_request(self, pull_request_id, expected_head_oid, token):
+        self.calls.append(('enqueue_pull_request', pull_request_id, expected_head_oid, token))
+        if self.enqueue_error is not None:
+            raise self.enqueue_error
+        return self.enqueue_result or {'id': 'MQE_1', 'state': 'ENQUEUED', 'position': 1}
 
 
 def _run(**overrides):
@@ -254,12 +279,317 @@ def test_render_decision_summary_contains_verdict_and_job():
     assert 'runner 未分配取消' in summary
 
 
-def test_plan_retry_skips_merge_group_without_querying_jobs():
-    api = FakeAPI(run=_run(event='merge_group'))
-    plan = runner_retry_guard.plan_retry(api, 'OlivOS-Team/OlivOS', 1, 2)
+MERGE_GROUP_BRANCH = 'gh-readonly-queue/main/pr-319-abcdef1234'
+MERGE_GROUP_SHA = 'merge123'
+
+
+def _removed_event(created_at, reason='failed_checks', before_oid=MERGE_GROUP_SHA):
+    return {
+        '__typename': 'RemovedFromMergeQueueEvent',
+        'createdAt': created_at,
+        'reason': reason,
+        'beforeCommit': {'oid': before_oid},
+        'actor': {'login': 'github-merge-queue'},
+    }
+
+
+def _added_event(created_at):
+    return {
+        '__typename': 'AddedToMergeQueueEvent',
+        'createdAt': created_at,
+        'actor': {'login': 'lunzhiPenxil'},
+    }
+
+
+def _merge_queue_info(
+    nodes=None,
+    state='OPEN',
+    head_oid='prhead123',
+    committed_date='2026-12-23T00:00:00Z',
+    entry=None,
+):
+    if nodes is None:
+        nodes = [_added_event('2026-12-23T01:00:00Z'), _removed_event('2026-12-23T01:15:00Z')]
+    return {
+        'id': 'PR_node_319',
+        'number': 319,
+        'state': state,
+        'headRefOid': head_oid,
+        'mergeQueueEntry': entry,
+        'commits': {'nodes': [{'commit': {'oid': head_oid, 'committedDate': committed_date}}]},
+        'timelineItems': {'nodes': nodes},
+    }
+
+
+def _merge_group_run(**overrides):
+    data = _run(event='merge_group', head_branch=MERGE_GROUP_BRANCH, head_sha=MERGE_GROUP_SHA)
+    data.update(overrides)
+    return data
+
+
+@pytest.mark.parametrize(
+    ('head_branch', 'expected'),
+    [
+        (MERGE_GROUP_BRANCH, 319),
+        ('gh-readonly-queue/main/pr-12-deadbeef', 12),
+        ('gh-readonly-queue/release/1.0/pr-7-abcdef', 7),
+        ('main', None),
+        ('gh-readonly-queue/main/pr-x-abcdef', None),
+        ('gh-readonly-queue/main/319-abcdef', None),
+        (None, None),
+    ],
+)
+def test_parse_merge_group_pr_number(head_branch, expected):
+    assert runner_retry_guard.parse_merge_group_pr_number(head_branch) == expected
+
+
+def test_plan_retry_merge_group_requeues_failed_checks_cancellation():
+    job = _job(158475391042, 'test / Functional tests (macos-latest)')
+    api = FakeAPI(
+        run=_merge_group_run(),
+        jobs=[job],
+        annotations={158475391042: _acquisition_annotations()},
+        merge_queue_info=_merge_queue_info(),
+    )
+    plan = runner_retry_guard.plan_retry(
+        api,
+        'OlivOS-Team/OlivOS',
+        51300708016,
+        max_attempts=10,
+        enqueue_token='app-token',
+    )
+    assert plan['should_retry'] is True
+    assert plan['action'] == 'enqueue_merge_queue'
+    assert plan['pull_request']['number'] == 319
+    assert plan['pull_request']['id'] == 'PR_node_319'
+    assert plan['pull_request']['head_oid'] == 'prhead123'
+    assert plan['pull_request']['failed_checks_count'] == 1
+    assert [entry['id'] for entry in plan['candidates']] == [158475391042]
+
+
+@pytest.mark.parametrize('reason', ['manual', 'merged', 'checks_timed_out', None, ''])
+def test_plan_retry_merge_group_skips_non_failed_checks_removal(reason):
+    job = _job(44, 'test / Functional tests (macos-latest)')
+    api = FakeAPI(
+        run=_merge_group_run(),
+        jobs=[job],
+        annotations={44: _acquisition_annotations()},
+        merge_queue_info=_merge_queue_info(nodes=[
+            _added_event('2026-12-23T01:00:00Z'),
+            _removed_event('2026-12-23T01:15:00Z', reason=reason),
+        ]),
+    )
+    plan = runner_retry_guard.plan_retry(
+        api,
+        'OlivOS-Team/OlivOS',
+        1,
+        max_attempts=10,
+        enqueue_token='app-token',
+    )
     assert plan['should_retry'] is False
-    assert 'merge_group' in plan['reason']
-    assert [call[0] for call in api.calls] == ['get_run']
+    assert 'failed_checks' in plan['reason']
+    assert not any(call[0] == 'get_jobs' for call in api.calls)
+
+
+def test_plan_retry_merge_group_requires_removal_for_current_run_sha():
+    job = _job(45, 'test / Functional tests (macos-latest)')
+    api = FakeAPI(
+        run=_merge_group_run(),
+        jobs=[job],
+        annotations={45: _acquisition_annotations()},
+        merge_queue_info=_merge_queue_info(nodes=[
+            _removed_event('2026-12-23T01:15:00Z', before_oid='othersha'),
+        ]),
+    )
+    plan = runner_retry_guard.plan_retry(
+        api,
+        'OlivOS-Team/OlivOS',
+        1,
+        max_attempts=10,
+        enqueue_token='app-token',
+    )
+    assert plan['should_retry'] is False
+    assert '移出记录' in plan['reason']
+
+
+@pytest.mark.parametrize(
+    ('state', 'entry', 'expected_reason'),
+    [
+        ('CLOSED', None, 'OPEN'),
+        ('OPEN', {'id': 'MQE_1'}, '已在合并队列中'),
+    ],
+)
+def test_plan_retry_merge_group_skips_closed_or_already_queued(state, entry, expected_reason):
+    job = _job(46, 'test / Functional tests (macos-latest)')
+    api = FakeAPI(
+        run=_merge_group_run(),
+        jobs=[job],
+        annotations={46: _acquisition_annotations()},
+        merge_queue_info=_merge_queue_info(state=state, entry=entry),
+    )
+    plan = runner_retry_guard.plan_retry(
+        api,
+        'OlivOS-Team/OlivOS',
+        1,
+        max_attempts=10,
+        enqueue_token='app-token',
+    )
+    assert plan['should_retry'] is False
+    assert expected_reason in plan['reason']
+
+
+def test_plan_retry_merge_group_skips_readded_or_head_updated():
+    job = _job(47, 'test / Functional tests (macos-latest)')
+    nodes = [
+        _added_event('2026-12-23T01:00:00Z'),
+        _removed_event('2026-12-23T01:15:00Z'),
+        _added_event('2026-12-23T01:20:00Z'),
+    ]
+    api = FakeAPI(
+        run=_merge_group_run(),
+        jobs=[job],
+        annotations={47: _acquisition_annotations()},
+        merge_queue_info=_merge_queue_info(nodes=nodes),
+    )
+    plan = runner_retry_guard.plan_retry(
+        api,
+        'OlivOS-Team/OlivOS',
+        1,
+        max_attempts=10,
+        enqueue_token='app-token',
+    )
+    assert plan['should_retry'] is False
+    assert '重新加入' in plan['reason']
+
+    api = FakeAPI(
+        run=_merge_group_run(),
+        jobs=[job],
+        annotations={47: _acquisition_annotations()},
+        merge_queue_info=_merge_queue_info(committed_date='2026-12-23T01:30:00Z'),
+    )
+    plan = runner_retry_guard.plan_retry(
+        api,
+        'OlivOS-Team/OlivOS',
+        1,
+        max_attempts=10,
+        enqueue_token='app-token',
+    )
+    assert plan['should_retry'] is False
+    assert 'head 在移出后已更新' in plan['reason']
+
+
+def test_plan_retry_merge_group_enforces_failed_checks_attempt_limit():
+    job = _job(48, 'test / Functional tests (macos-latest)')
+    nodes = []
+    for index in range(10):
+        minute = '%02d' % (index + 1)
+        reason = 'failed_checks'
+        before_oid = MERGE_GROUP_SHA if index == 9 else 'othersha%s' % index
+        nodes.append(_removed_event('2026-12-23T00:%s:00Z' % minute, reason=reason, before_oid=before_oid))
+    api = FakeAPI(
+        run=_merge_group_run(),
+        jobs=[job],
+        annotations={48: _acquisition_annotations()},
+        merge_queue_info=_merge_queue_info(nodes=nodes),
+    )
+    plan = runner_retry_guard.plan_retry(
+        api,
+        'OlivOS-Team/OlivOS',
+        1,
+        max_attempts=10,
+        enqueue_token='app-token',
+    )
+    assert plan['should_retry'] is False
+    assert '上限' in plan['reason']
+
+    api = FakeAPI(
+        run=_merge_group_run(),
+        jobs=[job],
+        annotations={48: _acquisition_annotations()},
+        merge_queue_info=_merge_queue_info(nodes=nodes[1:]),
+    )
+    plan = runner_retry_guard.plan_retry(
+        api,
+        'OlivOS-Team/OlivOS',
+        1,
+        max_attempts=10,
+        enqueue_token='app-token',
+    )
+    assert plan['should_retry'] is True
+    assert plan['pull_request']['failed_checks_count'] == 9
+
+
+def test_plan_retry_merge_group_requires_app_token():
+    job = _job(49, 'test / Functional tests (macos-latest)')
+    api = FakeAPI(
+        run=_merge_group_run(),
+        jobs=[job],
+        annotations={49: _acquisition_annotations()},
+        merge_queue_info=_merge_queue_info(),
+    )
+    plan = runner_retry_guard.plan_retry(api, 'OlivOS-Team/OlivOS', 1, max_attempts=10)
+    assert plan['should_retry'] is False
+    assert 'GitHub App token' in plan['reason']
+
+
+def test_plan_retry_merge_group_still_requires_acquisition_classification():
+    failed = _job(52, 'test / Functional tests (macos-latest)', conclusion='failure', runner_id=123,
+                  runner_name='GitHub Actions 123', steps=[{'name': 'Run tests'}])
+    api = FakeAPI(
+        run=_merge_group_run(),
+        jobs=[failed],
+        annotations={52: [_annotation('Test failed', 'failure')]},
+        merge_queue_info=_merge_queue_info(),
+    )
+    plan = runner_retry_guard.plan_retry(
+        api,
+        'OlivOS-Team/OlivOS',
+        1,
+        max_attempts=10,
+        enqueue_token='app-token',
+    )
+    assert plan['should_retry'] is False
+    assert plan['decision']['blockers'][0]['id'] == 52
+
+
+def test_execute_plan_merge_group_enqueues_pr_without_rerun():
+    job = _job(53, 'test / Functional tests (macos-latest)')
+    api = FakeAPI(
+        run=_merge_group_run(),
+        jobs=[job],
+        annotations={53: _acquisition_annotations()},
+        merge_queue_info=_merge_queue_info(),
+    )
+    plan = runner_retry_guard.plan_retry(
+        api,
+        'OlivOS-Team/OlivOS',
+        51300708016,
+        max_attempts=10,
+        enqueue_token='app-token',
+    )
+    result = runner_retry_guard.execute_plan(api, 'OlivOS-Team/OlivOS', plan, enqueue_token='app-token')
+    assert result['performed'] is True
+    assert result['method'] == 'merge_queue_enqueue'
+    assert ('enqueue_pull_request', 'PR_node_319', 'prhead123', 'app-token') in api.calls
+    assert not any(call[0].startswith('rerun_') for call in api.calls)
+
+
+def test_enqueue_pull_request_uses_graphql_mutation_and_app_token(monkeypatch):
+    client = runner_retry_guard.GitHubClient('https://api.github.com', 'read-token')
+    captured = {}
+
+    def fake_graphql(query, variables=None, token=None):
+        captured['query'] = query
+        captured['variables'] = variables
+        captured['token'] = token
+        return {'enqueuePullRequest': {'mergeQueueEntry': {'id': 'MQE_1', 'state': 'ENQUEUED'}}}
+
+    monkeypatch.setattr(client, 'graphql', fake_graphql)
+    entry = client.enqueue_pull_request('PR_node_319', 'prhead123', 'app-token')
+    assert entry['id'] == 'MQE_1'
+    assert 'enqueuePullRequest' in captured['query']
+    assert captured['variables'] == {'pullRequestId': 'PR_node_319', 'expectedHeadOid': 'prhead123'}
+    assert captured['token'] == 'app-token'
 
 
 def test_plan_retry_skips_non_failure_run():
