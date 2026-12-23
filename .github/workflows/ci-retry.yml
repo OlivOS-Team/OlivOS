@@ -31,6 +31,6 @@ jobs:
         with:
           mode: execute
           stage: all
-          max-attempts: '10'
+          max-attempts: '15'
           app-client-id: ${{ vars.CI_RETRY_APP_CLIENT_ID }}
           app-private-key: ${{ secrets.CI_RETRY_APP_PRIVATE_KEY }}
