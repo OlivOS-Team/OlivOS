@@ -32,6 +32,101 @@ let expandingMarketFilterGroupId = '';
 let lastLogAnimMeta = { viewMode: '', format: '', tailSeq: null, initialized: false };
 let lastTerminalAnimMeta = { key: '', viewMode: '', initialized: false, lastLen: 0, lastSig: '' };
 let terminalOptionsCloseTimer = 0;
+let settingsRawLiveValidateTimer = 0;
+const settingsLoggerLevels = [
+  [-1, 'TRACE'],
+  [0, 'DEBUG'],
+  [1, 'NOTE'],
+  [2, 'INFO'],
+  [3, 'WARN'],
+  [4, 'ERROR'],
+  [5, 'FATAL'],
+];
+const settingsLoggerModes = [
+  ['console', 'settings_logger_mode_console'],
+  ['console_color', 'settings_logger_mode_console_color'],
+  ['logfile', 'settings_logger_mode_logfile'],
+  ['native', 'settings_logger_mode_native'],
+  ['web', 'settings_logger_mode_web'],
+];
+const settingsTimePattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+const settingsHostnameLabelPattern = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/;
+let settingsAnnounceTimer = 0;
+let settingsConfirmResolver = null;
+let settingsRedirectTimer = 0;
+let settingsRedirectDeadline = 0;
+let settingsRestartTargetUrl = '';
+const settingsFieldMetaIds = {
+  'webui.host': 'settings-meta-webui-host',
+  'webui.port': 'settings-meta-webui-port',
+  'webui.buffer_limit': 'settings-meta-webui-buffer-limit',
+  'webui.plugin_page_cache': 'settings-meta-webui-plugin-page-cache',
+  'onebot_post.host': 'settings-meta-onebot-host',
+  'onebot_post.port': 'settings-meta-onebot-port',
+  'qqguild_webhook.host': 'settings-meta-webhook-host',
+  'qqguild_webhook.port': 'settings-meta-webhook-port',
+  'qqguild_webhook.xpath': 'settings-meta-webhook-xpath',
+  'qqguild_webhook.certdir': 'settings-meta-webhook-certdir',
+  'qqguild_webhook.cert': 'settings-meta-webhook-cert',
+  'qqguild_webhook.key': 'settings-meta-webhook-key',
+  'system.language': 'settings-meta-system-language',
+  'system.name': 'settings-meta-system-name',
+  'system.save_timeout': 'settings-meta-system-save-timeout',
+  'update_check.enable': 'settings-meta-update-check-enable',
+  'plugin.enable_auto_restart': 'settings-meta-plugin-enable-auto-restart',
+  'plugin.restart_at': 'settings-meta-plugin-restart-at',
+  'plugin.restart_interval_minutes': 'settings-meta-plugin-restart-interval-minutes',
+  'plugin.restart_gate': 'settings-meta-plugin-restart-gate',
+  'plugin.debug': 'settings-meta-plugin-debug',
+  'logger.fliter': 'settings-meta-logger-fliter',
+  'logger.mode': 'settings-meta-logger-mode',
+};
+const settingsKeyLabelKeys = {
+  'webui.host': 'settings_key_webui_host',
+  'webui.port': 'settings_key_webui_port',
+  'webui.buffer_limit': 'settings_buffer_limit_label',
+  'webui.plugin_page_cache': 'settings_page_cache_label',
+  'onebot_post.host': 'settings_key_onebot_host',
+  'onebot_post.port': 'settings_key_onebot_port',
+  'qqguild_webhook.host': 'settings_key_webhook_host',
+  'qqguild_webhook.port': 'settings_key_webhook_port',
+  'qqguild_webhook.xpath': 'settings_key_webhook_xpath',
+  'qqguild_webhook.certdir': 'settings_key_webhook_certdir',
+  'qqguild_webhook.cert': 'settings_key_webhook_cert',
+  'qqguild_webhook.key': 'settings_key_webhook_key',
+  'system.language': 'settings_system_lang_title',
+  'system.name': 'settings_key_system_name',
+  'system.save_timeout': 'settings_save_timeout_label',
+  'update_check.enable': 'settings_update_check_label',
+  'plugin.enable_auto_restart': 'settings_plugin_auto_restart_label',
+  'plugin.restart_at': 'settings_restart_at_label',
+  'plugin.restart_interval_minutes': 'settings_restart_interval_label',
+  'plugin.restart_gate': 'settings_restart_gate_label',
+  'plugin.debug': 'settings_key_plugin_debug',
+  'logger.fliter': 'settings_key_logger_filter',
+  'logger.mode': 'settings_key_logger_mode',
+};
+const settingsInputIds = {
+  'webui.port': 'settings-webui-port',
+  'webui.buffer_limit': 'settings-webui-buffer-limit',
+  'webui.plugin_page_cache': 'settings-webui-page-cache',
+  'onebot_post.host': 'settings-onebot-host',
+  'onebot_post.port': 'settings-onebot-port',
+  'qqguild_webhook.host': 'settings-webhook-host',
+  'qqguild_webhook.port': 'settings-webhook-port',
+  'qqguild_webhook.xpath': 'settings-webhook-xpath',
+  'qqguild_webhook.certdir': 'settings-webhook-certdir',
+  'qqguild_webhook.cert': 'settings-webhook-cert',
+  'qqguild_webhook.key': 'settings-webhook-key',
+  'system.language': 'settings-system-language',
+  'system.name': 'settings-system-name',
+  'system.save_timeout': 'settings-save-timeout',
+  'update_check.enable': 'settings-update-check-enable',
+  'plugin.enable_auto_restart': 'settings-plugin-auto-restart',
+  'plugin.restart_interval_minutes': 'settings-restart-interval',
+  'plugin.restart_gate': 'settings-plugin-restart-gate',
+  'plugin.debug': 'settings-plugin-debug',
+};
 let opkBatchDragDepth = 0;
 const logScrollFrames = new WeakMap();
 const logScrollCancels = new WeakMap();
@@ -16686,108 +16781,171 @@ function initOverlayScrollbars() {
 initOverlayScrollbars();
 
 /* ==================== 设置中心（常用表单 + Raw JSON + 重启恢复） ==================== */
-const settingsLoggerLevels = [
-  [-1, 'TRACE'],
-  [0, 'DEBUG'],
-  [1, 'NOTE'],
-  [2, 'INFO'],
-  [3, 'WARN'],
-  [4, 'ERROR'],
-  [5, 'FATAL'],
-];
-const settingsLoggerModes = [
-  ['console', 'settings_logger_mode_console'],
-  ['console_color', 'settings_logger_mode_console_color'],
-  ['logfile', 'settings_logger_mode_logfile'],
-  ['native', 'settings_logger_mode_native'],
-  ['web', 'settings_logger_mode_web'],
-];
-const settingsTimePattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
-const settingsHostnameLabelPattern = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/;
-let settingsAnnounceTimer = 0;
-let settingsConfirmResolver = null;
-let settingsRedirectTimer = 0;
-let settingsRedirectDeadline = 0;
-let settingsRestartTargetUrl = '';
-
-const settingsFieldMetaIds = {
-  'webui.host': 'settings-meta-webui-host',
-  'webui.port': 'settings-meta-webui-port',
-  'webui.buffer_limit': 'settings-meta-webui-buffer-limit',
-  'webui.plugin_page_cache': 'settings-meta-webui-plugin-page-cache',
-  'onebot_post.host': 'settings-meta-onebot-host',
-  'onebot_post.port': 'settings-meta-onebot-port',
-  'qqguild_webhook.host': 'settings-meta-webhook-host',
-  'qqguild_webhook.port': 'settings-meta-webhook-port',
-  'qqguild_webhook.xpath': 'settings-meta-webhook-xpath',
-  'qqguild_webhook.certdir': 'settings-meta-webhook-certdir',
-  'qqguild_webhook.cert': 'settings-meta-webhook-cert',
-  'qqguild_webhook.key': 'settings-meta-webhook-key',
-  'system.language': 'settings-meta-system-language',
-  'system.name': 'settings-meta-system-name',
-  'system.save_timeout': 'settings-meta-system-save-timeout',
-  'update_check.enable': 'settings-meta-update-check-enable',
-  'plugin.enable_auto_restart': 'settings-meta-plugin-enable-auto-restart',
-  'plugin.restart_at': 'settings-meta-plugin-restart-at',
-  'plugin.restart_interval_minutes': 'settings-meta-plugin-restart-interval-minutes',
-  'plugin.restart_gate': 'settings-meta-plugin-restart-gate',
-  'plugin.debug': 'settings-meta-plugin-debug',
-  'logger.fliter': 'settings-meta-logger-fliter',
-  'logger.mode': 'settings-meta-logger-mode',
-};
-
-const settingsKeyLabelKeys = {
-  'webui.host': 'settings_key_webui_host',
-  'webui.port': 'settings_key_webui_port',
-  'webui.buffer_limit': 'settings_buffer_limit_label',
-  'webui.plugin_page_cache': 'settings_page_cache_label',
-  'onebot_post.host': 'settings_key_onebot_host',
-  'onebot_post.port': 'settings_key_onebot_port',
-  'qqguild_webhook.host': 'settings_key_webhook_host',
-  'qqguild_webhook.port': 'settings_key_webhook_port',
-  'qqguild_webhook.xpath': 'settings_key_webhook_xpath',
-  'qqguild_webhook.certdir': 'settings_key_webhook_certdir',
-  'qqguild_webhook.cert': 'settings_key_webhook_cert',
-  'qqguild_webhook.key': 'settings_key_webhook_key',
-  'system.language': 'settings_system_lang_title',
-  'system.name': 'settings_key_system_name',
-  'system.save_timeout': 'settings_save_timeout_label',
-  'update_check.enable': 'settings_update_check_label',
-  'plugin.enable_auto_restart': 'settings_plugin_auto_restart_label',
-  'plugin.restart_at': 'settings_restart_at_label',
-  'plugin.restart_interval_minutes': 'settings_restart_interval_label',
-  'plugin.restart_gate': 'settings_restart_gate_label',
-  'plugin.debug': 'settings_key_plugin_debug',
-  'logger.fliter': 'settings_key_logger_filter',
-  'logger.mode': 'settings_key_logger_mode',
-};
-
 function settingsFriendlyKeyLabel(key) {
   const labelKey = settingsKeyLabelKeys[key];
   return labelKey ? `${t(labelKey)} (${key})` : key;
 }
 
-const settingsInputIds = {
-  'webui.port': 'settings-webui-port',
-  'webui.buffer_limit': 'settings-webui-buffer-limit',
-  'webui.plugin_page_cache': 'settings-webui-page-cache',
-  'onebot_post.host': 'settings-onebot-host',
-  'onebot_post.port': 'settings-onebot-port',
-  'qqguild_webhook.host': 'settings-webhook-host',
-  'qqguild_webhook.port': 'settings-webhook-port',
-  'qqguild_webhook.xpath': 'settings-webhook-xpath',
-  'qqguild_webhook.certdir': 'settings-webhook-certdir',
-  'qqguild_webhook.cert': 'settings-webhook-cert',
-  'qqguild_webhook.key': 'settings-webhook-key',
-  'system.language': 'settings-system-language',
-  'system.name': 'settings-system-name',
-  'system.save_timeout': 'settings-save-timeout',
-  'update_check.enable': 'settings-update-check-enable',
-  'plugin.enable_auto_restart': 'settings-plugin-auto-restart',
-  'plugin.restart_interval_minutes': 'settings-restart-interval',
-  'plugin.restart_gate': 'settings-plugin-restart-gate',
-  'plugin.debug': 'settings-plugin-debug',
-};
+function cancelSettingsRawLiveValidate() {
+  if (settingsRawLiveValidateTimer) {
+    window.clearTimeout(settingsRawLiveValidateTimer);
+    settingsRawLiveValidateTimer = 0;
+  }
+}
+
+function scheduleSettingsRawLiveValidate(delayMs = 240) {
+  cancelSettingsRawLiveValidate();
+  settingsRawLiveValidateTimer = window.setTimeout(() => {
+    settingsRawLiveValidateTimer = 0;
+    const s = state.settings;
+    const r = s?.raw;
+    if (!r || s.mode !== 'raw' || !r.loaded || r.loading || r.saving) return;
+    validateSettingsRaw({ live: true }).catch(() => {});
+  }, delayMs);
+}
+
+function syncSettingsCollapsible(node, open, { immediate = false } = {}) {
+  if (!node) return;
+  const targetOpen = Boolean(open);
+  const wasOpen = node.dataset.open === 'true';
+  const ms = immediate || document.hidden ? 0 : motionMs(200);
+  if (targetOpen) {
+    const wasHidden = node.hidden;
+    if (wasOpen && !wasHidden) return;
+    cancelMotion(node);
+    if (ms === 0) {
+      node.hidden = false;
+      node.dataset.open = 'true';
+      return;
+    }
+    if (wasHidden) {
+      node.dataset.open = 'false';
+      node.hidden = false;
+      void node.offsetHeight;
+    }
+    node.dataset.open = 'true';
+    return;
+  }
+  if (!wasOpen && node.hidden) return;
+  cancelMotion(node);
+  if (ms === 0) {
+    node.dataset.open = 'false';
+    node.hidden = true;
+    return;
+  }
+  node.dataset.open = 'false';
+  const finish = () => {
+    cancelMotion(node);
+    if (node.dataset.open === 'false') {
+      node.hidden = true;
+    }
+  };
+  const onEnd = (event) => {
+    if (event.target === node && event.propertyName === 'grid-template-rows') finish();
+  };
+  motionCleanupHandlers.set(node, onEnd);
+  node.addEventListener('transitionend', onEnd);
+  const timer = window.setTimeout(finish, ms + 48);
+  motionTimers.set(node, timer);
+}
+
+function reconcileSettingsAnimatedList(container, entries, { animate = true } = {}) {
+  if (!container) return;
+  const ms = animate && !document.hidden ? motionMs(200) : 0;
+  const existing = new Map();
+  for (const child of Array.from(container.children)) {
+    if (!child.classList?.contains('settings-live-row')) {
+      child.remove();
+      continue;
+    }
+    const key = child.dataset.rowKey;
+    if (key && !existing.has(key)) existing.set(key, child);
+    else child.remove();
+  }
+
+  const nextKeys = new Set();
+  const ordered = [];
+  for (const entry of entries) {
+    nextKeys.add(entry.key);
+    let row = existing.get(entry.key);
+    if (row) {
+      const wasLeaving = row.dataset.state === 'leaving';
+      if (wasLeaving) {
+        cancelMotion(row);
+        row.dataset.state = 'open';
+      }
+      if (row.dataset.rowSig !== entry.signature) {
+        row.dataset.rowSig = entry.signature;
+        const inner = row.firstElementChild;
+        if (inner) inner.replaceChildren(entry.build());
+        if (ms > 0 && !wasLeaving) {
+          restartMotionClass(row, 'is-updated', 200);
+        }
+      }
+    } else {
+      row = rawElement('div', null, {
+        class: 'settings-live-row',
+        'data-row-key': entry.key,
+        'data-row-sig': entry.signature,
+        'data-state': ms > 0 ? 'entering' : 'open',
+      });
+      const inner = rawElement('div', null, { class: 'settings-live-row-inner' });
+      inner.append(entry.build());
+      row.append(inner);
+      row._needsEnter = ms > 0;
+    }
+    ordered.push(row);
+  }
+
+  // 移除不再存在的行：带退场动画时保留至收起结束再从 DOM 移除。
+  for (const [key, row] of existing.entries()) {
+    if (nextKeys.has(key)) continue;
+    if (ms === 0) {
+      cancelMotion(row);
+      row.remove();
+      continue;
+    }
+    if (row.dataset.state === 'leaving') continue;
+    cancelMotion(row);
+    row.classList.remove('is-updated');
+    row.dataset.state = 'leaving';
+    const finish = () => {
+      cancelMotion(row);
+      if (row.dataset.state === 'leaving') row.remove();
+    };
+    const onEnd = (event) => {
+      if (event.target === row && event.propertyName === 'grid-template-rows') finish();
+    };
+    motionCleanupHandlers.set(row, onEnd);
+    row.addEventListener('transitionend', onEnd);
+    const timer = window.setTimeout(finish, ms + 48);
+    motionTimers.set(row, timer);
+  }
+
+  // 仅在顺序变化或新插入时调整节点位置，避免打断正在运行的过渡动画。
+  let anchor = container.firstElementChild;
+  for (const row of ordered) {
+    while (anchor && anchor.dataset.state === 'leaving') {
+      anchor = anchor.nextElementSibling;
+    }
+    if (row !== anchor) {
+      container.insertBefore(row, anchor || null);
+    } else {
+      anchor = anchor.nextElementSibling;
+    }
+  }
+
+  const enteringRows = ordered.filter((row) => row._needsEnter);
+  if (enteringRows.length) {
+    void container.offsetHeight;
+    for (const row of enteringRows) {
+      delete row._needsEnter;
+      if (row.dataset.state === 'entering') {
+        row.dataset.state = 'open';
+      }
+    }
+  }
+}
 
 function newSettingsState() {
   return {
@@ -16796,6 +16954,7 @@ function newSettingsState() {
     saving: false,
     restarting: false,
     redirecting: false,
+    wizardInit: false,
     data: null,
     revision: '',
     error: null,
@@ -16810,6 +16969,8 @@ function newSettingsState() {
       loading: false,
       saving: false,
       validating: false,
+      liveValidating: false,
+      liveValidateFailed: false,
       revision: '',
       exists: true,
       path: '',
@@ -16820,6 +16981,8 @@ function newSettingsState() {
       validation: null,
       dirtySinceValidate: false,
       diffOpen: false,
+      diffInit: false,
+      diagInit: false,
       conflict: false,
       conflictMessage: '',
       requestSeq: 0,
@@ -16829,11 +16992,14 @@ function newSettingsState() {
 }
 
 function resetSettingsState() {
+  cancelSettingsRawLiveValidate();
   const keepRedirecting = Boolean(state.settings?.redirecting);
   state.settings = newSettingsState();
   state.settings.redirecting = keepRedirecting;
   clearTimeout(settingsAnnounceTimer);
   settingsAnnounceTimer = 0;
+  syncSettingsCollapsible($('settings-wizard-collapse'), false, { immediate: true });
+  syncSettingsCollapsible($('settings-raw-diff-collapse'), false, { immediate: true });
   if (settingsConfirmResolver) {
     const resolve = settingsConfirmResolver;
     settingsConfirmResolver = null;
@@ -17243,9 +17409,8 @@ function renderSettingsWizardAndPreviews() {
   const host = String(settingsCurrentItemValue('webui.host') ?? '127.0.0.1').trim();
   const portVal = settingsCurrentItemValue('webui.port');
   const portNum = Number(portVal);
-  const wizard = $('settings-non-loopback-wizard');
+  const wizardCollapse = $('settings-wizard-collapse');
   const showWizard = Boolean(host) && !settingsIsLoopbackHost(host);
-  wizard.hidden = !showWizard;
   if (showWizard) {
     const lanContainer = $('settings-lan-urls');
     const autoPort = Number.isInteger(portNum) && portNum === 0;
@@ -17283,6 +17448,8 @@ function renderSettingsWizardAndPreviews() {
     }
     $('settings-non-loopback-ack').checked = s.nonLoopbackAck;
   }
+  syncSettingsCollapsible(wizardCollapse, showWizard, { immediate: !s.wizardInit });
+  s.wizardInit = true;
 
   const onebotHost = String(settingsCurrentItemValue('onebot_post.host') ?? '127.0.0.1').trim() || '127.0.0.1';
   const onebotPort = settingsCurrentItemValue('onebot_post.port') ?? 55001;
@@ -17564,81 +17731,121 @@ function renderSettingsRaw() {
   $('settings-raw-format-btn').disabled = r.loading || r.saving;
   $('settings-raw-fill-btn').disabled = r.loading || r.saving || !validation?.can_fill_partial || !validation?.filled_text;
   $('settings-raw-diff-toggle').setAttribute('aria-expanded', String(r.diffOpen));
-  $('settings-raw-diff-panel').hidden = !r.diffOpen;
+  const diffCollapse = $('settings-raw-diff-collapse');
+  const diffWasOpen = diffCollapse?.dataset.open === 'true' && !diffCollapse.hidden;
 
   const diffList = $('settings-raw-diff-list');
-  diffList.replaceChildren();
   const diffs = validation?.changes_summary || [];
-  if (!diffs.length) {
-    diffList.append(element('p', 'settings_raw_diff_empty', { class: 'hint' }));
-  } else {
-    for (const diff of diffs) {
+  const diffEntries = !diffs.length
+    ? [{
+      key: '__empty__',
+      signature: t('settings_raw_diff_empty'),
+      build: () => element('p', 'settings_raw_diff_empty', { class: 'hint' }),
+    }]
+    : diffs.map((diff, idx) => {
       const actionKey = diff.action === 'add' ? 'settings_raw_diff_add'
         : diff.action === 'remove' ? 'settings_raw_diff_remove' : 'settings_raw_diff_modify';
-      const row = element('div', null, { class: 'settings-diff-item' });
-      row.append(rawElement('span', t(actionKey), { class: 'settings-status-badge' }));
-      row.append(rawElement('strong', diff.path || '(root)'));
-      if (diff.action === 'add') {
-        row.append(rawElement('span', JSON.stringify(diff.new)));
-      } else if (diff.action === 'remove') {
-        row.append(rawElement('span', JSON.stringify(diff.old)));
-      } else {
-        row.append(rawElement('span', `${JSON.stringify(diff.old)} → ${JSON.stringify(diff.new)}`));
-      }
-      diffList.append(row);
-    }
-  }
+      const detail = diff.action === 'add'
+        ? JSON.stringify(diff.new)
+        : diff.action === 'remove'
+          ? JSON.stringify(diff.old)
+          : `${JSON.stringify(diff.old)} → ${JSON.stringify(diff.new)}`;
+      const key = `${diff.path || '(root)'}#${idx}`;
+      return {
+        key,
+        signature: `${diff.action}|${t(actionKey)}|${detail}`,
+        build: () => {
+          const row = element('div', null, { class: 'settings-diff-item' });
+          row.append(rawElement('span', t(actionKey), { class: 'settings-status-badge' }));
+          row.append(rawElement('strong', diff.path || '(root)'));
+          row.append(rawElement('span', detail));
+          return row;
+        },
+      };
+    });
+  reconcileSettingsAnimatedList(diffList, diffEntries, { animate: r.diffInit && diffWasOpen && r.diffOpen });
+  syncSettingsCollapsible(diffCollapse, r.diffOpen, { immediate: !r.diffInit });
+  r.diffInit = true;
 
   const statusEl = $('settings-raw-diag-status');
-  if (r.dirtySinceValidate) statusEl.textContent = t('settings_raw_diag_dirty');
-  else if (!validation) statusEl.textContent = '';
-  else if (errors.length) statusEl.textContent = t('settings_raw_diag_errors', { 0: errors.length });
-  else if (warnings.length || dangerous.length) statusEl.textContent = t('settings_raw_diag_ok_warn', { 0: warnings.length + dangerous.length });
-  else statusEl.textContent = t('settings_raw_diag_ok');
+  if (r.dirtySinceValidate && !r.liveValidateFailed) {
+    statusEl.textContent = t('settings_raw_diag_checking');
+  } else if (r.dirtySinceValidate) {
+    statusEl.textContent = t('settings_raw_diag_dirty');
+  } else if (!validation) {
+    statusEl.textContent = '';
+  } else if (errors.length) {
+    statusEl.textContent = t('settings_raw_diag_errors', { 0: errors.length });
+  } else if (warnings.length || dangerous.length) {
+    statusEl.textContent = t('settings_raw_diag_ok_warn', { 0: warnings.length + dangerous.length });
+  } else {
+    statusEl.textContent = t('settings_raw_diag_ok');
+  }
 
-  const errorsEl = $('settings-raw-errors-list');
-  errorsEl.replaceChildren();
-  for (const err of errors) {
+  const animateDiag = r.diagInit;
+  const errorEntries = errors.map((err, idx) => {
     const hasLoc = Number.isInteger(err.line) && err.line >= 1;
-    const item = element(hasLoc ? 'button' : 'div', null, {
-      class: 'settings-diag-item settings-diag-error',
-      ...(hasLoc ? { type: 'button' } : {}),
-    });
     const meta = [];
     if (err.path) meta.push(err.path);
     if (hasLoc) {
       meta.push(t('settings_raw_err_line_col', { 0: err.line, 1: err.column || 1 }) + ' ' + t('settings_raw_jump_hint'));
     }
-    if (meta.length) item.append(rawElement('span', meta.join(' · '), { class: 'settings-diag-loc' }));
-    item.append(rawElement('span', err.message || err.code || 'Error'));
-    if (hasLoc) {
-      item.addEventListener('click', () => settingsJumpRawEditor(err.line, err.column || 1));
-    }
-    errorsEl.append(item);
-  }
+    const locText = meta.join(' · ');
+    const msgText = err.message || err.code || 'Error';
+    return {
+      key: `err|${err.path || ''}|${err.code || ''}|${idx}`,
+      signature: `${hasLoc ? 1 : 0}|${locText}|${msgText}`,
+      build: () => {
+        const item = element(hasLoc ? 'button' : 'div', null, {
+          class: 'settings-diag-item settings-diag-error',
+          ...(hasLoc ? { type: 'button' } : {}),
+        });
+        if (locText) item.append(rawElement('span', locText, { class: 'settings-diag-loc' }));
+        item.append(rawElement('span', msgText));
+        if (hasLoc) {
+          item.addEventListener('click', () => settingsJumpRawEditor(err.line, err.column || 1));
+        }
+        return item;
+      },
+    };
+  });
+  reconcileSettingsAnimatedList($('settings-raw-errors-list'), errorEntries, { animate: animateDiag });
 
-  const warningsEl = $('settings-raw-warnings-list');
-  warningsEl.replaceChildren();
-  for (const warn of warnings) {
-    const item = element('div', null, { class: 'settings-diag-item settings-diag-warning' });
-    if (warn.path) item.append(rawElement('span', warn.path, { class: 'settings-diag-loc' }));
-    item.append(rawElement('span', warn.message || warn.code || 'Warning'));
-    warningsEl.append(item);
-  }
+  const warningEntries = warnings.map((warn, idx) => {
+    const msgText = warn.message || warn.code || 'Warning';
+    return {
+      key: `warn|${warn.path || ''}|${warn.code || ''}|${idx}`,
+      signature: `${warn.path || ''}|${msgText}`,
+      build: () => {
+        const item = element('div', null, { class: 'settings-diag-item settings-diag-warning' });
+        if (warn.path) item.append(rawElement('span', warn.path, { class: 'settings-diag-loc' }));
+        item.append(rawElement('span', msgText));
+        return item;
+      },
+    };
+  });
+  reconcileSettingsAnimatedList($('settings-raw-warnings-list'), warningEntries, { animate: animateDiag });
 
-  const dangerousEl = $('settings-raw-dangerous-list');
-  dangerousEl.replaceChildren();
-  for (const itemData of dangerous) {
-    const item = element('div', null, { class: 'settings-diag-item settings-diag-dangerous' });
-    item.append(rawElement('strong', `${t('settings_raw_dangerous_label')}: ${itemData.path || ''}`));
-    item.append(rawElement('span', itemData.message || itemData.code || ''));
-    if (itemData.recovery_hint) {
-      item.append(rawElement('code', t('settings_raw_recovery_hint', { 0: itemData.recovery_hint }), {
-        class: 'settings-diag-recovery',
-      }));
-    }
-    dangerousEl.append(item);
-  }
+  const dangerousEntries = dangerous.map((itemData, idx) => {
+    const titleText = `${t('settings_raw_dangerous_label')}: ${itemData.path || ''}`;
+    const msgText = itemData.message || itemData.code || '';
+    const recoveryText = itemData.recovery_hint ? t('settings_raw_recovery_hint', { 0: itemData.recovery_hint }) : '';
+    return {
+      key: `danger|${itemData.path || ''}|${itemData.code || ''}|${idx}`,
+      signature: `${titleText}|${msgText}|${recoveryText}`,
+      build: () => {
+        const item = element('div', null, { class: 'settings-diag-item settings-diag-dangerous' });
+        item.append(rawElement('strong', titleText));
+        item.append(rawElement('span', msgText));
+        if (recoveryText) {
+          item.append(rawElement('code', recoveryText, { class: 'settings-diag-recovery' }));
+        }
+        return item;
+      },
+    };
+  });
+  reconcileSettingsAnimatedList($('settings-raw-dangerous-list'), dangerousEntries, { animate: animateDiag });
+  r.diagInit = true;
   syncSettingsDirtyBar();
   if ($('dashboard-restart')) syncRestartButton();
 }
@@ -17698,11 +17905,14 @@ async function loadSettings({ preserveDraft = false } = {}) {
 }
 
 async function loadSettingsRaw() {
+  cancelSettingsRawLiveValidate();
   const r = state.settings.raw;
   const seq = ++r.requestSeq;
   const authGen = state.authGeneration;
   r.validateSeq++;
   r.validating = false;
+  r.liveValidating = false;
+  r.liveValidateFailed = false;
   r.loading = true;
   renderSettingsRaw();
   try {
@@ -17720,6 +17930,7 @@ async function loadSettingsRaw() {
     r.dirtySinceValidate = false;
     r.conflict = false;
     r.conflictMessage = '';
+    r.diagInit = false;
     renderSettingsRaw();
     return data;
   } finally {
@@ -17744,12 +17955,15 @@ async function openSettingsPage() {
 }
 
 function applySettingsModeUi(mode, { immediate = false } = {}) {
+  const prevMode = state.settings.mode;
   state.settings.mode = mode === 'raw' ? 'raw' : 'form';
+  const changed = prevMode !== state.settings.mode;
   const formTab = $('settings-tab-form');
   const rawTab = $('settings-tab-raw');
   const formPane = $('settings-pane-form');
   const rawPane = $('settings-pane-raw');
   const isRaw = state.settings.mode === 'raw';
+  if (!isRaw) cancelSettingsRawLiveValidate();
   formTab.classList.toggle('active', !isRaw);
   rawTab.classList.toggle('active', isRaw);
   formTab.setAttribute('aria-selected', String(!isRaw));
@@ -17758,6 +17972,11 @@ function applySettingsModeUi(mode, { immediate = false } = {}) {
   rawTab.tabIndex = isRaw ? 0 : -1;
   formPane.hidden = isRaw;
   rawPane.hidden = !isRaw;
+  formPane.classList.remove('is-entering');
+  rawPane.classList.remove('is-entering');
+  if (!immediate && changed) {
+    restartMotionClass(isRaw ? rawPane : formPane, 'is-entering', 200);
+  }
   syncSegmentedIndicator($('settings-mode-switch'), { immediate });
   syncSettingsDirtyBar();
   if ($('dashboard-restart')) syncRestartButton();
@@ -18057,30 +18276,50 @@ function discardSettingsForm() {
   renderSettingsForm();
 }
 
-async function validateSettingsRaw() {
+async function validateSettingsRaw({ live = false } = {}) {
+  cancelSettingsRawLiveValidate();
   const r = state.settings.raw;
   const seq = ++r.validateSeq;
   const authGen = state.authGeneration;
-  r.text = $('settings-raw-textarea').value;
-  r.validating = true;
-  renderSettingsRaw();
+  const textSnapshot = $('settings-raw-textarea').value;
+  r.text = textSnapshot;
+  r.liveValidateFailed = false;
+  if (live) {
+    r.liveValidating = true;
+  } else {
+    r.validating = true;
+    renderSettingsRaw();
+  }
   try {
     const result = await api('/api/settings/raw/validate', {
       method: 'POST',
-      body: { text: r.text },
+      body: { text: textSnapshot },
     });
-    if (seq !== r.validateSeq || authGen !== state.authGeneration) return null;
+    if (seq !== r.validateSeq || authGen !== state.authGeneration || r.text !== textSnapshot) return null;
     r.validation = result;
     r.hasSensitiveFields = Boolean(result.has_sensitive_fields);
     r.dirtySinceValidate = false;
+    r.liveValidateFailed = false;
     renderSettingsRaw();
-    if (result.errors?.length) settingsAnnounce(t('settings_raw_diag_errors', { 0: result.errors.length }));
-    else settingsAnnounce(t('settings_raw_diag_ok'));
+    if (!live) {
+      if (result.errors?.length) settingsAnnounce(t('settings_raw_diag_errors', { 0: result.errors.length }));
+      else settingsAnnounce(t('settings_raw_diag_ok'));
+    }
     return result;
+  } catch (error) {
+    if (live) {
+      if (seq === r.validateSeq && authGen === state.authGeneration) {
+        r.liveValidateFailed = true;
+        renderSettingsRaw();
+      }
+      return null;
+    }
+    throw error;
   } finally {
     if (seq === r.validateSeq && authGen === state.authGeneration) {
       r.validating = false;
-      renderSettingsRaw();
+      r.liveValidating = false;
+      if (!live) renderSettingsRaw();
     }
   }
 }
@@ -18105,26 +18344,33 @@ async function formatSettingsRaw() {
 function fillPartialSettingsRaw() {
   const r = state.settings.raw;
   if (!r.validation?.can_fill_partial || !r.validation.filled_text) return;
+  cancelSettingsRawLiveValidate();
   r.validateSeq++;
   r.validating = false;
   r.text = r.validation.filled_text;
   $('settings-raw-textarea').value = r.text;
   r.dirtySinceValidate = true;
+  r.liveValidateFailed = false;
   renderSettingsRaw();
   notify(t('settings_raw_filled'), { kind: 'success', page: 'settings' });
+  validateSettingsRaw({ live: true }).catch(() => {});
 }
 
 function discardSettingsRaw() {
+  cancelSettingsRawLiveValidate();
   const r = state.settings.raw;
   r.validateSeq++;
   r.validating = false;
   r.text = r.savedText;
   r.validation = null;
   r.dirtySinceValidate = false;
+  r.liveValidateFailed = false;
   renderSettingsRaw();
+  validateSettingsRaw({ live: true }).catch(() => {});
 }
 
 async function saveSettingsRaw() {
+  cancelSettingsRawLiveValidate();
   const r = state.settings.raw;
   if (r.saving) return;
   const authGen = state.authGeneration;
@@ -18132,6 +18378,7 @@ async function saveSettingsRaw() {
   const confirmFlags = {};
   r.validateSeq++;
   r.validating = false;
+  r.liveValidating = false;
   r.saving = true;
   renderSettingsRaw();
   try {
@@ -18544,14 +18791,18 @@ function bindSettingsEvents() {
 
   // Raw JSON 编辑器
   const rawTextarea = $('settings-raw-textarea');
-  rawTextarea.addEventListener('input', () => {
+  const onRawTextEdited = () => {
     const r = state.settings.raw;
     r.validateSeq++;
     r.validating = false;
+    r.liveValidating = false;
+    r.liveValidateFailed = false;
     r.text = rawTextarea.value;
     r.dirtySinceValidate = true;
     renderSettingsRaw();
-  });
+    scheduleSettingsRawLiveValidate(240);
+  };
+  rawTextarea.addEventListener('input', onRawTextEdited);
   rawTextarea.addEventListener('keydown', (event) => {
     if (event.key !== 'Tab' || event.isComposing || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return;
     event.preventDefault();
@@ -18563,21 +18814,18 @@ function bindSettingsEvents() {
       rawTextarea.value = rawTextarea.value.slice(0, start) + '    ' + rawTextarea.value.slice(end);
       rawTextarea.selectionStart = rawTextarea.selectionEnd = start + 4;
     }
-    state.settings.raw.validateSeq++;
-    state.settings.raw.validating = false;
-    state.settings.raw.text = rawTextarea.value;
-    state.settings.raw.dirtySinceValidate = true;
-    renderSettingsRaw();
+    onRawTextEdited();
   });
-  bind('settings-raw-validate-btn', validateSettingsRaw);
+  bind('settings-raw-validate-btn', () => validateSettingsRaw());
   bind('settings-raw-format-btn', formatSettingsRaw);
   bind('settings-raw-fill-btn', fillPartialSettingsRaw);
   bind('settings-raw-diff-toggle', async () => {
-    state.settings.raw.diffOpen = !state.settings.raw.diffOpen;
-    if (state.settings.raw.diffOpen && (state.settings.raw.dirtySinceValidate || !state.settings.raw.validation)) {
-      await validateSettingsRaw();
-    }
+    const r = state.settings.raw;
+    r.diffOpen = !r.diffOpen;
     renderSettingsRaw();
+    if (r.diffOpen && (r.dirtySinceValidate || !r.validation)) {
+      await validateSettingsRaw({ live: true });
+    }
   });
   bind('settings-raw-discard-btn', discardSettingsRaw);
   bind('settings-raw-save-btn', saveSettingsRaw);

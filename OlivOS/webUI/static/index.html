@@ -1331,7 +1331,7 @@
           </div>
           <p id="settings-loading" class="hint" role="status" data-i18n="settings_loading" hidden>正在读取设置…</p>
 
-          <div id="settings-pane-form" role="tabpanel" aria-labelledby="settings-tab-form">
+          <div id="settings-pane-form" class="settings-pane" role="tabpanel" aria-labelledby="settings-tab-form">
             <form id="settings-form" novalidate>
               <div class="settings-grid">
                 <section class="panel settings-card settings-card-wide" data-settings-card="webui" aria-labelledby="settings-card-webui-title">
@@ -1399,21 +1399,25 @@
                       </div>
                     </div>
 
-                    <div id="settings-non-loopback-wizard" class="settings-wizard" hidden>
-                      <strong data-i18n="settings_wizard_title">局域网 / 公网访问向导</strong>
-                      <div class="settings-wizard-grid">
-                        <div class="settings-wizard-copy">
-                          <p class="hint" data-i18n="settings_wizard_http_risk">当前为明文 HTTP 监听，公网暴露建议改用 SSH 端口转发或反向代理配置 TLS（详见 OlivOSDoc 的 WebUI 文档）。</p>
-                          <p class="hint" data-i18n="settings_wizard_firewall">请确保系统防火墙已放行对应端口；若需从公网访问，请确认拥有可用的公网 IP 访问权限，云服务器还需在服务商控制台（安全组 / 防火墙）放行对应端口。</p>
-                          <p class="hint" data-i18n="settings_wizard_password">开放非本机访问前，请确认当前 WebUI 密码强度足够（尤其是从旧短令牌迁移过来的环境）。</p>
-                          <label class="check settings-ack-label">
-                            <input id="settings-non-loopback-ack" type="checkbox" />
-                            <span data-i18n="settings_ack_plaintext_http">我了解明文 HTTP 风险</span>
-                          </label>
-                        </div>
-                        <div class="settings-wizard-note">
-                          <span class="hint" data-i18n="settings_wizard_lan_urls">预计局域网 / 公网访问地址</span>
-                          <div id="settings-lan-urls" class="settings-url-list"></div>
+                    <div id="settings-wizard-collapse" class="settings-collapsible" data-open="false" hidden>
+                      <div class="settings-collapsible-inner">
+                        <div id="settings-non-loopback-wizard" class="settings-wizard">
+                          <strong data-i18n="settings_wizard_title">局域网 / 公网访问向导</strong>
+                          <div class="settings-wizard-grid">
+                            <div class="settings-wizard-copy">
+                              <p class="hint" data-i18n="settings_wizard_http_risk">当前为明文 HTTP 监听，公网暴露建议改用 SSH 端口转发或反向代理配置 TLS（详见 OlivOSDoc 的 WebUI 文档）。</p>
+                              <p class="hint" data-i18n="settings_wizard_firewall">请确保系统防火墙已放行对应端口；若需从公网访问，请确认拥有可用的公网 IP 访问权限，云服务器还需在服务商控制台（安全组 / 防火墙）放行对应端口。</p>
+                              <p class="hint" data-i18n="settings_wizard_password">开放非本机访问前，请确认当前 WebUI 密码强度足够（尤其是从旧短令牌迁移过来的环境）。</p>
+                              <label class="check settings-ack-label">
+                                <input id="settings-non-loopback-ack" type="checkbox" />
+                                <span data-i18n="settings_ack_plaintext_http">我了解明文 HTTP 风险</span>
+                              </label>
+                            </div>
+                            <div class="settings-wizard-note">
+                              <span class="hint" data-i18n="settings_wizard_lan_urls">预计局域网 / 公网访问地址</span>
+                              <div id="settings-lan-urls" class="settings-url-list"></div>
+                            </div>
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -1624,26 +1628,30 @@
               <details id="settings-advanced" class="panel settings-advanced">
                 <summary data-i18n="settings_advanced_summary">高级设置</summary>
                 <div class="settings-advanced-body">
-                  <div class="settings-advanced-group">
-                    <h3 data-i18n="settings_adv_group_general">通用与运行</h3>
-                    <div class="settings-advanced-grid">
-                      <div class="settings-field">
-                        <label for="settings-system-name" data-i18n="settings_system_name_label">实例名称（system.name）</label>
-                        <input id="settings-system-name" type="text"
-                               autocorrect="off" autocapitalize="none" spellcheck="false"
-                               aria-invalid="false" data-error="settings-system-name-error" />
-                        <span id="settings-system-name-error" class="settings-field-error" hidden></span>
-                        <div id="settings-meta-system-name" class="settings-field-meta"></div>
+                  <div class="settings-advanced-top-grid">
+                    <div class="settings-subcard settings-advanced-subcard">
+                      <div class="settings-subcard-head">
+                        <h3 data-i18n="settings_adv_group_general">通用与运行</h3>
                       </div>
-                      <div class="settings-field">
-                        <label for="settings-save-timeout" data-i18n="settings_save_timeout_label">保存超时预算（秒）</label>
-                        <input id="settings-save-timeout" type="number" min="0.1" step="any"
-                               inputmode="decimal" autocorrect="off" autocapitalize="none" spellcheck="false"
-                               aria-invalid="false" data-error="settings-save-timeout-error" />
-                        <span id="settings-save-timeout-error" class="settings-field-error" hidden></span>
-                        <div id="settings-meta-system-save-timeout" class="settings-field-meta"></div>
+                      <div class="settings-field-pair">
+                        <div class="settings-field">
+                          <label for="settings-system-name" data-i18n="settings_system_name_label">实例名称（system.name）</label>
+                          <input id="settings-system-name" type="text"
+                                 autocorrect="off" autocapitalize="none" spellcheck="false"
+                                 aria-invalid="false" data-error="settings-system-name-error" />
+                          <span id="settings-system-name-error" class="settings-field-error" hidden></span>
+                          <div id="settings-meta-system-name" class="settings-field-meta"></div>
+                        </div>
+                        <div class="settings-field">
+                          <label for="settings-save-timeout" data-i18n="settings_save_timeout_label">保存超时预算（秒）</label>
+                          <input id="settings-save-timeout" type="number" min="0.1" step="any"
+                                 inputmode="decimal" autocorrect="off" autocapitalize="none" spellcheck="false"
+                                 aria-invalid="false" data-error="settings-save-timeout-error" />
+                          <span id="settings-save-timeout-error" class="settings-field-error" hidden></span>
+                          <div id="settings-meta-system-save-timeout" class="settings-field-meta"></div>
+                        </div>
                       </div>
-                      <div class="settings-field">
+                      <div class="settings-field settings-switch-card">
                         <div class="settings-switch-row">
                           <label for="settings-update-check-enable" data-i18n="settings_update_check_label">启动时自动检查更新</label>
                           <input id="settings-update-check-enable" type="checkbox" class="switch" />
@@ -1651,14 +1659,16 @@
                         <div id="settings-meta-update-check-enable" class="settings-field-meta"></div>
                       </div>
                     </div>
-                  </div>
 
-                  <div class="settings-advanced-group">
-                    <h3 data-i18n="settings_adv_group_webui">WebUI 缓冲与缓存</h3>
-                    <div class="settings-advanced-grid">
+                    <div class="settings-subcard settings-advanced-subcard">
+                      <div class="settings-subcard-head">
+                        <h3 data-i18n="settings_adv_group_webui">WebUI 缓冲与缓存</h3>
+                      </div>
                       <div class="settings-field">
-                        <label for="settings-webui-buffer-limit" data-i18n="settings_buffer_limit_label">日志/事件内存缓冲条数</label>
-                        <span id="settings-buffer-limit-hint" class="hint" data-i18n="settings_buffer_limit_hint">范围 8–4096。</span>
+                        <div class="settings-field-head">
+                          <label for="settings-webui-buffer-limit" data-i18n="settings_buffer_limit_label">日志/事件内存缓冲条数</label>
+                          <span id="settings-buffer-limit-hint" class="hint" data-i18n="settings_buffer_limit_hint">范围 8–4096。</span>
+                        </div>
                         <input id="settings-webui-buffer-limit" type="number" min="8" max="4096" step="1"
                                inputmode="numeric" autocorrect="off" autocapitalize="none" spellcheck="false"
                                aria-invalid="false" aria-describedby="settings-buffer-limit-hint"
@@ -1667,8 +1677,10 @@
                         <div id="settings-meta-webui-buffer-limit" class="settings-field-meta"></div>
                       </div>
                       <div class="settings-field">
-                        <label for="settings-webui-page-cache" data-i18n="settings_page_cache_label">插件页面保活上限</label>
-                        <span id="settings-page-cache-hint" class="hint" data-i18n="settings_page_cache_hint">范围 1–20。</span>
+                        <div class="settings-field-head">
+                          <label for="settings-webui-page-cache" data-i18n="settings_page_cache_label">插件页面保活上限</label>
+                          <span id="settings-page-cache-hint" class="hint" data-i18n="settings_page_cache_hint">范围 1–20。</span>
+                        </div>
                         <input id="settings-webui-page-cache" type="number" min="1" max="20" step="1"
                                inputmode="numeric" autocorrect="off" autocapitalize="none" spellcheck="false"
                                aria-invalid="false" aria-describedby="settings-page-cache-hint"
@@ -1677,22 +1689,22 @@
                         <div id="settings-meta-webui-plugin-page-cache" class="settings-field-meta"></div>
                       </div>
                     </div>
-                  </div>
 
-                  <div class="settings-advanced-group">
-                    <h3 data-i18n="settings_adv_group_plugin">插件高级选项</h3>
-                    <div class="settings-advanced-grid">
+                    <div class="settings-subcard settings-advanced-subcard">
+                      <div class="settings-subcard-head">
+                        <h3 data-i18n="settings_adv_group_plugin">插件高级选项</h3>
+                      </div>
                       <div class="settings-field">
                         <label for="settings-plugin-restart-gate" data-i18n="settings_restart_gate_label">按事件计数重载阈值</label>
-                        <span id="settings-restart-gate-hint" class="hint" data-i18n="settings_restart_gate_hint">填 0 表示关闭按事件计数重载；同时受上方自动重载总闸控制。</span>
                         <input id="settings-plugin-restart-gate" type="number" min="0" step="1"
                                inputmode="numeric" autocorrect="off" autocapitalize="none" spellcheck="false"
                                aria-invalid="false" aria-describedby="settings-restart-gate-hint"
                                data-error="settings-plugin-restart-gate-error" />
                         <span id="settings-plugin-restart-gate-error" class="settings-field-error" hidden></span>
+                        <span id="settings-restart-gate-hint" class="hint" data-i18n="settings_restart_gate_hint">填 0 表示关闭按事件计数重载；同时受上方自动重载总闸控制。</span>
                         <div id="settings-meta-plugin-restart-gate" class="settings-field-meta"></div>
                       </div>
-                      <div class="settings-field">
+                      <div class="settings-field settings-switch-card">
                         <div class="settings-switch-row">
                           <label for="settings-plugin-debug" data-i18n="settings_plugin_debug_label">插件调试日志（plugin.debug）</label>
                           <input id="settings-plugin-debug" type="checkbox" class="switch" />
@@ -1702,24 +1714,28 @@
                     </div>
                   </div>
 
-                  <div class="settings-advanced-group">
-                    <h3 data-i18n="settings_adv_group_logger">后端日志记录与输出</h3>
-                    <fieldset class="settings-fieldset">
-                      <legend data-i18n="settings_logger_filter_label">记录与推送级别（logger.fliter）</legend>
-                      <p class="hint" data-i18n="settings_logger_filter_hint">与【日志】页的查看筛选相互独立，修改后需重启生效。</p>
-                      <div id="settings-logger-filter-checks" class="settings-check-grid"></div>
-                      <div id="settings-meta-logger-fliter" class="settings-field-meta"></div>
-                    </fieldset>
-                    <fieldset class="settings-fieldset">
-                      <legend data-i18n="settings_logger_mode_label">输出通道（logger.mode）</legend>
-                      <div id="settings-logger-mode-checks" class="settings-check-grid"></div>
-                      <div id="settings-logger-web-warning" class="settings-banner settings-banner-warning" role="status" hidden>
-                        <div class="settings-banner-body">
-                          <span data-i18n="settings_logger_web_disabled_warning">未勾选 web 通道：重启后 WebUI 日志页将不再接收新日志！</span>
+                  <div class="settings-subcard settings-logger-card">
+                    <div class="settings-subcard-head">
+                      <h3 data-i18n="settings_adv_group_logger">后端日志记录与输出</h3>
+                    </div>
+                    <div class="settings-logger-grid">
+                      <fieldset class="settings-fieldset">
+                        <legend data-i18n="settings_logger_filter_label">记录与推送级别（logger.fliter）</legend>
+                        <p class="hint" data-i18n="settings_logger_filter_hint">与【日志】页的查看筛选相互独立，修改后需重启生效。</p>
+                        <div id="settings-logger-filter-checks" class="settings-check-grid"></div>
+                        <div id="settings-meta-logger-fliter" class="settings-field-meta"></div>
+                      </fieldset>
+                      <fieldset class="settings-fieldset">
+                        <legend data-i18n="settings_logger_mode_label">输出通道（logger.mode）</legend>
+                        <div id="settings-logger-mode-checks" class="settings-check-grid"></div>
+                        <div id="settings-logger-web-warning" class="settings-banner settings-banner-warning" role="status" hidden>
+                          <div class="settings-banner-body">
+                            <span data-i18n="settings_logger_web_disabled_warning">未勾选 web 通道：重启后 WebUI 日志页将不再接收新日志！</span>
+                          </div>
                         </div>
-                      </div>
-                      <div id="settings-meta-logger-mode" class="settings-field-meta"></div>
-                    </fieldset>
+                        <div id="settings-meta-logger-mode" class="settings-field-meta"></div>
+                      </fieldset>
+                    </div>
                   </div>
                 </div>
               </details>
@@ -1732,7 +1748,7 @@
             </section>
           </div>
 
-          <div id="settings-pane-raw" role="tabpanel" aria-labelledby="settings-tab-raw" hidden>
+          <div id="settings-pane-raw" class="settings-pane" role="tabpanel" aria-labelledby="settings-tab-raw" hidden>
             <div id="settings-raw-repair-banner" class="settings-banner settings-banner-danger" role="alert" hidden>
               <div class="settings-banner-body">
                 <strong data-i18n="settings_raw_repair_title">修复模式</strong>
@@ -1759,17 +1775,21 @@
                 <button id="settings-raw-validate-btn" type="button" data-i18n="settings_raw_validate">校验配置</button>
                 <button id="settings-raw-format-btn" type="button" data-i18n="settings_raw_format">格式化 JSON</button>
                 <button id="settings-raw-fill-btn" type="button" disabled data-i18n="settings_raw_fill_partial">补全缺失子字段</button>
-                <button id="settings-raw-diff-toggle" type="button" aria-expanded="false" data-i18n="settings_raw_preview_diff">预览改动</button>
+                <button id="settings-raw-diff-toggle" type="button" aria-expanded="false" aria-controls="settings-raw-diff-collapse" data-i18n="settings_raw_preview_diff">预览改动</button>
                 <button id="settings-raw-discard-btn" type="button" disabled data-i18n="discard_changes_2">放弃修改</button>
                 <button id="settings-raw-save-btn" type="button" class="primary" data-i18n="save">保存</button>
               </div>
               <label for="settings-raw-textarea" class="visually-hidden" data-i18n="settings_raw_textarea_label">conf/config.json 原文</label>
               <textarea id="settings-raw-textarea" class="settings-raw-editor mono" rows="20"
                         autocorrect="off" autocapitalize="none" spellcheck="false" aria-invalid="false"></textarea>
-              <section id="settings-raw-diff-panel" class="settings-diff-panel" aria-labelledby="settings-raw-diff-title" hidden>
-                <h3 id="settings-raw-diff-title" data-i18n="settings_raw_diff_title">改动预览</h3>
-                <div id="settings-raw-diff-list" class="settings-diff-list"></div>
-              </section>
+              <div id="settings-raw-diff-collapse" class="settings-collapsible" data-open="false" hidden>
+                <div class="settings-collapsible-inner">
+                  <section id="settings-raw-diff-panel" class="settings-diff-panel" aria-labelledby="settings-raw-diff-title">
+                    <h3 id="settings-raw-diff-title" data-i18n="settings_raw_diff_title">改动预览</h3>
+                    <div id="settings-raw-diff-list" class="settings-diff-list"></div>
+                  </section>
+                </div>
+              </div>
               <section id="settings-raw-diagnostics" class="settings-diagnostics" aria-labelledby="settings-raw-diag-title">
                 <div class="settings-card-head">
                   <h3 id="settings-raw-diag-title" data-i18n="settings_raw_diag_title">校验诊断</h3>
@@ -2266,7 +2286,7 @@
         <div id="settings-restart-lan-wrap" class="settings-wizard-note" hidden>
           <span class="hint" data-i18n="settings_wizard_lan_urls">预计局域网访问地址</span>
           <div id="settings-restart-lan-urls" class="settings-url-list"></div>
-          <p class="hint" data-i18n="settings_wizard_firewall">Windows 首次监听非回环地址时，防火墙放行弹窗会出现在运行 OlivOS 的本机上，远程浏览器无法代点。</p>
+          <p class="hint" data-i18n="settings_wizard_firewall">请确保系统防火墙已放行对应端口；若需从公网访问，请确认拥有可用的公网 IP 访问权限，云服务器还需在服务商控制台（安全组 / 防火墙）放行对应端口。</p>
         </div>
         <div id="settings-restart-cmd-wrap" class="settings-restart-cmd" hidden>
           <code id="settings-restart-cmd-text" class="mono"></code>

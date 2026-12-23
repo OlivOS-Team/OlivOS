@@ -1910,3 +1910,185 @@ def test_wizard_shows_custom_ip_public_placeholder_and_updated_firewall_copy(bro
               delete window.__wizardIpOrigData;
             }
         ''')
+
+
+@pytest.mark.browser
+def test_settings_header_alignment_advanced_grid_and_wizard_urls(browser):
+    open_settings(browser)
+    driver = browser.driver
+    try:
+        set_viewport(browser, 1920, 1080)
+        # 文件路径与刷新按钮、子卡片标题与右侧等宽标识均应垂直居中平齐
+        align = driver.execute_script('''
+            const cy = (el) => {
+              const r = el.getBoundingClientRect();
+              return r.top + r.height / 2;
+            };
+            const fileCy = cy(document.getElementById('settings-file-path'));
+            const refreshCy = cy(document.getElementById('settings-refresh-btn'));
+            const heads = [...document.querySelectorAll('.settings-subcard-head')]
+              .filter(h => h.querySelector('h3') && h.querySelector('.hint.mono')
+                && h.getBoundingClientRect().width > 0)
+              .map(h => ({
+                title: h.querySelector('h3').textContent.trim(),
+                titleCy: cy(h.querySelector('h3')),
+                metaCy: cy(h.querySelector('.hint.mono')),
+                metaMarginBottom: parseFloat(getComputedStyle(h.querySelector('.hint.mono')).marginBottom) || 0,
+              }));
+            return {
+              fileDiff: Math.abs(fileCy - refreshCy),
+              fileMarginBottom: parseFloat(
+                getComputedStyle(document.getElementById('settings-file-path')).marginBottom
+              ) || 0,
+              heads,
+            };
+        ''')
+        assert align['fileMarginBottom'] == 0, align
+        assert align['fileDiff'] <= 2, align
+        assert len(align['heads']) >= 3, align
+        for h in align['heads']:
+            assert h['metaMarginBottom'] == 0, h
+            assert abs(h['titleCy'] - h['metaCy']) <= 2, h
+
+        # 展开高级设置：三张分组卡片等高并排，日志级别/通道勾选项为横向行内排布
+        driver.execute_script('''
+            const details = document.querySelector('details.settings-advanced');
+            if (details) details.open = true;
+        ''')
+        adv = driver.execute_script('''
+            const cards = [...document.querySelectorAll('.settings-advanced-top-grid > .settings-advanced-subcard')]
+              .map(el => {
+                const r = el.getBoundingClientRect();
+                return { top: r.top, height: r.height, left: r.left, right: r.right };
+              });
+            const chips = [...document.querySelectorAll('.settings-check-item')].map(el => {
+              const input = el.querySelector('input').getBoundingClientRect();
+              const text = el.querySelector('span').getBoundingClientRect();
+              return {
+                text: el.textContent.trim(),
+                sideBySide: text.left >= input.right - 1,
+                dy: Math.abs((text.top + text.height / 2) - (input.top + input.height / 2)),
+              };
+            });
+            return {
+              cards,
+              chips,
+              scrollWidth: document.documentElement.scrollWidth,
+              clientWidth: document.documentElement.clientWidth,
+            };
+        ''')
+        assert len(adv['cards']) == 3, adv
+        assert abs(adv['cards'][0]['top'] - adv['cards'][1]['top']) <= 2, adv
+        assert abs(adv['cards'][1]['top'] - adv['cards'][2]['top']) <= 2, adv
+        assert abs(adv['cards'][0]['height'] - adv['cards'][1]['height']) <= 2, adv
+        assert abs(adv['cards'][1]['height'] - adv['cards'][2]['height']) <= 2, adv
+        assert len(adv['chips']) >= 10, adv
+        assert all(c['sideBySide'] and c['dy'] <= 3 for c in adv['chips']), adv
+        assert adv['scrollWidth'] <= adv['clientWidth'] + 1, adv
+
+        # 宽屏局域网/公网访问向导：3 条地址自适应排成多列网格，不再拉长右侧空白
+        driver.execute_script('''
+            window.__wizardGridOrigData = state.settings.data;
+            const copy = structuredClone(state.settings.data);
+            copy.items['webui.port'].effective = 20480;
+            copy.items['webui.port'].configured = 20480;
+            copy.network = {
+              addresses: ['10.2.8.16', '172.19.0.1'],
+              public_addresses: [],
+              lan_addresses: ['10.2.8.16', '172.19.0.1'],
+            };
+            state.settings.data = copy;
+            initSettingsDraftFromData(copy);
+            renderSettingsForm();
+        ''')
+        browser.click('input[name="settings-webui-host-mode"][value="all"]')
+        browser.wait.until(lambda _: browser.find('#settings-wizard-collapse').get_attribute('data-open') == 'true')
+        wizard_geo = driver.execute_script('''
+            const rows = [...document.querySelectorAll('#settings-lan-urls .settings-url-row')]
+              .map(el => {
+                const r = el.getBoundingClientRect();
+                return { top: r.top, left: r.left, right: r.right, height: r.height };
+              });
+            return { rows };
+        ''')
+        assert len(wizard_geo['rows']) == 3, wizard_geo
+        assert abs(wizard_geo['rows'][0]['top'] - wizard_geo['rows'][1]['top']) <= 2, wizard_geo
+        assert wizard_geo['rows'][1]['left'] >= wizard_geo['rows'][0]['right'] - 2, wizard_geo
+    finally:
+        driver.execute_script('''
+            const details = document.querySelector('details.settings-advanced');
+            if (details) details.open = false;
+            if (window.__wizardGridOrigData) {
+              state.settings.data = window.__wizardGridOrigData;
+              initSettingsDraftFromData(window.__wizardGridOrigData);
+              renderSettingsForm();
+              delete window.__wizardGridOrigData;
+            }
+        ''')
+        set_viewport(browser, 1440, 900)
+
+
+@pytest.mark.browser
+def test_raw_json_live_preview_diagnostics_and_collapse_animation(browser):
+    driver = browser.driver
+    driver.execute_cdp_cmd('Emulation.setEmulatedMedia', {
+        'features': [{'name': 'prefers-reduced-motion', 'value': 'no-preference'}],
+    })
+    try:
+        open_raw_mode(browser)
+        # 切换展开改动预览：应启用平滑 grid-template-rows 过渡动画
+        browser.click('#settings-raw-diff-toggle')
+        browser.wait.until(lambda _: browser.find('#settings-raw-diff-collapse').get_attribute('data-open') == 'true')
+        anim = driver.execute_script('''
+            const el = document.getElementById('settings-raw-diff-collapse');
+            const cs = getComputedStyle(el);
+            return {
+              display: cs.display,
+              transitionProperty: cs.transitionProperty,
+              transitionDuration: cs.transitionDuration,
+            };
+        ''')
+        assert anim['display'] == 'grid', anim
+        assert 'grid-template-rows' in anim['transitionProperty'], anim
+        assert any(
+            float(part.rstrip('s')) > 0
+            for part in anim['transitionDuration'].split(',')
+            if part.strip().endswith('s')
+        ), anim
+
+        # 不点击“校验配置”，直接编辑文本：应自动触发实时校验并刷新改动预览与诊断状态
+        doc = {'system': {'name': 'LivePreviewBot'}}
+        set_raw_text(browser, json.dumps(doc, indent=4))
+        browser.wait.until(
+            lambda _: 'LivePreviewBot' in browser.text('#settings-raw-diff-list')
+            and '校验通过' in browser.text('#settings-raw-diag-status')
+        )
+        assert browser.find('#settings-raw-save-btn').is_enabled()
+
+        # 输入语法错误：实时诊断出现错误条目并禁用保存
+        set_raw_text(browser, '{\n  "system": }\n')
+        browser.wait.until(
+            lambda _: browser.driver.execute_script(
+                "return document.querySelectorAll('#settings-raw-errors-list .settings-diag-error').length > 0"
+            )
+        )
+        assert not browser.find('#settings-raw-save-btn').is_enabled()
+
+        # 修正后自动恢复校验通过并启用保存
+        set_raw_text(browser, json.dumps({'system': {'name': 'RecoveredBot'}}, indent=4))
+        browser.wait.until(
+            lambda _: browser.driver.execute_script(
+                "return document.querySelectorAll('#settings-raw-errors-list .settings-diag-error').length === 0"
+            )
+            and 'RecoveredBot' in browser.text('#settings-raw-diff-list')
+            and browser.find('#settings-raw-save-btn').is_enabled()
+        )
+
+        # 收起改动预览：过渡期间保持挂载直至动画完成再隐藏
+        browser.click('#settings-raw-diff-toggle')
+        assert browser.find('#settings-raw-diff-collapse').get_attribute('data-open') == 'false'
+        browser.wait.until(lambda _: browser.find('#settings-raw-diff-collapse').get_attribute('hidden') is not None)
+    finally:
+        driver.execute_cdp_cmd('Emulation.setEmulatedMedia', {
+            'features': [{'name': 'prefers-reduced-motion', 'value': 'reduce'}],
+        })
