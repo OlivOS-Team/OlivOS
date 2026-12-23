@@ -19,25 +19,18 @@ concurrency:
 jobs:
   retry:
     name: Retry runner acquisition failures
-    if: github.event.workflow_run.conclusion == 'failure'
+    if: github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'cancelled'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - name: Create GitHub App token for merge queue
-        if: github.event.workflow_run.event == 'merge_group'
-        id: retry-app-token
-        continue-on-error: true
-        uses: actions/create-github-app-token@v3
-        with:
-          client-id: ${{ vars.CI_RETRY_APP_CLIENT_ID }}
-          private-key: ${{ secrets.CI_RETRY_APP_PRIVATE_KEY }}
       - name: Decide and rerun
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          CI_RETRY_ENQUEUE_TOKEN: ${{ steps.retry-app-token.outputs.token }}
-          SOURCE_RUN_ID: ${{ github.event.workflow_run.id }}
-          CI_RETRY_MAX_ATTEMPTS: '10'
-        run: python tools/ci/runner_retry_guard.py execute --run-id "$SOURCE_RUN_ID"
+        uses: ./.github/actions/detect-runner-retry
+        with:
+          mode: execute
+          stage: all
+          max-attempts: '10'
+          app-client-id: ${{ vars.CI_RETRY_APP_CLIENT_ID }}
+          app-private-key: ${{ secrets.CI_RETRY_APP_PRIVATE_KEY }}
