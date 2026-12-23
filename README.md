@@ -97,10 +97,7 @@ cd OlivOS
 ```bash
 pip install .
 ```
-对于`3.7.5`版本的Python，需要以兼容配置安装依赖
-```bash
-pip install .[py37]
-```
+对于`3.7.5`版本的Python，直接使用同一命令即可，依赖会按解释器版本自动选择历史兼容版本。
 + 启动环境
 ```bash
 python main.py --booter

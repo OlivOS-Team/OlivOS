@@ -42,7 +42,7 @@ jobs:
         run: >-
           python -m pip install
           ${{ matrix.os == 'macos-26-intel' && '--no-cache-dir --only-binary=cryptography' || '' }}
-          ".[test${{ runner.os == 'Windows' && ',win' || '' }}]"
+          ".[test]"
       - name: Verify Intel macOS cryptography import
         if: matrix.os == 'macos-26-intel'
         run: python -c "from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey; Ed25519PrivateKey.generate()"

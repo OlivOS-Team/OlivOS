@@ -52,7 +52,7 @@ pip 入口使用 `python -m OlivOS` 或 console script `olivos`，与 `main.py` 
 ```bash
 pip install .                # 运行依赖
 pip install .[dev]           # flake8 / black / ruff / pytest
-pip install .[test]          # pytest / pytest-cov / selenium（Windows 用 .[test,win]）
+pip install .[test]          # pytest / pytest-cov / selenium（Windows 自动安装 pywin32）
 
 python main.py               # 启动
 python main.py --help        # 启动参数（--basic-conf / --patch-conf / --noblock / --version）

@@ -110,7 +110,7 @@ jobs:
           # 避免打包链接到构建机 Homebrew OpenSSL 的缓存 wheel。
           pip_install_options+=(--no-cache-dir --only-binary=cryptography)
         fi
-        "${PYTHON}" -m pip install "${pip_install_options[@]}" ".[extend,${{ inputs.build-type }}${{ inputs.python-version == 'pypy3.11' && ',pypy' || '' }}]"
+        "${PYTHON}" -m pip install "${pip_install_options[@]}" ".[extend,${{ inputs.build-type }}]"
         if [[ $actual == x86_64 ]]; then
           "${PYTHON}" -c 'from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey'
         fi
