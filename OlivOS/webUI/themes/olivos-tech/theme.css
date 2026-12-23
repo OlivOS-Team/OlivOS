@@ -366,3 +366,206 @@
 ) {
   color: var(--text);
 }
+
+/* ===== 设置中心 ===== */
+:root[data-theme-id='olivos-tech'] .settings-mode-switch {
+  border-color: var(--line);
+  background: var(--segmented-bg);
+}
+
+:root[data-theme-id='olivos-tech'] .settings-mode-switch button:is(.active, [aria-selected='true']) {
+  background: var(--selected-bg);
+  color: var(--selected-text);
+  font-weight: 700;
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+:root[data-theme-id='olivos-tech'] :is(
+  .settings-card,
+  .settings-island-card,
+  .settings-raw-panel,
+  .settings-advanced
+) {
+  border-color: var(--line);
+  border-radius: 0;
+  background-color: var(--panel);
+  background-image: var(--panel-image, none);
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='olivos-tech'] :is(
+  .settings-card-title,
+  .settings-islands-section > h2
+) {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+:root[data-theme-id='olivos-tech'] :is(
+  .settings-subcard,
+  .settings-cert-details,
+  .settings-diff-panel,
+  .settings-url-row,
+  .settings-restart-cmd
+) {
+  border-color: var(--line);
+  border-radius: 0;
+  background-color: var(--segmented-bg);
+}
+
+:root[data-theme-id='olivos-tech'] .settings-radio-card {
+  border-color: var(--line);
+  border-radius: 0;
+  background-color: var(--segmented-bg);
+  color: var(--text);
+}
+
+:root[data-theme-id='olivos-tech'] .settings-radio-card:hover:not(:has(input:disabled)):not(:has(input:checked)) {
+  border-color: var(--accent);
+  background-color: var(--hover);
+}
+
+:root[data-theme-id='olivos-tech'] .settings-radio-card:has(input:checked),
+:root[data-theme-id='olivos-tech'] .settings-radio-card:has(input:checked):hover:not(:has(input:disabled)) {
+  border-color: var(--accent);
+  background-color: var(--selected-bg);
+  color: var(--selected-text);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+:root[data-theme-id='olivos-tech'] .settings-radio-card:has(input:checked) .hint {
+  color: var(--selected-text);
+  opacity: 0.82;
+}
+
+:root[data-theme-id='olivos-tech'] .settings-check-item {
+  border-color: var(--line);
+  border-radius: 0;
+  background-color: var(--segmented-bg);
+  color: var(--text);
+}
+
+:root[data-theme-id='olivos-tech'] .settings-check-item:has(input:checked),
+:root[data-theme-id='olivos-tech'] .settings-check-item:has(input:checked):hover:not(:has(input:disabled)) {
+  border-color: var(--accent);
+  background-color: var(--selected-bg);
+  color: var(--selected-text);
+}
+
+:root[data-theme-id='olivos-tech'] :is(.settings-banner, .settings-wizard, .settings-confirm-box) {
+  border-color: var(--line);
+  border-radius: 0;
+  background-color: var(--panel);
+  color: var(--text);
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='olivos-tech'] :is(.settings-banner-warning, .settings-wizard, .settings-confirm-box-warning, .settings-diag-warning) {
+  border-color: color-mix(in srgb, var(--toast-warning) 72%, var(--line));
+  background-color: color-mix(in srgb, var(--toast-warning) 16%, var(--panel));
+  color: var(--text);
+}
+
+:root[data-theme-id='olivos-tech'] :is(.settings-banner-danger, .settings-confirm-box-danger, .settings-diag-error) {
+  border-color: var(--danger-border);
+  background-color: var(--danger-bg);
+  color: var(--danger);
+}
+
+:root[data-theme-id='olivos-tech'] .settings-status-badge {
+  border-radius: 0;
+  font-family: var(--font-mono);
+}
+
+:root[data-theme-id='olivos-tech'] .settings-status-pending {
+  border-color: var(--toast-warning);
+  background-color: color-mix(in srgb, var(--toast-warning) 18%, var(--panel));
+  color: var(--toast-warning);
+}
+
+:root[data-theme-id='olivos-tech'] .settings-status-env {
+  border-color: var(--primary-border);
+  background-color: var(--primary-bg);
+  color: var(--primary-text);
+}
+
+:root[data-theme-id='olivos-tech'] .settings-status-saved {
+  border-color: var(--success);
+  background-color: color-mix(in srgb, var(--success) 16%, var(--panel));
+  color: var(--success);
+}
+
+:root[data-theme-id='olivos-tech'] .settings-chip {
+  border-color: var(--primary-border);
+  border-radius: 0;
+  background-color: var(--primary-bg);
+  color: var(--primary-text);
+}
+
+:root[data-theme-id='olivos-tech'] .settings-island-card {
+  transition: border-color var(--motion-fast) ease, box-shadow var(--motion-fast) ease;
+}
+
+:root[data-theme-id='olivos-tech'] .settings-island-card:hover {
+  border-color: var(--accent);
+  box-shadow:
+    inset 0 0 0 1px var(--accent),
+    0 0 16px color-mix(in srgb, var(--accent) 26%, transparent);
+}
+
+:root[data-theme-id='olivos-tech'] .settings-raw-editor {
+  border-color: var(--line);
+  border-radius: 0;
+  background-color: var(--segmented-bg);
+  color: var(--text);
+  font-family: var(--font-mono);
+}
+
+:root[data-theme-id='olivos-tech'] :is(.settings-diff-item, .settings-diag-item) {
+  border-radius: 0;
+}
+
+:root[data-theme-id='olivos-tech'] .settings-diag-dangerous {
+  border-color: var(--danger-border);
+  background-color: color-mix(in srgb, var(--danger-bg) 78%, var(--panel));
+  color: var(--text);
+}
+
+:root[data-theme-id='olivos-tech'] button.settings-diag-error:hover:not(:disabled) {
+  border-color: var(--danger);
+}
+
+:root[data-theme-id='olivos-tech'] .settings-dirty-bar {
+  border-color: var(--accent);
+  border-radius: 0;
+  background-color: var(--popover);
+  background-image: var(--panel-image, none);
+  box-shadow: var(--menu-shadow);
+}
+
+:root[data-theme-id='olivos-tech'] :is(#settings-confirm-dialog, #settings-restart-dialog) {
+  border-color: var(--line);
+  border-radius: 0;
+  background-color: var(--popover);
+  background-image: var(--panel-image, none);
+  color: var(--text);
+  box-shadow: var(--menu-shadow);
+}
+
+:root[data-theme-id='olivos-tech'] .settings-confirm-check {
+  border-color: var(--line);
+  border-radius: 0;
+  background-color: var(--segmented-bg);
+}
+
+:root[data-theme-id='olivos-tech'] .settings-restart-card {
+  color: var(--text);
+}
+
+:root[data-theme-id='olivos-tech'] .settings-restart-countdown {
+  border-color: var(--primary-border);
+  border-radius: 0;
+  background-color: var(--primary-bg);
+  color: var(--primary-text);
+}

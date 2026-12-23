@@ -60,6 +60,13 @@
         'en-US': 'From first light to late night, make this space yours.',
       },
     },
+    settings: {
+      title: { 'zh-CN': '一切秩序，尽在掌握。', 'en-US': 'Every detail, tuned to you.' },
+      description: {
+        'zh-CN': '监听地址、上报入口、语言与运行参数，一站式精细配置。',
+        'en-US': 'Fine-tune listeners, ingress endpoints, language and runtime options in one place.',
+      },
+    },
   };
   const workspaceText = { 'zh-CN': '工作空间', 'en-US': 'Workspace' };
 

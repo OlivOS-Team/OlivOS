@@ -9636,12 +9636,12 @@ def test_standalone_mode_uses_top_safe_area(navigation_host, tmp_path):
 
 @pytest.mark.browser
 def test_sidebar_orders_performance_between_logs_and_terminals(browser):
-    # 主导航保持“仪表盘、账号、日志、通知、性能、主题、终端、插件”的顺序。
+    # 主导航保持“仪表盘、账号、日志、通知、性能、主题、终端、插件、设置”的顺序。
     assert browser.driver.execute_script("""
         return [...document.querySelectorAll('#navigation [data-page]')]
           .map((node) => node.dataset.page);
     """) == [
-        'dashboard', 'accounts', 'logs', 'notifications', 'performance', 'themes', 'terminals', 'plugins',
+        'dashboard', 'accounts', 'logs', 'notifications', 'performance', 'themes', 'terminals', 'plugins', 'settings',
     ]
 
 
@@ -12992,9 +12992,9 @@ def test_desktop_sidebar_plugin_list_stays_reachable_across_viewport_heights(bro
     if height <= 600:
         assert metrics['boxScroll'], (height, metrics)
     elif height >= 900:
-        # 新增通知与主题两个导航项后，900px 桌面视口允许中段出现不超过两个导航项高度的滚动；
+        # 新增通知、主题与设置三个导航项后，900px 桌面视口允许中段出现不超过三个导航项高度的滚动；
         # 页脚固定、最后入口可达与无内嵌双滚动条仍由上面的断言保证。
-        assert metrics['boxOverflow'] <= 100, (height, metrics['boxOverflow'])
+        assert metrics['boxOverflow'] <= 150, (height, metrics['boxOverflow'])
 
     if height in (420, 561):
         browser.click('#plugin-navigation-toggle')

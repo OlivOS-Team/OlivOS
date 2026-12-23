@@ -1,6 +1,7 @@
 """第一阶段 A：库内 CLI 入口的单元与子进程基线。"""
 
 import io
+import json
 import os
 import subprocess
 import sys
@@ -321,3 +322,130 @@ def test_console_script_metadata_present():
     pyproject_source = (ROOT / 'pyproject.toml').read_text(encoding='utf-8')
     assert 'olivos = OlivOS.core.boot.bootCLIAPI:main' in setup_source
     assert 'olivos = "OlivOS.core.boot.bootCLIAPI:main"' in pyproject_source
+
+
+def test_cli_entry_skips_no_gui_and_booter_for_config_commands(monkeypatch):
+    import olivos_booter
+
+    monkeypatch.setenv('OLIVOS_CLI', '1')
+    for flag in (
+        ['--config-list'],
+        ['--config-get', 'webui.host'],
+        ['--config-set', 'webui.host=0.0.0.0'],
+        ['--config-reset', 'webui.host'],
+        ['--config-validate'],
+        ['--config-import', '-'],
+        ['--config-get=webui.host'],
+    ):
+        assert cli_argv(flag) == flag
+        assert olivos_booter.bootstrap(list(flag) + ['--booter']) is None
+        err = SystemExit(2)
+        assert bootCLIAPI._should_report_startup_error(err, flag) is False
+
+
+def test_config_cli_list_set_get_reset_validate_import_roundtrip(tmp_path):
+    basic = tmp_path / 'custom_basic.json'
+    patch = tmp_path / 'custom_config.json'
+
+    listed = _run_cli(
+        str(MAIN_PATH), '--basic-conf', str(basic), '--patch-conf', str(patch),
+        '--config-list', '--json', cwd=tmp_path,
+    )
+    assert listed.returncode == 0
+    list_data = json.loads(listed.stdout)
+    assert list_data['ok'] is True
+    assert list_data['revision'] == 'missing'
+    assert 'webui.host' in list_data['items']
+
+    # 裸字符串设置 webui.host，JSON 数值设置 webui.port
+    written = _run_cli(
+        str(MAIN_PATH), '--basic-conf', str(basic), '--patch-conf', str(patch),
+        '--config-set', 'webui.host=0.0.0.0', '--config-set', 'webui.port=20488',
+        '--revision', 'missing', '--json', cwd=tmp_path,
+    )
+    assert written.returncode == 0
+    write_data = json.loads(written.stdout)
+    assert write_data['ok'] is True
+    assert any(w['code'] == 'non_loopback_host' for w in write_data['warnings'])
+
+    # revision 冲突退出码 2 且返回 code=conflict
+    conflict = _run_cli(
+        str(MAIN_PATH), '--basic-conf', str(basic), '--patch-conf', str(patch),
+        '--config-set', 'system.name=Conflict', '--revision', 'missing', '--json', cwd=tmp_path,
+    )
+    assert conflict.returncode == 2
+    assert json.loads(conflict.stdout)['code'] == 'conflict'
+
+    got = _run_cli(
+        str(MAIN_PATH), '--basic-conf', str(basic), '--patch-conf', str(patch),
+        '--config-get', 'webui.host', '--json', cwd=tmp_path,
+    )
+    assert got.returncode == 0
+    assert json.loads(got.stdout)['value'] == '0.0.0.0'
+
+    reset = _run_cli(
+        str(MAIN_PATH), '--basic-conf', str(basic), '--patch-conf', str(patch),
+        '--config-reset', 'webui.host', '--config-reset', 'webui.port', '--json', cwd=tmp_path,
+    )
+    assert reset.returncode == 0
+
+    validated = _run_cli(
+        str(MAIN_PATH), '--basic-conf', str(basic), '--patch-conf', str(patch),
+        '--config-validate', '--json', cwd=tmp_path,
+    )
+    assert validated.returncode == 0
+    assert json.loads(validated.stdout)['ok'] is True
+    assert not (tmp_path / 'logfile').exists()
+
+    # 使用点路径恢复命令语法（如 models.OlivOS_webUI.enable=false / true）
+    disabled = _run_cli(
+        str(MAIN_PATH), '--patch-conf', str(patch),
+        '--config-set', 'models.OlivOS_webUI.enable=false', '--json', cwd=tmp_path,
+    )
+    assert disabled.returncode == 0
+    assert json.loads(disabled.stdout)['dangerous_changes']
+    reenabled = _run_cli(
+        str(MAIN_PATH), '--patch-conf', str(patch),
+        '--config-set', 'models.OlivOS_webUI.enable=true', '--json', cwd=tmp_path,
+    )
+    assert reenabled.returncode == 0
+
+    # 从 stdin 导入
+    imported = subprocess.run(
+        [sys.executable, str(MAIN_PATH), '--patch-conf', str(patch), '--config-import', '-', '--json'],
+        input=json.dumps({'system': {'name': 'Imported'}}),
+        cwd=tmp_path, capture_output=True, text=True, encoding='utf-8',
+        timeout=30, env=_subprocess_env(),
+    )
+    assert imported.returncode == 0
+    assert json.loads(patch.read_text(encoding='utf-8')) == {'system': {'name': 'Imported'}}
+
+
+@pytest.mark.parametrize('extra_args', [
+    ['--config-list', '--noblock'],
+    ['--config-list', '--no-gui'],
+    ['--config-list', '--booter'],
+    ['--config-validate', '--config-list'],
+])
+def test_config_cli_rejects_invalid_combinations_with_exit_2(tmp_path, extra_args):
+    result = _run_cli(str(MAIN_PATH), *extra_args, cwd=tmp_path)
+    assert result.returncode == 2
+    assert not (tmp_path / 'logfile').exists()
+
+
+def test_config_cli_import_missing_file_exits_1_without_startup_log(tmp_path):
+    result = _run_cli(str(MAIN_PATH), '--config-import', str(tmp_path / 'missing.json'), cwd=tmp_path)
+    assert result.returncode == 1
+    assert not (tmp_path / 'logfile').exists()
+
+
+def test_config_cli_validate_corrupt_file_exits_2_without_startup_log(tmp_path):
+    patch = tmp_path / 'conf/config.json'
+    patch.parent.mkdir(parents=True)
+    patch.write_text('{"system": }', encoding='utf-8')
+    result = _run_cli(str(MAIN_PATH), '--config-validate', '--json', cwd=tmp_path)
+    assert result.returncode == 2
+    body = json.loads(result.stdout)
+    assert body['ok'] is False
+    assert body['errors'][0]['line'] == 1
+    assert not (tmp_path / 'logfile').exists()

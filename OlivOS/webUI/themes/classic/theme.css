@@ -219,3 +219,197 @@
 ) {
   color: var(--text);
 }
+
+/* ===== 设置中心 ===== */
+:root[data-theme-id='classic'] .settings-mode-switch {
+  border-color: var(--line);
+  border-radius: var(--radius-segmented);
+  background: var(--segmented-bg);
+}
+
+:root[data-theme-id='classic'] .settings-mode-switch button:is(.active, [aria-selected='true']) {
+  background: var(--selected-bg);
+  color: var(--selected-text);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+:root[data-theme-id='classic'] :is(
+  .settings-card,
+  .settings-island-card,
+  .settings-raw-panel,
+  .settings-advanced
+) {
+  border-color: var(--line);
+  border-radius: var(--radius-panel);
+  background-color: var(--panel);
+  background-image: none;
+  box-shadow: none;
+}
+
+:root[data-theme-id='classic'] :is(
+  .settings-card-title,
+  .settings-islands-section > h2
+) {
+  font-family: var(--font-display);
+  font-weight: 600;
+}
+
+:root[data-theme-id='classic'] :is(
+  .settings-subcard,
+  .settings-cert-details,
+  .settings-diff-panel,
+  .settings-url-row,
+  .settings-restart-cmd
+) {
+  border-color: var(--line);
+  border-radius: var(--radius-surface);
+  background-color: color-mix(in srgb, var(--bg) 60%, var(--panel));
+}
+
+:root[data-theme-id='classic'] .settings-radio-card {
+  border-color: var(--control-border);
+  border-radius: var(--radius-surface);
+  background-color: var(--panel);
+}
+
+:root[data-theme-id='classic'] .settings-radio-card:hover:not(:has(input:disabled)):not(:has(input:checked)) {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  background-color: var(--hover);
+}
+
+:root[data-theme-id='classic'] .settings-radio-card:has(input:checked),
+:root[data-theme-id='classic'] .settings-radio-card:has(input:checked):hover:not(:has(input:disabled)) {
+  border-color: var(--accent);
+  background-color: var(--selected-bg);
+  color: var(--selected-text);
+}
+
+:root[data-theme-id='classic'] .settings-radio-card:has(input:checked) .hint {
+  color: color-mix(in srgb, var(--selected-text) 82%, transparent);
+}
+
+:root[data-theme-id='classic'] .settings-check-item {
+  border-color: var(--control-border);
+  border-radius: var(--radius-control);
+  background-color: var(--panel);
+}
+
+:root[data-theme-id='classic'] .settings-check-item:has(input:checked),
+:root[data-theme-id='classic'] .settings-check-item:has(input:checked):hover:not(:has(input:disabled)) {
+  border-color: var(--accent);
+  background-color: var(--selected-bg);
+  color: var(--selected-text);
+}
+
+:root[data-theme-id='classic'] :is(.settings-banner, .settings-wizard, .settings-confirm-box) {
+  border-color: var(--line);
+  border-radius: var(--radius-surface);
+  background-color: var(--panel);
+  color: var(--text);
+  box-shadow: none;
+}
+
+:root[data-theme-id='classic'] :is(.settings-banner-warning, .settings-wizard, .settings-confirm-box-warning, .settings-diag-warning) {
+  border-color: color-mix(in srgb, var(--toast-warning) 52%, var(--line));
+  background-color: color-mix(in srgb, var(--toast-warning) 10%, var(--panel));
+  color: var(--text);
+}
+
+:root[data-theme-id='classic'] :is(.settings-banner-danger, .settings-confirm-box-danger, .settings-diag-error) {
+  border-color: var(--danger-border);
+  background-color: var(--danger-bg);
+  color: var(--danger);
+}
+
+:root[data-theme-id='classic'] .settings-status-badge {
+  border-radius: var(--radius-badge);
+  font-family: var(--font-mono);
+}
+
+:root[data-theme-id='classic'] .settings-status-pending {
+  border-color: color-mix(in srgb, var(--toast-warning) 52%, var(--line));
+  background-color: color-mix(in srgb, var(--toast-warning) 12%, var(--panel));
+  color: color-mix(in srgb, var(--toast-warning) 88%, var(--text));
+}
+
+:root[data-theme-id='classic'] .settings-status-env {
+  border-color: var(--primary-border);
+  background-color: var(--primary-bg);
+  color: var(--primary-text);
+}
+
+:root[data-theme-id='classic'] .settings-status-saved {
+  border-color: color-mix(in srgb, var(--success) 45%, var(--line));
+  background-color: color-mix(in srgb, var(--success) 12%, var(--panel));
+  color: var(--success);
+}
+
+:root[data-theme-id='classic'] .settings-chip {
+  border-color: var(--primary-border);
+  border-radius: var(--radius-pill);
+  background-color: var(--primary-bg);
+  color: var(--primary-text);
+}
+
+:root[data-theme-id='classic'] .settings-island-card {
+  transition: border-color var(--motion-fast) ease, background-color var(--motion-fast) ease;
+}
+
+:root[data-theme-id='classic'] .settings-island-card:hover {
+  border-color: var(--accent);
+  background-color: color-mix(in srgb, var(--selected-bg) 22%, var(--panel));
+}
+
+:root[data-theme-id='classic'] .settings-raw-editor {
+  border-color: var(--line);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg);
+  color: var(--text);
+  font-family: var(--font-mono);
+}
+
+:root[data-theme-id='classic'] :is(.settings-diff-item, .settings-diag-item) {
+  border-radius: var(--radius-sm);
+}
+
+:root[data-theme-id='classic'] .settings-diag-dangerous {
+  border-color: var(--danger-border);
+  background-color: color-mix(in srgb, var(--danger-bg) 75%, var(--panel));
+  color: var(--text);
+}
+
+:root[data-theme-id='classic'] button.settings-diag-error:hover:not(:disabled) {
+  border-color: var(--danger);
+  background-color: color-mix(in srgb, var(--danger-bg) 88%, var(--danger));
+}
+
+:root[data-theme-id='classic'] .settings-dirty-bar {
+  border-color: var(--primary-border);
+  border-radius: var(--radius-panel);
+  background-color: var(--popover);
+  box-shadow: var(--menu-shadow);
+}
+
+:root[data-theme-id='classic'] :is(#settings-confirm-dialog, #settings-restart-dialog) {
+  border-color: var(--line);
+  border-radius: var(--radius-panel);
+  background-color: var(--popover);
+  color: var(--text);
+}
+
+:root[data-theme-id='classic'] .settings-confirm-check {
+  border-color: var(--control-border);
+  border-radius: var(--radius-sm);
+  background-color: var(--panel);
+}
+
+:root[data-theme-id='classic'] .settings-restart-card {
+  color: var(--text);
+}
+
+:root[data-theme-id='classic'] .settings-restart-countdown {
+  border-color: var(--primary-border);
+  border-radius: var(--radius-surface);
+  background-color: var(--primary-bg);
+  color: var(--primary-text);
+}

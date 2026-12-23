@@ -25,6 +25,7 @@
   .plugin-empty,
   .plugin-options-popover,
   .opk-callout,
+  .settings-banner,
   .floating-dirty-bar,
   .floating-top-btn,
   details:not(.process-detail-group),
@@ -1751,4 +1752,241 @@
   .market-probe-list
 ) {
   color: var(--text);
+}
+
+/* ===== 设置中心 ===== */
+:root[data-theme-id='tactical-terminal'] :is(
+  .settings-islands-section > h2,
+  #settings-loading
+) {
+  color: #f4f5f7;
+}
+
+:root[data-theme-id='tactical-terminal'] .settings-islands-section > h2 {
+  font-family: var(--font-display);
+  font-weight: 800;
+  letter-spacing: 0.03em;
+}
+
+:root[data-theme-id='tactical-terminal'] :is(
+  .settings-islands-section > p,
+  #settings-file-path
+) {
+  color: #a7adb8;
+}
+
+:root[data-theme-id='tactical-terminal'] .settings-mode-switch {
+  border-color: #00000026;
+  border-radius: 0;
+  background: #e6e6e0;
+  box-shadow: inset 0 1px 2px #0000001f;
+}
+
+:root[data-theme-id='tactical-terminal'] .settings-mode-switch button {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+:root[data-theme-id='tactical-terminal'] .settings-mode-switch button:is(.active, [aria-selected='true']) {
+  background: #111318;
+  color: #f4f5f7;
+  box-shadow: inset 0 -2px 0 #1cc3e6;
+}
+
+:root[data-theme-id='tactical-terminal'] :is(
+  .settings-card,
+  .settings-island-card,
+  .settings-raw-panel,
+  .settings-advanced
+) {
+  border-color: #00000030;
+  border-radius: var(--radius-panel);
+  background-color: #ececea;
+  background-image: linear-gradient(180deg, #ffffff, #efefe9);
+  box-shadow: inset 0 1px 0 #ffffff, 4px 4px 0 #1113181f, 0 14px 30px #00000059;
+}
+
+:root[data-theme-id='tactical-terminal'] .settings-card-title {
+  color: #111318;
+  font-family: var(--font-display);
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+:root[data-theme-id='tactical-terminal'] :is(
+  .settings-subcard,
+  .settings-cert-details,
+  .settings-diff-panel,
+  .settings-url-row,
+  .settings-restart-cmd
+) {
+  border-color: #00000024;
+  border-radius: var(--radius-surface);
+  background-color: #f7f7f3;
+}
+
+:root[data-theme-id='tactical-terminal'] .settings-radio-card {
+  border-color: #00000024;
+  border-radius: var(--radius-surface);
+  background-color: #f7f7f3;
+  color: #111318;
+}
+
+:root[data-theme-id='tactical-terminal'] .settings-radio-card:hover:not(:has(input:disabled)):not(:has(input:checked)) {
+  border-color: #0b7f96;
+  background-color: #ffffff;
+}
+
+:root[data-theme-id='tactical-terminal'] .settings-radio-card:has(input:checked),
+:root[data-theme-id='tactical-terminal'] .settings-radio-card:has(input:checked):hover:not(:has(input:disabled)) {
+  border-color: #111318;
+  background-color: #111318;
+  color: #f4f5f7;
+  box-shadow: inset 0 -2px 0 #1cc3e6;
+}
+
+:root[data-theme-id='tactical-terminal'] .settings-radio-card:has(input:checked) .hint {
+  color: #d0d4da;
+}
+
+:root[data-theme-id='tactical-terminal'] .settings-check-item {
+  border-color: #00000024;
+  border-radius: var(--radius-control);
+  background-color: #f7f7f3;
+  color: #111318;
+  font-family: var(--font-mono);
+}
+
+:root[data-theme-id='tactical-terminal'] .settings-check-item:has(input:checked),
+:root[data-theme-id='tactical-terminal'] .settings-check-item:has(input:checked):hover:not(:has(input:disabled)) {
+  border-color: #111318;
+  background-color: #111318;
+  color: #f4f5f7;
+}
+
+:root[data-theme-id='tactical-terminal'] :is(.settings-banner, .settings-wizard, .settings-confirm-box) {
+  border-color: #0000002a;
+  border-radius: var(--radius-surface);
+  background-color: #f3f3ef;
+  color: #111318;
+  box-shadow: inset 0 1px 0 #ffffff, 4px 4px 0 #1113181f;
+}
+
+:root[data-theme-id='tactical-terminal'] :is(.settings-banner-warning, .settings-wizard, .settings-confirm-box-warning, .settings-diag-warning) {
+  border-color: #b45309;
+  background-color: #fff6e6;
+  color: #7a3b00;
+}
+
+:root[data-theme-id='tactical-terminal'] .settings-wizard .hint,
+:root[data-theme-id='tactical-terminal'] .settings-banner-warning .hint {
+  color: #6b3b09;
+}
+
+:root[data-theme-id='tactical-terminal'] :is(.settings-banner-danger, .settings-confirm-box-danger, .settings-diag-error) {
+  border-color: var(--danger-border);
+  background-color: var(--danger-bg);
+  color: var(--danger);
+}
+
+:root[data-theme-id='tactical-terminal'] .settings-status-badge {
+  border-radius: 0;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+:root[data-theme-id='tactical-terminal'] .settings-status-pending {
+  border-color: #b45309;
+  background-color: #fff3d6;
+  color: #7a3b00;
+}
+
+:root[data-theme-id='tactical-terminal'] .settings-status-env {
+  border-color: #0b7f96;
+  background-color: #1cc3e6;
+  color: #061014;
+}
+
+:root[data-theme-id='tactical-terminal'] .settings-status-saved {
+  border-color: #1f7a57;
+  background-color: #e4f5ed;
+  color: #145c40;
+}
+
+:root[data-theme-id='tactical-terminal'] .settings-chip {
+  border-color: #0b7f96;
+  border-radius: 0;
+  background-color: #1cc3e6;
+  color: #061014;
+  font-weight: 700;
+}
+
+:root[data-theme-id='tactical-terminal'] .settings-island-card {
+  transition: border-color var(--motion-fast) ease, box-shadow var(--motion-fast) ease;
+}
+
+:root[data-theme-id='tactical-terminal'] .settings-island-card:hover {
+  border-color: #ff6a00;
+  box-shadow: inset 0 0 0 1px #ff6a00, 4px 4px 0 #1113182e, 0 14px 30px #00000066;
+}
+
+:root[data-theme-id='tactical-terminal'] .settings-raw-editor {
+  border-color: #00000026;
+  border-radius: var(--radius-sm);
+  background-color: #f7f7f3;
+  color: #111318;
+  font-family: var(--font-mono);
+}
+
+:root[data-theme-id='tactical-terminal'] :is(.settings-diff-item, .settings-diag-item) {
+  border-radius: var(--radius-sm);
+}
+
+:root[data-theme-id='tactical-terminal'] .settings-diag-dangerous {
+  border-color: #f0b4ae;
+  background-color: #fff1f0;
+  color: #8a1f17;
+}
+
+:root[data-theme-id='tactical-terminal'] button.settings-diag-error:hover:not(:disabled) {
+  border-color: #b42318;
+  background-color: #fbd5d2;
+}
+
+:root[data-theme-id='tactical-terminal'] .settings-dirty-bar {
+  border-color: #111318;
+  border-radius: var(--radius-surface);
+  background-color: #f3f3ef;
+  background-image: linear-gradient(180deg, #ffffff, #efefe9);
+  box-shadow: 6px 6px 0 #ff6a0059, 0 18px 44px #00000073;
+}
+
+:root[data-theme-id='tactical-terminal'] :is(#settings-confirm-dialog, #settings-restart-dialog) {
+  border-color: #111318;
+  border-radius: var(--radius-panel);
+  background-color: #f3f3ef;
+  background-image: linear-gradient(180deg, #ffffff, #efefe9);
+  color: #111318;
+  box-shadow: 6px 6px 0 #ff6a0059, 0 18px 44px #00000073;
+}
+
+:root[data-theme-id='tactical-terminal'] .settings-confirm-check {
+  border-color: #00000026;
+  border-radius: var(--radius-sm);
+  background-color: #f7f7f3;
+  color: #111318;
+}
+
+:root[data-theme-id='tactical-terminal'] .settings-restart-card {
+  color: #111318;
+}
+
+:root[data-theme-id='tactical-terminal'] .settings-restart-countdown {
+  border-color: #0b7f96;
+  border-radius: var(--radius-surface);
+  background-color: #1cc3e6;
+  color: #061014;
 }

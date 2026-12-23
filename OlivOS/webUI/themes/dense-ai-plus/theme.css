@@ -724,3 +724,216 @@ display: none;
 ) {
   color: var(--text);
 }
+
+/* ===== 设置中心 ===== */
+:root[data-theme-id='dense-ai-plus'] .settings-mode-switch {
+  padding: 4px;
+  gap: 3px;
+  border-color: var(--line);
+  border-radius: var(--radius-segmented);
+  background: var(--segmented-bg);
+}
+
+:root[data-theme-id='dense-ai-plus'] .settings-mode-switch button {
+  border: 0;
+  border-radius: var(--radius-pill);
+  color: var(--muted);
+}
+
+:root[data-theme-id='dense-ai-plus'] .settings-mode-switch button:is(.active, [aria-selected='true']) {
+  background: var(--popover);
+  color: var(--brand);
+  box-shadow: 0 3px 8px #16385e26, inset 0 0 0 1px var(--line);
+}
+
+:root[data-theme-id='dense-ai-plus'] :is(
+  .settings-card,
+  .settings-island-card,
+  .settings-raw-panel,
+  .settings-advanced
+) {
+  border-color: var(--line);
+  border-radius: var(--radius-panel);
+  background-color: var(--panel);
+  background-image: var(--ai-tint), var(--panel-image);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='dense-ai-plus'] :is(
+  .settings-card-title,
+  .settings-islands-section > h2
+) {
+  font-family: var(--font-display);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+:root[data-theme-id='dense-ai-plus'] :is(
+  .settings-subcard,
+  .settings-cert-details,
+  .settings-diff-panel,
+  .settings-url-row,
+  .settings-restart-cmd
+) {
+  border-color: var(--line);
+  border-radius: 16px;
+  background-color: var(--control-bg);
+}
+
+:root[data-theme-id='dense-ai-plus'] .settings-radio-card {
+  border-color: var(--control-border);
+  border-radius: 16px;
+  background-color: var(--control-bg);
+}
+
+:root[data-theme-id='dense-ai-plus'] .settings-radio-card:hover:not(:has(input:disabled)):not(:has(input:checked)) {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  background-color: var(--control-bg-hover);
+}
+
+:root[data-theme-id='dense-ai-plus'] .settings-radio-card:has(input:checked),
+:root[data-theme-id='dense-ai-plus'] .settings-radio-card:has(input:checked):hover:not(:has(input:disabled)) {
+  border-color: var(--nav-active-border);
+  background: var(--ai-tint), var(--selected-bg);
+  color: var(--selected-text);
+  box-shadow: inset 0 1px 0 var(--ai-edge), 0 4px 14px var(--ai-glow);
+}
+
+:root[data-theme-id='dense-ai-plus'] .settings-radio-card:has(input:checked) .hint {
+  color: color-mix(in srgb, var(--selected-text) 82%, transparent);
+}
+
+:root[data-theme-id='dense-ai-plus'] .settings-check-item {
+  border-color: var(--control-border);
+  border-radius: var(--radius-pill);
+  background-color: var(--control-bg);
+}
+
+:root[data-theme-id='dense-ai-plus'] .settings-check-item:has(input:checked),
+:root[data-theme-id='dense-ai-plus'] .settings-check-item:has(input:checked):hover:not(:has(input:disabled)) {
+  border-color: var(--nav-active-border);
+  background: var(--ai-tint), var(--selected-bg);
+  color: var(--selected-text);
+}
+
+:root[data-theme-id='dense-ai-plus'] :is(.settings-banner, .settings-wizard, .settings-confirm-box) {
+  border-color: var(--ai-edge);
+  border-radius: 18px;
+  background-color: var(--panel);
+  background-image: var(--panel-image);
+  color: var(--text);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='dense-ai-plus'] :is(.settings-banner-warning, .settings-wizard, .settings-confirm-box-warning, .settings-diag-warning) {
+  border-color: color-mix(in srgb, var(--toast-warning) 48%, var(--line));
+  background-color: color-mix(in srgb, var(--toast-warning) 11%, var(--panel));
+  background-image: none;
+  color: var(--text);
+}
+
+:root[data-theme-id='dense-ai-plus'] :is(.settings-banner-danger, .settings-confirm-box-danger, .settings-diag-error) {
+  border-color: var(--danger-border);
+  background-color: var(--danger-bg);
+  background-image: none;
+  color: var(--danger);
+}
+
+:root[data-theme-id='dense-ai-plus'] .settings-status-badge {
+  border-radius: var(--radius-pill);
+  font-family: var(--font-mono);
+}
+
+:root[data-theme-id='dense-ai-plus'] .settings-status-pending {
+  border-color: color-mix(in srgb, var(--toast-warning) 50%, var(--line));
+  background-color: color-mix(in srgb, var(--toast-warning) 13%, var(--panel));
+  color: color-mix(in srgb, var(--toast-warning) 90%, var(--text));
+}
+
+:root[data-theme-id='dense-ai-plus'] .settings-status-env {
+  border-color: var(--nav-active-border);
+  background: var(--ai-gradient);
+  color: #ffffff;
+}
+
+:root[data-theme-id='dense-ai-plus'] .settings-status-saved {
+  border-color: color-mix(in srgb, var(--success) 45%, var(--line));
+  background-color: color-mix(in srgb, var(--success) 13%, var(--panel));
+  color: var(--success);
+}
+
+:root[data-theme-id='dense-ai-plus'] .settings-chip {
+  border-color: transparent;
+  border-radius: var(--radius-pill);
+  background: var(--ai-gradient);
+  color: #ffffff;
+}
+
+:root[data-theme-id='dense-ai-plus'] .settings-island-card {
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+:root[data-theme-id='dense-ai-plus'] .settings-island-card:hover {
+  border-color: var(--accent);
+  box-shadow: 0 10px 28px var(--ai-glow);
+}
+
+:root[data-theme-id='dense-ai-plus'] .settings-raw-editor {
+  border-color: var(--control-border);
+  border-radius: 16px;
+  background-color: var(--control-bg);
+  color: var(--text);
+  font-family: var(--font-mono);
+}
+
+:root[data-theme-id='dense-ai-plus'] :is(.settings-diff-item, .settings-diag-item) {
+  border-radius: 12px;
+}
+
+:root[data-theme-id='dense-ai-plus'] .settings-diag-dangerous {
+  border-color: var(--danger-border);
+  background-color: color-mix(in srgb, var(--danger-bg) 75%, var(--panel));
+  color: var(--text);
+}
+
+:root[data-theme-id='dense-ai-plus'] button.settings-diag-error:hover:not(:disabled) {
+  border-color: var(--danger);
+}
+
+:root[data-theme-id='dense-ai-plus'] .settings-dirty-bar {
+  border-color: var(--ai-edge);
+  border-radius: var(--radius-panel);
+  background: var(--panel-image), var(--ai-glass);
+  -webkit-backdrop-filter: blur(24px) saturate(130%);
+  backdrop-filter: blur(24px) saturate(130%);
+  box-shadow: var(--shadow-dialog);
+}
+
+:root[data-theme-id='dense-ai-plus'] :is(#settings-confirm-dialog, #settings-restart-dialog) {
+  border-color: var(--ai-edge);
+  border-radius: var(--radius-panel);
+  background: var(--panel-image), var(--ai-glass);
+  color: var(--text);
+  box-shadow: var(--shadow-dialog);
+}
+
+:root[data-theme-id='dense-ai-plus'] .settings-confirm-check {
+  border-color: var(--control-border);
+  border-radius: 12px;
+  background-color: var(--control-bg);
+}
+
+:root[data-theme-id='dense-ai-plus'] .settings-restart-card {
+  color: var(--text);
+}
+
+:root[data-theme-id='dense-ai-plus'] .settings-restart-countdown {
+  border-color: transparent;
+  border-radius: 14px;
+  background: var(--ai-gradient);
+  color: #ffffff;
+}

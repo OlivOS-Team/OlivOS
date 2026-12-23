@@ -12,7 +12,8 @@
     themes: '06',
     terminals: '07',
     plugins: '08',
-    'plugin-page': '09',
+    settings: '09',
+    'plugin-page': '10',
   };
   const pageNames = {
     dashboard: 'DASHBOARD',
@@ -23,6 +24,7 @@
     themes: 'VISUAL',
     terminals: 'TERMINAL',
     plugins: 'MODULES',
+    settings: 'SETTINGS',
     'plugin-page': 'EXTERNAL',
   };
   const copy = {
@@ -34,7 +36,7 @@
   // 插件页由 #plugin-page 横向承载 iframe，不能追加页脚，否则会挤压 iframe。
   const footerPages = new Set([
     'dashboard', 'accounts', 'logs', 'notifications', 'performance',
-    'themes', 'terminals', 'plugins',
+    'themes', 'terminals', 'plugins', 'settings',
   ]);
 
   let atmosphere = null;

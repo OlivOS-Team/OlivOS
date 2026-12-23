@@ -34,12 +34,30 @@ if os.getenv('OLIVOS_CLI') == '1' or '--no-gui' in sys.argv[1:]:
             pass
 
 
+_CONFIG_CLI_FLAGS = (
+    '--config-list',
+    '--config-get',
+    '--config-set',
+    '--config-reset',
+    '--config-validate',
+    '--config-import',
+)
+
+
+def _has_config_cli_flag(argv):
+    return any(
+        item in _CONFIG_CLI_FLAGS or any(item.startswith(flag + '=') for flag in _CONFIG_CLI_FLAGS)
+        for item in argv
+    )
+
+
 def cli_argv(argv=None):
     '''CLI 产物通过 OLIVOS_CLI 标记默认跳过本地 GUI。'''
     argv = list(sys.argv[1:] if argv is None else argv)
     if (
         os.getenv('OLIVOS_CLI') == '1'
         and '--reset-webui-password' not in argv
+        and not _has_config_cli_flag(argv)
         and '--no-gui' not in argv
     ):
         return argv + ['--no-gui']
@@ -120,6 +138,7 @@ def main(argv=None):
             and error.code != 0
             and not getattr(error, 'olivos_cli', False)
             and '--reset-webui-password' not in argv
+            and not _has_config_cli_flag(argv)
         ):
             report_startup_error()
         raise

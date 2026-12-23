@@ -180,6 +180,8 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
             flag_noblock=flag_noblock,
             flag_no_gui=flag_no_gui,
             webui_only=webui_only,
+            basic_conf_path=basic_conf_path,
+            patch_conf_path=patch_conf_path,
         )
 
         ctx.initial_pending.update(main_control.init_list)
