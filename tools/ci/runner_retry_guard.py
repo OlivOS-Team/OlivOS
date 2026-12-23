@@ -1,4 +1,4 @@
-'''识别因托管 runner 未分配而取消的 CI job，并在独立 guardian 中触发重试。'''
+'''识别因托管 runner 未分配或失联导致的 CI 基础设施故障，并在独立 guardian 中触发重试。'''
 
 import argparse
 import json
@@ -12,6 +12,7 @@ import urllib.request
 
 ACQUISITION_MARKER = 'not acquired by runner of type hosted'
 ACQUISITION_ATTEMPTS_MARKER = 'after multiple attempts'
+RUNNER_LOST_COMMUNICATION_MARKER = 'the hosted runner lost communication with the server'
 CONCURRENCY_CANCEL_MARKER = 'canceling since a higher priority waiting request'
 MANUAL_CANCEL_MARKER = 'the run was canceled by'
 TIMEOUT_CANCEL_MARKER = 'has exceeded the maximum execution time'
@@ -65,6 +66,7 @@ ENQUEUE_PULL_REQUEST_MUTATION = '''mutation($pullRequestId: ID!, $expectedHeadOi
 
 KIND_LABELS = {
     'acquisition_cancel': 'runner 未分配取消',
+    'runner_lost_communication': 'runner 失联',
     'concurrency_cancel': '并发取消',
     'manual_cancel': '手动取消',
     'timeout': '执行超时',
@@ -72,6 +74,7 @@ KIND_LABELS = {
     'cancelled_other': '其他取消',
     'pending': '尚未完成',
 }
+RETRYABLE_INFRA_KINDS = ('acquisition_cancel', 'runner_lost_communication')
 
 
 class GitHubApiError(Exception):
@@ -272,6 +275,8 @@ def classify_failed_job(job, annotations):
     messages = _annotation_messages(annotations)
     if matches_acquisition_failure(job, messages):
         return 'acquisition_cancel'
+    if any(RUNNER_LOST_COMMUNICATION_MARKER in message for message in messages):
+        return 'runner_lost_communication'
     if any(CONCURRENCY_CANCEL_MARKER in message for message in messages):
         return 'concurrency_cancel'
     if any(MANUAL_CANCEL_MARKER in message for message in messages):
@@ -314,7 +319,7 @@ def build_decision(stage, jobs, annotations_provider):
         entries.append(entry)
         if kind == 'pending':
             pending.append(entry)
-        elif kind == 'acquisition_cancel':
+        elif kind in RETRYABLE_INFRA_KINDS:
             candidates.append(entry)
         else:
             blockers.append(entry)
@@ -324,10 +329,10 @@ def build_decision(stage, jobs, annotations_provider):
         reason = '存在尚未完成的叶子 job，暂不能判断'
     elif blockers:
         retryable = False
-        reason = '存在非 runner 未分配取消的失败或取消 job'
+        reason = '存在非 runner 未分配取消或 runner 失联的失败或取消 job'
     elif candidates:
         retryable = True
-        reason = '该阶段所有失败/取消的叶子 job 均为 runner 未分配取消'
+        reason = '该阶段所有失败/取消的叶子 job 均为 runner 未分配取消或 runner 失联'
     else:
         retryable = False
         reason = '该阶段没有失败或取消的叶子 job'
@@ -620,7 +625,7 @@ def execute_plan(api, repo, plan, enqueue_token=''):
                 'performed': True,
                 'method': 'job',
                 'job_id': job_id,
-                'reason': '通过 job rerun 重试未分配取消的 job 及其依赖',
+                'reason': '通过 job rerun 重试 runner 未分配取消或失联的 job 及其依赖',
                 'candidates': candidates,
             }
         api.rerun_failed_jobs(repo, plan['run_id'])
@@ -644,7 +649,7 @@ def execute_guardian(api, repo, run_id, max_attempts, enqueue_token=''):
     plan = plan_retry(api, repo, run_id, max_attempts, enqueue_token)
     result = execute_plan(api, repo, plan, enqueue_token)
     lines = [
-        '### Runner 未分配取消自动重试',
+        '### Runner 基础设施故障自动重试',
         '',
         '- 源 run：`%s`（attempt %s）' % (run_id, plan.get('run_attempt')),
     ]

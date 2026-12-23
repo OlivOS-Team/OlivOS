@@ -13,6 +13,10 @@ SPEC.loader.exec_module(runner_retry_guard)
 
 ACQUISITION_MESSAGE = 'The job was not acquired by Runner of type hosted even after multiple attempts'
 CAPACITY_NOTICE = 'Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.'
+RUNNER_LOST_MESSAGE = (
+    'The hosted runner lost communication with the server. Anything in your workflow that terminates the runner '
+    'process, starves it for CPU/Memory, or blocks its network access can cause this error.'
+)
 
 
 def _job(job_id, name, status='completed', conclusion='cancelled', runner_id=0, runner_name='', steps=None):
@@ -153,6 +157,117 @@ def test_acquisition_cancel_is_retryable():
     assert decision['retryable'] is True
     assert [entry['id'] for entry in decision['candidates']] == [158475391042]
     assert decision['blockers'] == []
+
+
+def test_hosted_runner_lost_communication_is_retryable():
+    job = _job(
+        158779159811,
+        'test / Functional tests (macos-26-intel)',
+        conclusion='failure',
+        runner_id=1000032750,
+        runner_name='GitHub Actions 1000032750',
+        steps=[{'name': 'Set up job'}, {'name': 'Run actions/setup-python@v6'}],
+    )
+    annotations = [_annotation(RUNNER_LOST_MESSAGE)]
+    assert runner_retry_guard.classify_failed_job(job, annotations) == 'runner_lost_communication'
+    decision = runner_retry_guard.build_decision('test', [job], lambda _job: annotations)
+    assert decision['retryable'] is True
+    assert [entry['id'] for entry in decision['candidates']] == [158779159811]
+    assert decision['blockers'] == []
+
+
+def test_mixed_acquisition_and_lost_communication_are_retryable():
+    cancelled = _job(158779159885, 'test / Functional tests (macos-latest)')
+    failed = _job(
+        158779159811,
+        'test / Functional tests (macos-26-intel)',
+        conclusion='failure',
+        runner_id=1000032750,
+        runner_name='GitHub Actions 1000032750',
+        steps=[{'name': 'Set up job'}],
+    )
+    annotations = {158779159885: _acquisition_annotations(), 158779159811: [_annotation(RUNNER_LOST_MESSAGE)]}
+    decision = runner_retry_guard.build_decision(
+        'test',
+        [cancelled, failed],
+        lambda job: annotations[job['id']],
+    )
+    assert decision['retryable'] is True
+    assert [entry['id'] for entry in decision['candidates']] == [158779159885, 158779159811]
+    assert decision['blockers'] == []
+
+
+def test_real_failure_blocks_retry_when_lost_communication_also_exists():
+    lost = _job(
+        158779159811,
+        'test / Functional tests (macos-26-intel)',
+        conclusion='failure',
+        runner_id=1000032750,
+        runner_name='GitHub Actions 1000032750',
+        steps=[{'name': 'Set up job'}],
+    )
+    failed = _job(
+        158779159812,
+        'test / Functional tests (windows-latest)',
+        conclusion='failure',
+        runner_id=1000032751,
+        runner_name='GitHub Actions 1000032751',
+        steps=[{'name': 'Run tests'}],
+    )
+    annotations = {158779159811: [_annotation(RUNNER_LOST_MESSAGE)], 158779159812: [_annotation('Test failed')]}
+    decision = runner_retry_guard.build_decision('test', [lost, failed], lambda job: annotations[job['id']])
+    assert decision['retryable'] is False
+    assert [entry['id'] for entry in decision['candidates']] == [158779159811]
+    assert [entry['id'] for entry in decision['blockers']] == [158779159812]
+
+
+def test_plan_retry_reruns_mixed_acquisition_and_lost_communication():
+    cancelled = _job(158779159885, 'test / Functional tests (macos-latest)')
+    lost = _job(
+        158779159811,
+        'test / Functional tests (macos-26-intel)',
+        conclusion='failure',
+        runner_id=1000032750,
+        runner_name='GitHub Actions 1000032750',
+        steps=[{'name': 'Set up job'}],
+    )
+    annotations = {158779159885: _acquisition_annotations(), 158779159811: [_annotation(RUNNER_LOST_MESSAGE)]}
+    api = FakeAPI(
+        run=_run(),
+        jobs=[cancelled, lost],
+        annotations=annotations,
+        refs={'heads/main': {'object': {'sha': 'abc123'}}},
+    )
+    plan = runner_retry_guard.plan_retry(api, 'OlivOS-Team/OlivOS', 51388987220, 10)
+    assert plan['should_retry'] is True
+    assert plan['action'] == 'rerun'
+    assert [entry['id'] for entry in plan['candidates']] == [158779159885, 158779159811]
+    result = runner_retry_guard.execute_plan(api, 'OlivOS-Team/OlivOS', plan)
+    assert result['performed'] is True
+    assert result['method'] == 'failed_jobs'
+    assert ('rerun_failed_jobs', 'OlivOS-Team/OlivOS', 51388987220) in api.calls
+
+
+def test_execute_plan_single_lost_communication_uses_job_rerun():
+    lost = _job(
+        158779159811,
+        'test / Functional tests (macos-26-intel)',
+        conclusion='failure',
+        runner_id=1000032750,
+        runner_name='GitHub Actions 1000032750',
+        steps=[{'name': 'Set up job'}],
+    )
+    api = FakeAPI(
+        run=_run(),
+        jobs=[lost],
+        annotations={158779159811: [_annotation(RUNNER_LOST_MESSAGE)]},
+        refs={'heads/main': {'object': {'sha': 'abc123'}}},
+    )
+    plan = runner_retry_guard.plan_retry(api, 'OlivOS-Team/OlivOS', 100, 10)
+    result = runner_retry_guard.execute_plan(api, 'OlivOS-Team/OlivOS', plan)
+    assert result['performed'] is True
+    assert result['method'] == 'job'
+    assert ('rerun_job', 'OlivOS-Team/OlivOS', 158779159811) in api.calls
 
 
 def test_queue_concurrency_cancel_is_not_retryable():
