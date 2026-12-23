@@ -72,7 +72,11 @@ def frontend_browser_coverage(request):
 
 
 def pytest_collection_modifyitems(items):
+    browser_smoke = os.environ.get('OLIVOS_WEBUI_BROWSER_SMOKE') == '1'
     for item in items:
+        if browser_smoke and item.nodeid.startswith('tests/test_webui_navigation.py::'):
+            item.add_marker(pytest.mark.skip(reason='Windows browser smoke excludes full navigation suite'))
+            continue
         if 'browser' in item.name or item.originalname in (
             'test_obsolete_login_cannot_finish_a_new_attempt',
             'test_grouped_navigation_preserves_all_pages',

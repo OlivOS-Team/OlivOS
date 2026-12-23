@@ -1,11 +1,18 @@
 '''OlivOS.API.Event 公共动作方法的离线路由矩阵测试。'''
 
+import os
 from types import SimpleNamespace as NS
 from unittest.mock import Mock
 
 import pytest
 
 import OlivOS
+
+
+pytestmark = pytest.mark.skipif(
+    os.environ.get('OLIVOS_CI_REDUCED') == '1',
+    reason='仅 Ubuntu/Windows 完整平台运行 API 路由矩阵测试',
+)
 
 
 ACTION_MODULES = (

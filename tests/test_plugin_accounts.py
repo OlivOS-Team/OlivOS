@@ -885,6 +885,8 @@ function createHarness() {
 
 
 def run_frontend_scenario(script_body):
+    if os.environ.get('OLIVOS_CI_REDUCED') == '1':
+        pytest.skip('仅 Ubuntu/Windows 完整平台运行 Node 前端 harness 测试')
     node = shutil.which('node')
     if not node:
         pytest.skip('node is required for offline frontend harness tests')
