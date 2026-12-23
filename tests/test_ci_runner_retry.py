@@ -47,6 +47,7 @@ class FakeAPI:
         jobs=None,
         annotations=None,
         pulls=None,
+        commit_pulls=None,
         refs=None,
         tags=None,
         rerun_error=None,
@@ -58,6 +59,7 @@ class FakeAPI:
         self.jobs = jobs or []
         self.annotations = annotations or {}
         self.pulls = pulls if pulls is not None else []
+        self.commit_pulls = self.pulls if commit_pulls is None else commit_pulls
         self.refs = refs if refs is not None else {}
         self.tags = tags if tags is not None else {}
         self.rerun_error = rerun_error
@@ -80,6 +82,10 @@ class FakeAPI:
 
     def get_commit_pulls(self, repo, sha):
         self.calls.append(('get_commit_pulls', repo, sha))
+        return self.commit_pulls
+
+    def get_pull_requests_for_head(self, repo, head_owner, head_branch):
+        self.calls.append(('get_pull_requests_for_head', repo, head_owner, head_branch))
         return self.pulls
 
     def get_ref(self, repo, ref):
@@ -744,6 +750,31 @@ def test_plan_retry_checks_pull_request_head():
     plan = runner_retry_guard.plan_retry(superseded, 'OlivOS-Team/OlivOS', 1, 2)
     assert plan['should_retry'] is False
     assert 'PR' in plan['reason']
+
+
+def test_plan_retry_checks_fork_pull_request_by_head_branch():
+    job = _job(42, 'test / Functional tests (macos-latest)')
+    annotations = {42: _acquisition_annotations()}
+    run = _run(event='pull_request', head_branch='feat/py310-315-dependency-support')
+    run['head_repository'] = {
+        'full_name': 'lunzhiPenxil/OlivOS',
+        'owner': {'login': 'lunzhiPenxil'},
+    }
+    api = FakeAPI(
+        run=run,
+        jobs=[job],
+        annotations=annotations,
+        pulls=[{'number': 325, 'state': 'open', 'head': {'sha': 'abc123'}}],
+        commit_pulls=[],
+    )
+    plan = runner_retry_guard.plan_retry(api, 'OlivOS-Team/OlivOS', 51416780591, 10)
+    assert plan['should_retry'] is True
+    assert (
+        'get_pull_requests_for_head',
+        'OlivOS-Team/OlivOS',
+        'lunzhiPenxil',
+        'feat/py310-315-dependency-support',
+    ) in api.calls
 
 
 @pytest.mark.parametrize(

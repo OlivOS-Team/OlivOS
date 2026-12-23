@@ -166,6 +166,15 @@ class GitHubClient:
         _, data = self._request('GET', '/repos/%s/commits/%s/pulls?per_page=100' % (repo, sha))
         return data or []
 
+    def get_pull_requests_for_head(self, repo, head_owner, head_branch):
+        query = urllib.parse.urlencode({
+            'state': 'open',
+            'head': '%s:%s' % (head_owner, head_branch),
+            'per_page': 100,
+        })
+        _, data = self._request('GET', '/repos/%s/pulls?%s' % (repo, query))
+        return data or []
+
     def get_ref(self, repo, ref):
         encoded = urllib.parse.quote(ref, safe='/')
         status, data = self._request('GET', '/repos/%s/git/ref/%s' % (repo, encoded), allow_not_found=True)
@@ -419,7 +428,13 @@ def check_run_freshness(api, repo, run):
     event = run.get('event')
     head_sha = run.get('head_sha') or ''
     if event == 'pull_request':
-        pulls = api.get_commit_pulls(repo, head_sha)
+        head_repository = run.get('head_repository') or {}
+        head_owner = ((head_repository.get('owner') or {}).get('login')) or ''
+        head_branch = run.get('head_branch') or ''
+        if head_owner and head_branch:
+            pulls = api.get_pull_requests_for_head(repo, head_owner, head_branch)
+        else:
+            pulls = api.get_commit_pulls(repo, head_sha)
         if not any(
             pr.get('state') == 'open' and ((pr.get('head') or {}).get('sha') == head_sha)
             for pr in pulls or []
