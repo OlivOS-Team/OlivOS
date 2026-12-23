@@ -31,6 +31,9 @@ import threading as _threading
 from OlivOS.core.L10N import L10NAPI
 
 PASSWORD_MIN_LENGTH = 8
+INITIAL_PASSWORD_ENV = 'OLIVOS_WEBUI_INITIAL_PASSWORD'
+INITIAL_PASSWORD_FILE_ENV = 'OLIVOS_WEBUI_INITIAL_PASSWORD_FILE'
+_INITIAL_PASSWORD_FILE_MAX_BYTES = 4096
 _INSTANCE_LOCKS_GUARD = _threading.Lock()
 _ACTIVE_INSTANCE_LOCKS = set()
 _LOCK_BUSY_MESSAGE = L10NAPI.t('WebUI is busy with another local operation or the instance is still running; try again later')  # noqa: E501
@@ -378,6 +381,31 @@ def display_once(password, migrated=False, password_display=None):
         return False
 
 
+def _read_initial_password_from_env(root=None):
+    '''读取首次初始化密码（仅在尚无认证文件时调用）；优先 Secret 文件，不回显密码内容。'''
+    file_raw = os.environ.get(INITIAL_PASSWORD_FILE_ENV)
+    if file_raw is not None and file_raw.strip():
+        secret_path = Path(file_raw.strip())
+        if not secret_path.is_absolute() and root is not None:
+            secret_path = Path(root) / secret_path
+        try:
+            with secret_path.open('rb') as source:
+                raw_bytes = source.read(_INITIAL_PASSWORD_FILE_MAX_BYTES + 1)
+            if len(raw_bytes) > _INITIAL_PASSWORD_FILE_MAX_BYTES:
+                raise ValueError(L10NAPI.t('The password must not be empty and must not exceed 1024 UTF-8 bytes'))
+            text = raw_bytes.decode('utf-8-sig')
+        except (OSError, UnicodeError):
+            raise ValueError(
+                L10NAPI.t('Unable to read OLIVOS_WEBUI_INITIAL_PASSWORD_FILE; check the file path and permissions')
+            ) from None
+        # 兼容 Docker Secrets / 文件末尾换行，保留密码自身首尾空格。
+        return text.rstrip('\r\n')
+    env_raw = os.environ.get(INITIAL_PASSWORD_ENV)
+    if env_raw is not None and env_raw != '':
+        return env_raw
+    return None
+
+
 def initialize(root, config, password_display=None):
     path = auth_path(root, config)
     legacy = Path(root) / config.get('token_path', './conf/webui_token.txt')
@@ -404,10 +432,22 @@ def initialize(root, config, password_display=None):
             if display_once(password, migrated=True, password_display=password_display) is not False:
                 legacy.unlink()
             return record
+        initial_password = _read_initial_password_from_env(root)
+        if initial_password is not None:
+            record = password_record(initial_password, enforce_strength=True)
+            write_record(path, record)
+            if not verify(initial_password, read_record(path)):
+                raise OSError(L10NAPI.t('WebUI auth file write verification failed'))
+            return record
         # 后台实例不能把新生成的密码写进服务日志。
         can_display = interactive_output() or password_display is not None
         if not can_display:
-            raise ValueError(L10NAPI.t('WebUI password is not set; run --reset-webui-password in the instance directory before enabling WebUI'))  # noqa: E501
+            raise ValueError(L10NAPI.t(
+                'WebUI password is not set; in non-interactive environments (such as Docker), '
+                'set OLIVOS_WEBUI_INITIAL_PASSWORD_FILE or OLIVOS_WEBUI_INITIAL_PASSWORD '
+                'for first-time initialization, '
+                'or run --reset-webui-password in the instance directory'
+            ))
         password = secrets.token_urlsafe(24)
         record = password_record(password)
         write_record(path, record)

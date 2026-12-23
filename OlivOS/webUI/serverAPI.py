@@ -186,8 +186,21 @@ class server(OlivOS.API.Proc_templet):
             else:
                 self.credentials = authAPI.initialize(
                     self.root, self.config, password_display=password_display)
-        except (OSError, ValueError):
-            self.error = L10NAPI.t('WebUI auth initialization failed; check auth file permissions or run --reset-webui-password; other components will continue')  # noqa: E501
+        except ValueError as error:
+            self.error = L10NAPI.t(
+                'WebUI auth initialization failed: {0}; other components will continue',
+                str(error),
+            )
+            authAPI.report_runtime_failure('webUI.auth')
+        except OSError as error:
+            detail = str(error).strip()
+            if detail:
+                self.error = L10NAPI.t(
+                    'WebUI auth initialization failed: {0}; check auth file permissions or run --reset-webui-password; other components will continue',  # noqa: E501
+                    detail,
+                )
+            else:
+                self.error = L10NAPI.t('WebUI auth initialization failed; check auth file permissions or run --reset-webui-password; other components will continue')  # noqa: E501
             authAPI.report_runtime_failure('webUI.auth')
         static_override = os.environ.get('OLIVOS_WEBUI_STATIC')
         if static_override:

@@ -406,6 +406,8 @@ dictL10NSTR = {
         'serverAPI_0005': 'The WebUI password was updated locally; existing logins are invalid',
         'serverAPI_0006': 'Timed out closing old WebUI connections; the password was updated',
         'serverAPI_0007': 'WebUI auth initialization failed; check auth file permissions or run --reset-webui-password; other components will continue',  # noqa: E501
+        'serverAPI_0033': 'WebUI auth initialization failed: {0}; other components will continue',
+        'serverAPI_0034': 'WebUI auth initialization failed: {0}; check auth file permissions or run --reset-webui-password; other components will continue',  # noqa: E501
         'serverAPI_0008': 'The frontend asset manifest is missing from OLIVOS_WEBUI_STATIC',
         'serverAPI_0009': 'Frontend assets are missing from OLIVOS_WEBUI_STATIC',
         'serverAPI_0010': 'WebUI frontend assets are incomplete',
@@ -744,10 +746,15 @@ dictL10NSTR = {
         'authAPI_0018': 'The legacy WebUI token was migrated.',
         'authAPI_0019': 'The initial WebUI password was generated.',
         'authAPI_0020': '\nCurrent WebUI password: ',
-        'authAPI_0021': 'WebUI password is not set; run --reset-webui-password in the instance directory before enabling WebUI',  # noqa: E501
+        'authAPI_0021': (
+            'WebUI password is not set; in non-interactive environments (such as Docker), '
+            'set OLIVOS_WEBUI_INITIAL_PASSWORD_FILE or OLIVOS_WEBUI_INITIAL_PASSWORD for first-time initialization, '
+            'or run --reset-webui-password in the instance directory'
+        ),
         'authAPI_0022': 'Unable to display the initial WebUI password; the generated password was revoked. Restart or reset it locally',  # noqa: E501
         'authAPI_0023': 'The WebUI auth file permissions are too broad and cannot be tightened; reset the password locally',  # noqa: E501
         'authAPI_0024': 'WebUI is running but the local management endpoint is unreachable; the password was not changed',  # noqa: E501
+        'authAPI_0025': 'Unable to read OLIVOS_WEBUI_INITIAL_PASSWORD_FILE; check the file path and permissions',
         'localAPI_0001': 'The WebUI local communication directory owner or permissions are invalid',
         'localAPI_0002': 'The local management message is too long',
         'localAPI_0003': 'WebUI local management failed; check the local logs and auth file permissions',
@@ -1404,6 +1411,8 @@ dictL10NSTR = {
         'serverAPI_0005': 'WebUI 密码已由本机更新，原有登录已失效',
         'serverAPI_0006': 'WebUI 旧连接关闭超时，密码已更新',
         'serverAPI_0007': 'WebUI 认证初始化失败，请检查认证文件权限或执行 --reset-webui-password；其他组件继续运行',
+        'serverAPI_0033': 'WebUI 认证初始化失败：{0}；其他组件继续运行',
+        'serverAPI_0034': 'WebUI 认证初始化失败：{0}；请检查认证文件权限或执行 --reset-webui-password；其他组件继续运行',
         'serverAPI_0008': 'OLIVOS_WEBUI_STATIC 中缺少前端资源清单',
         'serverAPI_0009': 'OLIVOS_WEBUI_STATIC 中缺少前端资源',
         'serverAPI_0010': 'WebUI 前端资源不完整',
@@ -1740,10 +1749,11 @@ dictL10NSTR = {
         'authAPI_0018': 'WebUI 旧令牌已迁移。',
         'authAPI_0019': 'WebUI 初始密码已生成。',
         'authAPI_0020': '\n当前 WebUI 密码：',
-        'authAPI_0021': '尚未设置 WebUI 密码，请在实例目录执行 --reset-webui-password 后再启用 WebUI',
+        'authAPI_0021': '尚未设置 WebUI 密码；无交互终端环境（如 Docker）请通过环境变量 OLIVOS_WEBUI_INITIAL_PASSWORD_FILE / OLIVOS_WEBUI_INITIAL_PASSWORD 指定首次初始密码，或在实例目录执行 --reset-webui-password',  # noqa: E501
         'authAPI_0022': '无法显示 WebUI 初始密码，已撤销本次生成的密码，请重启或从本机重置密码',
         'authAPI_0023': 'WebUI 认证文件权限过宽且无法收紧，请从本机重置密码',
         'authAPI_0024': 'WebUI 正在运行但无法连接本机管理入口，未修改密码',
+        'authAPI_0025': '无法读取 OLIVOS_WEBUI_INITIAL_PASSWORD_FILE 指定的文件，请检查路径与权限',
         'localAPI_0001': 'WebUI 本机通信目录的所有者或权限不正确',
         'localAPI_0002': '本机管理消息过长',
         'localAPI_0003': 'WebUI 本机管理操作失败，请检查本机日志及认证文件权限',
