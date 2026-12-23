@@ -15,7 +15,7 @@ CONCURRENCY_CANCEL_MARKER = 'canceling since a higher priority waiting request'
 MANUAL_CANCEL_MARKER = 'the run was canceled by'
 TIMEOUT_CANCEL_MARKER = 'has exceeded the maximum execution time'
 RETRYABLE_EVENTS = ('push', 'pull_request')
-DEFAULT_MAX_ATTEMPTS = 2
+DEFAULT_MAX_ATTEMPTS = 10
 JOB_PAGE_SIZE = 100
 
 KIND_LABELS = {
