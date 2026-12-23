@@ -1404,7 +1404,7 @@
                       <div class="settings-wizard-grid">
                         <div class="settings-wizard-copy">
                           <p class="hint" data-i18n="settings_wizard_http_risk">当前为明文 HTTP 监听，公网暴露建议改用 SSH 端口转发或反向代理配置 TLS（详见 OlivOSDoc 的 WebUI 文档）。</p>
-                          <p class="hint" data-i18n="settings_wizard_firewall">Windows 首次监听非回环地址时，防火墙放行弹窗会出现在运行 OlivOS 的本机上，远程浏览器无法代点。</p>
+                          <p class="hint" data-i18n="settings_wizard_firewall">请确保系统防火墙已放行对应端口；若需从公网访问，请确认拥有可用的公网 IP 访问权限，云服务器还需在服务商控制台（安全组 / 防火墙）放行对应端口。</p>
                           <p class="hint" data-i18n="settings_wizard_password">开放非本机访问前，请确认当前 WebUI 密码强度足够（尤其是从旧短令牌迁移过来的环境）。</p>
                           <label class="check settings-ack-label">
                             <input id="settings-non-loopback-ack" type="checkbox" />
@@ -1412,8 +1412,12 @@
                           </label>
                         </div>
                         <div class="settings-wizard-note">
-                          <span class="hint" data-i18n="settings_wizard_lan_urls">预计局域网访问地址</span>
+                          <div class="settings-wizard-urls-head">
+                            <span class="hint" data-i18n="settings_wizard_lan_urls">预计局域网 / 公网访问地址</span>
+                            <button id="settings-detect-public-ip-btn" type="button" class="settings-reset-btn" data-i18n="settings_detect_public_ip">探测公网 IP</button>
+                          </div>
                           <div id="settings-lan-urls" class="settings-url-list"></div>
+                          <span id="settings-public-ip-status" class="hint" role="status" hidden></span>
                         </div>
                       </div>
                     </div>
@@ -1449,6 +1453,7 @@
                             <div id="settings-meta-onebot-port" class="settings-field-meta"></div>
                           </div>
                         </div>
+                        <p id="settings-onebot-auto-note" class="hint" hidden></p>
                         <div class="settings-url-row">
                           <code id="settings-preview-onebot-url" class="settings-url-code mono"></code>
                           <button id="settings-copy-onebot-url" type="button" data-i18n="copy_url">复制地址</button>

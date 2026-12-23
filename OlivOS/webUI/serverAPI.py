@@ -108,7 +108,7 @@ class server(OlivOS.API.Proc_templet):
     def __init__(self, Proc_name='OlivOS_webUI', scan_interval=0.02, dead_interval=1,
                  rx_queue=None, tx_queue=None, control_queue=None, logger_proc=None,
                  bot_info_dict=None, server_conf=None, account_path='./conf/account.json',
-                 runtime=None, root_path=None, boot_config=None,
+                 runtime=None, root_path=None, boot_config=None, startup_boot_config=None,
                  basic_conf_path='./conf/basic.json', patch_conf_path='./conf/config.json'):
         super().__init__(Proc_name, 'webUI', scan_interval, dead_interval, rx_queue, tx_queue,
                          control_queue, logger_proc)
@@ -126,6 +126,9 @@ class server(OlivOS.API.Proc_templet):
         )
         self.runtime = runtime if runtime is not None else {}
         self.boot_config = boot_config if boot_config is not None else {}
+        self.startup_boot_config = (
+            startup_boot_config if startup_boot_config is not None else self.boot_config
+        )
         self.started_at = time.monotonic()
         self.instance_id = secrets.token_hex(16)
         self.lock = threading.RLock()

@@ -1344,7 +1344,11 @@ def test_reverse_proxy_banner_badge_http_lan_urls_and_friendly_restart_key(brows
               peer_loopback: true,
               peer_host: '127.0.0.1',
             };
-            payload.network = { ...(payload.network || {}), addresses: ['192.168.1.50'] };
+            payload.network = {
+              addresses: ['192.168.1.50'],
+              public_addresses: [],
+              lan_addresses: ['192.168.1.50'],
+            };
             payload.items['webui.host'].effective = '127.0.0.1';
             payload.items['webui.host'].configured = '127.0.0.1';
             payload.items['webui.host'].pending_restart = true;
@@ -1488,9 +1492,16 @@ def test_settings_layout_geometry_desktop(browser):
         r1, r2 = geo['subcards']
         assert abs(r1['top'] - r2['top']) <= 2, geo
         assert r2['left'] >= r1['right'] - 2, geo
+        assert r1['height'] < r2['height'] - 10, geo
         assert abs(geo['language']['top'] - geo['plugin']['top']) <= 2, geo
         assert abs(geo['language']['height'] - geo['plugin']['height']) <= 2, geo
         assert geo['scrollWidth'] <= geo['clientWidth'] + 1, geo
+
+        # 超宽桌面屏下设置页收窄在舒适宽度内，避免横向过度拉长留白
+        set_viewport(browser, 1920, 1080)
+        wide_width = browser.driver.execute_script(
+            "return document.getElementById('settings').getBoundingClientRect().width")
+        assert wide_width <= 1182, wide_width
     finally:
         set_viewport(browser, 1440, 900)
 
@@ -1783,3 +1794,117 @@ def test_settings_edge_cases_mapped_ipv6_null_port_and_null_base_reset(browser):
         'mappedRealLockout': True,
         'resetPreviewVal': None,
     }, result
+
+
+@pytest.mark.browser
+def test_onebot_auto_managed_hides_false_restart_banner_and_shows_calm_note(browser):
+    open_settings(browser)
+    driver = browser.driver
+    try:
+        driver.execute_script('''
+            window.__autoNoteOrig = state.settings.data;
+            const copy = structuredClone(state.settings.data);
+            copy.items['onebot_post.host'].effective = '0.0.0.0';
+            copy.items['onebot_post.host'].configured = '127.0.0.1';
+            copy.items['onebot_post.host'].pending_restart = false;
+            copy.items['onebot_post.host'].auto_managed = true;
+            copy.items['onebot_post.port'].effective = 55001;
+            copy.items['onebot_post.port'].configured = 55001;
+            copy.items['onebot_post.port'].pending_restart = false;
+            copy.items['onebot_post.port'].auto_managed = true;
+            state.settings.data = copy;
+            initSettingsDraftFromData(copy);
+            renderSettingsForm();
+        ''')
+        assert not browser.find('#settings-restart-banner').is_displayed()
+        assert browser.text('#settings-meta-onebot-host') == ''
+        assert browser.find('#settings-onebot-auto-note').is_displayed()
+        assert '0.0.0.0:55001' in browser.text('#settings-onebot-auto-note')
+    finally:
+        driver.execute_script('''
+            if (window.__autoNoteOrig) {
+              state.settings.data = window.__autoNoteOrig;
+              initSettingsDraftFromData(window.__autoNoteOrig);
+              renderSettingsForm();
+              delete window.__autoNoteOrig;
+            }
+        ''')
+
+
+@pytest.mark.browser
+def test_wizard_shows_custom_ip_and_on_demand_public_ip_and_updated_firewall_copy(browser):
+    open_settings(browser)
+    driver = browser.driver
+    try:
+        driver.execute_script('''
+            window.__wizardIpOrigApi = window.api;
+            window.__wizardIpOrigData = state.settings.data;
+            const copy = structuredClone(state.settings.data);
+            copy.items['webui.port'].effective = 20480;
+            copy.items['webui.port'].configured = 20480;
+            copy.network = {
+              addresses: ['10.2.8.16'],
+              public_addresses: [],
+              lan_addresses: ['10.2.8.16'],
+            };
+            state.settings.data = copy;
+            state.settings.detectedPublicIp = null;
+            state.settings.publicIpError = '';
+            initSettingsDraftFromData(copy);
+            renderSettingsForm();
+            window.api = (path, options) => {
+              if (path === '/api/settings/public-ip') {
+                return Promise.resolve({ ip: '1.1.1.1', version: 4, error: null });
+              }
+              return window.__wizardIpOrigApi(path, options);
+            };
+        ''')
+        # 选择自定义地址并输入指定 IP，向导中应出现自定义地址可复制项与新版防火墙/公网文案
+        browser.click('input[name="settings-webui-host-mode"][value="custom"]')
+        browser.replace_keys('#settings-webui-custom-host', '192.168.1.88')
+        assert browser.find('#settings-non-loopback-wizard').is_displayed()
+        firewall_zh = browser.text('[data-i18n="settings_wizard_firewall"]')
+        assert '放行对应端口' in firewall_zh and '公网 IP' in firewall_zh and '安全组' in firewall_zh
+
+        rows_before = driver.execute_script('''
+            return [...document.querySelectorAll('#settings-lan-urls .settings-url-row')].map(row => ({
+              tag: row.querySelector('.settings-status-badge')?.textContent || '',
+              url: row.querySelector('.settings-url-code')?.textContent || '',
+            }));
+        ''')
+        assert rows_before[0] == {'tag': '自定义', 'url': 'http://192.168.1.88:20480'}, rows_before
+        assert {'tag': '局域网', 'url': 'http://10.2.8.16:20480'} in rows_before, rows_before
+
+        # 点击「探测公网 IP」，追加公网 IP 可复制项并隐藏探测按钮
+        assert browser.find('#settings-detect-public-ip-btn').is_displayed()
+        browser.click('#settings-detect-public-ip-btn')
+        browser.wait.until(lambda _: driver.execute_script(
+            "return document.getElementById('settings-detect-public-ip-btn').hidden"))
+        rows_after = driver.execute_script('''
+            return [...document.querySelectorAll('#settings-lan-urls .settings-url-row')].map(row => ({
+              tag: row.querySelector('.settings-status-badge')?.textContent || '',
+              url: row.querySelector('.settings-url-code')?.textContent || '',
+            }));
+        ''')
+        assert {'tag': '公网 IP', 'url': 'http://1.1.1.1:20480'} in rows_after, rows_after
+
+        # 切换英文确认新文案已双语补全
+        driver.execute_script("OlivOSI18N.setLanguage('en-US')")
+        firewall_en = browser.text('[data-i18n="settings_wizard_firewall"]')
+        assert 'firewall' in firewall_en.lower() and 'public ip' in firewall_en.lower()
+    finally:
+        driver.execute_script('''
+            OlivOSI18N.setLanguage('zh-CN');
+            if (window.__wizardIpOrigApi) {
+              window.api = window.__wizardIpOrigApi;
+              delete window.__wizardIpOrigApi;
+            }
+            if (window.__wizardIpOrigData) {
+              state.settings.data = window.__wizardIpOrigData;
+              state.settings.detectedPublicIp = null;
+              state.settings.publicIpError = '';
+              initSettingsDraftFromData(window.__wizardIpOrigData);
+              renderSettingsForm();
+              delete window.__wizardIpOrigData;
+            }
+        ''')

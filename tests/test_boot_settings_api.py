@@ -391,14 +391,18 @@ def test_detect_network_addresses_filters_special_addresses(monkeypatch):
         'unspec': [SimpleNamespace(address='0.0.0.0'), SimpleNamespace(address='::')],
         'eth0': [
             SimpleNamespace(address='2001:db8::10'),
+            SimpleNamespace(address='2606:4700:4700::1111'),
             SimpleNamespace(address='192.168.1.50'),
+            SimpleNamespace(address='1.1.1.1'),
             SimpleNamespace(address='10.0.0.5'),
             SimpleNamespace(address='192.168.1.50'),
         ],
     }
     monkeypatch.setattr(bootSettingsAPI.psutil, 'net_if_addrs', lambda: fake_addrs)
     assert bootSettingsAPI.detect_network_addresses() == {
-        'addresses': ['10.0.0.5', '192.168.1.50', '2001:db8::10'],
+        'addresses': ['1.1.1.1', '10.0.0.5', '192.168.1.50', '2001:db8::10', '2606:4700:4700::1111'],
+        'public_addresses': ['1.1.1.1', '2606:4700:4700::1111'],
+        'lan_addresses': ['10.0.0.5', '192.168.1.50', '2001:db8::10'],
     }
 
 
@@ -680,3 +684,105 @@ def test_would_lose_current_access_unwraps_ipv4_mapped_ipv6_and_fqdn_localhost(
     viewer, old_host, new_host, expected_lose,
 ):
     assert bootSettingsAPI.would_lose_current_access(viewer, old_host, new_host) is expected_lose
+
+
+def test_onebot_post_auto_startup_snapshot_avoids_false_pending_restart(tmp_path):
+    startup_conf = _default_snapshot()
+    runtime_conf = _default_snapshot()
+    # 模拟 accountFix 在 server.auto=True 时原地改写 host 与 port
+    runtime_conf['models']['OlivOS_flask_post_rx']['server']['host'] = '0.0.0.0'
+    runtime_conf['models']['OlivOS_flask_post_rx']['server']['port'] = 55099
+
+    state = bootSettingsAPI.read_settings_state(
+        patch_conf_path=tmp_path / 'config.json',
+        root_path=tmp_path,
+        runtime_boot_config=runtime_conf,
+        runtime_startup_boot_config=startup_conf,
+    )
+    host_item = state['items']['onebot_post.host']
+    port_item = state['items']['onebot_post.port']
+    assert host_item['effective'] == '0.0.0.0'
+    assert host_item['configured'] == '127.0.0.1'
+    assert host_item['auto_managed'] is True
+    assert host_item['pending_restart'] is False
+    assert port_item['effective'] == 55099
+    assert port_item['auto_managed'] is True
+    assert port_item['pending_restart'] is False
+
+
+def test_onebot_post_manual_edit_disables_auto_and_reset_prunes_cleanly(tmp_path):
+    patch_path = tmp_path / 'config.json'
+    startup_conf = _default_snapshot()
+    runtime_conf = _default_snapshot()
+    runtime_conf['models']['OlivOS_flask_post_rx']['server']['host'] = '0.0.0.0'
+
+    saved = bootSettingsAPI.save_form_changes(
+        revision='missing',
+        changes={'onebot_post.host': '192.168.1.50'},
+        patch_conf_path=patch_path,
+        root_path=tmp_path,
+    )
+    disk = json.loads(patch_path.read_text(encoding='utf-8'))
+    assert disk['models']['OlivOS_flask_post_rx']['server'] == {
+        'auto': False,
+        'host': '192.168.1.50',
+        'port': 55001,
+    }
+
+    state_after = bootSettingsAPI.read_settings_state(
+        patch_conf_path=patch_path,
+        root_path=tmp_path,
+        runtime_boot_config=runtime_conf,
+        runtime_startup_boot_config=startup_conf,
+    )
+    assert state_after['items']['onebot_post.host']['auto_managed'] is False
+    assert state_after['items']['onebot_post.host']['pending_restart'] is True
+
+    bootSettingsAPI.save_form_changes(
+        revision=saved['revision'],
+        reset=['onebot_post.host'],
+        patch_conf_path=patch_path,
+        root_path=tmp_path,
+    )
+    disk_reset = json.loads(patch_path.read_text(encoding='utf-8'))
+    assert 'models' not in disk_reset
+
+
+def test_detect_public_ip_validates_global_unicast_and_handles_failures(monkeypatch):
+    import http.client
+
+    class FakeResp:
+        def __init__(self, body):
+            self._body = body
+
+        def read(self, _limit=-1):
+            return self._body
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    calls = {'n': 0}
+
+    def fake_open(req, timeout=3.0):
+        idx = calls['n']
+        calls['n'] += 1
+        if idx == 0:
+            raise http.client.RemoteDisconnected('remote dropped')
+        bodies = [b'<html>bad</html>', b'192.168.1.10\n', b'1.1.1.1\n']
+        return FakeResp(bodies[idx - 1])
+
+    monkeypatch.setattr(bootSettingsAPI.urllib.request, 'urlopen', fake_open)
+    res = bootSettingsAPI.detect_public_ip(urls=('https://d', 'https://a', 'https://b', 'https://c'))
+    assert res == {'ip': '1.1.1.1', 'version': 4, 'error': None}
+
+    def fail_open(req, timeout=3.0):
+        raise OSError('offline')
+
+    monkeypatch.setattr(bootSettingsAPI.urllib.request, 'urlopen', fail_open)
+    failed = bootSettingsAPI.detect_public_ip(urls=('https://a',))
+    assert failed['ip'] is None
+    assert failed['version'] is None
+    assert failed['error']

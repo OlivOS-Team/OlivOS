@@ -44,6 +44,7 @@ def client(settings_host):
 @pytest.mark.parametrize('method,path', [
     ('GET', '/api/settings'),
     ('PUT', '/api/settings'),
+    ('GET', '/api/settings/public-ip'),
     ('GET', '/api/settings/raw'),
     ('POST', '/api/settings/raw/validate'),
     ('PUT', '/api/settings/raw'),
@@ -487,5 +488,64 @@ def test_remote_proxy_switching_all_interfaces_to_loopback_requires_lockout_conf
         )
         assert response.status_code == 400
         assert 'confirm_remote_lockout' in response.get_json()['requires_confirm']
+    finally:
+        host.on_terminate()
+
+
+def test_settings_public_ip_endpoint_returns_detected_ip(client, monkeypatch):
+    from OlivOS.core.boot import bootSettingsAPI
+
+    monkeypatch.setattr(
+        bootSettingsAPI,
+        'detect_public_ip',
+        lambda: {'ip': '1.1.1.1', 'version': 4, 'error': None},
+    )
+    response = client.get('/api/settings/public-ip')
+    assert response.status_code == 200
+    assert response.get_json() == {'ip': '1.1.1.1', 'version': 4, 'error': None}
+
+
+def test_handle_webui_forwards_startup_boot_config_before_account_fix(tmp_path, monkeypatch):
+    config = copy.deepcopy(bootDataAPI._DEFAULT_CONF_SNAPSHOT)
+    ctx = bootRuntimeAPI.BootContext(
+        config=config,
+        control=type('C', (), {'control_queue': queue.Queue()})(),
+        queues={'web_rx': queue.Queue()},
+    )
+    # 模拟 accountFix 原地修改 ctx.config 后再初始化 WebUI
+    ctx.config['models']['OlivOS_flask_post_rx']['server']['host'] = '0.0.0.0'
+    ctx.procs['logger'] = object()
+    captured = {}
+
+    def fake_server(**kwargs):
+        captured.update(kwargs)
+        return object()
+
+    with monkeypatch.context() as mp:
+        mp.setattr(serverAPI, 'server', fake_server)
+        mp.setattr(ctx, 'start_component', lambda *a, **kw: None)
+        bootModelAPI.handle_webUI(ctx, {
+            'name': 'web', 'interval': 0.02, 'dead_interval': 1,
+            'rx_queue': 'web_rx', 'logger_proc': 'logger', 'server': {},
+        }, 'threading')
+    assert captured['boot_config']['models']['OlivOS_flask_post_rx']['server']['host'] == '0.0.0.0'
+    assert captured['startup_boot_config']['models']['OlivOS_flask_post_rx']['server']['host'] == '127.0.0.1'
+
+    host = make_host(
+        root_path=tmp_path,
+        rx_queue=queue.Queue(),
+        control_queue=queue.Queue(),
+        boot_config=ctx.config,
+        startup_boot_config=ctx.startup_config,
+        server_conf={},
+    )
+    try:
+        test_client = host.app.test_client()
+        test_client.environ_base['HTTP_X_AUTH_TOKEN'] = host.test_token
+        payload = test_client.get('/api/settings').get_json()
+        assert payload['items']['onebot_post.host']['effective'] == '0.0.0.0'
+        assert payload['items']['onebot_post.host']['configured'] == '127.0.0.1'
+        assert payload['items']['onebot_post.host']['auto_managed'] is True
+        assert payload['items']['onebot_post.host']['pending_restart'] is False
     finally:
         host.on_terminate()

@@ -9464,6 +9464,8 @@ dialog a.button-link:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  width: 100%;
+  max-width: 1180px;
   min-width: 0;
 }
 .settings-banner {
@@ -9533,7 +9535,7 @@ dialog a.button-link:focus-visible {
 .settings-card {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
   min-width: 0;
 }
 .settings-card-wide {
@@ -9561,13 +9563,13 @@ dialog a.button-link:focus-visible {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
   min-width: 0;
 }
 .settings-webui-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(210px, 270px);
-  gap: 14px;
+  grid-template-columns: minmax(0, 1fr) minmax(190px, 230px);
+  gap: 12px 16px;
   align-items: start;
 }
 .settings-webui-port-field {
@@ -9576,8 +9578,8 @@ dialog a.button-link:focus-visible {
 .settings-ingress-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-  align-items: stretch;
+  gap: 12px;
+  align-items: start;
 }
 .settings-lang-stack {
   display: flex;
@@ -9609,9 +9611,9 @@ dialog a.button-link:focus-visible {
 .settings-subcard {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
-  padding: 12px 14px;
+  padding: 10px 12px;
   border: 1px var(--border-style) var(--line);
   border-radius: var(--radius-surface);
   background-color: color-mix(in srgb, var(--bg) 55%, var(--panel));
@@ -9653,7 +9655,7 @@ dialog a.button-link:focus-visible {
   align-items: flex-start;
   gap: 8px;
   min-width: 0;
-  padding: 10px 12px;
+  padding: 9px 11px;
   border: 1px var(--border-style) var(--control-border);
   border-radius: var(--radius-surface);
   background-color: var(--control-bg);
@@ -9769,8 +9771,8 @@ dialog a.button-link:focus-visible {
 .settings-wizard {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 12px 14px;
+  gap: 8px;
+  padding: 10px 12px;
   border: 1px var(--border-style) color-mix(in srgb, var(--toast-warning) 50%, var(--line));
   border-radius: var(--radius-surface);
   background-color: color-mix(in srgb, var(--toast-warning) 9%, var(--panel));
@@ -9781,8 +9783,8 @@ dialog a.button-link:focus-visible {
 }
 .settings-wizard-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-  gap: 12px 16px;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 410px);
+  gap: 10px 18px;
   align-items: start;
 }
 .settings-wizard-copy {
@@ -9796,6 +9798,13 @@ dialog a.button-link:focus-visible {
   flex-direction: column;
   gap: 6px;
 }
+.settings-wizard-urls-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+}
 .settings-url-list {
   display: flex;
   flex-direction: column;
@@ -9806,7 +9815,7 @@ dialog a.button-link:focus-visible {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding: 8px 10px;
+  padding: 6px 10px;
   border: 1px var(--border-style) var(--line);
   border-radius: var(--radius-sm);
   background-color: var(--bg);

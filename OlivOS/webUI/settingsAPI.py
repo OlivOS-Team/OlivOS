@@ -260,6 +260,7 @@ def register_routes(host):
             runtime_webui=host.config,
             runtime_boot_config=host.boot_config,
             runtime_webui_configured_port=getattr(host, 'configured_port', None),
+            runtime_startup_boot_config=getattr(host, 'startup_boot_config', None),
         )
         viewer = _viewer_info(host)
         restart_redirect = _build_restart_redirect(
@@ -345,6 +346,7 @@ def register_routes(host):
             runtime_webui=host.config,
             runtime_boot_config=host.boot_config,
             runtime_webui_configured_port=getattr(host, 'configured_port', None),
+            runtime_startup_boot_config=getattr(host, 'startup_boot_config', None),
         )
         pending = _pending_count(state['items'])
         restart_redirect = _build_restart_redirect(
@@ -363,6 +365,10 @@ def register_routes(host):
             pending_count=pending,
             restart_redirect=restart_redirect,
         )
+
+    @app.get('/api/settings/public-ip')
+    def settings_public_ip_get():
+        return jsonify(bootSettingsAPI.detect_public_ip())
 
     @app.get('/api/settings/raw')
     def settings_raw_get():
@@ -440,6 +446,7 @@ def register_routes(host):
             runtime_webui=host.config,
             runtime_boot_config=host.boot_config,
             runtime_webui_configured_port=getattr(host, 'configured_port', None),
+            runtime_startup_boot_config=getattr(host, 'startup_boot_config', None),
         )
         pending = _pending_count(state['items'])
         restart_redirect = _build_restart_redirect(

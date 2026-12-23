@@ -16804,6 +16804,9 @@ function newSettingsState() {
     draft: {},
     resetKeys: new Set(),
     nonLoopbackAck: false,
+    detectedPublicIp: null,
+    detectingPublicIp: false,
+    publicIpError: '',
     requestSeq: 0,
     raw: {
       loaded: false,
@@ -17172,7 +17175,8 @@ function renderSettingsFieldMeta(key) {
     }));
   }
   const hasDiff = !settingsEqual(item.effective, item.configured);
-  if (hasDiff || item.overridden_by) {
+  const suppressAutoDiff = Boolean(item.auto_managed && !item.pending_restart && !item.overridden_by);
+  if ((hasDiff && !suppressAutoDiff) || item.overridden_by) {
     host.append(rawElement('span', t('settings_meta_effective_configured', {
       0: settingsFormatValue(item.effective),
       1: settingsFormatValue(item.configured),
@@ -17206,12 +17210,44 @@ function renderSettingsUrlList(container, urls, { emptyKey = 'settings_wizard_no
     container.append(element('p', emptyKey, { class: 'hint' }));
     return;
   }
-  for (const url of urls) {
+  for (const entry of urls) {
+    const item = typeof entry === 'string' ? { url: entry, tagKey: '', tagClass: '' } : entry;
     const row = element('div', null, { class: 'settings-url-row' });
-    row.append(rawElement('code', url, { class: 'settings-url-code mono' }));
-    const copyBtn = rawButton(t('copy_url'), () => settingsCopyText(url, 'settings_url_copied'));
+    if (item.tagKey) {
+      const badgeClass = item.tagClass ? `settings-status-badge ${item.tagClass}` : 'settings-status-badge';
+      row.append(rawElement('span', t(item.tagKey), { class: badgeClass }));
+    }
+    row.append(rawElement('code', item.url, { class: 'settings-url-code mono' }));
+    const copyBtn = rawButton(t('copy_url'), () => settingsCopyText(item.url, 'settings_url_copied'));
     row.append(copyBtn);
     container.append(row);
+  }
+}
+
+async function detectSettingsPublicIp() {
+  const s = state.settings;
+  if (!s || s.detectingPublicIp) return;
+  const authGen = state.authGeneration;
+  s.detectingPublicIp = true;
+  s.publicIpError = '';
+  renderSettingsWizardAndPreviews();
+  try {
+    const res = await api('/api/settings/public-ip');
+    if (authGen !== state.authGeneration) return;
+    if (res?.ip) {
+      s.detectedPublicIp = String(res.ip).trim();
+      s.publicIpError = '';
+    } else {
+      s.publicIpError = res?.error || t('settings_detect_public_ip_failed');
+    }
+  } catch (error) {
+    if (authGen !== state.authGeneration) return;
+    s.publicIpError = error?.message || t('settings_detect_public_ip_failed');
+  } finally {
+    if (authGen === state.authGeneration) {
+      s.detectingPublicIp = false;
+      renderSettingsWizardAndPreviews();
+    }
   }
 }
 
@@ -17242,15 +17278,50 @@ function renderSettingsWizardAndPreviews() {
   wizard.hidden = !showWizard;
   if (showWizard) {
     const lanContainer = $('settings-lan-urls');
-    if (Number.isInteger(portNum) && portNum === 0) {
+    const detectBtn = $('settings-detect-public-ip-btn');
+    const ipStatus = $('settings-public-ip-status');
+    const autoPort = Number.isInteger(portNum) && portNum === 0;
+    if (autoPort) {
       lanContainer.replaceChildren(element('p', 'settings_wizard_auto_port_note', { class: 'hint' }));
+      if (detectBtn) detectBtn.hidden = true;
+      if (ipStatus) ipStatus.hidden = true;
     } else {
       const displayPort = Number.isInteger(portNum) && portNum >= 1 && portNum <= 65535
         ? portNum
         : (s.data.items?.['webui.port']?.effective ?? 20480);
-      const addrs = s.data.network?.addresses || [];
-      const urls = addrs.map((addr) => `http://${settingsFormatUrlHost(addr)}:${displayPort}`);
-      renderSettingsUrlList(lanContainer, urls);
+      const entries = [];
+      const seenUrls = new Set();
+      const pushEntry = (addr, tagKey, tagClass) => {
+        const clean = String(addr || '').trim();
+        if (!clean) return;
+        const url = `http://${settingsFormatUrlHost(clean)}:${displayPort}`;
+        if (seenUrls.has(url)) return;
+        seenUrls.add(url);
+        entries.push({ url, tagKey, tagClass });
+      };
+      // 自定义非通配地址优先列出，便于用户直接复制自定义 IP/域名。
+      if (host !== '0.0.0.0' && host !== '::' && settingsIsValidHost(host) && !settingsIsLoopbackHost(host)) {
+        pushEntry(host, 'settings_url_tag_custom', 'settings-status-proxy');
+      }
+      const publicAddrs = Array.isArray(s.data.network?.public_addresses) ? s.data.network.public_addresses : [];
+      for (const addr of publicAddrs) pushEntry(addr, 'settings_url_tag_public', 'settings-status-env');
+      if (s.detectedPublicIp) pushEntry(s.detectedPublicIp, 'settings_url_tag_public', 'settings-status-env');
+      const lanAddrs = Array.isArray(s.data.network?.lan_addresses)
+        ? s.data.network.lan_addresses
+        : (s.data.network?.addresses || []);
+      for (const addr of lanAddrs) pushEntry(addr, 'settings_url_tag_lan', '');
+      renderSettingsUrlList(lanContainer, entries);
+
+      const hasPublicIp = publicAddrs.length > 0 || Boolean(s.detectedPublicIp);
+      if (detectBtn) {
+        detectBtn.hidden = hasPublicIp;
+        detectBtn.disabled = s.detectingPublicIp;
+        detectBtn.textContent = t(s.detectingPublicIp ? 'settings_detecting_public_ip' : 'settings_detect_public_ip');
+      }
+      if (ipStatus) {
+        ipStatus.hidden = !s.publicIpError;
+        ipStatus.textContent = s.publicIpError || '';
+      }
     }
     $('settings-non-loopback-ack').checked = s.nonLoopbackAck;
   }
@@ -17488,6 +17559,19 @@ function renderSettingsForm() {
   for (const key of Object.keys(settingsFieldMetaIds)) {
     renderSettingsFieldMeta(key);
   }
+  const onebotAutoNote = $('settings-onebot-auto-note');
+  if (onebotAutoNote) {
+    const postHostItem = data.items?.['onebot_post.host'];
+    const postPortItem = data.items?.['onebot_post.port'];
+    const showAutoNote = Boolean(postHostItem?.auto_managed && !postHostItem?.pending_restart);
+    onebotAutoNote.hidden = !showAutoNote;
+    if (showAutoNote) {
+      onebotAutoNote.textContent = t('settings_onebot_auto_note', {
+        0: postHostItem.effective ?? '0.0.0.0',
+        1: postPortItem?.effective ?? 55001,
+      });
+    }
+  }
   const webuiBadge = $('settings-webui-card-badge');
   const webuiPending = Boolean(data.items?.['webui.host']?.pending_restart || data.items?.['webui.port']?.pending_restart);
   webuiBadge.hidden = !webuiPending;
@@ -17641,6 +17725,7 @@ async function loadSettings({ preserveDraft = false } = {}) {
     s.error = data.error || null;
     s.conflict = false;
     s.conflictMessage = '';
+    s.publicIpError = '';
     if (!preserveDraft) {
       initSettingsDraftFromData(data);
       settingsClearAllFieldErrors();
@@ -18397,6 +18482,7 @@ function bindSettingsEvents() {
   bind('settings-reload-conflict', () => loadSettings());
   bind('settings-raw-reload-conflict', () => loadSettingsRaw());
   bind('settings-restart-btn', triggerSettingsRestart);
+  bind('settings-detect-public-ip-btn', detectSettingsPublicIp);
   bind('settings-goto-accounts-btn', () => navigate('accounts'));
   bind('settings-copy-onebot-url', () => settingsCopyText($('settings-preview-onebot-url').textContent, 'settings_url_copied'));
   bind('settings-copy-webhook-url', () => settingsCopyText($('settings-preview-webhook-url').textContent, 'settings_url_copied'));

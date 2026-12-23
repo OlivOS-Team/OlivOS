@@ -18,6 +18,7 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 
 import copy
 import hashlib
+import http.client
 import ipaddress
 import json
 import math
@@ -25,6 +26,8 @@ import os
 import re
 import tempfile
 import threading
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 import psutil
@@ -1089,15 +1092,36 @@ def build_server_previews(merged_config, root_path=None):
     }
 
 
+PUBLIC_IP_PROBES = (
+    'https://api.ipify.org',
+    'https://ifconfig.me/ip',
+    'https://icanhazip.com',
+)
+
+
+def _is_public_unicast_ip(addr):
+    return bool(
+        addr.is_global
+        and not addr.is_loopback
+        and not addr.is_private
+        and not addr.is_link_local
+        and not addr.is_multicast
+        and not addr.is_unspecified
+        and not addr.is_reserved
+    )
+
+
 def detect_network_addresses():
-    '''通过 psutil 探测局域网可用单播地址：过滤回环、链路本地与未指定地址，IPv4 优先。'''
-    ipv4 = []
-    ipv6 = []
+    '''通过 psutil 探测网卡可用单播地址：区分公网与局域网地址，过滤回环/链路本地/未指定，IPv4 优先。'''
+    public_v4 = []
+    public_v6 = []
+    lan_v4 = []
+    lan_v6 = []
     seen = set()
     try:
         nic_map = psutil.net_if_addrs()
     except (OSError, psutil.Error):
-        return {'addresses': []}
+        return {'addresses': [], 'public_addresses': [], 'lan_addresses': []}
     for addrs in nic_map.values():
         for info in addrs:
             raw = getattr(info, 'address', None)
@@ -1114,13 +1138,47 @@ def detect_network_addresses():
             if normalized in seen:
                 continue
             seen.add(normalized)
+            is_public = _is_public_unicast_ip(addr)
             if addr.version == 4:
-                ipv4.append(normalized)
+                (public_v4 if is_public else lan_v4).append(normalized)
             else:
-                ipv6.append(normalized)
-    ipv4.sort()
-    ipv6.sort()
-    return {'addresses': ipv4 + ipv6}
+                (public_v6 if is_public else lan_v6).append(normalized)
+    public_v4.sort()
+    public_v6.sort()
+    lan_v4.sort()
+    lan_v6.sort()
+    all_v4 = sorted(public_v4 + lan_v4)
+    all_v6 = sorted(public_v6 + lan_v6)
+    return {
+        'addresses': all_v4 + all_v6,
+        'public_addresses': public_v4 + public_v6,
+        'lan_addresses': lan_v4 + lan_v6,
+    }
+
+
+def detect_public_ip(timeout=3.0, urls=None):
+    '''按需探测本机公网出口 IP（仅在用户主动触发时调用，严格校验全局单播地址）。'''
+    candidates = tuple(urls) if urls is not None else PUBLIC_IP_PROBES
+    for url in candidates:
+        req = urllib.request.Request(url, headers={'User-Agent': 'OlivOS-WebUI'})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                raw = resp.read(128).decode('ascii', errors='ignore').strip()
+        except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError):
+            continue
+        if not raw or any(ch.isspace() for ch in raw):
+            continue
+        try:
+            addr = ipaddress.ip_address(raw)
+        except ValueError:
+            continue
+        if _is_public_unicast_ip(addr):
+            return {'ip': str(addr), 'version': addr.version, 'error': None}
+    return {
+        'ip': None,
+        'version': None,
+        'error': L10NAPI.t('Unable to detect public IP automatically; check network access or enter it manually'),
+    }
 
 
 def _check_sensitive_fields(patch_doc, warnings):
@@ -2161,8 +2219,21 @@ def _build_items_map(
     runtime_boot_config=None,
     runtime_webui_configured_port=None,
     basic_exists=False,
+    runtime_startup_boot_config=None,
 ):
     items = {}
+    has_cfg_post_auto, cfg_post_auto_raw = _get_nested(
+        merged_conf, ('models', 'OlivOS_flask_post_rx', 'server', 'auto'),
+    )
+    cfg_post_auto = bool(cfg_post_auto_raw) if has_cfg_post_auto else True
+    startup_ref = runtime_startup_boot_config if runtime_startup_boot_config is not None else runtime_boot_config
+    has_start_post_auto, start_post_auto_raw = (
+        _get_nested(startup_ref, ('models', 'OlivOS_flask_post_rx', 'server', 'auto'))
+        if startup_ref is not None
+        else (False, True)
+    )
+    start_post_auto = bool(start_post_auto_raw) if has_start_post_auto else True
+
     for entry in SETTINGS_SCHEMA:
         key = entry['key']
         path = entry['path']
@@ -2192,12 +2263,18 @@ def _build_items_map(
         else:
             effective_val = copy.deepcopy(configured_val)
         compare_val = effective_val
+        auto_managed = False
         if (
             key == 'webui.port'
             and runtime_webui is not None
             and runtime_webui_configured_port is not None
         ):
             compare_val = runtime_webui_configured_port
+        elif key in ('onebot_post.host', 'onebot_post.port'):
+            auto_managed = bool(cfg_post_auto is True and (startup_ref is None or start_post_auto is True))
+            if runtime_startup_boot_config is not None and cfg_post_auto == start_post_auto:
+                has_start_val, start_val = _get_nested(runtime_startup_boot_config, path)
+                compare_val = copy.deepcopy(start_val) if has_start_val else copy.deepcopy(entry['default'])
         pending_restart = (
             False
             if overridden_by is not None
@@ -2210,6 +2287,7 @@ def _build_items_map(
             'default': copy.deepcopy(entry['default']),
             'base': base_val,
             'base_is_custom': base_is_custom,
+            'auto_managed': auto_managed,
             'overridden_by': overridden_by,
             'pending_restart': pending_restart,
         }
@@ -2223,6 +2301,7 @@ def read_settings_state(
     runtime_webui=None,
     runtime_boot_config=None,
     runtime_webui_configured_port=None,
+    runtime_startup_boot_config=None,
 ):
     '''读取表单模式完整状态（供 WebUI GET /api/settings 与 CLI 复用）。'''
     basic_conf, basic_exists = load_basic_conf(basic_conf_path, root_path)
@@ -2251,6 +2330,7 @@ def read_settings_state(
         runtime_boot_config=runtime_boot_config,
         runtime_webui_configured_port=runtime_webui_configured_port,
         basic_exists=basic_exists,
+        runtime_startup_boot_config=runtime_startup_boot_config,
     )
     return {
         'revision': patch_state['revision'],
@@ -2381,6 +2461,8 @@ def _apply_form_mutations(base_doc, basic_conf, changes, resets):
     doc = copy.deepcopy(base_doc)
     merged = _merge_config_copy(basic_conf, doc)
     reset_paths = []
+    explicit_change_paths = {resolve_setting_path(key)[0] for key in (changes or {})}
+    explicit_post_auto = ('models', 'OlivOS_flask_post_rx', 'server', 'auto') in explicit_change_paths
 
     for key, value in (changes or {}).items():
         path, _entry = resolve_setting_path(key)
@@ -2412,6 +2494,13 @@ def _apply_form_mutations(base_doc, basic_conf, changes, resets):
             if isinstance(existing_patch_sub, dict):
                 full_sub.update(copy.deepcopy(existing_patch_sub))
             full_sub[leaf] = copy.deepcopy(value)
+            if (
+                model_name == 'OlivOS_flask_post_rx'
+                and subkey == 'server'
+                and leaf in ('host', 'port')
+                and not explicit_post_auto
+            ):
+                full_sub['auto'] = False
             _set_nested(doc, (path[0], model_name, subkey), full_sub)
         else:
             _set_nested(doc, path, value)
@@ -2437,6 +2526,18 @@ def _apply_form_mutations(base_doc, basic_conf, changes, resets):
             if subkey == 'server' and model_name == 'OlivOS_webUI'
             else dict(basic_sub)
         )
+        if (
+            model_name == 'OlivOS_flask_post_rx'
+            and subkey == 'server'
+            and not explicit_post_auto
+            and 'auto' in reference
+            and all(
+                k in reference and type(v) is type(reference[k]) and v == reference[k]
+                for k, v in patch_sub.items()
+                if k != 'auto'
+            )
+        ):
+            patch_sub['auto'] = copy.deepcopy(reference['auto'])
         all_match_reference = all(
             k in reference and type(v) is type(reference[k]) and v == reference[k]
             for k, v in patch_sub.items()
