@@ -18,7 +18,6 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 
 import copy
 import hashlib
-import http.client
 import ipaddress
 import json
 import math
@@ -26,8 +25,6 @@ import os
 import re
 import tempfile
 import threading
-import urllib.error
-import urllib.request
 from pathlib import Path
 
 import psutil
@@ -1092,13 +1089,6 @@ def build_server_previews(merged_config, root_path=None):
     }
 
 
-PUBLIC_IP_PROBES = (
-    'https://api.ipify.org',
-    'https://ifconfig.me/ip',
-    'https://icanhazip.com',
-)
-
-
 def _is_public_unicast_ip(addr):
     return bool(
         addr.is_global
@@ -1153,31 +1143,6 @@ def detect_network_addresses():
         'addresses': all_v4 + all_v6,
         'public_addresses': public_v4 + public_v6,
         'lan_addresses': lan_v4 + lan_v6,
-    }
-
-
-def detect_public_ip(timeout=3.0, urls=None):
-    '''按需探测本机公网出口 IP（仅在用户主动触发时调用，严格校验全局单播地址）。'''
-    candidates = tuple(urls) if urls is not None else PUBLIC_IP_PROBES
-    for url in candidates:
-        req = urllib.request.Request(url, headers={'User-Agent': 'OlivOS-WebUI'})
-        try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                raw = resp.read(128).decode('ascii', errors='ignore').strip()
-        except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError):
-            continue
-        if not raw or any(ch.isspace() for ch in raw):
-            continue
-        try:
-            addr = ipaddress.ip_address(raw)
-        except ValueError:
-            continue
-        if _is_public_unicast_ip(addr):
-            return {'ip': str(addr), 'version': addr.version, 'error': None}
-    return {
-        'ip': None,
-        'version': None,
-        'error': L10NAPI.t('Unable to detect public IP automatically; check network access or enter it manually'),
     }
 
 

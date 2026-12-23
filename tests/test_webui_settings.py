@@ -44,7 +44,6 @@ def client(settings_host):
 @pytest.mark.parametrize('method,path', [
     ('GET', '/api/settings'),
     ('PUT', '/api/settings'),
-    ('GET', '/api/settings/public-ip'),
     ('GET', '/api/settings/raw'),
     ('POST', '/api/settings/raw/validate'),
     ('PUT', '/api/settings/raw'),
@@ -490,19 +489,6 @@ def test_remote_proxy_switching_all_interfaces_to_loopback_requires_lockout_conf
         assert 'confirm_remote_lockout' in response.get_json()['requires_confirm']
     finally:
         host.on_terminate()
-
-
-def test_settings_public_ip_endpoint_returns_detected_ip(client, monkeypatch):
-    from OlivOS.core.boot import bootSettingsAPI
-
-    monkeypatch.setattr(
-        bootSettingsAPI,
-        'detect_public_ip',
-        lambda: {'ip': '1.1.1.1', 'version': 4, 'error': None},
-    )
-    response = client.get('/api/settings/public-ip')
-    assert response.status_code == 200
-    assert response.get_json() == {'ip': '1.1.1.1', 'version': 4, 'error': None}
 
 
 def test_handle_webui_forwards_startup_boot_config_before_account_fix(tmp_path, monkeypatch):

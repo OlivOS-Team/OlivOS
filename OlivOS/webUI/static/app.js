@@ -16804,9 +16804,6 @@ function newSettingsState() {
     draft: {},
     resetKeys: new Set(),
     nonLoopbackAck: false,
-    detectedPublicIp: null,
-    detectingPublicIp: false,
-    publicIpError: '',
     requestSeq: 0,
     raw: {
       loaded: false,
@@ -17224,33 +17221,6 @@ function renderSettingsUrlList(container, urls, { emptyKey = 'settings_wizard_no
   }
 }
 
-async function detectSettingsPublicIp() {
-  const s = state.settings;
-  if (!s || s.detectingPublicIp) return;
-  const authGen = state.authGeneration;
-  s.detectingPublicIp = true;
-  s.publicIpError = '';
-  renderSettingsWizardAndPreviews();
-  try {
-    const res = await api('/api/settings/public-ip');
-    if (authGen !== state.authGeneration) return;
-    if (res?.ip) {
-      s.detectedPublicIp = String(res.ip).trim();
-      s.publicIpError = '';
-    } else {
-      s.publicIpError = res?.error || t('settings_detect_public_ip_failed');
-    }
-  } catch (error) {
-    if (authGen !== state.authGeneration) return;
-    s.publicIpError = error?.message || t('settings_detect_public_ip_failed');
-  } finally {
-    if (authGen === state.authGeneration) {
-      s.detectingPublicIp = false;
-      renderSettingsWizardAndPreviews();
-    }
-  }
-}
-
 function renderSettingsWizardAndPreviews() {
   const s = state.settings;
   if (!s.data) return;
@@ -17278,13 +17248,9 @@ function renderSettingsWizardAndPreviews() {
   wizard.hidden = !showWizard;
   if (showWizard) {
     const lanContainer = $('settings-lan-urls');
-    const detectBtn = $('settings-detect-public-ip-btn');
-    const ipStatus = $('settings-public-ip-status');
     const autoPort = Number.isInteger(portNum) && portNum === 0;
     if (autoPort) {
       lanContainer.replaceChildren(element('p', 'settings_wizard_auto_port_note', { class: 'hint' }));
-      if (detectBtn) detectBtn.hidden = true;
-      if (ipStatus) ipStatus.hidden = true;
     } else {
       const displayPort = Number.isInteger(portNum) && portNum >= 1 && portNum <= 65535
         ? portNum
@@ -17304,24 +17270,16 @@ function renderSettingsWizardAndPreviews() {
         pushEntry(host, 'settings_url_tag_custom', 'settings-status-proxy');
       }
       const publicAddrs = Array.isArray(s.data.network?.public_addresses) ? s.data.network.public_addresses : [];
-      for (const addr of publicAddrs) pushEntry(addr, 'settings_url_tag_public', 'settings-status-env');
-      if (s.detectedPublicIp) pushEntry(s.detectedPublicIp, 'settings_url_tag_public', 'settings-status-env');
+      if (publicAddrs.length) {
+        for (const addr of publicAddrs) pushEntry(addr, 'settings_url_tag_public', 'settings-status-env');
+      } else {
+        pushEntry(t('settings_public_ip_placeholder'), 'settings_url_tag_public', 'settings-status-env');
+      }
       const lanAddrs = Array.isArray(s.data.network?.lan_addresses)
         ? s.data.network.lan_addresses
         : (s.data.network?.addresses || []);
       for (const addr of lanAddrs) pushEntry(addr, 'settings_url_tag_lan', '');
       renderSettingsUrlList(lanContainer, entries);
-
-      const hasPublicIp = publicAddrs.length > 0 || Boolean(s.detectedPublicIp);
-      if (detectBtn) {
-        detectBtn.hidden = hasPublicIp;
-        detectBtn.disabled = s.detectingPublicIp;
-        detectBtn.textContent = t(s.detectingPublicIp ? 'settings_detecting_public_ip' : 'settings_detect_public_ip');
-      }
-      if (ipStatus) {
-        ipStatus.hidden = !s.publicIpError;
-        ipStatus.textContent = s.publicIpError || '';
-      }
     }
     $('settings-non-loopback-ack').checked = s.nonLoopbackAck;
   }
@@ -17725,7 +17683,6 @@ async function loadSettings({ preserveDraft = false } = {}) {
     s.error = data.error || null;
     s.conflict = false;
     s.conflictMessage = '';
-    s.publicIpError = '';
     if (!preserveDraft) {
       initSettingsDraftFromData(data);
       settingsClearAllFieldErrors();
@@ -18482,7 +18439,6 @@ function bindSettingsEvents() {
   bind('settings-reload-conflict', () => loadSettings());
   bind('settings-raw-reload-conflict', () => loadSettingsRaw());
   bind('settings-restart-btn', triggerSettingsRestart);
-  bind('settings-detect-public-ip-btn', detectSettingsPublicIp);
   bind('settings-goto-accounts-btn', () => navigate('accounts'));
   bind('settings-copy-onebot-url', () => settingsCopyText($('settings-preview-onebot-url').textContent, 'settings_url_copied'));
   bind('settings-copy-webhook-url', () => settingsCopyText($('settings-preview-webhook-url').textContent, 'settings_url_copied'));

@@ -1038,7 +1038,6 @@ dictL10NSTR = {
             'restore manually from {2}'
         ),
         'bootSettingsAPI_0100': 'Field [{0}] must be a non-empty string',
-        'bootSettingsAPI_0101': 'Unable to detect public IP automatically; check network access or enter it manually',
     },
     'zh-CN': {
         'bootLifecycleAPI_0001': '通过重启启动器运行（可执行构建默认启用）',
@@ -2005,7 +2004,6 @@ dictL10NSTR = {
         'bootSettingsAPI_0098': 'Webhook SSL 私钥文件 [{0}] 不存在，将退回 HTTP 模式',
         'bootSettingsAPI_0099': '写入后配置自检失败（{0}）且自动回滚失败（{1}），请从 {2} 手动恢复',
         'bootSettingsAPI_0100': '字段 [{0}] 必须为非空字符串',
-        'bootSettingsAPI_0101': '无法自动探测公网 IP，请检查网络连接或手动确认服务器公网地址',
     }
 }
 

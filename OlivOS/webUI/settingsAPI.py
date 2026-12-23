@@ -366,10 +366,6 @@ def register_routes(host):
             restart_redirect=restart_redirect,
         )
 
-    @app.get('/api/settings/public-ip')
-    def settings_public_ip_get():
-        return jsonify(bootSettingsAPI.detect_public_ip())
-
     @app.get('/api/settings/raw')
     def settings_raw_get():
         basic_path, patch_path = _paths(host)

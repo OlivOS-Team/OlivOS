@@ -1412,12 +1412,8 @@
                           </label>
                         </div>
                         <div class="settings-wizard-note">
-                          <div class="settings-wizard-urls-head">
-                            <span class="hint" data-i18n="settings_wizard_lan_urls">预计局域网 / 公网访问地址</span>
-                            <button id="settings-detect-public-ip-btn" type="button" class="settings-reset-btn" data-i18n="settings_detect_public_ip">探测公网 IP</button>
-                          </div>
+                          <span class="hint" data-i18n="settings_wizard_lan_urls">预计局域网 / 公网访问地址</span>
                           <div id="settings-lan-urls" class="settings-url-list"></div>
-                          <span id="settings-public-ip-status" class="hint" role="status" hidden></span>
                         </div>
                       </div>
                     </div>
@@ -1430,35 +1426,48 @@
                   </div>
                   <div class="settings-card-body">
                     <div class="settings-ingress-grid">
-                      <div class="settings-subcard">
-                        <div class="settings-subcard-head">
-                          <h3 data-i18n="settings_onebot_post_title">OneBot HTTP POST 上报</h3>
-                          <span class="hint mono">OlivOS_flask_post_rx</span>
-                        </div>
-                        <div class="settings-field-pair">
-                          <div class="settings-field">
-                            <label for="settings-onebot-host" data-i18n="settings_host_label">监听地址</label>
-                            <input id="settings-onebot-host" type="text"
-                                   autocorrect="off" autocapitalize="none" spellcheck="false"
-                                   aria-invalid="false" data-error="settings-onebot-host-error" />
-                            <span id="settings-onebot-host-error" class="settings-field-error" hidden></span>
-                            <div id="settings-meta-onebot-host" class="settings-field-meta"></div>
+                      <div class="settings-ingress-col">
+                        <div class="settings-subcard">
+                          <div class="settings-subcard-head">
+                            <h3 data-i18n="settings_onebot_post_title">OneBot HTTP POST 上报</h3>
+                            <span class="hint mono">OlivOS_flask_post_rx</span>
                           </div>
-                          <div class="settings-field">
-                            <label for="settings-onebot-port" data-i18n="settings_port_label">监听端口</label>
-                            <input id="settings-onebot-port" type="number" min="1" max="65535" step="1"
-                                   inputmode="numeric" autocorrect="off" autocapitalize="none" spellcheck="false"
-                                   aria-invalid="false" data-error="settings-onebot-port-error" />
-                            <span id="settings-onebot-port-error" class="settings-field-error" hidden></span>
-                            <div id="settings-meta-onebot-port" class="settings-field-meta"></div>
+                          <div class="settings-field-pair">
+                            <div class="settings-field">
+                              <label for="settings-onebot-host" data-i18n="settings_host_label">监听地址</label>
+                              <input id="settings-onebot-host" type="text"
+                                     autocorrect="off" autocapitalize="none" spellcheck="false"
+                                     aria-invalid="false" data-error="settings-onebot-host-error" />
+                              <span id="settings-onebot-host-error" class="settings-field-error" hidden></span>
+                              <div id="settings-meta-onebot-host" class="settings-field-meta"></div>
+                            </div>
+                            <div class="settings-field">
+                              <label for="settings-onebot-port" data-i18n="settings_port_label">监听端口</label>
+                              <input id="settings-onebot-port" type="number" min="1" max="65535" step="1"
+                                     inputmode="numeric" autocorrect="off" autocapitalize="none" spellcheck="false"
+                                     aria-invalid="false" data-error="settings-onebot-port-error" />
+                              <span id="settings-onebot-port-error" class="settings-field-error" hidden></span>
+                              <div id="settings-meta-onebot-port" class="settings-field-meta"></div>
+                            </div>
+                          </div>
+                          <p id="settings-onebot-auto-note" class="hint" hidden></p>
+                          <div class="settings-url-row">
+                            <code id="settings-preview-onebot-url" class="settings-url-code mono"></code>
+                            <button id="settings-copy-onebot-url" type="button" data-i18n="copy_url">复制地址</button>
+                          </div>
+                          <p class="hint" data-i18n="settings_onebot_post_hint">仅在存在启用中的 OneBot HTTP POST 账号时才会启动监听；监听 0.0.0.0 时请注意防火墙与 access_token 安全。</p>
+                        </div>
+
+                        <div class="settings-subcard settings-reverse-ws-card">
+                          <div class="settings-subcard-head">
+                            <h3 data-i18n="settings_reverse_ws_title">反向 WebSocket 上报</h3>
+                            <span class="hint mono">conf/account.json</span>
+                          </div>
+                          <div class="settings-reverse-ws-row">
+                            <span class="hint" data-i18n="settings_reverse_ws_hint">反向 WebSocket 地址请在【账号】页按账号配置。</span>
+                            <button id="settings-goto-accounts-btn" type="button" data-i18n="settings_goto_accounts">前往账号页</button>
                           </div>
                         </div>
-                        <p id="settings-onebot-auto-note" class="hint" hidden></p>
-                        <div class="settings-url-row">
-                          <code id="settings-preview-onebot-url" class="settings-url-code mono"></code>
-                          <button id="settings-copy-onebot-url" type="button" data-i18n="copy_url">复制地址</button>
-                        </div>
-                        <p class="hint" data-i18n="settings_onebot_post_hint">仅在存在启用中的 OneBot HTTP POST 账号时才会启动监听；监听 0.0.0.0 时请注意防火墙与 access_token 安全。</p>
                       </div>
 
                       <div class="settings-subcard">
@@ -1466,7 +1475,7 @@
                           <h3 data-i18n="settings_qqguild_webhook_title">QQ 官方 Webhook 上报</h3>
                           <span class="hint mono">OlivOS_qqGuildv2_webhook</span>
                         </div>
-                        <div class="settings-field-pair">
+                        <div class="settings-webhook-fields">
                           <div class="settings-field">
                             <label for="settings-webhook-host" data-i18n="settings_host_label">监听地址</label>
                             <input id="settings-webhook-host" type="text"
@@ -1483,16 +1492,16 @@
                             <span id="settings-webhook-port-error" class="settings-field-error" hidden></span>
                             <div id="settings-meta-webhook-port" class="settings-field-meta"></div>
                           </div>
-                        </div>
-                        <div class="settings-field">
-                          <label for="settings-webhook-xpath" data-i18n="settings_webhook_xpath_label">回调路径（xpath）</label>
-                          <span id="settings-webhook-xpath-hint" class="hint" data-i18n="settings_webhook_xpath_hint">必须以 / 开头，且不包含空白、? 或 #。</span>
-                          <input id="settings-webhook-xpath" type="text"
-                                 autocorrect="off" autocapitalize="none" spellcheck="false"
-                                 aria-invalid="false" aria-describedby="settings-webhook-xpath-hint"
-                                 data-error="settings-webhook-xpath-error" />
-                          <span id="settings-webhook-xpath-error" class="settings-field-error" hidden></span>
-                          <div id="settings-meta-webhook-xpath" class="settings-field-meta"></div>
+                          <div class="settings-field settings-webhook-xpath-field">
+                            <label for="settings-webhook-xpath" data-i18n="settings_webhook_xpath_label">回调路径（xpath）</label>
+                            <input id="settings-webhook-xpath" type="text"
+                                   autocorrect="off" autocapitalize="none" spellcheck="false"
+                                   aria-invalid="false" aria-describedby="settings-webhook-xpath-hint"
+                                   data-error="settings-webhook-xpath-error" />
+                            <span id="settings-webhook-xpath-error" class="settings-field-error" hidden></span>
+                            <span id="settings-webhook-xpath-hint" class="hint" data-i18n="settings_webhook_xpath_hint">必须以 / 开头，且不包含空白、? 或 #。</span>
+                            <div id="settings-meta-webhook-xpath" class="settings-field-meta"></div>
+                          </div>
                         </div>
                         <div class="settings-url-row">
                           <code id="settings-preview-webhook-url" class="settings-url-code mono"></code>
@@ -1526,11 +1535,6 @@
                         </details>
                         <p class="hint" data-i18n="settings_qqguild_webhook_hint">保存后账号页的 Webhook URL 会反映新配置，实际监听需重启生效；仅在存在启用中的 Webhook 账号时启动。</p>
                       </div>
-                    </div>
-
-                    <div class="settings-inline-jump">
-                      <span class="hint" data-i18n="settings_reverse_ws_hint">反向 WebSocket 地址请在【账号】页按账号配置。</span>
-                      <button id="settings-goto-accounts-btn" type="button" data-i18n="settings_goto_accounts">前往账号页</button>
                     </div>
                   </div>
                 </section>

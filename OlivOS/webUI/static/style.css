@@ -9465,7 +9465,6 @@ dialog a.button-link:focus-visible {
   flex-direction: column;
   gap: 16px;
   width: 100%;
-  max-width: 1180px;
   min-width: 0;
 }
 .settings-banner {
@@ -9568,8 +9567,8 @@ dialog a.button-link:focus-visible {
 }
 .settings-webui-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(190px, 230px);
-  gap: 12px 16px;
+  grid-template-columns: minmax(0, 1fr) minmax(210px, 270px);
+  gap: 12px 18px;
   align-items: start;
 }
 .settings-webui-port-field {
@@ -9578,7 +9577,29 @@ dialog a.button-link:focus-visible {
 .settings-ingress-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: stretch;
+}
+.settings-ingress-col {
+  display: flex;
+  flex-direction: column;
   gap: 12px;
+  min-width: 0;
+}
+.settings-ingress-col > .settings-subcard:first-child {
+  flex: 1 1 auto;
+}
+.settings-reverse-ws-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+.settings-webhook-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(90px, 0.58fr) minmax(0, 1.35fr);
+  gap: 10px;
   align-items: start;
 }
 .settings-lang-stack {
@@ -9783,8 +9804,8 @@ dialog a.button-link:focus-visible {
 }
 .settings-wizard-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(280px, 410px);
-  gap: 10px 18px;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 46%);
+  gap: 10px 20px;
   align-items: start;
 }
 .settings-wizard-copy {
@@ -9797,13 +9818,6 @@ dialog a.button-link:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 6px;
-}
-.settings-wizard-urls-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px 10px;
 }
 .settings-url-list {
   display: flex;
@@ -10295,6 +10309,12 @@ button.settings-diag-error:hover:not(:disabled) {
   .settings-islands-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .settings-webhook-fields {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.9fr);
+  }
+  .settings-webhook-xpath-field {
+    grid-column: 1 / -1;
+  }
 }
 @media (max-width: 960px) {
   .settings-webui-row,
@@ -10309,7 +10329,11 @@ button.settings-diag-error:hover:not(:disabled) {
   .settings-advanced-grid,
   .settings-radio-group,
   .settings-field-pair,
+  .settings-webhook-fields,
   .settings-islands-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .settings-webhook-xpath-field {
+    grid-column: auto;
   }
 }

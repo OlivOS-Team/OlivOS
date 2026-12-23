@@ -446,8 +446,10 @@ def test_public_access_wizard_requires_ack_then_persists_with_restart_banner(bro
 
     browser.click('input[name="settings-webui-host-mode"][value="all"]')
     browser.wait.until(lambda _: browser.find('#settings-non-loopback-wizard').is_displayed())
-    expected_addrs = browser.driver.execute_script(
-        'return state.settings.data.network?.addresses || []')
+    expected_public = browser.driver.execute_script(
+        'return state.settings.data.network?.public_addresses || []')
+    expected_lan = browser.driver.execute_script(
+        'return state.settings.data.network?.lan_addresses || state.settings.data.network?.addresses || []')
     port = browser.driver.execute_script("return state.settings.data.items['webui.port'].effective")
     assert browser.driver.execute_script(
         "return [...document.querySelectorAll('#settings-lan-urls code')].map(el => el.textContent)") == []
@@ -455,12 +457,16 @@ def test_public_access_wizard_requires_ack_then_persists_with_restart_banner(bro
     browser.set_value('#settings-webui-port', str(port))
     rendered_urls = browser.driver.execute_script(
         "return [...document.querySelectorAll('#settings-lan-urls code')].map(el => el.textContent)")
-    assert rendered_urls == [
+    expected_public_urls = (
+        [f'http://[{addr}]:{port}' if ':' in addr else f'http://{addr}:{port}' for addr in expected_public]
+        if expected_public
+        else [f'http://你的公网IP:{port}']
+    )
+    expected_lan_urls = [
         f'http://[{addr}]:{port}' if ':' in addr else f'http://{addr}:{port}'
-        for addr in expected_addrs
+        for addr in expected_lan
     ]
-    if not expected_addrs:
-        assert browser.find('#settings-lan-urls p').is_displayed()
+    assert rendered_urls == expected_public_urls + [u for u in expected_lan_urls if u not in expected_public_urls]
     browser.set_value('#settings-webui-port', '0')
 
     # 未勾选风险确认时必须弹窗拦截，取消后不写入 conf/config.json
@@ -1376,7 +1382,7 @@ def test_reverse_proxy_banner_badge_http_lan_urls_and_friendly_restart_key(brows
         browser.wait.until(lambda _: browser.find('#settings-non-loopback-wizard').is_displayed())
         rendered_urls = driver.execute_script(
             "return [...document.querySelectorAll('#settings-lan-urls code')].map(el => el.textContent)")
-        assert rendered_urls == ['http://192.168.1.50:20480']
+        assert rendered_urls == ['http://你的公网IP:20480', 'http://192.168.1.50:20480']
         assert all(url.startswith('http://') and not url.startswith('https://') for url in rendered_urls)
     finally:
         driver.execute_script('''
@@ -1464,7 +1470,7 @@ def test_settings_layout_geometry_desktop(browser):
               const r = el.getBoundingClientRect();
               return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height };
             };
-            const subcards = [...document.querySelectorAll('.settings-ingress-grid > .settings-subcard')]
+            const subcards = [...document.querySelectorAll('.settings-ingress-grid > *')]
               .map(el => {
                 const r = el.getBoundingClientRect();
                 return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height };
@@ -1492,16 +1498,25 @@ def test_settings_layout_geometry_desktop(browser):
         r1, r2 = geo['subcards']
         assert abs(r1['top'] - r2['top']) <= 2, geo
         assert r2['left'] >= r1['right'] - 2, geo
-        assert r1['height'] < r2['height'] - 10, geo
+        assert abs(r1['height'] - r2['height']) <= 2, geo
         assert abs(geo['language']['top'] - geo['plugin']['top']) <= 2, geo
         assert abs(geo['language']['height'] - geo['plugin']['height']) <= 2, geo
         assert geo['scrollWidth'] <= geo['clientWidth'] + 1, geo
 
-        # 超宽桌面屏下设置页收窄在舒适宽度内，避免横向过度拉长留白
+        # 宽屏桌面下设置页铺满内容区，右侧不留大片空柱，且上报左右两列等高均衡
         set_viewport(browser, 1920, 1080)
-        wide_width = browser.driver.execute_script(
-            "return document.getElementById('settings').getBoundingClientRect().width")
-        assert wide_width <= 1182, wide_width
+        wide = browser.driver.execute_script('''
+            const page = document.getElementById('settings').getBoundingClientRect().width;
+            const host = document.getElementById('page-scroll').clientWidth;
+            const whHost = document.getElementById('settings-webhook-host').getBoundingClientRect();
+            const whXpath = document.getElementById('settings-webhook-xpath').getBoundingClientRect();
+            const cols = [...document.querySelectorAll('.settings-ingress-grid > *')]
+              .map(el => el.getBoundingClientRect().height);
+            return { page, host, whHostTop: whHost.top, whXpathTop: whXpath.top, cols };
+        ''')
+        assert wide['page'] >= wide['host'] * 0.9, wide
+        assert abs(wide['whHostTop'] - wide['whXpathTop']) <= 2, wide
+        assert abs(wide['cols'][0] - wide['cols'][1]) <= 2, wide
     finally:
         set_viewport(browser, 1440, 900)
 
@@ -1512,7 +1527,7 @@ def test_settings_layout_geometry_mobile(browser):
     try:
         set_viewport(browser, 390, 844, mobile_device=True)
         geo = browser.driver.execute_script('''
-            const subcards = [...document.querySelectorAll('.settings-ingress-grid > .settings-subcard')]
+            const subcards = [...document.querySelectorAll('.settings-ingress-grid > *')]
               .map(el => {
                 const r = el.getBoundingClientRect();
                 return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
@@ -1832,12 +1847,11 @@ def test_onebot_auto_managed_hides_false_restart_banner_and_shows_calm_note(brow
 
 
 @pytest.mark.browser
-def test_wizard_shows_custom_ip_and_on_demand_public_ip_and_updated_firewall_copy(browser):
+def test_wizard_shows_custom_ip_public_placeholder_and_updated_firewall_copy(browser):
     open_settings(browser)
     driver = browser.driver
     try:
         driver.execute_script('''
-            window.__wizardIpOrigApi = window.api;
             window.__wizardIpOrigData = state.settings.data;
             const copy = structuredClone(state.settings.data);
             copy.items['webui.port'].effective = 20480;
@@ -1848,61 +1862,49 @@ def test_wizard_shows_custom_ip_and_on_demand_public_ip_and_updated_firewall_cop
               lan_addresses: ['10.2.8.16'],
             };
             state.settings.data = copy;
-            state.settings.detectedPublicIp = null;
-            state.settings.publicIpError = '';
             initSettingsDraftFromData(copy);
             renderSettingsForm();
-            window.api = (path, options) => {
-              if (path === '/api/settings/public-ip') {
-                return Promise.resolve({ ip: '1.1.1.1', version: 4, error: null });
-              }
-              return window.__wizardIpOrigApi(path, options);
-            };
         ''')
-        # 选择自定义地址并输入指定 IP，向导中应出现自定义地址可复制项与新版防火墙/公网文案
+        assert driver.execute_script("return document.getElementById('settings-detect-public-ip-btn') === null")
+        # 选择自定义地址并输入指定 IP，向导中应出现自定义地址、公网 IP 占位与局域网可复制项
         browser.click('input[name="settings-webui-host-mode"][value="custom"]')
         browser.replace_keys('#settings-webui-custom-host', '192.168.1.88')
         assert browser.find('#settings-non-loopback-wizard').is_displayed()
         firewall_zh = browser.text('[data-i18n="settings_wizard_firewall"]')
         assert '放行对应端口' in firewall_zh and '公网 IP' in firewall_zh and '安全组' in firewall_zh
 
-        rows_before = driver.execute_script('''
+        rows_zh = driver.execute_script('''
             return [...document.querySelectorAll('#settings-lan-urls .settings-url-row')].map(row => ({
               tag: row.querySelector('.settings-status-badge')?.textContent || '',
               url: row.querySelector('.settings-url-code')?.textContent || '',
             }));
         ''')
-        assert rows_before[0] == {'tag': '自定义', 'url': 'http://192.168.1.88:20480'}, rows_before
-        assert {'tag': '局域网', 'url': 'http://10.2.8.16:20480'} in rows_before, rows_before
+        assert rows_zh == [
+            {'tag': '自定义', 'url': 'http://192.168.1.88:20480'},
+            {'tag': '公网 IP', 'url': 'http://你的公网IP:20480'},
+            {'tag': '局域网', 'url': 'http://10.2.8.16:20480'},
+        ], rows_zh
 
-        # 点击「探测公网 IP」，追加公网 IP 可复制项并隐藏探测按钮
-        assert browser.find('#settings-detect-public-ip-btn').is_displayed()
-        browser.click('#settings-detect-public-ip-btn')
-        browser.wait.until(lambda _: driver.execute_script(
-            "return document.getElementById('settings-detect-public-ip-btn').hidden"))
-        rows_after = driver.execute_script('''
-            return [...document.querySelectorAll('#settings-lan-urls .settings-url-row')].map(row => ({
-              tag: row.querySelector('.settings-status-badge')?.textContent || '',
-              url: row.querySelector('.settings-url-code')?.textContent || '',
-            }));
-        ''')
-        assert {'tag': '公网 IP', 'url': 'http://1.1.1.1:20480'} in rows_after, rows_after
-
-        # 切换英文确认新文案已双语补全
+        # 切换英文确认公网 IP 占位与防火墙文案均双语补全
         driver.execute_script("OlivOSI18N.setLanguage('en-US')")
         firewall_en = browser.text('[data-i18n="settings_wizard_firewall"]')
         assert 'firewall' in firewall_en.lower() and 'public ip' in firewall_en.lower()
+        rows_en = driver.execute_script('''
+            return [...document.querySelectorAll('#settings-lan-urls .settings-url-row')].map(row => ({
+              tag: row.querySelector('.settings-status-badge')?.textContent || '',
+              url: row.querySelector('.settings-url-code')?.textContent || '',
+            }));
+        ''')
+        assert rows_en == [
+            {'tag': 'Custom', 'url': 'http://192.168.1.88:20480'},
+            {'tag': 'Public IP', 'url': 'http://YOUR_PUBLIC_IP:20480'},
+            {'tag': 'LAN', 'url': 'http://10.2.8.16:20480'},
+        ], rows_en
     finally:
         driver.execute_script('''
             OlivOSI18N.setLanguage('zh-CN');
-            if (window.__wizardIpOrigApi) {
-              window.api = window.__wizardIpOrigApi;
-              delete window.__wizardIpOrigApi;
-            }
             if (window.__wizardIpOrigData) {
               state.settings.data = window.__wizardIpOrigData;
-              state.settings.detectedPublicIp = null;
-              state.settings.publicIpError = '';
               initSettingsDraftFromData(window.__wizardIpOrigData);
               renderSettingsForm();
               delete window.__wizardIpOrigData;
