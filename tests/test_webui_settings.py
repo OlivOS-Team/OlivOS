@@ -76,7 +76,12 @@ def test_settings_get_returns_full_structure_and_proxied_flag(client):
     assert payload['revision'] == 'missing'
     assert payload['error'] is None
     assert payload['basic_exists'] is False
-    assert payload['viewer'] == {'loopback': False, 'proxied': True}
+    assert payload['viewer'] == {
+        'loopback': False,
+        'proxied': True,
+        'peer_loopback': True,
+        'peer_host': '127.0.0.1',
+    }
     assert set(payload['restart']) == {'supported', 'ready'}
     assert len(payload['schema']) == 23
     assert payload['items']['webui.port']['default'] == 20480
@@ -328,3 +333,159 @@ def test_settings_put_and_raw_put_hold_host_lock_during_save(settings_host, clie
     })
     assert res2.status_code == 200
     assert observed['raw'] is True
+
+
+@pytest.mark.parametrize('server_conf,headers,remote_addr,expected_viewer', [
+    (
+        {'host': '127.0.0.1', 'port': 20480},
+        {'Host': '127.0.0.1:20480', 'X-Forwarded-Proto': 'https'},
+        '127.0.0.1',
+        {'loopback': False, 'proxied': True, 'peer_loopback': True, 'peer_host': '127.0.0.1'},
+    ),
+    (
+        {'host': '127.0.0.1', 'port': 20480},
+        {'Host': '127.0.0.1:20480', 'CF-Connecting-IP': '203.0.113.5'},
+        '127.0.0.1',
+        {'loopback': False, 'proxied': True, 'peer_loopback': True, 'peer_host': '127.0.0.1'},
+    ),
+    (
+        {'host': '127.0.0.1', 'port': 20480},
+        {'Host': '127.0.0.1:20480', 'Via': '1.1 proxy'},
+        '127.0.0.1',
+        {'loopback': False, 'proxied': True, 'peer_loopback': True, 'peer_host': '127.0.0.1'},
+    ),
+    (
+        {'host': '127.0.0.1', 'port': 20480},
+        {'Host': 'olivos-xiaofu.zgcwyg.cn'},
+        '127.0.0.1',
+        {'loopback': False, 'proxied': True, 'peer_loopback': True, 'peer_host': '127.0.0.1'},
+    ),
+    (
+        {'host': '0.0.0.0', 'port': 20480},
+        {'Host': 'olivos-xiaofu.zgcwyg.cn'},
+        '127.0.0.1',
+        {'loopback': False, 'proxied': True, 'peer_loopback': True, 'peer_host': '127.0.0.1'},
+    ),
+    (
+        {'host': '127.0.0.1', 'port': 20480},
+        {'Host': '127.0.0.1:18080'},
+        '127.0.0.1',
+        {'loopback': False, 'proxied': True, 'peer_loopback': True, 'peer_host': '127.0.0.1'},
+    ),
+    (
+        {'host': '127.0.0.1', 'port': 20480},
+        {'Host': '127.0.0.1:20480'},
+        '127.0.0.1',
+        {'loopback': True, 'proxied': False, 'peer_loopback': True, 'peer_host': '127.0.0.1'},
+    ),
+    (
+        {'host': '127.0.0.1', 'port': 20480},
+        {},
+        '127.0.0.1',
+        {'loopback': True, 'proxied': False, 'peer_loopback': True, 'peer_host': '127.0.0.1'},
+    ),
+    (
+        {'host': '0.0.0.0', 'port': 20480},
+        {'Host': '192.168.1.50:20480'},
+        '192.168.1.20',
+        {'loopback': False, 'proxied': False, 'peer_loopback': False, 'peer_host': '192.168.1.20'},
+    ),
+])
+def test_settings_viewer_proxy_boundary_detection(tmp_path, server_conf, headers, remote_addr, expected_viewer):
+    host = _make_settings_host(tmp_path, server_conf=server_conf)
+    try:
+        test_client = host.app.test_client()
+        test_client.environ_base['HTTP_X_AUTH_TOKEN'] = host.test_token
+        response = test_client.get(
+            '/api/settings',
+            headers=headers,
+            environ_overrides={'REMOTE_ADDR': remote_addr},
+        )
+        assert response.status_code == 200
+        assert response.get_json()['viewer'] == expected_viewer
+    finally:
+        host.on_terminate()
+
+
+def _make_bound_host(tmp_path, bind_host):
+    basic = copy.deepcopy(bootDataAPI._DEFAULT_CONF_SNAPSHOT)
+    basic['models']['OlivOS_webUI']['server']['host'] = bind_host
+    basic['models']['OlivOS_webUI']['server']['port'] = 20480
+    basic_path = tmp_path / 'conf/basic.json'
+    basic_path.parent.mkdir(parents=True, exist_ok=True)
+    basic_path.write_text(json.dumps(basic), encoding='utf-8')
+    return _make_settings_host(tmp_path, boot_config=basic, server_conf={'host': bind_host, 'port': 20480})
+
+
+def test_local_proxy_switching_all_interfaces_to_loopback_needs_no_lockout_confirm(tmp_path):
+    host = _make_bound_host(tmp_path, '0.0.0.0')
+    try:
+        test_client = host.app.test_client()
+        test_client.environ_base['HTTP_X_AUTH_TOKEN'] = host.test_token
+        rev = test_client.get(
+            '/api/settings',
+            headers={'Host': 'olivos-xiaofu.zgcwyg.cn'},
+            environ_overrides={'REMOTE_ADDR': '127.0.0.1'},
+        ).get_json()['revision']
+
+        response = test_client.put(
+            '/api/settings',
+            headers={'Host': 'olivos-xiaofu.zgcwyg.cn'},
+            environ_overrides={'REMOTE_ADDR': '127.0.0.1'},
+            json={'revision': rev, 'changes': {'webui.host': '127.0.0.1'}},
+        )
+        assert response.status_code == 200
+    finally:
+        host.on_terminate()
+
+
+def test_local_proxy_switching_loopback_to_lan_requires_lockout_confirm(tmp_path):
+    host = _make_bound_host(tmp_path, '127.0.0.1')
+    try:
+        test_client = host.app.test_client()
+        test_client.environ_base['HTTP_X_AUTH_TOKEN'] = host.test_token
+        rev = test_client.get(
+            '/api/settings',
+            headers={'Host': 'olivos-xiaofu.zgcwyg.cn'},
+            environ_overrides={'REMOTE_ADDR': '127.0.0.1'},
+        ).get_json()['revision']
+
+        response = test_client.put(
+            '/api/settings',
+            headers={'Host': 'olivos-xiaofu.zgcwyg.cn'},
+            environ_overrides={'REMOTE_ADDR': '127.0.0.1'},
+            json={
+                'revision': rev,
+                'changes': {'webui.host': '192.168.1.50'},
+                'confirm_non_loopback': True,
+                'confirm_warnings': True,
+            },
+        )
+        assert response.status_code == 400
+        assert 'confirm_remote_lockout' in response.get_json()['requires_confirm']
+    finally:
+        host.on_terminate()
+
+
+def test_remote_proxy_switching_all_interfaces_to_loopback_requires_lockout_confirm(tmp_path):
+    host = _make_bound_host(tmp_path, '0.0.0.0')
+    try:
+        test_client = host.app.test_client()
+        test_client.environ_base['HTTP_X_AUTH_TOKEN'] = host.test_token
+        headers = {'X-Forwarded-For': '203.0.113.9'}
+        rev = test_client.get(
+            '/api/settings',
+            headers=headers,
+            environ_overrides={'REMOTE_ADDR': '10.0.0.2'},
+        ).get_json()['revision']
+
+        response = test_client.put(
+            '/api/settings',
+            headers=headers,
+            environ_overrides={'REMOTE_ADDR': '10.0.0.2'},
+            json={'revision': rev, 'changes': {'webui.host': '127.0.0.1'}},
+        )
+        assert response.status_code == 400
+        assert 'confirm_remote_lockout' in response.get_json()['requires_confirm']
+    finally:
+        host.on_terminate()

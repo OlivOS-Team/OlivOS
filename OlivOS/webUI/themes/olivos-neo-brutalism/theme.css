@@ -512,12 +512,22 @@ min-width: 0;
   box-shadow: 2px 2px 0 var(--text);
 }
 
-:root[data-theme-id='olivos-neo-brutalism'] :is(.settings-banner, .settings-wizard, .settings-confirm-box) {
+:root[data-theme-id='olivos-neo-brutalism'] :is(.settings-banner, .settings-proxy-notice, .settings-wizard, .settings-confirm-box) {
   border-color: var(--text);
   border-radius: 0;
   background-color: var(--panel);
   color: var(--text);
   box-shadow: var(--shadow-small), inset 0 0 0 1px var(--text);
+}
+
+:root[data-theme-id='olivos-neo-brutalism'] .settings-proxy-notice {
+  border-color: var(--text);
+  background-color: #dff4ff;
+  color: #0b0d0f;
+}
+
+:root[data-theme-id='olivos-neo-brutalism'] .settings-proxy-notice .hint {
+  color: #2f4350;
 }
 
 :root[data-theme-id='olivos-neo-brutalism'] :is(.settings-banner-warning, .settings-wizard, .settings-confirm-box-warning, .settings-diag-warning) {
@@ -545,7 +555,7 @@ min-width: 0;
   color: #5d3b00;
 }
 
-:root[data-theme-id='olivos-neo-brutalism'] .settings-status-env {
+:root[data-theme-id='olivos-neo-brutalism'] :is(.settings-status-env, .settings-status-proxy) {
   background-color: var(--accent);
   color: var(--on-accent);
 }

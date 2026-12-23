@@ -17,6 +17,7 @@ box-shadow: none;
 :root[data-theme-id='olivos-avant-garde'] .opk-callout,
 :root[data-theme-id='olivos-avant-garde'] .floating-dirty-bar,
 :root[data-theme-id='olivos-avant-garde'] .settings-banner,
+:root[data-theme-id='olivos-avant-garde'] .settings-proxy-notice,
 :root[data-theme-id='olivos-avant-garde'] .floating-top-btn,
 :root[data-theme-id='olivos-avant-garde'] .performance-categories,
 :root[data-theme-id='olivos-avant-garde'] .performance-nav-drawer,
@@ -906,6 +907,16 @@ color: rgba(255, 255, 255, 0.72);
   box-shadow: var(--shadow-small);
 }
 
+:root[data-theme-id='olivos-avant-garde'] .settings-proxy-notice {
+  border-color: #93d6f5;
+  background-color: #eaf9ff;
+  color: #00587d;
+}
+
+:root[data-theme-id='olivos-avant-garde'] .settings-proxy-notice .hint {
+  color: #24617a;
+}
+
 :root[data-theme-id='olivos-avant-garde'] :is(
   .settings-banner-warning,
   .settings-wizard,
@@ -945,7 +956,7 @@ color: rgba(255, 255, 255, 0.72);
   color: #8a5a00;
 }
 
-:root[data-theme-id='olivos-avant-garde'] .settings-status-env {
+:root[data-theme-id='olivos-avant-garde'] :is(.settings-status-env, .settings-status-proxy) {
   border-color: transparent;
   background-color: var(--accent);
   color: #ffffff;

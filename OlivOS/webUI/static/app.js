@@ -629,7 +629,7 @@ const state = {
   sidebarOpen: false,
   pluginPagesOpen: false,
   connectionStatus: '',
-  actions: { reload: null, update: null, restart: null },
+  actions: { reload: null, update: null, restart: null, exit: null },
   instance: null,
   updateSettings: null,
   updateAvailable: false,
@@ -14753,24 +14753,46 @@ function actionButtons(kind) {
   if (kind === 'restart') return ['dashboard-restart'];
   return ['reload-plugins', 'dashboard-reload-plugins', 'reload-plugin-files', 'plugin-files-reload', 'market-reload-plugins'];
 }
-// 所有页面的重载插件按钮共用同一状态：重载中转灰并显示「正在重载」。
+const busyInstancePhases = ['pending', 'preparing', 'cancelling', 'saving', 'stopping'];
+function isInstanceShuttingDown() {
+  const op = state.instance?.operation;
+  const lifecycleShuttingDown = Boolean(
+    op &&
+    ['restart', 'stop', 'exit'].includes(op.operation) &&
+    busyInstancePhases.includes(op.phase),
+  );
+  return Boolean(
+    state.actions.restart ||
+    state.actions.exit ||
+    state.settings?.restarting ||
+    lifecycleShuttingDown,
+  );
+}
+// 所有页面的重载插件按钮共用同一状态：重载中转灰并显示「正在重载」，重启或停止中仅锁定点击。
 function syncReloadButtons() {
-  const busy = Boolean(state.actions.reload);
+  const reloading = Boolean(state.actions.reload);
+  const locked = reloading || isInstanceShuttingDown();
   for (const node of document.querySelectorAll('[data-reload-button]')) {
-    node.disabled = busy;
-    node.textContent = t(busy ? 'reloading_plugins' : (node.dataset.reloadLabel || 'reload_plugins'));
-    node.setAttribute('aria-busy', String(busy));
+    node.disabled = locked;
+    node.textContent = t(reloading ? 'reloading_plugins' : (node.dataset.reloadLabel || 'reload_plugins'));
+    node.setAttribute('aria-busy', String(reloading));
   }
 }
-const busyInstancePhases = ['pending', 'preparing', 'cancelling', 'saving', 'stopping'];
+function syncExitButton() {
+  const exitBtn = $('exit');
+  if (!exitBtn) return;
+  exitBtn.disabled = isInstanceShuttingDown();
+}
 function syncRestartButton() {
   const button = $('dashboard-restart');
   const phase = state.instance?.operation?.phase;
-  button.disabled = !state.instance?.restart_supported || !state.instance?.ready || !!state.actions.restart ||
+  button.disabled = !state.instance?.restart_supported || !state.instance?.ready || isInstanceShuttingDown() ||
     !!state.actions.update?.offer || busyInstancePhases.includes(phase);
   button.title = !state.instance?.restart_supported ? t('start_the_source_instance_with_booter_to_enable')
     : !state.instance?.ready ? t('olivos_is_initializing_try_again_shortly') : '';
   syncSettingsRestartBanner();
+  syncExitButton();
+  syncReloadButtons();
 }
 function clearAction(kind) {
   if (kind === 'restart' && state.actions[kind]) state.actions[kind].cancelled = true;
@@ -14782,8 +14804,7 @@ function clearAction(kind) {
     return;
   }
   if (kind === 'reload') syncReloadButtons();
-  else for (const id of actionButtons(kind)) $(id).disabled = false;
-  if (kind === 'restart') syncRestartButton();
+  else syncRestartButton();
 }
 function showActionResult(kind, message, { page = state.page, rejected = false } = {}) {
   // 结果用非阻塞提示条呈现，避免重载这类高频操作反复弹出模态窗口。
@@ -14817,12 +14838,12 @@ function finishAction(kind, result) {
   showActionResult(kind, message, { page: pending.page, rejected });
 }
 async function runAction(kind, path, progress) {
-  if (state.actions[kind]) return;
+  if (state.actions[kind] || ((kind === 'reload' || kind === 'restart') && isInstanceShuttingDown())) return;
   const pending = { startedAt: null, result: null, timer: null, page: state.page,
     instanceId: state.instance?.instance_id, cancelled: false, authExpired: false, authGeneration: state.authGeneration };
   state.actions[kind] = pending;
   if (kind === 'reload') syncReloadButtons();
-  else for (const id of actionButtons(kind)) $(id).disabled = true;
+  else syncRestartButton();
   notify(progress);
   // 重启保存预算由实例配置决定，不能被固定的前端超时截断。
   if (kind !== 'restart') {
@@ -16292,16 +16313,31 @@ bind('update-install', () => {
   return requestUpdate('/api/update/install', 'POST', { candidate_id: offer.candidate_id }, 'requesting_update_installation', offer);
 });
 bind('dashboard-restart', async () => {
+  if (isInstanceShuttingDown()) return;
   if (confirm(t('restart_olivos_all_accounts_and_plugins_will'))) {
+    if (isInstanceShuttingDown()) return;
     await runAction('restart', '/api/restart', t('restarting_olivos'));
   }
 });
 bind('exit', async () => {
-  if (confirm(t('stop_olivos_this_will_stop_all_accounts_and'))) {
+  if (isInstanceShuttingDown()) return;
+  if (!confirm(t('stop_olivos_this_will_stop_all_accounts_and'))) return;
+  if (isInstanceShuttingDown()) return;
+  const pending = { authGeneration: state.authGeneration };
+  state.actions.exit = pending;
+  syncRestartButton();
+  try {
     await api('/api/exit', { method: 'POST' });
-    const pending = state.actions.update;
-    if (pending?.offer) finishInstall(pending, 'the_update_was_cancelled_check_the_logs_for');
+    if (state.actions.exit !== pending || pending.authGeneration !== state.authGeneration) return;
+    const updatePending = state.actions.update;
+    if (updatePending?.offer) finishInstall(updatePending, 'the_update_was_cancelled_check_the_logs_for');
     notify(t('stopping_olivos'));
+  } catch (error) {
+    if (state.actions.exit === pending) {
+      state.actions.exit = null;
+      syncRestartButton();
+    }
+    throw error;
   }
 });
 window.addEventListener('beforeunload', (ev) => {
@@ -16700,6 +16736,37 @@ const settingsFieldMetaIds = {
   'logger.mode': 'settings-meta-logger-mode',
 };
 
+const settingsKeyLabelKeys = {
+  'webui.host': 'settings_key_webui_host',
+  'webui.port': 'settings_key_webui_port',
+  'webui.buffer_limit': 'settings_buffer_limit_label',
+  'webui.plugin_page_cache': 'settings_page_cache_label',
+  'onebot_post.host': 'settings_key_onebot_host',
+  'onebot_post.port': 'settings_key_onebot_port',
+  'qqguild_webhook.host': 'settings_key_webhook_host',
+  'qqguild_webhook.port': 'settings_key_webhook_port',
+  'qqguild_webhook.xpath': 'settings_key_webhook_xpath',
+  'qqguild_webhook.certdir': 'settings_key_webhook_certdir',
+  'qqguild_webhook.cert': 'settings_key_webhook_cert',
+  'qqguild_webhook.key': 'settings_key_webhook_key',
+  'system.language': 'settings_system_lang_title',
+  'system.name': 'settings_key_system_name',
+  'system.save_timeout': 'settings_save_timeout_label',
+  'update_check.enable': 'settings_update_check_label',
+  'plugin.enable_auto_restart': 'settings_plugin_auto_restart_label',
+  'plugin.restart_at': 'settings_restart_at_label',
+  'plugin.restart_interval_minutes': 'settings_restart_interval_label',
+  'plugin.restart_gate': 'settings_restart_gate_label',
+  'plugin.debug': 'settings_key_plugin_debug',
+  'logger.fliter': 'settings_key_logger_filter',
+  'logger.mode': 'settings_key_logger_mode',
+};
+
+function settingsFriendlyKeyLabel(key) {
+  const labelKey = settingsKeyLabelKeys[key];
+  return labelKey ? `${t(labelKey)} (${key})` : key;
+}
+
 const settingsInputIds = {
   'webui.port': 'settings-webui-port',
   'webui.buffer_limit': 'settings-webui-buffer-limit',
@@ -16773,6 +16840,7 @@ function resetSettingsState() {
     resolve(false);
   }
   syncSettingsDirtyBar();
+  if ($('dashboard-restart')) syncRestartButton();
 }
 
 function settingsEqual(a, b) {
@@ -16823,29 +16891,69 @@ function settingsIsValidHost(raw) {
   return true;
 }
 
+function settingsNormalizeIpHost(raw) {
+  let text = String(raw || '').trim().toLowerCase();
+  if (text.startsWith('[') && text.endsWith(']')) text = text.slice(1, -1);
+  if (text.startsWith('::ffff:')) {
+    const mapped = text.slice(7);
+    if (settingsIsValidIpv4(mapped)) return mapped;
+  }
+  return text;
+}
+
 function settingsIsLoopbackHost(host) {
   if (typeof host !== 'string') return false;
-  let text = host.trim().toLowerCase();
-  if (text.startsWith('[') && text.endsWith(']')) text = text.slice(1, -1);
-  if (text === 'localhost' || text === '::1') return true;
+  const text = settingsNormalizeIpHost(host);
+  if (text.replace(/\.+$/, '') === 'localhost' || text === '::1') return true;
   if (settingsIsValidIpv4(text)) return text.startsWith('127.');
   return false;
 }
 
 function settingsHostCovers(bindHost, viewerHost) {
-  let bind = String(bindHost || '').trim().toLowerCase();
-  let viewer = String(viewerHost || '').trim().toLowerCase();
-  if (bind.startsWith('[') && bind.endsWith(']')) bind = bind.slice(1, -1);
-  if (viewer.startsWith('[') && viewer.endsWith(']')) viewer = viewer.slice(1, -1);
+  const bind = settingsNormalizeIpHost(bindHost);
+  const viewer = settingsNormalizeIpHost(viewerHost);
   if (!bind || !viewer) return false;
   if (bind === viewer) return true;
-  if (viewer === 'localhost') return ['0.0.0.0', '127.0.0.1', '::1', '::'].includes(bind);
+  if (viewer.replace(/\.+$/, '') === 'localhost') return ['0.0.0.0', '127.0.0.1', '::1', '::'].includes(bind);
   const viewerIsV4 = settingsIsValidIpv4(viewer);
   const viewerIsV6 = settingsIsValidIpv6(viewer);
   if (!viewerIsV4 && !viewerIsV6) return bind === '0.0.0.0' || bind === '::';
   if (bind === '0.0.0.0') return viewerIsV4;
   if (bind === '::') return viewerIsV6;
   return bind === viewer;
+}
+
+function settingsDetectViewerContext(data = state.settings?.data) {
+  const viewer = data?.viewer || {};
+  const effectiveHost = String(data?.items?.['webui.host']?.effective ?? '127.0.0.1').trim() || '127.0.0.1';
+  const rawEffectivePort = data?.items?.['webui.port']?.effective;
+  const hasEffectivePort = rawEffectivePort !== null && rawEffectivePort !== undefined &&
+    String(rawEffectivePort).trim() !== '';
+  const effectivePort = hasEffectivePort ? Number(rawEffectivePort) : Number.NaN;
+  const validEffectivePort = Number.isInteger(effectivePort) && effectivePort > 0 && effectivePort <= 65535;
+  const urlPort = Number(location.port || (location.protocol === 'https:' ? 443 : 80));
+  const browserHttps = location.protocol === 'https:';
+  const browserHost = String(location.hostname || '').trim();
+  const browserNonLoopback = Boolean(browserHost) && !settingsIsLoopbackHost(browserHost);
+  const effectiveHostLoopback = settingsIsLoopbackHost(effectiveHost);
+  const peerLoopback = Boolean(viewer.peer_loopback ?? viewer.loopback);
+  const peerHost = String(viewer.peer_host || '').trim();
+  const portMismatch = validEffectivePort && Number.isInteger(urlPort) && urlPort > 0 && urlPort !== effectivePort;
+  const proxied = Boolean(
+    viewer.proxied ||
+    browserHttps ||
+    (browserNonLoopback && (effectiveHostLoopback || peerLoopback)) ||
+    portMismatch,
+  );
+  return {
+    proxied,
+    peerLoopback,
+    peerHost,
+    effectiveHost,
+    effectivePort: validEffectivePort ? effectivePort : null,
+    effectiveHostLoopback,
+    origin: location.origin || `${location.protocol}//${location.host}`,
+  };
 }
 
 function settingsWouldLoseCurrentAccess(viewerHost, oldHost, newHost, oldEnable = true, newEnable = true) {
@@ -16928,9 +17036,12 @@ async function settingsCopyText(text, successKey = 'settings_url_copied') {
 
 function settingsCurrentItemValue(key) {
   const s = state.settings;
-  if (s.resetKeys.has(key)) return clone(s.data?.items?.[key]?.default ?? null);
+  const item = s.data?.items?.[key];
+  if (s.resetKeys.has(key)) {
+    return clone(item && Object.hasOwn(item, 'base') ? item.base : (item?.default ?? null));
+  }
   if (Object.hasOwn(s.draft, key)) return s.draft[key];
-  return clone(s.data?.items?.[key]?.configured ?? s.data?.items?.[key]?.default ?? null);
+  return clone(item && Object.hasOwn(item, 'configured') ? item.configured : (item?.default ?? null));
 }
 
 function settingsFormChangesPayload() {
@@ -17026,7 +17137,7 @@ function syncSettingsRestartBanner() {
   banner.hidden = count === 0;
   if (count === 0) return;
   $('settings-restart-summary').textContent = t('settings_restart_summary', { 0: count });
-  $('settings-restart-keys').textContent = pendingKeys.join(' · ');
+  $('settings-restart-keys').textContent = pendingKeys.map(settingsFriendlyKeyLabel).join(' · ');
   const supported = Boolean(s.data?.restart?.supported);
   const ready = Boolean(state.instance?.ready ?? s.data?.restart?.ready);
   const phase = state.instance?.operation?.phase;
@@ -17034,7 +17145,7 @@ function syncSettingsRestartBanner() {
   const unsupportedEl = $('settings-restart-unsupported');
   btn.hidden = !supported;
   unsupportedEl.hidden = supported;
-  btn.disabled = !supported || !ready || s.restarting || Boolean(state.actions.restart) ||
+  btn.disabled = !supported || !ready || isInstanceShuttingDown() ||
     Boolean(state.actions.update?.offer) || busyInstancePhases.includes(phase);
 }
 
@@ -17056,7 +17167,7 @@ function renderSettingsFieldMeta(key) {
     }));
   }
   if (isReset) {
-    host.append(rawElement('span', t('settings_badge_will_reset'), {
+    host.append(rawElement('span', t(item.base_is_custom ? 'settings_badge_will_reset_basic' : 'settings_badge_will_reset'), {
       class: 'settings-status-badge',
     }));
   }
@@ -17107,6 +17218,22 @@ function renderSettingsUrlList(container, urls, { emptyKey = 'settings_wizard_no
 function renderSettingsWizardAndPreviews() {
   const s = state.settings;
   if (!s.data) return;
+  const viewerCtx = settingsDetectViewerContext(s.data);
+  const proxyBadge = $('settings-webui-proxy-badge');
+  if (proxyBadge) {
+    proxyBadge.hidden = !viewerCtx.proxied;
+    proxyBadge.textContent = viewerCtx.proxied ? t('settings_badge_proxied') : '';
+  }
+  const proxyBanner = $('settings-proxy-banner');
+  if (proxyBanner) {
+    proxyBanner.hidden = !viewerCtx.proxied;
+    if (viewerCtx.proxied) {
+      $('settings-proxy-title').textContent = t('settings_proxy_banner_title', { 0: viewerCtx.origin });
+      $('settings-proxy-desc').textContent = viewerCtx.effectiveHostLoopback
+        ? t('settings_proxy_banner_loopback_desc', { 0: viewerCtx.effectiveHost })
+        : t('settings_proxy_banner_non_loopback_desc', { 0: viewerCtx.effectiveHost });
+    }
+  }
   const host = String(settingsCurrentItemValue('webui.host') ?? '127.0.0.1').trim();
   const portVal = settingsCurrentItemValue('webui.port');
   const portNum = Number(portVal);
@@ -17121,9 +17248,8 @@ function renderSettingsWizardAndPreviews() {
       const displayPort = Number.isInteger(portNum) && portNum >= 1 && portNum <= 65535
         ? portNum
         : (s.data.items?.['webui.port']?.effective ?? 20480);
-      const scheme = location.protocol === 'https:' ? 'https' : 'http';
       const addrs = s.data.network?.addresses || [];
-      const urls = addrs.map((addr) => `${scheme}://${settingsFormatUrlHost(addr)}:${displayPort}`);
+      const urls = addrs.map((addr) => `http://${settingsFormatUrlHost(addr)}:${displayPort}`);
       renderSettingsUrlList(lanContainer, urls);
     }
     $('settings-non-loopback-ack').checked = s.nonLoopbackAck;
@@ -17371,6 +17497,7 @@ function renderSettingsForm() {
   syncSettingsRestartBanner();
   renderSettingsIslands();
   syncSettingsDirtyBar();
+  if ($('dashboard-restart')) syncRestartButton();
 }
 
 function renderSettingsRaw() {
@@ -17471,6 +17598,7 @@ function renderSettingsRaw() {
     dangerousEl.append(item);
   }
   syncSettingsDirtyBar();
+  if ($('dashboard-restart')) syncRestartButton();
 }
 
 function renderSettingsLocalizedUi() {
@@ -17590,6 +17718,7 @@ function applySettingsModeUi(mode, { immediate = false } = {}) {
   rawPane.hidden = !isRaw;
   syncSegmentedIndicator($('settings-mode-switch'), { immediate });
   syncSettingsDirtyBar();
+  if ($('dashboard-restart')) syncRestartButton();
 }
 
 async function switchSettingsMode(nextMode, { force = false } = {}) {
@@ -17664,8 +17793,8 @@ function settingsValidateField(key, { announce = false } = {}) {
     }
   } else if (key === 'plugin.restart_gate') {
     const num = Number(val);
-    if (!Number.isInteger(num) || num < 1 || String(val).trim() === '') {
-      message = t('settings_err_positive_int');
+    if (!Number.isInteger(num) || num < 0 || String(val).trim() === '') {
+      message = t('settings_err_non_negative_int');
     }
   }
   if (inputId) settingsSetFieldError(inputId, message, { announce });
@@ -17812,7 +17941,11 @@ async function saveSettingsForm(ev) {
         confirmFlags.confirm_non_loopback = true;
       }
       const needsNonLoopback = !settingsIsLoopbackHost(newHost) && oldHost !== newHost && !confirmFlags.confirm_non_loopback;
-      const needsLockout = settingsWouldLoseCurrentAccess(location.hostname, oldHost, newHost, true, true);
+      const viewerCtx = settingsDetectViewerContext();
+      const accessHost = viewerCtx.proxied
+        ? (viewerCtx.peerHost || (viewerCtx.peerLoopback ? '127.0.0.1' : location.hostname))
+        : location.hostname;
+      const needsLockout = settingsWouldLoseCurrentAccess(accessHost, oldHost, newHost, true, true);
       if (needsNonLoopback || needsLockout) {
         const preRequires = [];
         if (needsNonLoopback) preRequires.push('confirm_non_loopback');
@@ -18092,48 +18225,63 @@ function startSettingsRedirectCountdown(targetUrl) {
 }
 
 async function triggerSettingsRestart() {
-  if (state.settings.restarting || state.actions.restart) return;
+  if (isInstanceShuttingDown()) return;
+  const authGen = state.authGeneration;
+  state.settings.restarting = true;
+  syncRestartButton();
   let fresh = null;
   try {
     fresh = await api('/api/settings');
+    if (authGen !== state.authGeneration || !state.settings.restarting) return;
     state.settings.data = fresh;
     state.settings.revision = fresh.revision;
   } catch (error) {
+    if (authGen === state.authGeneration) {
+      state.settings.restarting = false;
+      syncRestartButton();
+    }
     notifyError(error);
     return;
   }
   if (!fresh.restart?.supported) {
-    syncSettingsRestartBanner();
+    state.settings.restarting = false;
+    syncRestartButton();
     return;
   }
   const redirect = { ...(fresh.restart_redirect || { mode: 'same' }) };
-  const urlPort = Number(location.port || (location.protocol === 'https:' ? 443 : 80));
-  const effectivePort = Number(fresh.items?.['webui.port']?.effective ?? redirect.port);
-  if (redirect.mode === 'redirect' && (fresh.viewer?.proxied || (Number.isFinite(effectivePort) && urlPort !== effectivePort))) {
+  const viewerCtx = settingsDetectViewerContext(fresh);
+  if (redirect.mode === 'redirect' && viewerCtx.proxied) {
     redirect.mode = 'proxied';
   }
   if (redirect.mode === 'same') {
+    state.settings.restarting = false;
+    if (isInstanceShuttingDown()) {
+      syncRestartButton();
+      return;
+    }
     if (Array.isArray(redirect.lan_urls) && redirect.lan_urls.length) {
       showSettingsRestartModalState({
         desc: t('settings_restart_lan_desc'),
         lanUrls: redirect.lan_urls,
+        hint: t('settings_wizard_firewall'),
       });
     }
     await runAction('restart', '/api/restart', t('settings_restart_starting'));
     return;
   }
 
-  state.settings.restarting = true;
-  syncSettingsRestartBanner();
   const prevInstanceId = state.instance?.instance_id || null;
   let restartMeta = null;
   showSettingsRestartModalState({ desc: t('settings_restart_waiting') });
   try {
     restartMeta = await api('/api/restart', { method: 'POST' });
+    if (authGen !== state.authGeneration) return;
   } catch (error) {
-    state.settings.restarting = false;
-    syncSettingsRestartBanner();
-    closeDialogSmooth($('settings-restart-dialog'), { immediate: true });
+    if (authGen === state.authGeneration) {
+      state.settings.restarting = false;
+      syncRestartButton();
+      closeDialogSmooth($('settings-restart-dialog'), { immediate: true });
+    }
     throw error;
   }
 
@@ -18142,8 +18290,10 @@ async function triggerSettingsRestart() {
   let disconnected = false;
   while (performance.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, 600));
+    if (authGen !== state.authGeneration) return;
     try {
       const health = await readInstanceHealth();
+      if (authGen !== state.authGeneration) return;
       if (!health || (prevInstanceId && health.instance_id && health.instance_id !== prevInstanceId)) {
         disconnected = true;
         break;
@@ -18153,9 +18303,10 @@ async function triggerSettingsRestart() {
       break;
     }
   }
+  if (authGen !== state.authGeneration) return;
   if (!disconnected) {
     state.settings.restarting = false;
-    syncSettingsRestartBanner();
+    syncRestartButton();
     showSettingsRestartModalState({ desc: t('settings_restart_disconnect_timeout') });
     return;
   }

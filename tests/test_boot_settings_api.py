@@ -152,6 +152,7 @@ def test_layer1_rejects_malformed_json_and_skeleton(raw_text, expected_code):
      'missing_required_subkey'),
     ({'models': {'OlivOS_account_config': {'data': {}}}}, 'missing_required_subkey'),
     ({'models': {'OlivOS_account_config_safe': {'data': {}}}}, 'missing_required_subkey'),
+    ({'models': {'OlivOS_plugin': {'restart_gate': True}}}, 'type_mismatch'),
     ({'models': {'OlivOS_account_config_save': {'data': {}}}}, 'missing_required_subkey'),
 ])
 def test_layer2_rejects_type_mismatch_and_missing_required_subkeys(patch_doc, expected_code):
@@ -230,7 +231,7 @@ def test_layer4_accepts_valid_listen_hosts(host):
      'invalid_xpath'),
     ({'models': {'OlivOS_qqGuildv2_webhook': {'server': {'host': '0.0.0.0', 'port': 8080, 'xpath': '/a?b=1'}}}},
      'invalid_xpath'),
-    ({'models': {'OlivOS_plugin': {'restart_gate': 0}}}, 'invalid_range'),
+    ({'models': {'OlivOS_plugin': {'restart_gate': -1}}}, 'invalid_range'),
     ({'models': {'OlivOS_plugin': {'restart_at': ['24:00']}}}, 'invalid_restart_at'),
     ({'models': {'OlivOS_plugin': {'restart_at': ['3:00']}}}, 'invalid_restart_at'),
     ({'models': {'OlivOS_plugin': {'restart_interval_minutes': 3}}}, 'invalid_restart_interval'),
@@ -243,6 +244,23 @@ def test_layer4_rejects_semantic_violations(patch_doc, expected_code):
     result = bootSettingsAPI.validate_patch_document(patch_doc, basic_conf=_default_snapshot())
     assert result['ok'] is False
     assert any(err['code'] == expected_code for err in result['errors'])
+
+
+def test_layer4_allows_restart_gate_zero():
+    result = bootSettingsAPI.validate_patch_document(
+        {'models': {'OlivOS_plugin': {'restart_gate': 0}}},
+        basic_conf=_default_snapshot(),
+    )
+    assert result['ok'] is True
+    assert result['errors'] == []
+
+
+def test_layer4_rejects_bool_restart_gate_in_base():
+    basic = _default_snapshot()
+    basic['models']['OlivOS_plugin']['restart_gate'] = True
+    result = bootSettingsAPI.validate_patch_document({}, basic_conf=basic)
+    assert result['ok'] is False
+    assert any(err['code'] == 'invalid_range' for err in result['errors'])
 
 
 def test_layer4_warns_port_conflict_and_logger_mode_and_sensitive_token():
@@ -501,6 +519,49 @@ def test_compute_restart_redirect_covers_auto_shifted_ipv6_and_proxied():
     ) == {'mode': 'same', 'host': '127.0.0.1', 'port': 20480}
 
 
+def test_compute_restart_redirect_lan_urls_always_use_http():
+    redirect = bootSettingsAPI.compute_restart_redirect(
+        viewer_host='127.0.0.1',
+        viewer_port=20480,
+        viewer_scheme='https',
+        old_host='127.0.0.1',
+        new_host='0.0.0.0',
+        effective_port=20480,
+        configured_port=20480,
+        runtime_configured_port=20480,
+        network_addresses=['192.168.1.10', '2001:db8::10'],
+    )
+    assert redirect['lan_urls'] == [
+        'http://192.168.1.10:20480',
+        'http://[2001:db8::10]:20480',
+    ]
+
+
+def test_read_settings_state_exposes_base_and_base_is_custom(tmp_path):
+    missing_state = bootSettingsAPI.read_settings_state(
+        basic_conf_path=tmp_path / 'nonexistent_basic.json',
+        patch_conf_path=tmp_path / 'missing_patch.json',
+        root_path=tmp_path,
+    )
+    assert missing_state['items']['webui.port']['base'] == 20480
+    assert missing_state['items']['webui.port']['base_is_custom'] is False
+
+    basic_path = tmp_path / 'basic.json'
+    basic = _default_snapshot()
+    basic['models']['OlivOS_webUI']['server']['port'] = 23456
+    basic_path.write_text(json.dumps(basic), encoding='utf-8')
+
+    state = bootSettingsAPI.read_settings_state(
+        basic_conf_path=basic_path,
+        patch_conf_path=tmp_path / 'missing_patch.json',
+        root_path=tmp_path,
+    )
+    assert state['items']['webui.port']['base'] == 23456
+    assert state['items']['webui.port']['base_is_custom'] is True
+    assert state['items']['webui.host']['base'] == '127.0.0.1'
+    assert state['items']['webui.host']['base_is_custom'] is False
+
+
 def test_form_reset_optional_subkeys_do_not_leave_partial_subobject(tmp_path):
     patch_path = tmp_path / 'config.json'
     rev1 = bootSettingsAPI.save_form_changes(
@@ -596,3 +657,26 @@ def test_post_write_rollback_failure_reports_manual_restore(tmp_path, monkeypatc
     assert '.webui-backup' in message
     assert 'disk full during rollback' in message
     assert '已回滚' not in message and 'was rolled back' not in message
+
+
+@pytest.mark.parametrize('host,expected', [
+    ('::ffff:127.0.0.1', True),
+    ('[::ffff:127.0.0.1]', True),
+    ('::ffff:7f00:1', True),
+    ('localhost.', True),
+    ('::ffff:192.168.1.10', False),
+])
+def test_is_loopback_host_handles_ipv4_mapped_ipv6_and_fqdn_localhost(host, expected):
+    assert bootSettingsAPI.is_loopback_host(host) is expected
+
+
+@pytest.mark.parametrize('viewer,old_host,new_host,expected_lose', [
+    ('::ffff:127.0.0.1', '::', '127.0.0.1', False),
+    ('::ffff:127.0.0.1', '::', '0.0.0.0', False),
+    ('::ffff:127.0.0.1', '127.0.0.1', '192.168.1.50', True),
+    ('localhost.', '0.0.0.0', '127.0.0.1', False),
+])
+def test_would_lose_current_access_unwraps_ipv4_mapped_ipv6_and_fqdn_localhost(
+    viewer, old_host, new_host, expected_lose,
+):
+    assert bootSettingsAPI.would_lose_current_access(viewer, old_host, new_host) is expected_lose

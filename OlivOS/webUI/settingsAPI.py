@@ -24,13 +24,56 @@ from OlivOS.core.L10N import L10NAPI
 
 from . import tkBridgeAPI
 
-PROXY_HEADERS = ('Forwarded', 'X-Forwarded-For', 'X-Real-IP', 'X-Forwarded-Host')
+PROXY_HEADERS = (
+    'Forwarded',
+    'X-Forwarded-For',
+    'X-Real-IP',
+    'X-Forwarded-Host',
+    'X-Forwarded-Proto',
+    'X-Forwarded-Port',
+    'CF-Connecting-IP',
+    'True-Client-IP',
+    'Via',
+)
 
 
-def _viewer_info():
-    proxied = any(name in request.headers for name in PROXY_HEADERS)
-    loopback = (not proxied) and tkBridgeAPI._loopback((request.remote_addr or '', 0))
-    return {'loopback': loopback, 'proxied': proxied}
+def _viewer_info(host):
+    peer_host = (request.remote_addr or '').strip()
+    peer_loopback = tkBridgeAPI._loopback((peer_host, 0))
+    viewer_host, viewer_port, viewer_scheme = _viewer_endpoint()
+    effective_host = str((host.config or {}).get('host') or '127.0.0.1').strip()
+    raw_effective_port = (host.config or {}).get('port')
+    effective_port = (
+        raw_effective_port
+        if type(raw_effective_port) is int and 1 <= raw_effective_port <= 65535
+        else None
+    )
+    has_proxy_header = any(bool(request.headers.get(name, '').strip()) for name in PROXY_HEADERS)
+    https_request = bool(request.is_secure or viewer_scheme == 'https')
+    viewer_is_non_loopback = bool(viewer_host) and not bootSettingsAPI.is_loopback_host(viewer_host)
+    non_loopback_host_on_loopback_bind = (
+        viewer_is_non_loopback and bootSettingsAPI.is_loopback_host(effective_host)
+    )
+    implicit_std_port_mismatch = (
+        viewer_port is None and viewer_is_non_loopback and effective_port not in (None, 80, 443)
+    )
+    explicit_port_mismatch = (
+        viewer_port is not None and effective_port is not None and int(viewer_port) != int(effective_port)
+    )
+    proxied = bool(
+        has_proxy_header
+        or https_request
+        or non_loopback_host_on_loopback_bind
+        or implicit_std_port_mismatch
+        or explicit_port_mismatch
+    )
+    loopback = (not proxied) and peer_loopback
+    return {
+        'loopback': loopback,
+        'proxied': proxied,
+        'peer_loopback': peer_loopback,
+        'peer_host': peer_host,
+    }
 
 
 def _viewer_endpoint():
@@ -117,7 +160,11 @@ def _make_confirm_gate(
     confirm_dangerous,
     confirm_remote_lockout,
     confirm_non_loopback=None,
+    proxied=False,
+    peer_host='',
 ):
+    access_host = peer_host if (proxied and peer_host) else viewer_host
+
     def gate(current_merged, new_merged, validation):
         dangerous = validation['dangerous_changes']
         warnings = validation['warnings']
@@ -149,7 +196,7 @@ def _make_confirm_gate(
 
         if (
             bootSettingsAPI.would_lose_current_access(
-                viewer_host, old_host, new_host, old_enable=old_enable, new_enable=new_enable,
+                access_host, old_host, new_host, old_enable=old_enable, new_enable=new_enable,
             )
             and not confirm_remote_lockout
         ):
@@ -214,7 +261,7 @@ def register_routes(host):
             runtime_boot_config=host.boot_config,
             runtime_webui_configured_port=getattr(host, 'configured_port', None),
         )
-        viewer = _viewer_info()
+        viewer = _viewer_info(host)
         restart_redirect = _build_restart_redirect(
             host,
             viewer,
@@ -257,7 +304,7 @@ def register_routes(host):
         confirm_remote_lockout = _parse_confirm_flag(body, 'confirm_remote_lockout')
 
         basic_path, patch_path = _paths(host)
-        viewer = _viewer_info()
+        viewer = _viewer_info(host)
         viewer_host, _viewer_port, _viewer_scheme = _viewer_endpoint()
         gate = _make_confirm_gate(
             viewer_host=viewer_host,
@@ -265,6 +312,8 @@ def register_routes(host):
             confirm_dangerous=confirm_dangerous,
             confirm_remote_lockout=confirm_remote_lockout,
             confirm_non_loopback=confirm_non_loopback,
+            proxied=viewer['proxied'],
+            peer_host=viewer['peer_host'],
         )
         with host.lock:
             auth_error = _check_auth_revision(host)
@@ -352,13 +401,15 @@ def register_routes(host):
         confirm_remote_lockout = _parse_confirm_flag(body, 'confirm_remote_lockout')
 
         basic_path, patch_path = _paths(host)
-        viewer = _viewer_info()
+        viewer = _viewer_info(host)
         viewer_host, _viewer_port, _viewer_scheme = _viewer_endpoint()
         gate = _make_confirm_gate(
             viewer_host=viewer_host,
             confirm_warnings=confirm_warnings,
             confirm_dangerous=confirm_dangerous,
             confirm_remote_lockout=confirm_remote_lockout,
+            proxied=viewer['proxied'],
+            peer_host=viewer['peer_host'],
         )
         with host.lock:
             auth_error = _check_auth_revision(host)

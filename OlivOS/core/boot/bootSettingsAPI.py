@@ -312,7 +312,7 @@ SETTINGS_SCHEMA = (
         'path': ('models', 'OlivOS_plugin', 'restart_gate'),
         'type': 'int',
         'default': 10000,
-        'min': 1,
+        'min': 0,
         'group': 'plugin',
         'advanced': True,
         'nullable': False,
@@ -918,18 +918,26 @@ def _validate_host_string(value):
     return True
 
 
+def _unwrap_mapped_ip(text):
+    try:
+        ip = ipaddress.ip_address(text)
+    except ValueError:
+        return None
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        return ip.ipv4_mapped
+    return ip
+
+
 def is_loopback_host(host):
     if not isinstance(host, str):
         return False
     text = host.strip().lower()
     if text.startswith('[') and text.endswith(']'):
         text = text[1:-1]
-    if text == 'localhost':
+    if text.rstrip('.') == 'localhost':
         return True
-    try:
-        return ipaddress.ip_address(text).is_loopback
-    except ValueError:
-        return False
+    ip = _unwrap_mapped_ip(text)
+    return bool(ip is not None and ip.is_loopback)
 
 
 def _host_covers(bind_host, viewer_host):
@@ -944,13 +952,12 @@ def _host_covers(bind_host, viewer_host):
         return False
     if bind == viewer:
         return True
-    if viewer == 'localhost':
+    if viewer.rstrip('.') == 'localhost':
         if bind in ('0.0.0.0', '127.0.0.1', '::1', '::'):
             return True
         return False
-    try:
-        viewer_ip = ipaddress.ip_address(viewer)
-    except ValueError:
+    viewer_ip = _unwrap_mapped_ip(viewer)
+    if viewer_ip is None:
         return bind in ('0.0.0.0', '::')
     if bind == '0.0.0.0':
         # 严格按 §8.2 语义：0.0.0.0 只保证覆盖 IPv4，不覆盖 IPv6 字面量。
@@ -958,9 +965,8 @@ def _host_covers(bind_host, viewer_host):
     if bind == '::':
         # Windows 等平台默认 IPV6_V6ONLY，:: 不保证覆盖 IPv4 客户端。
         return viewer_ip.version == 6
-    try:
-        bind_ip = ipaddress.ip_address(bind)
-    except ValueError:
+    bind_ip = _unwrap_mapped_ip(bind)
+    if bind_ip is None:
         return False
     return bind_ip == viewer_ip
 
@@ -1901,11 +1907,11 @@ def _validate_layer4_semantics(merged, errors, warnings, root_path=None):
             ))
         if 'restart_gate' in plugin:
             gate = plugin['restart_gate']
-            if type(gate) is not int or gate <= 0:
+            if type(gate) is not int or gate < 0:
                 errors.append(_make_issue(
                     'models.OlivOS_plugin.restart_gate',
                     'invalid_range',
-                    L10NAPI.t('Field [models.OlivOS_plugin.restart_gate] must be a positive integer'),
+                    L10NAPI.t('Field [models.OlivOS_plugin.restart_gate] must be a non-negative integer'),
                 ))
         if 'restart_at' in plugin:
             restart_at = plugin['restart_at']
@@ -2154,6 +2160,7 @@ def _build_items_map(
     runtime_webui=None,
     runtime_boot_config=None,
     runtime_webui_configured_port=None,
+    basic_exists=False,
 ):
     items = {}
     for entry in SETTINGS_SCHEMA:
@@ -2165,6 +2172,13 @@ def _build_items_map(
         )
         if not has_configured:
             configured_val = copy.deepcopy(entry['default'])
+        has_basic, basic_val = _get_nested(basic_conf, path)
+        base_val = copy.deepcopy(basic_val) if has_basic else copy.deepcopy(entry['default'])
+        base_is_custom = bool(
+            basic_exists
+            and has_basic
+            and (type(base_val) is not type(entry['default']) or base_val != entry['default'])
+        )
         overridden_by = resolve_env_override(key)
         if runtime_webui is not None and key.startswith('webui.'):
             field = path[-1]
@@ -2194,6 +2208,8 @@ def _build_items_map(
             'configured': copy.deepcopy(configured_val),
             'effective': effective_val,
             'default': copy.deepcopy(entry['default']),
+            'base': base_val,
+            'base_is_custom': base_is_custom,
             'overridden_by': overridden_by,
             'pending_restart': pending_restart,
         }
@@ -2234,6 +2250,7 @@ def read_settings_state(
         runtime_webui=runtime_webui,
         runtime_boot_config=runtime_boot_config,
         runtime_webui_configured_port=runtime_webui_configured_port,
+        basic_exists=basic_exists,
     )
     return {
         'revision': patch_state['revision'],
@@ -2663,7 +2680,7 @@ def compute_restart_redirect(
         }
         if is_loopback_host(old_host) and not is_loopback_host(new_host):
             addrs = network_addresses if network_addresses is not None else detect_network_addresses()['addresses']
-            payload['lan_urls'] = [f'{viewer_scheme}://{_format_url_host(addr)}:{effective_port}' for addr in addrs]
+            payload['lan_urls'] = [f'http://{_format_url_host(addr)}:{effective_port}' for addr in addrs]
         return payload
     if configured_port == 0:
         return {

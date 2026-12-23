@@ -441,12 +441,15 @@ def test_theme_settings_adaptation_contract_across_all_themes():
         '.settings-status-badge',
         '.settings-chip',
         '.settings-banner',
+        '.settings-proxy-notice',
+        '.settings-status-proxy',
         '.settings-dirty-bar',
         '.settings-confirm-box',
         '.settings-restart-card',
     )
     prompt_tokens = (
         '.settings-banner',
+        '.settings-proxy-notice',
         '.settings-wizard',
         '.settings-confirm-box',
         '.settings-dirty-bar',
@@ -470,6 +473,7 @@ def test_theme_settings_adaptation_contract_across_all_themes():
     style_text = (STATIC / 'style.css').read_text(encoding='utf-8')
     assert_no_left_bar('style.css', _style_rules(style_text))
     assert '.settings-dirty-bar::before' not in style_text
+    assert '.settings-proxy-notice::before' not in style_text
 
     for theme_id in EXPECTED_IDS:
         text = (THEMES / theme_id / 'theme.css').read_text(encoding='utf-8')
@@ -479,6 +483,7 @@ def test_theme_settings_adaptation_contract_across_all_themes():
         assert_no_left_bar(theme_id, rules)
         assert '.settings-dirty-bar::before' not in text, theme_id
         assert '.settings-banner::before' not in text, theme_id
+        assert '.settings-proxy-notice::before' not in text, theme_id
         assert '.settings-wizard::before' not in text, theme_id
         assert any(
             'settings-card-title' in selector

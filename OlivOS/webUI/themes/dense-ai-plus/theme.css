@@ -818,7 +818,7 @@ display: none;
   color: var(--selected-text);
 }
 
-:root[data-theme-id='dense-ai-plus'] :is(.settings-banner, .settings-wizard, .settings-confirm-box) {
+:root[data-theme-id='dense-ai-plus'] :is(.settings-banner, .settings-proxy-notice, .settings-wizard, .settings-confirm-box) {
   border-color: var(--ai-edge);
   border-radius: 18px;
   background-color: var(--panel);
@@ -827,6 +827,13 @@ display: none;
   -webkit-backdrop-filter: blur(20px);
   backdrop-filter: blur(20px);
   box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='dense-ai-plus'] .settings-proxy-notice {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
+  background-color: color-mix(in srgb, var(--accent) 10%, var(--panel));
+  background-image: var(--ai-tint);
+  color: var(--text);
 }
 
 :root[data-theme-id='dense-ai-plus'] :is(.settings-banner-warning, .settings-wizard, .settings-confirm-box-warning, .settings-diag-warning) {
@@ -854,7 +861,7 @@ display: none;
   color: color-mix(in srgb, var(--toast-warning) 90%, var(--text));
 }
 
-:root[data-theme-id='dense-ai-plus'] .settings-status-env {
+:root[data-theme-id='dense-ai-plus'] :is(.settings-status-env, .settings-status-proxy) {
   border-color: var(--nav-active-border);
   background: var(--ai-gradient);
   color: #ffffff;

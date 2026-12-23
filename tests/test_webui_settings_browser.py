@@ -1004,6 +1004,21 @@ def test_settings_page_renders_without_overflow_across_themes(browser, theme_id)
               return style.display !== 'none' && style.visibility !== 'hidden'
                 && rect.width > 0 && rect.height > 0;
             };
+            const proxyNotice = document.querySelector('.settings-proxy-notice');
+            let proxyNoticeNoLeftBar = true;
+            if (proxyNotice) {
+              const style = getComputedStyle(proxyNotice);
+              const rect = proxyNotice.getBoundingClientRect();
+              if (style.display !== 'none' && style.visibility !== 'hidden' && rect.height > 0) {
+                const lw = parseFloat(style.borderLeftWidth) || 0;
+                const tw = parseFloat(style.borderTopWidth) || 0;
+                const rw = parseFloat(style.borderRightWidth) || 0;
+                const bw = parseFloat(style.borderBottomWidth) || 0;
+                proxyNoticeNoLeftBar = lw === tw && lw === rw && lw === bw
+                  && style.borderLeftColor === style.borderTopColor
+                  && style.borderLeftStyle === style.borderTopStyle;
+              }
+            }
             const cards = [...document.querySelectorAll('#settings .settings-card')];
             const controls = [
               document.getElementById('settings-mode-switch'),
@@ -1017,10 +1032,12 @@ def test_settings_page_renders_without_overflow_across_themes(browser, theme_id)
               cardCount: cards.length,
               allCardsOk: cards.length >= 4 && cards.every(rectOk),
               allControlsOk: controls.every(rectOk),
+              proxyNoticeNoLeftBar,
             };
         ''')
         assert metrics['allCardsOk'], (theme_id, viewport_label, metrics)
         assert metrics['allControlsOk'], (theme_id, viewport_label, metrics)
+        assert metrics['proxyNoticeNoLeftBar'], (theme_id, viewport_label, metrics)
         assert metrics['scrollWidth'] <= metrics['clientWidth'] + 1, (theme_id, viewport_label, metrics)
 
     try:
@@ -1119,3 +1136,650 @@ def test_mode_tab_keyboard_cancel_keeps_focus_on_active_tab(browser):
         assert browser.driver.execute_script('return document.activeElement?.id') == 'settings-tab-form'
     finally:
         browser.driver.execute_script('window.confirm = window.__origConfirm; delete window.__origConfirm;')
+
+
+LOCK_MATRIX_RELOAD_IDS = (
+    'dashboard-reload-plugins',
+    'reload-plugins',
+    'reload-plugin-files',
+    'plugin-files-reload',
+    'market-reload-plugins',
+)
+
+LOCK_MATRIX_RELOAD_NORMAL_LABELS = {
+    'dashboard-reload-plugins': '重载插件',
+    'reload-plugins': '重载插件',
+    'reload-plugin-files': '立即重载插件',
+    'plugin-files-reload': '重载插件',
+    'market-reload-plugins': '立即重载插件',
+}
+
+LOCK_MATRIX_ALL_IDS = LOCK_MATRIX_RELOAD_IDS + (
+    'dashboard-restart',
+    'settings-restart-btn',
+    'exit',
+)
+
+
+def _install_lock_matrix_env(browser):
+    """暴露 5 个重载按钮、2 个重启按钮与停止按钮，并拦截动作接口以便断言锁定矩阵。"""
+    open_settings(browser)
+    browser.driver.execute_script('''
+        const prev = {
+          api: window.api,
+          confirm: window.confirm,
+          instance: state.instance,
+          inventory: state.opk?.inventory,
+          restart: state.settings.data.restart,
+          portPending: state.settings.data.items['webui.port'].pending_restart,
+        };
+        const makeDeferred = () => {
+          let resolve;
+          let reject;
+          const promise = new Promise((res, rej) => {
+            resolve = res;
+            reject = rej;
+          });
+          return { promise, resolve, reject };
+        };
+        const ctrl = {
+          prev,
+          confirmResult: true,
+          settingsRedirect: { mode: 'same', host: '127.0.0.1', port: 0 },
+          pending: { reload: [], restart: [], exit: [] },
+          exitRejectError: null,
+          exitSettled: 0,
+        };
+        window.__lockMatrix = ctrl;
+        window.confirm = () => ctrl.confirmResult;
+        window.api = async (path, options) => {
+          if (path === '/api/status' || path === '/api/status?windows=1') {
+            const payload = await prev.api(path, options);
+            return {
+              ...payload,
+              instance: {
+                ...(payload.instance || {}),
+                instance_id: 'live',
+                restart_supported: true,
+                ready: true,
+              },
+            };
+          }
+          if (path === '/api/settings' && (!options || !options.method || options.method === 'GET')) {
+            const payload = JSON.parse(JSON.stringify(state.settings.data));
+            payload.restart = { supported: true, ready: true };
+            payload.items['webui.port'].pending_restart = true;
+            payload.restart_redirect = { ...ctrl.settingsRedirect };
+            return payload;
+          }
+          if (path === '/api/plugins/reload' && options?.method === 'POST') {
+            const deferred = makeDeferred();
+            ctrl.pending.reload.push(deferred);
+            return deferred.promise;
+          }
+          if (path === '/api/restart' && options?.method === 'POST') {
+            const deferred = makeDeferred();
+            ctrl.pending.restart.push(deferred);
+            return deferred.promise;
+          }
+          if (path === '/api/exit' && options?.method === 'POST') {
+            if (ctrl.exitRejectError !== null) {
+              const message = ctrl.exitRejectError;
+              ctrl.exitRejectError = null;
+              ctrl.exitSettled += 1;
+              throw new Error(message);
+            }
+            const deferred = makeDeferred();
+            ctrl.pending.exit.push(deferred);
+            return deferred.promise;
+          }
+          return prev.api(path, options);
+        };
+        if (state.opk) {
+          state.opk.inventory = { ...(state.opk.inventory || {}), reload_required: true };
+          renderMarketAlertBanner();
+        }
+        state.instance = { instance_id: 'live', restart_supported: true, ready: true };
+        state.settings.data.restart = { supported: true, ready: true };
+        state.settings.data.items['webui.port'].pending_restart = true;
+        syncRestartButton();
+    ''')
+
+
+def _restore_lock_matrix_env(browser):
+    browser.driver.execute_script('''
+        const ctrl = window.__lockMatrix;
+        if (!ctrl) return;
+        state.settings.restarting = false;
+        clearAction('reload');
+        clearAction('restart');
+        clearAction('exit');
+        closeDialogSmooth(document.getElementById('settings-restart-dialog'), { immediate: true });
+        window.api = ctrl.prev.api;
+        window.confirm = ctrl.prev.confirm;
+        state.instance = ctrl.prev.instance;
+        if (state.opk) {
+          state.opk.inventory = ctrl.prev.inventory;
+          renderMarketAlertBanner();
+        }
+        if (state.settings?.data) {
+          state.settings.data.restart = ctrl.prev.restart;
+          if (state.settings.data.items?.['webui.port']) {
+            state.settings.data.items['webui.port'].pending_restart = ctrl.prev.portPending;
+          }
+        }
+        syncRestartButton();
+        delete window.__lockMatrix;
+    ''')
+
+
+def _read_lock_matrix(browser):
+    return browser.driver.execute_script('''
+        const ids = arguments[0];
+        const result = {};
+        for (const id of ids) {
+          const node = document.getElementById(id);
+          result[id] = node ? {
+            disabled: Boolean(node.disabled),
+            ariaBusy: node.getAttribute('aria-busy'),
+            text: node.textContent.trim(),
+            hidden: Boolean(node.hidden),
+          } : null;
+        }
+        return result;
+    ''', list(LOCK_MATRIX_ALL_IDS))
+
+
+@pytest.mark.browser
+def test_plugin_restart_gate_zero_allowed_and_persists(browser):
+    open_settings(browser)
+    browser.click('#settings-advanced > summary')
+    browser.wait.until(lambda _: browser.driver.execute_script(
+        "return document.getElementById('settings-advanced').open"))
+
+    browser.set_value('#settings-plugin-restart-gate', '0')
+    browser.driver.execute_script(
+        "document.getElementById('settings-plugin-restart-gate').dispatchEvent(new Event('blur'))")
+    assert browser.attribute('#settings-plugin-restart-gate', 'aria-invalid') == 'false'
+    assert not browser.find('#settings-plugin-restart-gate-error').is_displayed()
+
+    browser.click('#settings-save-bar')
+    wait_settings_idle(browser)
+    browser.wait.until(lambda _: patch_file(browser).exists())
+    saved = json.loads(patch_file(browser).read_text(encoding='utf-8'))
+    assert saved['models']['OlivOS_plugin']['restart_gate'] == 0
+
+
+@pytest.mark.browser
+def test_plugin_restart_gate_negative_rejected_and_blocks_save(browser):
+    open_settings(browser)
+    browser.click('#settings-advanced > summary')
+    browser.wait.until(lambda _: browser.driver.execute_script(
+        "return document.getElementById('settings-advanced').open"))
+
+    browser.set_value('#settings-plugin-restart-gate', '-1')
+    browser.driver.execute_script(
+        "document.getElementById('settings-plugin-restart-gate').dispatchEvent(new Event('blur'))")
+    assert browser.find('#settings-plugin-restart-gate-error').is_displayed()
+    assert browser.attribute('#settings-plugin-restart-gate', 'aria-invalid') == 'true'
+
+    browser.click('#settings-save-bar')
+    assert browser.find('#settings-plugin-restart-gate-error').is_displayed()
+    assert browser.attribute('#settings-plugin-restart-gate', 'aria-invalid') == 'true'
+    assert not patch_file(browser).exists()
+
+
+@pytest.mark.browser
+def test_reverse_proxy_banner_badge_http_lan_urls_and_friendly_restart_key(browser):
+    open_settings(browser)
+    driver = browser.driver
+    driver.execute_script('''
+        window.__origApi = window.api;
+        window.api = async (path, options) => {
+          if (path === '/api/settings' && (!options || !options.method || options.method === 'GET')) {
+            const payload = JSON.parse(JSON.stringify(state.settings.data));
+            payload.viewer = {
+              loopback: false,
+              proxied: true,
+              peer_loopback: true,
+              peer_host: '127.0.0.1',
+            };
+            payload.network = { ...(payload.network || {}), addresses: ['192.168.1.50'] };
+            payload.items['webui.host'].effective = '127.0.0.1';
+            payload.items['webui.host'].configured = '127.0.0.1';
+            payload.items['webui.host'].pending_restart = true;
+            payload.items['webui.port'].effective = 20480;
+            payload.items['webui.port'].configured = 20480;
+            return payload;
+          }
+          return window.__origApi(path, options);
+        };
+    ''')
+    try:
+        browser.click('#settings-refresh-btn')
+        browser.wait.until(lambda _: browser.driver.execute_script(
+            'return !state.settings.loading && !document.getElementById("settings-proxy-banner").hidden'))
+        assert browser.find('#settings-webui-proxy-badge').is_displayed()
+        assert browser.text('#settings-webui-proxy-badge') == '反代访问'
+        assert browser.find('#settings-proxy-banner').is_displayed()
+        origin = driver.execute_script('return location.origin')
+        assert origin in browser.text('#settings-proxy-title')
+        assert '127.0.0.1' in browser.text('#settings-proxy-desc')
+        assert browser.find('#settings-restart-banner').is_displayed()
+        assert 'WebUI 监听地址 (webui.host)' in browser.text('#settings-restart-keys')
+
+        browser.click('input[name="settings-webui-host-mode"][value="all"]')
+        browser.wait.until(lambda _: browser.find('#settings-non-loopback-wizard').is_displayed())
+        rendered_urls = driver.execute_script(
+            "return [...document.querySelectorAll('#settings-lan-urls code')].map(el => el.textContent)")
+        assert rendered_urls == ['http://192.168.1.50:20480']
+        assert all(url.startswith('http://') and not url.startswith('https://') for url in rendered_urls)
+    finally:
+        driver.execute_script('''
+            if (window.__origApi) { window.api = window.__origApi; delete window.__origApi; }
+        ''')
+
+
+@pytest.mark.browser
+def test_local_reverse_proxy_switch_to_loopback_skips_lockout_confirm(browser):
+    patch_path = patch_file(browser)
+    patch_path.parent.mkdir(parents=True, exist_ok=True)
+    patch_path.write_text(json.dumps({
+        'system': {'name': 'OlivOS'},
+        'models': {'OlivOS_webUI': {'server': {'host': '0.0.0.0'}}},
+    }), encoding='utf-8')
+
+    open_settings(browser)
+    driver = browser.driver
+    driver.execute_script('''
+        const origApi = window.api;
+        const origShowModal = HTMLDialogElement.prototype.showModal;
+        window.__proxyLockoutTest = { origApi, origShowModal, puts: [], confirmOpened: false };
+        HTMLDialogElement.prototype.showModal = function(...args) {
+          if (this.id === 'settings-confirm-dialog') window.__proxyLockoutTest.confirmOpened = true;
+          return origShowModal.apply(this, args);
+        };
+        window.api = async (path, options) => {
+          if (path === '/api/settings' && (!options || !options.method || options.method === 'GET')) {
+            const payload = await origApi(path, options);
+            payload.viewer = {
+              loopback: false,
+              proxied: true,
+              peer_loopback: true,
+              peer_host: '127.0.0.1',
+            };
+            return payload;
+          }
+          if (path === '/api/settings' && options?.method === 'PUT') {
+            window.__proxyLockoutTest.puts.push(options.body);
+          }
+          return origApi(path, options);
+        };
+    ''')
+    try:
+        browser.click('#settings-refresh-btn')
+        browser.wait.until(lambda _: driver.execute_script(
+            'return !state.settings.loading && !document.getElementById("settings-webui-proxy-badge").hidden'))
+        assert browser.find('input[name="settings-webui-host-mode"][value="all"]').is_selected()
+
+        browser.click('input[name="settings-webui-host-mode"][value="loopback"]')
+        browser.click('#settings-save-bar')
+        browser.wait.until(lambda _: driver.execute_script('return window.__proxyLockoutTest.puts.length === 1'))
+        wait_settings_idle(browser)
+        result = driver.execute_script('''
+            return {
+              confirmOpened: window.__proxyLockoutTest.confirmOpened,
+              dialogOpen: Boolean(document.getElementById('settings-confirm-dialog')?.open),
+              puts: window.__proxyLockoutTest.puts,
+            };
+        ''')
+        assert result['confirmOpened'] is False
+        assert result['dialogOpen'] is False
+        assert result['puts'][0]['changes'] == {'webui.host': '127.0.0.1'}
+        saved = json.loads(patch_path.read_text(encoding='utf-8'))
+        assert saved['models']['OlivOS_webUI']['server']['host'] == '127.0.0.1'
+    finally:
+        driver.execute_script('''
+            if (window.__proxyLockoutTest) {
+              window.api = window.__proxyLockoutTest.origApi;
+              HTMLDialogElement.prototype.showModal = window.__proxyLockoutTest.origShowModal;
+              delete window.__proxyLockoutTest;
+            }
+        ''')
+
+
+@pytest.mark.browser
+def test_settings_layout_geometry_desktop(browser):
+    open_settings(browser)
+    try:
+        set_viewport(browser, 1280, 860)
+        geo = browser.driver.execute_script('''
+            const rect = (selector) => {
+              const el = document.querySelector(selector);
+              if (!el) return null;
+              const r = el.getBoundingClientRect();
+              return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height };
+            };
+            const subcards = [...document.querySelectorAll('.settings-ingress-grid > .settings-subcard')]
+              .map(el => {
+                const r = el.getBoundingClientRect();
+                return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height };
+              });
+            return {
+              formWidth: document.getElementById('settings-pane-form').getBoundingClientRect().width,
+              webui: rect('[data-settings-card="webui"]'),
+              ingress: rect('[data-settings-card="ingress"]'),
+              hostFieldset: rect('.settings-webui-row > fieldset'),
+              portField: rect('.settings-webui-port-field'),
+              subcards,
+              language: rect('[data-settings-card="language"]'),
+              plugin: rect('[data-settings-card="plugin"]'),
+              scrollWidth: document.documentElement.scrollWidth,
+              clientWidth: document.documentElement.clientWidth,
+            };
+        ''')
+        assert abs(geo['webui']['width'] - geo['ingress']['width']) <= 2, geo
+        assert geo['webui']['width'] > geo['formWidth'] * 0.75, geo
+        assert geo['ingress']['width'] > geo['formWidth'] * 0.75, geo
+        assert geo['portField']['left'] >= geo['hostFieldset']['right'] - 2, geo
+        assert abs(geo['portField']['top'] - geo['hostFieldset']['top']) <= 4, geo
+        assert geo['portField']['width'] <= 290, geo
+        assert len(geo['subcards']) == 2, geo
+        r1, r2 = geo['subcards']
+        assert abs(r1['top'] - r2['top']) <= 2, geo
+        assert r2['left'] >= r1['right'] - 2, geo
+        assert abs(geo['language']['top'] - geo['plugin']['top']) <= 2, geo
+        assert abs(geo['language']['height'] - geo['plugin']['height']) <= 2, geo
+        assert geo['scrollWidth'] <= geo['clientWidth'] + 1, geo
+    finally:
+        set_viewport(browser, 1440, 900)
+
+
+@pytest.mark.browser
+def test_settings_layout_geometry_mobile(browser):
+    open_settings(browser)
+    try:
+        set_viewport(browser, 390, 844, mobile_device=True)
+        geo = browser.driver.execute_script('''
+            const subcards = [...document.querySelectorAll('.settings-ingress-grid > .settings-subcard')]
+              .map(el => {
+                const r = el.getBoundingClientRect();
+                return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+              });
+            return {
+              subcards,
+              scrollWidth: document.documentElement.scrollWidth,
+              clientWidth: document.documentElement.clientWidth,
+            };
+        ''')
+        assert len(geo['subcards']) == 2, geo
+        r1, r2 = geo['subcards']
+        assert r2['top'] >= r1['bottom'] - 2, geo
+        assert geo['scrollWidth'] <= geo['clientWidth'] + 1, geo
+    finally:
+        set_viewport(browser, 1440, 900)
+
+
+@pytest.mark.browser
+def test_reload_plugins_locks_all_reload_buttons_without_locking_restart_or_stop(browser):
+    _install_lock_matrix_env(browser)
+    try:
+        initial = _read_lock_matrix(browser)
+        for btn_id in LOCK_MATRIX_ALL_IDS:
+            assert initial[btn_id] is not None and initial[btn_id]['disabled'] is False, (btn_id, initial)
+        assert initial['settings-restart-btn']['hidden'] is False
+
+        browser.driver.execute_script("document.getElementById('dashboard-reload-plugins').click()")
+        browser.wait.until(lambda _: browser.driver.execute_script(
+            'return window.__lockMatrix.pending.reload.length === 1'))
+        locked = _read_lock_matrix(browser)
+        for btn_id in LOCK_MATRIX_RELOAD_IDS:
+            assert locked[btn_id]['disabled'] is True, (btn_id, locked)
+            assert locked[btn_id]['ariaBusy'] == 'true', (btn_id, locked)
+            assert locked[btn_id]['text'] == '正在重载插件…', (btn_id, locked)
+        for btn_id in ('dashboard-restart', 'settings-restart-btn', 'exit'):
+            assert locked[btn_id]['disabled'] is False, (btn_id, locked)
+
+        browser.driver.execute_script("clearAction('reload')")
+        restored = _read_lock_matrix(browser)
+        for btn_id in LOCK_MATRIX_ALL_IDS:
+            assert restored[btn_id]['disabled'] is False, (btn_id, restored)
+        for btn_id in LOCK_MATRIX_RELOAD_IDS:
+            assert restored[btn_id]['ariaBusy'] == 'false', (btn_id, restored)
+            assert restored[btn_id]['text'] == LOCK_MATRIX_RELOAD_NORMAL_LABELS[btn_id], (btn_id, restored)
+    finally:
+        _restore_lock_matrix_env(browser)
+
+
+@pytest.mark.browser
+def test_restart_olivos_locks_all_reload_restart_and_stop_buttons(browser):
+    _install_lock_matrix_env(browser)
+    try:
+        # 仪表盘重启路径
+        browser.driver.execute_script("document.getElementById('dashboard-restart').click()")
+        browser.wait.until(lambda _: browser.driver.execute_script(
+            'return window.__lockMatrix.pending.restart.length === 1'))
+        locked = _read_lock_matrix(browser)
+        for btn_id in LOCK_MATRIX_ALL_IDS:
+            assert locked[btn_id]['disabled'] is True, (btn_id, locked)
+        for btn_id in LOCK_MATRIX_RELOAD_IDS:
+            assert locked[btn_id]['ariaBusy'] == 'false', (btn_id, locked)
+            assert locked[btn_id]['text'] == LOCK_MATRIX_RELOAD_NORMAL_LABELS[btn_id], (btn_id, locked)
+
+        browser.driver.execute_script("clearAction('restart')")
+        restored = _read_lock_matrix(browser)
+        for btn_id in LOCK_MATRIX_ALL_IDS:
+            assert restored[btn_id]['disabled'] is False, (btn_id, restored)
+
+        # 设置页非 same 跳转（auto_port）重启路径
+        browser.driver.execute_script('''
+            window.__lockMatrix.settingsRedirect = { mode: 'auto_port', host: '127.0.0.1', port: 0 };
+            document.getElementById('settings-restart-btn').click();
+        ''')
+        browser.wait.until(lambda _: browser.driver.execute_script(
+            'return state.settings.restarting && window.__lockMatrix.pending.restart.length === 2'))
+        locked_settings = _read_lock_matrix(browser)
+        for btn_id in LOCK_MATRIX_ALL_IDS:
+            assert locked_settings[btn_id]['disabled'] is True, (btn_id, locked_settings)
+        for btn_id in LOCK_MATRIX_RELOAD_IDS:
+            assert locked_settings[btn_id]['ariaBusy'] == 'false', (btn_id, locked_settings)
+            assert locked_settings[btn_id]['text'] == LOCK_MATRIX_RELOAD_NORMAL_LABELS[btn_id], (
+                btn_id, locked_settings,
+            )
+
+        browser.driver.execute_script(
+            "window.__lockMatrix.pending.restart[1].reject(new Error('cancelled'))")
+        browser.wait.until(lambda _: browser.driver.execute_script('return !state.settings.restarting'))
+        recovered = _read_lock_matrix(browser)
+        for btn_id in LOCK_MATRIX_ALL_IDS:
+            assert recovered[btn_id]['disabled'] is False, (btn_id, recovered)
+    finally:
+        _restore_lock_matrix_env(browser)
+
+
+@pytest.mark.browser
+def test_stop_olivos_locks_all_buttons_and_recovers_on_cancel_or_error(browser):
+    _install_lock_matrix_env(browser)
+    try:
+        # 取消确认框：全部保持可点
+        browser.driver.execute_script('''
+            window.__lockMatrix.confirmResult = false;
+            document.getElementById('exit').click();
+        ''')
+        cancelled = _read_lock_matrix(browser)
+        for btn_id in LOCK_MATRIX_ALL_IDS:
+            assert cancelled[btn_id]['disabled'] is False, (btn_id, cancelled)
+        assert browser.driver.execute_script('return window.__lockMatrix.pending.exit.length') == 0
+
+        # 确认停止且 /api/exit 挂起：全部锁定
+        browser.driver.execute_script('''
+            window.__lockMatrix.confirmResult = true;
+            document.getElementById('exit').click();
+        ''')
+        browser.wait.until(lambda _: browser.driver.execute_script(
+            'return window.__lockMatrix.pending.exit.length === 1'))
+        locked = _read_lock_matrix(browser)
+        for btn_id in LOCK_MATRIX_ALL_IDS:
+            assert locked[btn_id]['disabled'] is True, (btn_id, locked)
+        for btn_id in LOCK_MATRIX_RELOAD_IDS:
+            assert locked[btn_id]['ariaBusy'] == 'false', (btn_id, locked)
+            assert locked[btn_id]['text'] == LOCK_MATRIX_RELOAD_NORMAL_LABELS[btn_id], (btn_id, locked)
+
+        # /api/exit 返回 { ok: true } 后仍保持锁定（实例正在停止）
+        browser.driver.execute_script('''
+            window.__lockMatrix.exitAfterResolve = false;
+            const deferred = window.__lockMatrix.pending.exit[0];
+            deferred.promise.then(() => setTimeout(() => { window.__lockMatrix.exitAfterResolve = true; }, 0));
+            deferred.resolve({ ok: true });
+        ''')
+        browser.wait.until(lambda _: browser.driver.execute_script('return window.__lockMatrix.exitAfterResolve'))
+        still_locked = _read_lock_matrix(browser)
+        for btn_id in LOCK_MATRIX_ALL_IDS:
+            assert still_locked[btn_id]['disabled'] is True, (btn_id, still_locked)
+
+        # 通过 clearAction('exit') 复位后恢复可点，再验证 /api/exit 抛错后全部恢复可点
+        browser.driver.execute_script("clearAction('exit')")
+        reset_after_clear = _read_lock_matrix(browser)
+        for btn_id in LOCK_MATRIX_ALL_IDS:
+            assert reset_after_clear[btn_id]['disabled'] is False, (btn_id, reset_after_clear)
+
+        browser.driver.execute_script('''
+            window.__lockMatrix.exitRejectError = 'stop failed';
+            document.getElementById('exit').click();
+        ''')
+        browser.wait.until(lambda _: browser.driver.execute_script(
+            'return window.__lockMatrix.exitSettled === 1 && !state.actions.exit'))
+        recovered = _read_lock_matrix(browser)
+        for btn_id in LOCK_MATRIX_ALL_IDS:
+            assert recovered[btn_id]['disabled'] is False, (btn_id, recovered)
+    finally:
+        _restore_lock_matrix_env(browser)
+
+
+@pytest.mark.browser
+def test_settings_restart_double_click_during_prefetch_fires_once(browser):
+    open_settings(browser)
+    result = browser.driver.execute_async_script('''
+        const done = arguments[arguments.length - 1];
+        const origApi = window.api;
+        const origInstance = state.instance;
+        const origData = state.settings.data;
+        let settingsCalls = 0;
+        let restartCalls = 0;
+        let resolveSettings = null;
+        let rejectRestart = null;
+        state.instance = { instance_id: 'live', restart_supported: true, ready: true };
+        state.settings.data = structuredClone(origData);
+        state.settings.data.restart = { supported: true, ready: true };
+        state.settings.data.items['webui.port'].pending_restart = true;
+        syncRestartButton();
+        window.api = (path, options) => {
+          if (path === '/api/settings') {
+            settingsCalls++;
+            return new Promise((resolve) => { resolveSettings = resolve; });
+          }
+          if (path === '/api/restart' && options?.method === 'POST') {
+            restartCalls++;
+            return new Promise((_resolve, reject) => { rejectRestart = reject; });
+          }
+          return origApi(path, options);
+        };
+        const first = triggerSettingsRestart().catch(() => {});
+        const lockedDuringPrefetch = {
+          restarting: state.settings.restarting,
+          settingsBtn: document.getElementById('settings-restart-btn').disabled,
+          dashboardBtn: document.getElementById('dashboard-restart').disabled,
+          exitBtn: document.getElementById('exit').disabled,
+          reloadBtn: document.getElementById('dashboard-reload-plugins').disabled,
+        };
+        // 在 /api/settings 尚在飞行中时第二次触发，必须被立即拦截。
+        const second = triggerSettingsRestart().catch(() => {});
+        const payload = structuredClone(state.settings.data);
+        payload.restart_redirect = { mode: 'auto_port', host: '127.0.0.1', port: 0 };
+        resolveSettings(payload);
+        setTimeout(() => {
+          const snapshot = {
+            settingsCalls,
+            restartCalls,
+            lockedDuringPrefetch,
+            dialogOpen: document.getElementById('settings-restart-dialog').open,
+          };
+          rejectRestart?.(new Error('abort fixture'));
+          Promise.allSettled([first, second]).then(() => {
+            window.api = origApi;
+            state.instance = origInstance;
+            state.settings.data = origData;
+            state.settings.restarting = false;
+            closeDialogSmooth(document.getElementById('settings-restart-dialog'), { immediate: true });
+            syncRestartButton();
+            done(snapshot);
+          });
+        }, 60);
+    ''')
+    assert result['settingsCalls'] == 1, result
+    assert result['restartCalls'] == 1, result
+    assert result['dialogOpen'] is True, result
+    assert result['lockedDuringPrefetch'] == {
+        'restarting': True,
+        'settingsBtn': True,
+        'dashboardBtn': True,
+        'exitBtn': True,
+        'reloadBtn': True,
+    }, result
+
+
+@pytest.mark.browser
+def test_settings_edge_cases_mapped_ipv6_null_port_and_null_base_reset(browser):
+    open_settings(browser)
+    result = browser.driver.execute_script('''
+        const baseData = structuredClone(state.settings.data);
+        // 1. effective port 为 null / 0 / "" 时不得误判为反代
+        const zeroPort = structuredClone(baseData);
+        zeroPort.viewer = { loopback: true, proxied: false, peer_loopback: true, peer_host: '127.0.0.1' };
+        zeroPort.items['webui.port'].effective = 0;
+        const nullPort = structuredClone(zeroPort);
+        nullPort.items['webui.port'].effective = null;
+        const emptyPort = structuredClone(zeroPort);
+        emptyPort.items['webui.port'].effective = '';
+
+        // 2. IPv4-mapped IPv6 与尾点 localhost 的回环及失联判定
+        const mappedLoopback = settingsIsLoopbackHost('::ffff:127.0.0.1');
+        const fqdnLoopback = settingsIsLoopbackHost('localhost.');
+        const mappedNoLockout = settingsWouldLoseCurrentAccess('::ffff:127.0.0.1', '::', '127.0.0.1');
+        const mappedRealLockout = settingsWouldLoseCurrentAccess('::ffff:127.0.0.1', '127.0.0.1', '192.168.1.50');
+
+        // 3. basic.json 显式配置 nullable 字段为 null 时，点击重置应预览 null 而非 default
+        const origData = state.settings.data;
+        const origReset = new Set(state.settings.resetKeys);
+        const origDraft = structuredClone(state.settings.draft);
+        state.settings.data = structuredClone(baseData);
+        state.settings.data.items['qqguild_webhook.cert'].base = null;
+        state.settings.data.items['qqguild_webhook.cert'].base_is_custom = true;
+        state.settings.data.items['qqguild_webhook.cert'].default = './conf/ssl/cert.pem';
+        state.settings.resetKeys.add('qqguild_webhook.cert');
+        const resetPreviewVal = settingsCurrentItemValue('qqguild_webhook.cert');
+        state.settings.data = origData;
+        state.settings.resetKeys = origReset;
+        state.settings.draft = origDraft;
+
+        return {
+          zeroPortProxied: settingsDetectViewerContext(zeroPort).proxied,
+          nullPortProxied: settingsDetectViewerContext(nullPort).proxied,
+          emptyPortProxied: settingsDetectViewerContext(emptyPort).proxied,
+          mappedLoopback,
+          fqdnLoopback,
+          mappedNoLockout,
+          mappedRealLockout,
+          resetPreviewVal,
+        };
+    ''')
+    assert result == {
+        'zeroPortProxied': False,
+        'nullPortProxied': False,
+        'emptyPortProxied': False,
+        'mappedLoopback': True,
+        'fqdnLoopback': True,
+        'mappedNoLockout': False,
+        'mappedRealLockout': True,
+        'resetPreviewVal': None,
+    }, result

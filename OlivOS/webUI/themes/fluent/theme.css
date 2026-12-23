@@ -291,12 +291,18 @@
   color: var(--selected-text);
 }
 
-:root[data-theme-id='fluent'] :is(.settings-banner, .settings-wizard, .settings-confirm-box) {
+:root[data-theme-id='fluent'] :is(.settings-banner, .settings-proxy-notice, .settings-wizard, .settings-confirm-box) {
   border-color: var(--line);
   border-radius: var(--radius-panel);
   background-color: color-mix(in srgb, var(--accent) 5%, var(--panel));
   color: var(--text);
   box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='fluent'] .settings-proxy-notice {
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--line));
+  background-color: color-mix(in srgb, var(--accent) 10%, var(--panel));
+  color: var(--text);
 }
 
 :root[data-theme-id='fluent'] :is(.settings-banner-warning, .settings-wizard, .settings-confirm-box-warning, .settings-diag-warning) {
@@ -322,7 +328,7 @@
   color: color-mix(in srgb, var(--toast-warning) 90%, var(--text));
 }
 
-:root[data-theme-id='fluent'] .settings-status-env {
+:root[data-theme-id='fluent'] :is(.settings-status-env, .settings-status-proxy) {
   border-color: var(--primary-border);
   background-color: var(--primary-bg);
   color: var(--primary-text);

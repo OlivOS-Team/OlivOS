@@ -392,12 +392,18 @@
   color: var(--selected-text);
 }
 
-:root[data-theme-id='console'] :is(.settings-banner, .settings-wizard, .settings-confirm-box) {
+:root[data-theme-id='console'] :is(.settings-banner, .settings-proxy-notice, .settings-wizard, .settings-confirm-box) {
   border-color: var(--line);
   border-radius: 0;
   background-color: var(--panel);
   color: var(--text);
   box-shadow: none;
+}
+
+:root[data-theme-id='console'] .settings-proxy-notice {
+  border-color: var(--primary-border);
+  background-color: color-mix(in srgb, var(--accent) 10%, var(--panel));
+  color: var(--text);
 }
 
 :root[data-theme-id='console'] :is(.settings-banner-warning, .settings-wizard, .settings-confirm-box-warning, .settings-diag-warning) {
@@ -425,7 +431,7 @@
   color: var(--toast-warning);
 }
 
-:root[data-theme-id='console'] .settings-status-env {
+:root[data-theme-id='console'] :is(.settings-status-env, .settings-status-proxy) {
   border-color: var(--accent);
   background-color: var(--bg);
   color: var(--accent);

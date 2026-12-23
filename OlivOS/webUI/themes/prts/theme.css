@@ -1150,12 +1150,22 @@
   color: #18d1ff;
 }
 
-:root[data-theme-id='prts'] :is(.settings-banner, .settings-wizard, .settings-confirm-box) {
+:root[data-theme-id='prts'] :is(.settings-banner, .settings-proxy-notice, .settings-wizard, .settings-confirm-box) {
   border-color: #2f3133;
   border-radius: 0;
   background-color: #141516;
   color: var(--text);
   box-shadow: none;
+}
+
+:root[data-theme-id='prts'] .settings-proxy-notice {
+  border-color: color-mix(in srgb, #18d1ff 55%, #2f3133);
+  background-color: rgba(24, 209, 255, 0.08);
+  color: var(--text);
+}
+
+:root[data-theme-id='prts'] .settings-proxy-notice .hint {
+  color: #c2f1ff;
 }
 
 :root[data-theme-id='prts'] :is(.settings-banner-warning, .settings-wizard, .settings-confirm-box-warning, .settings-diag-warning) {
@@ -1184,7 +1194,7 @@
   color: var(--toast-warning);
 }
 
-:root[data-theme-id='prts'] .settings-status-env {
+:root[data-theme-id='prts'] :is(.settings-status-env, .settings-status-proxy) {
   border-color: #18d1ff;
   background-color: rgba(24, 209, 255, 0.14);
   color: #18d1ff;

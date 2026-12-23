@@ -26,6 +26,7 @@
   .plugin-options-popover,
   .opk-callout,
   .settings-banner,
+  .settings-proxy-notice,
   .floating-dirty-bar,
   .floating-top-btn,
   details:not(.process-detail-group),
@@ -1865,12 +1866,22 @@
   color: #f4f5f7;
 }
 
-:root[data-theme-id='tactical-terminal'] :is(.settings-banner, .settings-wizard, .settings-confirm-box) {
+:root[data-theme-id='tactical-terminal'] :is(.settings-banner, .settings-proxy-notice, .settings-wizard, .settings-confirm-box) {
   border-color: #0000002a;
   border-radius: var(--radius-surface);
   background-color: #f3f3ef;
   color: #111318;
   box-shadow: inset 0 1px 0 #ffffff, 4px 4px 0 #1113181f;
+}
+
+:root[data-theme-id='tactical-terminal'] .settings-proxy-notice {
+  border-color: #0b7f96;
+  background-color: #e6f7fb;
+  color: #064452;
+}
+
+:root[data-theme-id='tactical-terminal'] .settings-proxy-notice .hint {
+  color: #0a5869;
 }
 
 :root[data-theme-id='tactical-terminal'] :is(.settings-banner-warning, .settings-wizard, .settings-confirm-box-warning, .settings-diag-warning) {
@@ -1904,7 +1915,7 @@
   color: #7a3b00;
 }
 
-:root[data-theme-id='tactical-terminal'] .settings-status-env {
+:root[data-theme-id='tactical-terminal'] :is(.settings-status-env, .settings-status-proxy) {
   border-color: #0b7f96;
   background-color: #1cc3e6;
   color: #061014;

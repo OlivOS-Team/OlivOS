@@ -1334,177 +1334,193 @@
           <div id="settings-pane-form" role="tabpanel" aria-labelledby="settings-tab-form">
             <form id="settings-form" novalidate>
               <div class="settings-grid">
-                <section class="panel settings-card" data-settings-card="webui" aria-labelledby="settings-card-webui-title">
+                <section class="panel settings-card settings-card-wide" data-settings-card="webui" aria-labelledby="settings-card-webui-title">
                   <div class="settings-card-head">
                     <h2 id="settings-card-webui-title" class="settings-card-title" data-i18n="settings_card_webui">公网 / 非本地访问（WebUI）</h2>
-                    <span id="settings-webui-card-badge" class="settings-status-badge" hidden></span>
+                    <div class="settings-card-badges">
+                      <span id="settings-webui-proxy-badge" class="settings-status-badge settings-status-proxy" hidden></span>
+                      <span id="settings-webui-card-badge" class="settings-status-badge" hidden></span>
+                    </div>
                   </div>
                   <div class="settings-card-body">
-                    <fieldset class="settings-fieldset">
-                      <legend data-i18n="settings_webui_host_label">监听地址</legend>
-                      <div class="settings-radio-group" id="settings-webui-host-modes">
-                        <label class="settings-radio-card">
-                          <input type="radio" name="settings-webui-host-mode" value="loopback" checked />
-                          <span class="settings-radio-card-copy">
-                            <strong data-i18n="settings_host_mode_loopback">仅本机（推荐）</strong>
-                            <span class="hint mono">127.0.0.1</span>
-                          </span>
-                        </label>
-                        <label class="settings-radio-card">
-                          <input type="radio" name="settings-webui-host-mode" value="all" />
-                          <span class="settings-radio-card-copy">
-                            <strong data-i18n="settings_host_mode_all">局域网 / 所有网卡</strong>
-                            <span class="hint mono">0.0.0.0</span>
-                          </span>
-                        </label>
-                        <label class="settings-radio-card">
-                          <input type="radio" name="settings-webui-host-mode" value="custom" />
-                          <span class="settings-radio-card-copy">
-                            <strong data-i18n="settings_host_mode_custom">自定义地址</strong>
-                            <span class="hint" data-i18n="settings_host_mode_custom_hint">支持无方括号 IPv6，如 ::</span>
-                          </span>
-                        </label>
-                      </div>
-                      <div id="settings-webui-custom-host-wrap" class="settings-field" hidden>
-                        <label for="settings-webui-custom-host" data-i18n="settings_webui_custom_host_label">自定义监听地址</label>
-                        <span id="settings-webui-custom-host-hint" class="hint" data-i18n="settings_host_format_hint">填写 IPv4、无方括号 IPv6 或主机名，勿含协议头或路径。</span>
-                        <input id="settings-webui-custom-host" type="text"
-                               autocorrect="off" autocapitalize="none" spellcheck="false"
-                               aria-invalid="false" aria-describedby="settings-webui-custom-host-hint"
-                               data-error="settings-webui-custom-host-error"
-                               placeholder="::" />
-                        <span id="settings-webui-custom-host-error" class="settings-field-error" hidden></span>
-                      </div>
-                      <div id="settings-meta-webui-host" class="settings-field-meta"></div>
-                    </fieldset>
+                    <div id="settings-proxy-banner" class="settings-proxy-notice" role="status" hidden>
+                      <strong id="settings-proxy-title"></strong>
+                      <p id="settings-proxy-desc" class="hint"></p>
+                    </div>
 
-                    <div class="settings-field">
-                      <label for="settings-webui-port" data-i18n="settings_webui_port_label">监听端口</label>
-                      <span id="settings-webui-port-hint" class="hint" data-i18n="settings_webui_port_hint">范围 0–65535；填 0 表示系统自动分配，端口被占用时会自动顺延。</span>
-                      <input id="settings-webui-port" type="number" min="0" max="65535" step="1"
-                             inputmode="numeric" autocorrect="off" autocapitalize="none" spellcheck="false"
-                             aria-invalid="false" aria-describedby="settings-webui-port-hint"
-                             data-error="settings-webui-port-error" />
-                      <span id="settings-webui-port-error" class="settings-field-error" hidden></span>
-                      <div id="settings-meta-webui-port" class="settings-field-meta"></div>
+                    <div class="settings-webui-row">
+                      <fieldset class="settings-fieldset">
+                        <legend data-i18n="settings_webui_host_label">监听地址</legend>
+                        <div class="settings-radio-group" id="settings-webui-host-modes">
+                          <label class="settings-radio-card">
+                            <input type="radio" name="settings-webui-host-mode" value="loopback" checked />
+                            <span class="settings-radio-card-copy">
+                              <strong data-i18n="settings_host_mode_loopback">仅本机（推荐）</strong>
+                              <span class="hint mono">127.0.0.1</span>
+                            </span>
+                          </label>
+                          <label class="settings-radio-card">
+                            <input type="radio" name="settings-webui-host-mode" value="all" />
+                            <span class="settings-radio-card-copy">
+                              <strong data-i18n="settings_host_mode_all">局域网 / 所有网卡</strong>
+                              <span class="hint mono">0.0.0.0</span>
+                            </span>
+                          </label>
+                          <label class="settings-radio-card">
+                            <input type="radio" name="settings-webui-host-mode" value="custom" />
+                            <span class="settings-radio-card-copy">
+                              <strong data-i18n="settings_host_mode_custom">自定义地址</strong>
+                              <span class="hint" data-i18n="settings_host_mode_custom_hint">支持无方括号 IPv6，如 ::</span>
+                            </span>
+                          </label>
+                        </div>
+                        <div id="settings-webui-custom-host-wrap" class="settings-field" hidden>
+                          <label for="settings-webui-custom-host" data-i18n="settings_webui_custom_host_label">自定义监听地址</label>
+                          <span id="settings-webui-custom-host-hint" class="hint" data-i18n="settings_host_format_hint">填写 IPv4、无方括号 IPv6 或主机名，勿含协议头或路径。</span>
+                          <input id="settings-webui-custom-host" type="text"
+                                 autocorrect="off" autocapitalize="none" spellcheck="false"
+                                 aria-invalid="false" aria-describedby="settings-webui-custom-host-hint"
+                                 data-error="settings-webui-custom-host-error"
+                                 placeholder="::" />
+                          <span id="settings-webui-custom-host-error" class="settings-field-error" hidden></span>
+                        </div>
+                        <div id="settings-meta-webui-host" class="settings-field-meta"></div>
+                      </fieldset>
+
+                      <div class="settings-field settings-webui-port-field">
+                        <label for="settings-webui-port" data-i18n="settings_webui_port_label">监听端口</label>
+                        <span id="settings-webui-port-hint" class="hint" data-i18n="settings_webui_port_hint">范围 0–65535；填 0 表示系统自动分配，端口被占用时会自动顺延。</span>
+                        <input id="settings-webui-port" type="number" min="0" max="65535" step="1"
+                               inputmode="numeric" autocorrect="off" autocapitalize="none" spellcheck="false"
+                               aria-invalid="false" aria-describedby="settings-webui-port-hint"
+                               data-error="settings-webui-port-error" />
+                        <span id="settings-webui-port-error" class="settings-field-error" hidden></span>
+                        <div id="settings-meta-webui-port" class="settings-field-meta"></div>
+                      </div>
                     </div>
 
                     <div id="settings-non-loopback-wizard" class="settings-wizard" hidden>
                       <strong data-i18n="settings_wizard_title">局域网 / 公网访问向导</strong>
-                      <p class="hint" data-i18n="settings_wizard_http_risk">当前为明文 HTTP 监听，公网暴露建议改用 SSH 端口转发或反向代理配置 TLS（详见 OlivOSDoc 的 WebUI 文档）。</p>
-                      <p class="hint" data-i18n="settings_wizard_firewall">Windows 首次监听非回环地址时，防火墙放行弹窗会出现在运行 OlivOS 的本机上，远程浏览器无法代点。</p>
-                      <p class="hint" data-i18n="settings_wizard_password">开放非本机访问前，请确认当前 WebUI 密码强度足够（尤其是从旧短令牌迁移过来的环境）。</p>
-                      <div class="settings-wizard-note">
-                        <span class="hint" data-i18n="settings_wizard_lan_urls">预计局域网访问地址</span>
-                        <div id="settings-lan-urls" class="settings-url-list"></div>
+                      <div class="settings-wizard-grid">
+                        <div class="settings-wizard-copy">
+                          <p class="hint" data-i18n="settings_wizard_http_risk">当前为明文 HTTP 监听，公网暴露建议改用 SSH 端口转发或反向代理配置 TLS（详见 OlivOSDoc 的 WebUI 文档）。</p>
+                          <p class="hint" data-i18n="settings_wizard_firewall">Windows 首次监听非回环地址时，防火墙放行弹窗会出现在运行 OlivOS 的本机上，远程浏览器无法代点。</p>
+                          <p class="hint" data-i18n="settings_wizard_password">开放非本机访问前，请确认当前 WebUI 密码强度足够（尤其是从旧短令牌迁移过来的环境）。</p>
+                          <label class="check settings-ack-label">
+                            <input id="settings-non-loopback-ack" type="checkbox" />
+                            <span data-i18n="settings_ack_plaintext_http">我了解明文 HTTP 风险</span>
+                          </label>
+                        </div>
+                        <div class="settings-wizard-note">
+                          <span class="hint" data-i18n="settings_wizard_lan_urls">预计局域网访问地址</span>
+                          <div id="settings-lan-urls" class="settings-url-list"></div>
+                        </div>
                       </div>
-                      <label class="check settings-ack-label">
-                        <input id="settings-non-loopback-ack" type="checkbox" />
-                        <span data-i18n="settings_ack_plaintext_http">我了解明文 HTTP 风险</span>
-                      </label>
                     </div>
                   </div>
                 </section>
 
-                <section class="panel settings-card" data-settings-card="ingress" aria-labelledby="settings-card-ingress-title">
+                <section class="panel settings-card settings-card-wide" data-settings-card="ingress" aria-labelledby="settings-card-ingress-title">
                   <div class="settings-card-head">
                     <h2 id="settings-card-ingress-title" class="settings-card-title" data-i18n="settings_card_ingress">接收上报地址</h2>
                   </div>
                   <div class="settings-card-body">
-                    <div class="settings-subcard">
-                      <div class="settings-subcard-head">
-                        <h3 data-i18n="settings_onebot_post_title">OneBot HTTP POST 上报</h3>
-                        <span class="hint mono">OlivOS_flask_post_rx</span>
-                      </div>
-                      <div class="settings-field-pair">
-                        <div class="settings-field">
-                          <label for="settings-onebot-host" data-i18n="settings_host_label">监听地址</label>
-                          <input id="settings-onebot-host" type="text"
-                                 autocorrect="off" autocapitalize="none" spellcheck="false"
-                                 aria-invalid="false" data-error="settings-onebot-host-error" />
-                          <span id="settings-onebot-host-error" class="settings-field-error" hidden></span>
-                          <div id="settings-meta-onebot-host" class="settings-field-meta"></div>
+                    <div class="settings-ingress-grid">
+                      <div class="settings-subcard">
+                        <div class="settings-subcard-head">
+                          <h3 data-i18n="settings_onebot_post_title">OneBot HTTP POST 上报</h3>
+                          <span class="hint mono">OlivOS_flask_post_rx</span>
                         </div>
-                        <div class="settings-field">
-                          <label for="settings-onebot-port" data-i18n="settings_port_label">监听端口</label>
-                          <input id="settings-onebot-port" type="number" min="1" max="65535" step="1"
-                                 inputmode="numeric" autocorrect="off" autocapitalize="none" spellcheck="false"
-                                 aria-invalid="false" data-error="settings-onebot-port-error" />
-                          <span id="settings-onebot-port-error" class="settings-field-error" hidden></span>
-                          <div id="settings-meta-onebot-port" class="settings-field-meta"></div>
+                        <div class="settings-field-pair">
+                          <div class="settings-field">
+                            <label for="settings-onebot-host" data-i18n="settings_host_label">监听地址</label>
+                            <input id="settings-onebot-host" type="text"
+                                   autocorrect="off" autocapitalize="none" spellcheck="false"
+                                   aria-invalid="false" data-error="settings-onebot-host-error" />
+                            <span id="settings-onebot-host-error" class="settings-field-error" hidden></span>
+                            <div id="settings-meta-onebot-host" class="settings-field-meta"></div>
+                          </div>
+                          <div class="settings-field">
+                            <label for="settings-onebot-port" data-i18n="settings_port_label">监听端口</label>
+                            <input id="settings-onebot-port" type="number" min="1" max="65535" step="1"
+                                   inputmode="numeric" autocorrect="off" autocapitalize="none" spellcheck="false"
+                                   aria-invalid="false" data-error="settings-onebot-port-error" />
+                            <span id="settings-onebot-port-error" class="settings-field-error" hidden></span>
+                            <div id="settings-meta-onebot-port" class="settings-field-meta"></div>
+                          </div>
                         </div>
+                        <div class="settings-url-row">
+                          <code id="settings-preview-onebot-url" class="settings-url-code mono"></code>
+                          <button id="settings-copy-onebot-url" type="button" data-i18n="copy_url">复制地址</button>
+                        </div>
+                        <p class="hint" data-i18n="settings_onebot_post_hint">仅在存在启用中的 OneBot HTTP POST 账号时才会启动监听；监听 0.0.0.0 时请注意防火墙与 access_token 安全。</p>
                       </div>
-                      <div class="settings-url-row">
-                        <code id="settings-preview-onebot-url" class="settings-url-code mono"></code>
-                        <button id="settings-copy-onebot-url" type="button" data-i18n="copy_url">复制地址</button>
-                      </div>
-                      <p class="hint" data-i18n="settings_onebot_post_hint">仅在存在启用中的 OneBot HTTP POST 账号时才会启动监听；监听 0.0.0.0 时请注意防火墙与 access_token 安全。</p>
-                    </div>
 
-                    <div class="settings-subcard">
-                      <div class="settings-subcard-head">
-                        <h3 data-i18n="settings_qqguild_webhook_title">QQ 官方 Webhook 上报</h3>
-                        <span class="hint mono">OlivOS_qqGuildv2_webhook</span>
-                      </div>
-                      <div class="settings-field-pair">
+                      <div class="settings-subcard">
+                        <div class="settings-subcard-head">
+                          <h3 data-i18n="settings_qqguild_webhook_title">QQ 官方 Webhook 上报</h3>
+                          <span class="hint mono">OlivOS_qqGuildv2_webhook</span>
+                        </div>
+                        <div class="settings-field-pair">
+                          <div class="settings-field">
+                            <label for="settings-webhook-host" data-i18n="settings_host_label">监听地址</label>
+                            <input id="settings-webhook-host" type="text"
+                                   autocorrect="off" autocapitalize="none" spellcheck="false"
+                                   aria-invalid="false" data-error="settings-webhook-host-error" />
+                            <span id="settings-webhook-host-error" class="settings-field-error" hidden></span>
+                            <div id="settings-meta-webhook-host" class="settings-field-meta"></div>
+                          </div>
+                          <div class="settings-field">
+                            <label for="settings-webhook-port" data-i18n="settings_port_label">监听端口</label>
+                            <input id="settings-webhook-port" type="number" min="1" max="65535" step="1"
+                                   inputmode="numeric" autocorrect="off" autocapitalize="none" spellcheck="false"
+                                   aria-invalid="false" data-error="settings-webhook-port-error" />
+                            <span id="settings-webhook-port-error" class="settings-field-error" hidden></span>
+                            <div id="settings-meta-webhook-port" class="settings-field-meta"></div>
+                          </div>
+                        </div>
                         <div class="settings-field">
-                          <label for="settings-webhook-host" data-i18n="settings_host_label">监听地址</label>
-                          <input id="settings-webhook-host" type="text"
+                          <label for="settings-webhook-xpath" data-i18n="settings_webhook_xpath_label">回调路径（xpath）</label>
+                          <span id="settings-webhook-xpath-hint" class="hint" data-i18n="settings_webhook_xpath_hint">必须以 / 开头，且不包含空白、? 或 #。</span>
+                          <input id="settings-webhook-xpath" type="text"
                                  autocorrect="off" autocapitalize="none" spellcheck="false"
-                                 aria-invalid="false" data-error="settings-webhook-host-error" />
-                          <span id="settings-webhook-host-error" class="settings-field-error" hidden></span>
-                          <div id="settings-meta-webhook-host" class="settings-field-meta"></div>
+                                 aria-invalid="false" aria-describedby="settings-webhook-xpath-hint"
+                                 data-error="settings-webhook-xpath-error" />
+                          <span id="settings-webhook-xpath-error" class="settings-field-error" hidden></span>
+                          <div id="settings-meta-webhook-xpath" class="settings-field-meta"></div>
                         </div>
-                        <div class="settings-field">
-                          <label for="settings-webhook-port" data-i18n="settings_port_label">监听端口</label>
-                          <input id="settings-webhook-port" type="number" min="1" max="65535" step="1"
-                                 inputmode="numeric" autocorrect="off" autocapitalize="none" spellcheck="false"
-                                 aria-invalid="false" data-error="settings-webhook-port-error" />
-                          <span id="settings-webhook-port-error" class="settings-field-error" hidden></span>
-                          <div id="settings-meta-webhook-port" class="settings-field-meta"></div>
+                        <div class="settings-url-row">
+                          <code id="settings-preview-webhook-url" class="settings-url-code mono"></code>
+                          <button id="settings-copy-webhook-url" type="button" data-i18n="copy_url">复制地址</button>
                         </div>
-                      </div>
-                      <div class="settings-field">
-                        <label for="settings-webhook-xpath" data-i18n="settings_webhook_xpath_label">回调路径（xpath）</label>
-                        <span id="settings-webhook-xpath-hint" class="hint" data-i18n="settings_webhook_xpath_hint">必须以 / 开头，且不包含空白、? 或 #。</span>
-                        <input id="settings-webhook-xpath" type="text"
-                               autocorrect="off" autocapitalize="none" spellcheck="false"
-                               aria-invalid="false" aria-describedby="settings-webhook-xpath-hint"
-                               data-error="settings-webhook-xpath-error" />
-                        <span id="settings-webhook-xpath-error" class="settings-field-error" hidden></span>
-                        <div id="settings-meta-webhook-xpath" class="settings-field-meta"></div>
-                      </div>
-                      <div class="settings-url-row">
-                        <code id="settings-preview-webhook-url" class="settings-url-code mono"></code>
-                        <button id="settings-copy-webhook-url" type="button" data-i18n="copy_url">复制地址</button>
-                      </div>
-                      <details class="settings-cert-details">
-                        <summary data-i18n="settings_webhook_cert_summary">TLS 证书路径（可选）</summary>
-                        <div class="settings-cert-body">
-                          <div class="settings-field">
-                            <label for="settings-webhook-certdir" data-i18n="settings_webhook_certdir_label">证书目录（certdir）</label>
-                            <input id="settings-webhook-certdir" type="text"
-                                   autocorrect="off" autocapitalize="none" spellcheck="false"
-                                   aria-invalid="false" />
-                            <div id="settings-meta-webhook-certdir" class="settings-field-meta"></div>
+                        <details class="settings-cert-details">
+                          <summary data-i18n="settings_webhook_cert_summary">TLS 证书路径（可选）</summary>
+                          <div class="settings-cert-body">
+                            <div class="settings-field">
+                              <label for="settings-webhook-certdir" data-i18n="settings_webhook_certdir_label">证书目录（certdir）</label>
+                              <input id="settings-webhook-certdir" type="text"
+                                     autocorrect="off" autocapitalize="none" spellcheck="false"
+                                     aria-invalid="false" />
+                              <div id="settings-meta-webhook-certdir" class="settings-field-meta"></div>
+                            </div>
+                            <div class="settings-field">
+                              <label for="settings-webhook-cert" data-i18n="settings_webhook_cert_label">证书文件（cert）</label>
+                              <input id="settings-webhook-cert" type="text"
+                                     autocorrect="off" autocapitalize="none" spellcheck="false"
+                                     aria-invalid="false" />
+                              <div id="settings-meta-webhook-cert" class="settings-field-meta"></div>
+                            </div>
+                            <div class="settings-field">
+                              <label for="settings-webhook-key" data-i18n="settings_webhook_key_label">私钥文件（key）</label>
+                              <input id="settings-webhook-key" type="text"
+                                     autocorrect="off" autocapitalize="none" spellcheck="false"
+                                     aria-invalid="false" />
+                              <div id="settings-meta-webhook-key" class="settings-field-meta"></div>
+                            </div>
                           </div>
-                          <div class="settings-field">
-                            <label for="settings-webhook-cert" data-i18n="settings_webhook_cert_label">证书文件（cert）</label>
-                            <input id="settings-webhook-cert" type="text"
-                                   autocorrect="off" autocapitalize="none" spellcheck="false"
-                                   aria-invalid="false" />
-                            <div id="settings-meta-webhook-cert" class="settings-field-meta"></div>
-                          </div>
-                          <div class="settings-field">
-                            <label for="settings-webhook-key" data-i18n="settings_webhook_key_label">私钥文件（key）</label>
-                            <input id="settings-webhook-key" type="text"
-                                   autocorrect="off" autocapitalize="none" spellcheck="false"
-                                   aria-invalid="false" />
-                            <div id="settings-meta-webhook-key" class="settings-field-meta"></div>
-                          </div>
-                        </div>
-                      </details>
-                      <p class="hint" data-i18n="settings_qqguild_webhook_hint">保存后账号页的 Webhook URL 会反映新配置，实际监听需重启生效；仅在存在启用中的 Webhook 账号时启动。</p>
+                        </details>
+                        <p class="hint" data-i18n="settings_qqguild_webhook_hint">保存后账号页的 Webhook URL 会反映新配置，实际监听需重启生效；仅在存在启用中的 Webhook 账号时启动。</p>
+                      </div>
                     </div>
 
                     <div class="settings-inline-jump">
@@ -1518,7 +1534,7 @@
                   <div class="settings-card-head">
                     <h2 id="settings-card-language-title" class="settings-card-title" data-i18n="settings_card_language">语言设置</h2>
                   </div>
-                  <div class="settings-card-body settings-subcard-grid">
+                  <div class="settings-card-body settings-lang-stack">
                     <div class="settings-subcard">
                       <div class="settings-subcard-head">
                         <h3 data-i18n="settings_browser_lang_title">当前浏览器界面语言</h3>
@@ -1659,8 +1675,8 @@
                     <div class="settings-advanced-grid">
                       <div class="settings-field">
                         <label for="settings-plugin-restart-gate" data-i18n="settings_restart_gate_label">按事件计数重载阈值</label>
-                        <span id="settings-restart-gate-hint" class="hint" data-i18n="settings_restart_gate_hint">正整数；同时受上方自动重载总闸控制。</span>
-                        <input id="settings-plugin-restart-gate" type="number" min="1" step="1"
+                        <span id="settings-restart-gate-hint" class="hint" data-i18n="settings_restart_gate_hint">填 0 表示关闭按事件计数重载；同时受上方自动重载总闸控制。</span>
+                        <input id="settings-plugin-restart-gate" type="number" min="0" step="1"
                                inputmode="numeric" autocorrect="off" autocapitalize="none" spellcheck="false"
                                aria-invalid="false" aria-describedby="settings-restart-gate-hint"
                                data-error="settings-plugin-restart-gate-error" />
