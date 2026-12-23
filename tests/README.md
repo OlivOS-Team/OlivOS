@@ -13,7 +13,7 @@ python -m pip install '.[test]'
 python -m pytest
 ```
 
-Windows 安装 `.[test,win]`。不需要真实机器人账号或平台凭据；文件写入测试临时目录，
+Windows 同样安装 `.[test]`（`pywin32` 已由平台 marker 自动纳入基础依赖）。不需要真实机器人账号或平台凭据；文件写入测试临时目录，
 平台请求使用替身，本地 HTTP/WebSocket 测试监听回环地址和临时端口。
 
 Chrome 浏览器测试单独通过环境变量开启。Linux x64 和 Windows x64 CI 自动安装兼容的 Chrome 和 ChromeDriver：

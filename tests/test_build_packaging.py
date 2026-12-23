@@ -171,6 +171,136 @@ def test_pip_includes_booter_without_replacing_packages(monkeypatch):
     assert setup.call_args[1]['py_modules'] == ['olivos_booter']
     assert {'OlivOS', 'OlivOS.core', 'OlivOS.adapter', 'OlivOS.webUI'} <= set(setup.call_args[1]['packages'])
     assert setup.call_args[1]['entry_points']['console_scripts'] == ['olivos = OlivOS.core.boot.bootCLIAPI:main']
+    assert config['project']['requires-python'] == '>=3.7'
+    assert setup.call_args[1]['install_requires'] == config['project']['dependencies']
+
+
+def _dependency_environment(python_version, *, python_full_version=None, sys_platform='linux',
+                            platform_machine='x86_64', implementation='CPython'):
+    return {
+        'python_version': python_version,
+        'python_full_version': python_full_version or '%s.0' % python_version,
+        'sys_platform': sys_platform,
+        'os_name': 'nt' if sys_platform == 'win32' else 'posix',
+        'platform_machine': platform_machine,
+        'platform_python_implementation': implementation,
+    }
+
+
+def _active_dependency_specs(requirements, environment):
+    from packaging.markers import default_environment
+    from packaging.requirements import Requirement
+
+    marker_environment = default_environment()
+    marker_environment.update(environment)
+    active = {}
+    for raw in requirements:
+        requirement = Requirement(raw)
+        if requirement.marker is not None and not requirement.marker.evaluate(marker_environment):
+            continue
+        active.setdefault(requirement.name.lower(), []).append(str(requirement.specifier))
+    return active
+
+
+def test_dependency_markers_cover_legacy_and_modern_pythons():
+    from setuptools.config.pyprojecttoml import read_configuration
+
+    project = read_configuration(str(ROOT / 'pyproject.toml'), expand=False)['project']
+    dependencies = project['dependencies']
+    assert set(project['optional-dependencies']) == {'build', 'dev', 'extend', 'nuitka', 'pack', 'pyinstaller', 'test'}
+    assert {
+        'Programming Language :: Python :: 3.7',
+        'Programming Language :: Python :: 3.10',
+        'Programming Language :: Python :: 3.11',
+        'Programming Language :: Python :: 3.12',
+        'Programming Language :: Python :: 3.13',
+        'Programming Language :: Python :: 3.14',
+        'Programming Language :: Python :: 3.15',
+    } <= set(project['classifiers'])
+
+    py37_win = _active_dependency_specs(dependencies, _dependency_environment(
+        '3.7', python_full_version='3.7.5', sys_platform='win32', platform_machine='AMD64'))
+    assert '==2.0.2' in py37_win['flask']
+    assert '==21.12.0' in py37_win['gevent']
+    assert '==3.4.8' in py37_win['cryptography']
+    assert py37_win['pillow'] == ['==9.3.0']
+    assert py37_win['setuptools'] == ['<82']
+    assert py37_win['pywin32'] == ['']
+    assert 'pywin32-ctypes' not in py37_win
+
+    py310 = _active_dependency_specs(dependencies, _dependency_environment('3.10'))
+    assert py310['pillow'] == ['==9.3.0']
+    assert py310['gevent'] == ['==25.5.1']
+    assert py310['setuptools'] == ['<82']
+    assert py310['cryptography'] == ['']
+    assert '==2.0.2' not in py310['flask']
+    assert 'pywin32' not in py310
+
+    py311 = _active_dependency_specs(dependencies, _dependency_environment('3.11'))
+    assert py311['pillow'] == ['==9.3.0']
+    assert py311['gevent'] == ['']
+    assert py311['setuptools'] == ['<82']
+    assert 'pywin32' not in py311
+
+    py315 = _active_dependency_specs(dependencies, _dependency_environment('3.15'))
+    assert py315['pillow'] == ['>=12.3.0']
+    assert py315['gevent'] == ['']
+    assert py315['setuptools'] == ['']
+    assert '==21.12.0' not in py315['gevent']
+
+    pypy_win = _active_dependency_specs(dependencies, _dependency_environment(
+        '3.11', sys_platform='win32', platform_machine='AMD64', implementation='PyPy'))
+    assert pypy_win['pillow'] == ['>=11.2.1']
+    assert pypy_win['pywin32-ctypes'] == ['']
+    assert 'pywin32' not in pypy_win
+
+    arm64_py37 = _active_dependency_specs(dependencies, _dependency_environment(
+        '3.7', python_full_version='3.7.5', sys_platform='win32', platform_machine='ARM64'))
+    assert arm64_py37.get('pillow', []) == []
+    assert arm64_py37['cryptography'] == ['==3.4.8']
+
+    arm64_py310 = _active_dependency_specs(dependencies, _dependency_environment(
+        '3.10', sys_platform='win32', platform_machine='ARM64'))
+    assert arm64_py310['pillow'] == ['==10.4.0']
+    assert arm64_py310['cryptography'] == ['==46.0.0']
+
+    arm64_py311 = _active_dependency_specs(dependencies, _dependency_environment(
+        '3.11', sys_platform='win32', platform_machine='ARM64'))
+    assert arm64_py311['pillow'] == ['==10.4.0']
+    assert arm64_py311['cryptography'] == ['==46.0.0']
+
+
+def test_optional_dependency_markers_match_python_support():
+    from setuptools.config.pyprojecttoml import read_configuration
+
+    extras = read_configuration(str(ROOT / 'pyproject.toml'), expand=False)['project']['optional-dependencies']
+    py37 = _active_dependency_specs(extras['test'], _dependency_environment('3.7', python_full_version='3.7.5'))
+    assert set(py37) == {'pytest', 'tinycss2'}
+    py310_test = _active_dependency_specs(extras['test'], _dependency_environment('3.10'))
+    assert set(py310_test) == {'pytest', 'pytest-cov', 'selenium', 'tinycss2'}
+
+    openai_370 = _active_dependency_specs(extras['extend'], _dependency_environment('3.7', python_full_version='3.7.0'))
+    assert 'openai' not in openai_370
+    openai_375 = _active_dependency_specs(extras['extend'], _dependency_environment('3.7', python_full_version='3.7.5'))
+    assert any('>=0.28.1' in spec for spec in openai_375['openai'])
+
+    build_py37 = _active_dependency_specs(extras['build'], _dependency_environment('3.7', python_full_version='3.7.5'))
+    assert build_py37['pyinstaller'] == ['==5.6.2']
+    assert build_py37['nuitka'] == ['==2.8.10']
+    assert any('<82' in spec for spec in build_py37['setuptools'])
+    build_py311 = _active_dependency_specs(extras['build'], _dependency_environment('3.11'))
+    assert build_py311['pyinstaller'] == ['==6.22.3']
+    assert build_py311['nuitka'] == ['==2.8.10']
+    assert any('<82' in spec for spec in build_py311['setuptools'])
+    build_py312 = _active_dependency_specs(extras['build'], _dependency_environment('3.12'))
+    assert build_py312['nuitka'] == ['==2.8.10']
+    assert build_py312['setuptools'] == ['>=63.2.0']
+    build_py314 = _active_dependency_specs(extras['build'], _dependency_environment('3.14'))
+    assert build_py314['nuitka'] == ['==4.4.4']
+    build_py315 = _active_dependency_specs(extras['build'], _dependency_environment('3.15'))
+    assert build_py315['pyinstaller'] == ['==6.22.3']
+    assert build_py315['nuitka'] == ['==4.4.4']
+    assert build_py315['setuptools'] == ['>=63.2.0']
 
 
 @pytest.mark.parametrize('platform_name', ['windows', 'linux', 'macos'])
