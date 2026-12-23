@@ -8116,9 +8116,9 @@ const MARKET_STATUSES = [
 const MARKET_STATUS_KEY_MAP = Object.fromEntries(MARKET_STATUSES.map((x) => [x.id, x.key]));
 
 const MARKET_SORT_OPTIONS = [
-  { id: 'default', key: 'market_sort_default' },
-  { id: 'name', key: 'market_sort_name' },
   { id: 'published_at', key: 'market_sort_published_at' },
+  { id: 'name', key: 'market_sort_name' },
+  { id: 'namespace', key: 'market_sort_namespace' },
   { id: 'trust', key: 'market_sort_trust' },
 ];
 
@@ -8208,7 +8208,7 @@ function defaultMarketFilters() {
     tiers: [],
     statuses: ['active'],
     tags: [],
-    sort: 'default',
+    sort: 'published_at',
     page: 1,
   };
 }
@@ -10716,6 +10716,8 @@ function filterAndSortMarketPlugins(rawPlugins) {
   const sorted = [...filtered];
   if (f.sort === 'name') {
     sorted.sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), locale()));
+  } else if (f.sort === 'namespace') {
+    sorted.sort((a, b) => String(a.namespace || '').localeCompare(String(b.namespace || ''), locale()));
   } else if (f.sort === 'published_at') {
     sorted.sort((a, b) => String(b.latest?.published_at || '').localeCompare(String(a.latest?.published_at || '')));
   } else if (f.sort === 'trust') {
