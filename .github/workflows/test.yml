@@ -19,6 +19,10 @@ jobs:
     env:
       PYSTRAY_BACKEND: dummy
       OLIVOS_WEBUI_BROWSER: ${{ (matrix.os == 'ubuntu-latest' || matrix.os == 'windows-latest') && '1' || '' }}
+      # Windows 只保留登录/账号/实例级浏览器冒烟，完整导航浏览器套件仅在 Ubuntu 运行。
+      OLIVOS_WEBUI_BROWSER_SMOKE: ${{ matrix.os == 'windows-latest' && '1' || '' }}
+      # ARM 与 macOS 平台不重复运行纯前端 Node harness 与 API 路由 Mock 套件。
+      OLIVOS_CI_REDUCED: ${{ (matrix.os == 'ubuntu-latest' || matrix.os == 'windows-latest') && '' || '1' }}
       OLIVOS_WEBUI_COVERAGE: ${{ (matrix.os == 'ubuntu-latest' || matrix.os == 'windows-latest') && '1' || '' }}
       OLIVOS_WEBUI_COVERAGE_DIR: test-results/frontend-coverage
     steps:

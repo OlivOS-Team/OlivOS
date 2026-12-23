@@ -222,6 +222,10 @@ DoDo Poll/Link/EA、KOOK、黑盒语音、B站直播、OPQ、米游社大别野�
 
 测试矩阵：Python 3.11，Linux x64（含 Chrome）、Windows x64（含 Chrome）、Linux ARM64、Windows ARM64、
 macOS Intel/Apple Silicon。不表示已在每个旧 Python 构建版本上运行测试。
+测试范围按平台裁剪：完整 Selenium 浏览器套件只在 `ubuntu-latest` 运行；`windows-latest` 只保留登录认证、
+账号列表与实例启动的浏览器冒烟；`test_api_event_routing.py` 与 Node 前端 harness 只在 `ubuntu-latest` /
+`windows-latest` 运行，其余 ARM/macOS 平台通过 `OLIVOS_CI_REDUCED=1` 跳过；其余纯 Python 套件、
+Windows 原生 GUI 与 Python 覆盖率仍按原矩阵全平台运行。
 发布权限和发布动作沿用已有 workflow，测试只需仓库只读权限。
 
 ## Adapter 通用业务测试
