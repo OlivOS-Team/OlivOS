@@ -940,6 +940,15 @@
   background-color: var(--panel);
 }
 
+:root[data-theme-id='golden-strawberry'] .log-card[data-level='2'] {
+  --log-level-color: var(--gs-info);
+}
+
+:root[data-theme-id='golden-strawberry'] .log-card[data-level='3'] {
+  border-color: color-mix(in srgb, var(--log-level-warn) 46%, var(--line));
+  background-color: color-mix(in srgb, var(--log-level-warn) 8%, var(--panel));
+}
+
 :root[data-theme-id='golden-strawberry'] :is(.log-card-time, .log-card-source, .log-card-level) {
   font-family: var(--font-mono);
 }
@@ -950,6 +959,15 @@
   border-radius: var(--radius-surface);
   background-color: var(--panel);
   box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='golden-strawberry'] :is(.notification-item, .toast)[data-kind='info'] {
+  --toast-color: var(--gs-info);
+}
+
+:root[data-theme-id='golden-strawberry'] :is(.notification-item, .toast)[data-kind='warning'] {
+  border-color: color-mix(in srgb, var(--toast-warning) 50%, var(--line));
+  background-color: color-mix(in srgb, var(--toast-warning) 9%, var(--panel));
 }
 
 :root[data-theme-id='golden-strawberry'] :is(

@@ -14469,11 +14469,31 @@ def test_golden_strawberry_theme_light_dark_sprites_animations_and_unmount(brows
         assert polish['castChars'] == ['badeline', 'granny', 'madeline', 'theo'], polish
         assert polish['castPoseCount'] >= 16 and polish['castImgsReady'] is True, polish
 
+        # 验证 info 与 warn 在浅/深色模式下色相清晰分离（冷蓝 vs 暖橙黄）
+        gs_info_warn_light = driver.execute_script("""
+            const root = getComputedStyle(document.documentElement);
+            return {
+              info: root.getPropertyValue('--gs-info').trim(),
+              warn: root.getPropertyValue('--log-level-warn').trim(),
+              toastWarn: root.getPropertyValue('--toast-warning').trim(),
+            };
+        """)
+        assert gs_info_warn_light == {'info': '#0369a1', 'warn': '#c2410c', 'toastWarn': '#c2410c'}, gs_info_warn_light
+
         # 切到深色模式并验证动画帧推进（金草莓 + 在线卡彩虹草莓）与 #status-cards 刷新重挂
         driver.execute_script("OlivOSThemes.setMode('dark');")
         browser.wait.until(lambda _: driver.execute_script(
             "return document.documentElement.dataset.theme === 'dark'"))
         assert driver.execute_script("return getComputedStyle(document.body).backgroundColor") == 'rgb(10, 10, 10)'
+        gs_info_warn_dark = driver.execute_script("""
+            const root = getComputedStyle(document.documentElement);
+            return {
+              info: root.getPropertyValue('--gs-info').trim(),
+              warn: root.getPropertyValue('--log-level-warn').trim(),
+              toastWarn: root.getPropertyValue('--toast-warning').trim(),
+            };
+        """)
+        assert gs_info_warn_dark == {'info': '#38bdf8', 'warn': '#f59e0b', 'toastWarn': '#f59e0b'}, gs_info_warn_dark
 
         initial_d = driver.execute_script(
             "return document.querySelector('.gs-header-berry .gs-berry-svg path')?.getAttribute('d') || ''")
@@ -14670,6 +14690,15 @@ def test_delicious_fruit_theme_light_dark_sprites_animations_and_unmount(browser
         assert driver.execute_script("return getComputedStyle(document.body).backgroundColor") == 'rgb(41, 41, 41)'
         assert driver.execute_script(
             "return getComputedStyle(document.querySelector('.df-atmo-ember')).display") != 'none'
+        df_info_warn_dark = driver.execute_script("""
+            const root = getComputedStyle(document.documentElement);
+            return {
+              info: root.getPropertyValue('--df-info').trim(),
+              warn: root.getPropertyValue('--log-level-warn').trim(),
+              toastWarn: root.getPropertyValue('--toast-warning').trim(),
+            };
+        """)
+        assert df_info_warn_dark == {'info': '#5cc8ff', 'warn': '#ffd43b', 'toastWarn': '#ffd43b'}, df_info_warn_dark
 
         driver.execute_script("document.querySelector('.df-header-apple').click()")
         blood_state = driver.execute_script("""

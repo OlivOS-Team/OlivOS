@@ -760,6 +760,15 @@
   background-color: var(--panel);
 }
 
+:root[data-theme-id='delicious-fruit'] .log-card[data-level='2'] {
+  --log-level-color: var(--df-info);
+}
+
+:root[data-theme-id='delicious-fruit'] .log-card[data-level='3'] {
+  border-color: color-mix(in srgb, var(--log-level-warn) 56%, var(--df-border-strong));
+  background-color: color-mix(in srgb, var(--log-level-warn) 10%, var(--panel));
+}
+
 :root[data-theme-id='delicious-fruit'] .log-card-level {
   border: 1px solid var(--df-border-strong);
   border-radius: var(--radius-badge);
@@ -772,6 +781,15 @@
   border-radius: var(--radius-surface);
   background-color: var(--popover);
   box-shadow: var(--menu-shadow);
+}
+
+:root[data-theme-id='delicious-fruit'] :is(.notification-item, .toast)[data-kind='info'] {
+  --toast-color: var(--df-info);
+}
+
+:root[data-theme-id='delicious-fruit'] :is(.notification-item, .toast)[data-kind='warning'] {
+  border-color: color-mix(in srgb, var(--toast-warning) 58%, var(--df-border-strong));
+  background-color: color-mix(in srgb, var(--toast-warning) 10%, var(--popover));
 }
 
 /* ===== 弹窗、菜单与浮层（统一 dialog 样式） ===== */
