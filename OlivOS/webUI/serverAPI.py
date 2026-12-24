@@ -108,14 +108,27 @@ class server(OlivOS.API.Proc_templet):
     def __init__(self, Proc_name='OlivOS_webUI', scan_interval=0.02, dead_interval=1,
                  rx_queue=None, tx_queue=None, control_queue=None, logger_proc=None,
                  bot_info_dict=None, server_conf=None, account_path='./conf/account.json',
-                 runtime=None, root_path=None, boot_config=None):
+                 runtime=None, root_path=None, boot_config=None, startup_boot_config=None,
+                 basic_conf_path='./conf/basic.json', patch_conf_path='./conf/config.json'):
         super().__init__(Proc_name, 'webUI', scan_interval, dead_interval, rx_queue, tx_queue,
                          control_queue, logger_proc)
         self.root = Path(root_path or os.getcwd()).resolve()
         self.config = apply_environment_config(dict(DEFAULT_SERVER, **(server_conf or {})))
+        self.configured_port = int(self.config['port'])
         self.account_path = self.root / account_path
+        self.basic_conf_path = (
+            Path(basic_conf_path) if Path(basic_conf_path).is_absolute()
+            else self.root / basic_conf_path
+        )
+        self.patch_conf_path = (
+            Path(patch_conf_path) if Path(patch_conf_path).is_absolute()
+            else self.root / patch_conf_path
+        )
         self.runtime = runtime if runtime is not None else {}
         self.boot_config = boot_config if boot_config is not None else {}
+        self.startup_boot_config = (
+            startup_boot_config if startup_boot_config is not None else self.boot_config
+        )
         self.started_at = time.monotonic()
         self.instance_id = secrets.token_hex(16)
         self.lock = threading.RLock()
@@ -173,8 +186,21 @@ class server(OlivOS.API.Proc_templet):
             else:
                 self.credentials = authAPI.initialize(
                     self.root, self.config, password_display=password_display)
-        except (OSError, ValueError):
-            self.error = L10NAPI.t('WebUI auth initialization failed; check auth file permissions or run --reset-webui-password; other components will continue')  # noqa: E501
+        except ValueError as error:
+            self.error = L10NAPI.t(
+                'WebUI auth initialization failed: {0}; other components will continue',
+                str(error),
+            )
+            authAPI.report_runtime_failure('webUI.auth')
+        except OSError as error:
+            detail = str(error).strip()
+            if detail:
+                self.error = L10NAPI.t(
+                    'WebUI auth initialization failed: {0}; check auth file permissions or run --reset-webui-password; other components will continue',  # noqa: E501
+                    detail,
+                )
+            else:
+                self.error = L10NAPI.t('WebUI auth initialization failed; check auth file permissions or run --reset-webui-password; other components will continue')  # noqa: E501
             authAPI.report_runtime_failure('webUI.auth')
         static_override = os.environ.get('OLIVOS_WEBUI_STATIC')
         if static_override:

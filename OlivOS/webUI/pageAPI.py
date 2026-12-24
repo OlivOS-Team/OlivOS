@@ -36,7 +36,7 @@ from flask import abort, g, jsonify, request, send_file, send_from_directory
 import OlivOS
 import olivos_booter
 
-from . import pluginFileAPI, pluginMarketAPI, resourceAPI, themeBundleAPI, tkBridgeAPI
+from . import pluginFileAPI, pluginMarketAPI, resourceAPI, settingsAPI, themeBundleAPI, tkBridgeAPI
 
 MASK = '********'
 # WebUI 前端与 PWA manifest 支持的语言；默认仍为简体中文。
@@ -1512,3 +1512,4 @@ def register_routes(host):
         return jsonify(ok=True), 202
 
     pluginMarketAPI.register_routes(host)
+    settingsAPI.register_routes(host)

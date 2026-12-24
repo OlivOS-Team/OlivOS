@@ -16,6 +16,8 @@ box-shadow: none;
 :root[data-theme-id='olivos-avant-garde'] .plugin-options-popover,
 :root[data-theme-id='olivos-avant-garde'] .opk-callout,
 :root[data-theme-id='olivos-avant-garde'] .floating-dirty-bar,
+:root[data-theme-id='olivos-avant-garde'] .settings-banner,
+:root[data-theme-id='olivos-avant-garde'] .settings-proxy-notice,
 :root[data-theme-id='olivos-avant-garde'] .floating-top-btn,
 :root[data-theme-id='olivos-avant-garde'] .performance-categories,
 :root[data-theme-id='olivos-avant-garde'] .performance-nav-drawer,
@@ -317,21 +319,21 @@ color: var(--control-text);
 }
 
 :root[data-theme-id='olivos-avant-garde'] #page-scroll
-  button:not(.segmented-switch button):not(.performance-window-switch button):not(.performance-category):not(.theme-card):not(.terminal-drawer-list button):not(.plugin-tab):not(.account-drag-handle):not(.market-card-title-btn):not(.market-dep-link):not(.market-filter-row):not(.market-filter-group-toggle):not(.active):not(.danger):not(:disabled),
+  button:not(.segmented-switch button):not(.performance-window-switch button):not(.performance-category):not(.theme-card):not(.terminal-drawer-list button):not(.plugin-tab):not(.account-drag-handle):not(.market-card-title-btn):not(.market-dep-link):not(.market-filter-row):not(.market-filter-group-toggle):not(.settings-chip-remove):not(.settings-reset-btn):not(.settings-diag-item):not(.active):not(.danger):not(:disabled),
 :root[data-theme-id='olivos-avant-garde'] #page-scroll .button-link:not(.primary),
 :root[data-theme-id='olivos-avant-garde'] #page-scroll .select-shell > select:not(:disabled) {
   box-shadow: var(--button-glow);
 }
 
 :root[data-theme-id='olivos-avant-garde'] #page-scroll
-  button:not(.segmented-switch button):not(.performance-window-switch button):not(.performance-category):not(.theme-card):not(.terminal-drawer-list button):not(.plugin-tab):not(.account-drag-handle):not(.market-card-title-btn):not(.market-dep-link):not(.market-filter-row):not(.market-filter-group-toggle):not(.active):not(.danger):hover:not(:disabled),
+  button:not(.segmented-switch button):not(.performance-window-switch button):not(.performance-category):not(.theme-card):not(.terminal-drawer-list button):not(.plugin-tab):not(.account-drag-handle):not(.market-card-title-btn):not(.market-dep-link):not(.market-filter-row):not(.market-filter-group-toggle):not(.settings-chip-remove):not(.settings-reset-btn):not(.settings-diag-item):not(.active):not(.danger):hover:not(:disabled),
 :root[data-theme-id='olivos-avant-garde'] #page-scroll .button-link:not(.primary):hover,
 :root[data-theme-id='olivos-avant-garde'] #page-scroll .select-shell > select:not(:disabled):hover {
   box-shadow: var(--button-glow-hover);
 }
 
 :root[data-theme-id='olivos-avant-garde'] #page-scroll
-  button:not(.segmented-switch button):not(.performance-window-switch button):not(.performance-category):not(.theme-card):not(.terminal-drawer-list button):not(.plugin-tab):not(.account-drag-handle):not(.market-card-title-btn):not(.market-dep-link):not(.market-filter-row):not(.market-filter-group-toggle):not(.active):not(.danger):active:not(:disabled),
+  button:not(.segmented-switch button):not(.performance-window-switch button):not(.performance-category):not(.theme-card):not(.terminal-drawer-list button):not(.plugin-tab):not(.account-drag-handle):not(.market-card-title-btn):not(.market-dep-link):not(.market-filter-row):not(.market-filter-group-toggle):not(.settings-chip-remove):not(.settings-reset-btn):not(.settings-diag-item):not(.active):not(.danger):active:not(:disabled),
 :root[data-theme-id='olivos-avant-garde'] #page-scroll .button-link:not(.primary):active {
   transform: translate(2px, 2px);
   box-shadow: var(--button-glow-active);
@@ -800,4 +802,268 @@ color: rgba(255, 255, 255, 0.72);
   .market-probe-list
 ) {
   color: var(--text);
+}
+
+/* ===== 设置中心 ===== */
+:root[data-theme-id='olivos-avant-garde'] :is(
+  .settings-islands-section > h2,
+  .settings-islands-section > p,
+  #settings-file-path,
+  #settings-loading
+) {
+  color: #ffffff;
+}
+
+:root[data-theme-id='olivos-avant-garde'] .settings-islands-section > p,
+:root[data-theme-id='olivos-avant-garde'] #settings-file-path {
+  color: rgba(255, 255, 255, 0.86);
+}
+
+:root[data-theme-id='olivos-avant-garde'] .settings-mode-switch {
+  border-color: #ffffff;
+  background: var(--accent);
+  box-shadow: none;
+}
+
+:root[data-theme-id='olivos-avant-garde'] .settings-mode-switch button {
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
+:root[data-theme-id='olivos-avant-garde'] :is(
+  .settings-card,
+  .settings-island-card,
+  .settings-raw-panel,
+  .settings-advanced
+) {
+  border-color: transparent;
+  background-color: #ffffff;
+  background-image: none;
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='olivos-avant-garde'] :is(
+  .settings-card-title,
+  .settings-islands-section > h2
+) {
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
+:root[data-theme-id='olivos-avant-garde'] .settings-card-title {
+  color: var(--accent);
+}
+
+:root[data-theme-id='olivos-avant-garde'] :is(
+  .settings-subcard,
+  .settings-cert-details,
+  .settings-diff-panel,
+  .settings-url-row,
+  .settings-restart-cmd
+) {
+  border-color: #cdeaf7;
+  background-color: #f4fbff;
+}
+
+:root[data-theme-id='olivos-avant-garde'] .settings-radio-card {
+  border-color: #cdeaf7;
+  background-color: #f4fbff;
+  color: #006c98;
+}
+
+:root[data-theme-id='olivos-avant-garde'] .settings-radio-card:hover:not(:has(input:disabled)):not(:has(input:checked)) {
+  border-color: var(--accent);
+  background-color: #eaf9ff;
+}
+
+:root[data-theme-id='olivos-avant-garde'] .settings-radio-card:has(input:checked),
+:root[data-theme-id='olivos-avant-garde'] .settings-radio-card:has(input:checked):hover:not(:has(input:disabled)) {
+  border-color: transparent;
+  background-color: var(--accent);
+  color: #ffffff;
+  box-shadow: var(--button-glow);
+}
+
+:root[data-theme-id='olivos-avant-garde'] .settings-radio-card:has(input:checked) .hint {
+  color: rgba(255, 255, 255, 0.88);
+}
+
+:root[data-theme-id='olivos-avant-garde'] .settings-check-item {
+  border-color: #cdeaf7;
+  background-color: #f4fbff;
+  color: #006c98;
+}
+
+:root[data-theme-id='olivos-avant-garde'] .settings-check-item:has(input:checked),
+:root[data-theme-id='olivos-avant-garde'] .settings-check-item:has(input:checked):hover:not(:has(input:disabled)) {
+  border-color: transparent;
+  background-color: var(--accent);
+  color: #ffffff;
+}
+
+:root[data-theme-id='olivos-avant-garde'] .settings-banner {
+  border-color: transparent;
+  background-color: #ffffff;
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='olivos-avant-garde'] .settings-proxy-notice {
+  border-color: #93d6f5;
+  background-color: #eaf9ff;
+  color: #00587d;
+}
+
+:root[data-theme-id='olivos-avant-garde'] .settings-proxy-notice .hint {
+  color: #24617a;
+}
+
+:root[data-theme-id='olivos-avant-garde'] :is(
+  .settings-banner-warning,
+  .settings-wizard,
+  .settings-confirm-box-warning,
+  .settings-diag-warning
+) {
+  border-color: #f0d799;
+  background-color: #fff5dc;
+  color: #7a4f00;
+}
+
+:root[data-theme-id='olivos-avant-garde'] .settings-wizard .hint,
+:root[data-theme-id='olivos-avant-garde'] .settings-banner-warning .hint {
+  color: #8a5a00;
+}
+
+:root[data-theme-id='olivos-avant-garde'] :is(
+  .settings-banner-danger,
+  .settings-confirm-box-danger,
+  .settings-diag-error
+) {
+  border-color: var(--danger-border);
+  background-color: var(--danger-bg);
+  color: var(--danger);
+}
+
+:root[data-theme-id='olivos-avant-garde'] .settings-status-badge {
+  border-color: #cdeaf7;
+  background-color: #eaf9ff;
+  color: #006c98;
+  font-family: var(--font-mono);
+}
+
+:root[data-theme-id='olivos-avant-garde'] .settings-status-pending {
+  border-color: #f0d799;
+  background-color: #fff5dc;
+  color: #8a5a00;
+}
+
+:root[data-theme-id='olivos-avant-garde'] :is(.settings-status-env, .settings-status-proxy) {
+  border-color: transparent;
+  background-color: var(--accent);
+  color: #ffffff;
+}
+
+:root[data-theme-id='olivos-avant-garde'] .settings-status-saved {
+  border-color: #b7e4d3;
+  background-color: #e6f7f0;
+  color: #0f7b5a;
+}
+
+:root[data-theme-id='olivos-avant-garde'] .settings-chip {
+  border-color: transparent;
+  background-color: var(--accent);
+  color: #ffffff;
+}
+
+:root[data-theme-id='olivos-avant-garde'] .settings-chip-remove {
+  color: #ffffff;
+  box-shadow: none;
+}
+
+:root[data-theme-id='olivos-avant-garde'] .settings-chip-remove:hover:not(:disabled) {
+  background-color: rgba(255, 255, 255, 0.24);
+  box-shadow: none;
+}
+
+:root[data-theme-id='olivos-avant-garde'] .settings-reset-btn {
+  border-color: #cdeaf7;
+  background-color: #eaf9ff;
+  color: #006c98;
+  box-shadow: none;
+}
+
+:root[data-theme-id='olivos-avant-garde'] .settings-reset-btn:hover:not(:disabled) {
+  background-color: #d9f2ff;
+  box-shadow: none;
+}
+
+:root[data-theme-id='olivos-avant-garde'] .settings-island-card {
+  transition: transform var(--motion-fast) ease, background-color var(--motion-fast) ease;
+}
+
+:root[data-theme-id='olivos-avant-garde'] .settings-island-card:hover {
+  background-color: #f4fbff;
+}
+
+:root[data-theme-id='olivos-avant-garde'] .settings-raw-editor {
+  border-color: #cdeaf7;
+  background-color: #f4fbff;
+  color: #006c98;
+  font-family: var(--font-mono);
+}
+
+:root[data-theme-id='olivos-avant-garde'] .settings-diff-item {
+  border-color: #cdeaf7;
+  background-color: #ffffff;
+  color: #006c98;
+}
+
+:root[data-theme-id='olivos-avant-garde'] .settings-diag-item {
+  box-shadow: none;
+}
+
+:root[data-theme-id='olivos-avant-garde'] .settings-diag-dangerous {
+  border-color: var(--danger-border);
+  background-color: #fff2f4;
+  color: #8f1d32;
+}
+
+:root[data-theme-id='olivos-avant-garde'] button.settings-diag-error:hover:not(:disabled) {
+  border-color: var(--danger);
+  background-color: #fbd5dc;
+  box-shadow: none;
+}
+
+:root[data-theme-id='olivos-avant-garde'] .settings-dirty-bar {
+  border-color: transparent;
+  background-color: #ffffff;
+  box-shadow: var(--shadow-dialog);
+}
+
+:root[data-theme-id='olivos-avant-garde'] :is(#settings-confirm-dialog, #settings-restart-dialog) {
+  border-color: transparent;
+  background-color: #ffffff;
+  color: var(--text);
+  box-shadow: var(--shadow-dialog);
+}
+
+:root[data-theme-id='olivos-avant-garde'] .settings-confirm-box {
+  border-color: #cdeaf7;
+  background-color: #f4fbff;
+  color: #006c98;
+}
+
+:root[data-theme-id='olivos-avant-garde'] .settings-confirm-check {
+  border-color: #9ecce0;
+  background-color: #ffffff;
+  color: #006c98;
+}
+
+:root[data-theme-id='olivos-avant-garde'] .settings-restart-card {
+  color: var(--text);
+}
+
+:root[data-theme-id='olivos-avant-garde'] .settings-restart-countdown {
+  border-color: transparent;
+  background-color: var(--accent);
+  color: #ffffff;
 }

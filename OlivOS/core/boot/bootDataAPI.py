@@ -14,6 +14,8 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 @Desc      :   None
 '''
 
+import copy
+
 default_Conf = {
     "system": {
         "name": "OlivOS",
@@ -693,3 +695,6 @@ default_Conf = {
         }
     }
 }
+
+# 冻结一份导入时的干净默认配置快照，避免无 basic.json 启动后 default_Conf 被原地修改污染。
+_DEFAULT_CONF_SNAPSHOT = copy.deepcopy(default_Conf)

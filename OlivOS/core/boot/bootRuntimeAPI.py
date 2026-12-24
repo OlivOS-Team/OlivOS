@@ -17,6 +17,7 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 # here put the import lib
 
 import codecs
+import copy
 import errno
 import io
 import multiprocessing
@@ -303,11 +304,15 @@ class BootContext(object):
     sync_runtime 保持同步，后续阶段再迁移到处理器直接读写。
     '''
 
-    def __init__(self, config, control, queues, flag_noblock=False, webui_only=False, flag_no_gui=False):
+    def __init__(self, config, control, queues, flag_noblock=False, webui_only=False, flag_no_gui=False,
+                 basic_conf_path='./conf/basic.json', patch_conf_path='./conf/config.json'):
         self.config = config
+        self.startup_config = copy.deepcopy(config)
         self.models = config['models']
         self.control = control
         self.queues = queues
+        self.basic_conf_path = basic_conf_path
+        self.patch_conf_path = patch_conf_path
         self.procs = {}
         self.proc_handles = {}
         self.components = {}

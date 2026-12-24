@@ -161,6 +161,13 @@
             </svg>
             <span class="nav-label" data-i18n="plugins">插件</span>
           </button>
+          <button data-page="settings" aria-label="设置" title="设置" data-i18n-aria-label="settings" data-i18n-title="settings">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"></path>
+            </svg>
+            <span class="nav-label" data-i18n="settings">设置</span>
+          </button>
         </nav>
         <button id="plugin-pages-rail" class="sidebar-rail-action" type="button"
                 aria-label="插件页面" data-i18n-aria-label="plugin_pages"
@@ -1279,6 +1286,522 @@
                  aria-label="主题" data-i18n-aria-label="themes"></div>
           </section>
         </section>
+        <section id="settings" class="page settings-page" hidden>
+          <div id="settings-live-announcer" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+          <div id="settings-corrupt-banner" class="settings-banner settings-banner-danger" role="alert" hidden>
+            <div class="settings-banner-body">
+              <strong data-i18n="settings_corrupt_title">检测到 conf/config.json 已损坏</strong>
+              <p id="settings-corrupt-detail"></p>
+            </div>
+            <div class="settings-banner-actions">
+              <button id="settings-goto-raw-repair" type="button" class="danger" data-i18n="settings_goto_raw_repair">前往 JSON 编辑器修复</button>
+            </div>
+          </div>
+          <div id="settings-conflict-banner" class="settings-banner settings-banner-warning" role="alert" hidden>
+            <div class="settings-banner-body">
+              <strong data-i18n="settings_conflict_title">配置已被其他窗口或进程修改</strong>
+              <p id="settings-conflict-detail"></p>
+            </div>
+            <div class="settings-banner-actions">
+              <button id="settings-reload-conflict" type="button" data-i18n="settings_reload_config">重新加载配置</button>
+            </div>
+          </div>
+          <div id="settings-restart-banner" class="settings-banner settings-banner-warning" role="status" hidden>
+            <div class="settings-banner-body">
+              <strong id="settings-restart-summary"></strong>
+              <p id="settings-restart-keys" class="hint"></p>
+            </div>
+            <div class="settings-banner-actions">
+              <button id="settings-restart-btn" type="button" class="primary" data-i18n="settings_restart_now">立即重启</button>
+              <span id="settings-restart-unsupported" class="hint" data-i18n="settings_restart_unsupported" hidden>当前启动方式不支持网页重启，请手动重启 OlivOS</span>
+            </div>
+          </div>
+          <div class="settings-toolbar">
+            <div id="settings-mode-switch" class="segmented-switch settings-mode-switch" role="tablist"
+                 aria-label="设置编辑模式" data-i18n-aria-label="settings_mode_switch_label">
+              <button id="settings-tab-form" type="button" role="tab" aria-selected="true"
+                      class="active" data-settings-mode="form" data-i18n="settings_tab_form">常用设置</button>
+              <button id="settings-tab-raw" type="button" role="tab" aria-selected="false"
+                      tabindex="-1" data-settings-mode="raw" data-i18n="settings_tab_raw">直接编辑 JSON</button>
+            </div>
+            <div class="settings-toolbar-meta">
+              <span id="settings-file-path" class="hint mono"></span>
+              <button id="settings-refresh-btn" type="button" data-i18n="refresh">刷新</button>
+            </div>
+          </div>
+          <p id="settings-loading" class="hint" role="status" data-i18n="settings_loading" hidden>正在读取设置…</p>
+
+          <div id="settings-pane-form" class="settings-pane" role="tabpanel" aria-labelledby="settings-tab-form">
+            <form id="settings-form" novalidate>
+              <div class="settings-grid">
+                <section class="panel settings-card settings-card-wide" data-settings-card="webui" aria-labelledby="settings-card-webui-title">
+                  <div class="settings-card-head">
+                    <h2 id="settings-card-webui-title" class="settings-card-title" data-i18n="settings_card_webui">公网 / 非本地访问（WebUI）</h2>
+                    <div class="settings-card-badges">
+                      <span id="settings-webui-proxy-badge" class="settings-status-badge settings-status-proxy" hidden></span>
+                      <span id="settings-webui-card-badge" class="settings-status-badge" hidden></span>
+                    </div>
+                  </div>
+                  <div class="settings-card-body">
+                    <div id="settings-proxy-banner" class="settings-proxy-notice" role="status" hidden>
+                      <strong id="settings-proxy-title"></strong>
+                      <p id="settings-proxy-desc" class="hint"></p>
+                    </div>
+
+                    <div class="settings-webui-row">
+                      <fieldset class="settings-fieldset">
+                        <legend data-i18n="settings_webui_host_label">监听地址</legend>
+                        <div class="settings-radio-group" id="settings-webui-host-modes">
+                          <label class="settings-radio-card">
+                            <input type="radio" name="settings-webui-host-mode" value="loopback" checked />
+                            <span class="settings-radio-card-copy">
+                              <strong data-i18n="settings_host_mode_loopback">仅本机（推荐）</strong>
+                              <span class="hint mono">127.0.0.1</span>
+                            </span>
+                          </label>
+                          <label class="settings-radio-card">
+                            <input type="radio" name="settings-webui-host-mode" value="all" />
+                            <span class="settings-radio-card-copy">
+                              <strong data-i18n="settings_host_mode_all">局域网 / 所有网卡</strong>
+                              <span class="hint mono">0.0.0.0</span>
+                            </span>
+                          </label>
+                          <label class="settings-radio-card">
+                            <input type="radio" name="settings-webui-host-mode" value="custom" />
+                            <span class="settings-radio-card-copy">
+                              <strong data-i18n="settings_host_mode_custom">自定义地址</strong>
+                              <span class="hint" data-i18n="settings_host_mode_custom_hint">支持无方括号 IPv6，如 ::</span>
+                            </span>
+                          </label>
+                        </div>
+                        <div id="settings-webui-custom-host-wrap" class="settings-field" hidden>
+                          <label for="settings-webui-custom-host" data-i18n="settings_webui_custom_host_label">自定义监听地址</label>
+                          <span id="settings-webui-custom-host-hint" class="hint" data-i18n="settings_host_format_hint">填写 IPv4、无方括号 IPv6 或主机名，勿含协议头或路径。</span>
+                          <input id="settings-webui-custom-host" type="text"
+                                 autocorrect="off" autocapitalize="none" spellcheck="false"
+                                 aria-invalid="false" aria-describedby="settings-webui-custom-host-hint"
+                                 data-error="settings-webui-custom-host-error"
+                                 placeholder="::" />
+                          <span id="settings-webui-custom-host-error" class="settings-field-error" hidden></span>
+                        </div>
+                        <div id="settings-meta-webui-host" class="settings-field-meta"></div>
+                      </fieldset>
+
+                      <div class="settings-field settings-webui-port-field">
+                        <label for="settings-webui-port" data-i18n="settings_webui_port_label">监听端口</label>
+                        <span id="settings-webui-port-hint" class="hint" data-i18n="settings_webui_port_hint">范围 0–65535；填 0 表示系统自动分配，端口被占用时会自动顺延。</span>
+                        <input id="settings-webui-port" type="number" min="0" max="65535" step="1"
+                               inputmode="numeric" autocorrect="off" autocapitalize="none" spellcheck="false"
+                               aria-invalid="false" aria-describedby="settings-webui-port-hint"
+                               data-error="settings-webui-port-error" />
+                        <span id="settings-webui-port-error" class="settings-field-error" hidden></span>
+                        <div id="settings-meta-webui-port" class="settings-field-meta"></div>
+                      </div>
+                    </div>
+
+                    <div id="settings-wizard-collapse" class="settings-collapsible" data-open="false" hidden>
+                      <div class="settings-collapsible-inner">
+                        <div id="settings-non-loopback-wizard" class="settings-wizard">
+                          <strong data-i18n="settings_wizard_title">局域网 / 公网访问向导</strong>
+                          <div class="settings-wizard-grid">
+                            <div class="settings-wizard-copy">
+                              <p class="hint" data-i18n="settings_wizard_http_risk">当前为明文 HTTP 监听，公网暴露建议改用 SSH 端口转发或反向代理配置 TLS（详见 OlivOSDoc 的 WebUI 文档）。</p>
+                              <p class="hint" data-i18n="settings_wizard_firewall">请确保系统防火墙已放行对应端口；若需从公网访问，请确认拥有可用的公网 IP 访问权限，云服务器还需在服务商控制台（安全组 / 防火墙）放行对应端口。</p>
+                              <p class="hint" data-i18n="settings_wizard_password">开放非本机访问前，请确认当前 WebUI 密码强度足够（尤其是从旧短令牌迁移过来的环境）。</p>
+                              <label class="check settings-ack-label">
+                                <input id="settings-non-loopback-ack" type="checkbox" />
+                                <span data-i18n="settings_ack_plaintext_http">我了解明文 HTTP 风险</span>
+                              </label>
+                            </div>
+                            <div class="settings-wizard-note">
+                              <span class="hint" data-i18n="settings_wizard_lan_urls">预计局域网 / 公网访问地址</span>
+                              <div id="settings-lan-urls" class="settings-url-list"></div>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </section>
+
+                <section class="panel settings-card settings-card-wide" data-settings-card="ingress" aria-labelledby="settings-card-ingress-title">
+                  <div class="settings-card-head">
+                    <h2 id="settings-card-ingress-title" class="settings-card-title" data-i18n="settings_card_ingress">接收上报地址</h2>
+                  </div>
+                  <div class="settings-card-body">
+                    <div class="settings-ingress-grid">
+                      <div class="settings-ingress-col">
+                        <div class="settings-subcard">
+                          <div class="settings-subcard-head">
+                            <h3 data-i18n="settings_onebot_post_title">OneBot HTTP POST 上报</h3>
+                            <span class="hint mono">OlivOS_flask_post_rx</span>
+                          </div>
+                          <div class="settings-field-pair">
+                            <div class="settings-field">
+                              <label for="settings-onebot-host" data-i18n="settings_host_label">监听地址</label>
+                              <input id="settings-onebot-host" type="text"
+                                     autocorrect="off" autocapitalize="none" spellcheck="false"
+                                     aria-invalid="false" data-error="settings-onebot-host-error" />
+                              <span id="settings-onebot-host-error" class="settings-field-error" hidden></span>
+                              <div id="settings-meta-onebot-host" class="settings-field-meta"></div>
+                            </div>
+                            <div class="settings-field">
+                              <label for="settings-onebot-port" data-i18n="settings_port_label">监听端口</label>
+                              <input id="settings-onebot-port" type="number" min="1" max="65535" step="1"
+                                     inputmode="numeric" autocorrect="off" autocapitalize="none" spellcheck="false"
+                                     aria-invalid="false" data-error="settings-onebot-port-error" />
+                              <span id="settings-onebot-port-error" class="settings-field-error" hidden></span>
+                              <div id="settings-meta-onebot-port" class="settings-field-meta"></div>
+                            </div>
+                          </div>
+                          <p id="settings-onebot-auto-note" class="hint" hidden></p>
+                          <div class="settings-url-row">
+                            <code id="settings-preview-onebot-url" class="settings-url-code mono"></code>
+                            <button id="settings-copy-onebot-url" type="button" data-i18n="copy_url">复制地址</button>
+                          </div>
+                          <p class="hint" data-i18n="settings_onebot_post_hint">仅在存在启用中的 OneBot HTTP POST 账号时才会启动监听；监听 0.0.0.0 时请注意防火墙与 access_token 安全。</p>
+                        </div>
+
+                        <div class="settings-subcard settings-reverse-ws-card">
+                          <div class="settings-subcard-head">
+                            <h3 data-i18n="settings_reverse_ws_title">反向 WebSocket 上报</h3>
+                            <span class="hint mono">conf/account.json</span>
+                          </div>
+                          <div class="settings-reverse-ws-row">
+                            <span class="hint" data-i18n="settings_reverse_ws_hint">反向 WebSocket 地址请在【账号】页按账号配置。</span>
+                            <button id="settings-goto-accounts-btn" type="button" data-i18n="settings_goto_accounts">前往账号页</button>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div class="settings-subcard">
+                        <div class="settings-subcard-head">
+                          <h3 data-i18n="settings_qqguild_webhook_title">QQ 官方 Webhook 上报</h3>
+                          <span class="hint mono">OlivOS_qqGuildv2_webhook</span>
+                        </div>
+                        <div class="settings-webhook-fields">
+                          <div class="settings-field">
+                            <label for="settings-webhook-host" data-i18n="settings_host_label">监听地址</label>
+                            <input id="settings-webhook-host" type="text"
+                                   autocorrect="off" autocapitalize="none" spellcheck="false"
+                                   aria-invalid="false" data-error="settings-webhook-host-error" />
+                            <span id="settings-webhook-host-error" class="settings-field-error" hidden></span>
+                            <div id="settings-meta-webhook-host" class="settings-field-meta"></div>
+                          </div>
+                          <div class="settings-field">
+                            <label for="settings-webhook-port" data-i18n="settings_port_label">监听端口</label>
+                            <input id="settings-webhook-port" type="number" min="1" max="65535" step="1"
+                                   inputmode="numeric" autocorrect="off" autocapitalize="none" spellcheck="false"
+                                   aria-invalid="false" data-error="settings-webhook-port-error" />
+                            <span id="settings-webhook-port-error" class="settings-field-error" hidden></span>
+                            <div id="settings-meta-webhook-port" class="settings-field-meta"></div>
+                          </div>
+                          <div class="settings-field settings-webhook-xpath-field">
+                            <label for="settings-webhook-xpath" data-i18n="settings_webhook_xpath_label">回调路径（xpath）</label>
+                            <input id="settings-webhook-xpath" type="text"
+                                   autocorrect="off" autocapitalize="none" spellcheck="false"
+                                   aria-invalid="false" aria-describedby="settings-webhook-xpath-hint"
+                                   data-error="settings-webhook-xpath-error" />
+                            <span id="settings-webhook-xpath-error" class="settings-field-error" hidden></span>
+                            <span id="settings-webhook-xpath-hint" class="hint" data-i18n="settings_webhook_xpath_hint">必须以 / 开头，且不包含空白、? 或 #。</span>
+                            <div id="settings-meta-webhook-xpath" class="settings-field-meta"></div>
+                          </div>
+                        </div>
+                        <div class="settings-url-row">
+                          <code id="settings-preview-webhook-url" class="settings-url-code mono"></code>
+                          <button id="settings-copy-webhook-url" type="button" data-i18n="copy_url">复制地址</button>
+                        </div>
+                        <details class="settings-cert-details">
+                          <summary data-i18n="settings_webhook_cert_summary">TLS 证书路径（可选）</summary>
+                          <div class="settings-cert-body">
+                            <div class="settings-field">
+                              <label for="settings-webhook-certdir" data-i18n="settings_webhook_certdir_label">证书目录（certdir）</label>
+                              <input id="settings-webhook-certdir" type="text"
+                                     autocorrect="off" autocapitalize="none" spellcheck="false"
+                                     aria-invalid="false" />
+                              <div id="settings-meta-webhook-certdir" class="settings-field-meta"></div>
+                            </div>
+                            <div class="settings-field">
+                              <label for="settings-webhook-cert" data-i18n="settings_webhook_cert_label">证书文件（cert）</label>
+                              <input id="settings-webhook-cert" type="text"
+                                     autocorrect="off" autocapitalize="none" spellcheck="false"
+                                     aria-invalid="false" />
+                              <div id="settings-meta-webhook-cert" class="settings-field-meta"></div>
+                            </div>
+                            <div class="settings-field">
+                              <label for="settings-webhook-key" data-i18n="settings_webhook_key_label">私钥文件（key）</label>
+                              <input id="settings-webhook-key" type="text"
+                                     autocorrect="off" autocapitalize="none" spellcheck="false"
+                                     aria-invalid="false" />
+                              <div id="settings-meta-webhook-key" class="settings-field-meta"></div>
+                            </div>
+                          </div>
+                        </details>
+                        <p class="hint" data-i18n="settings_qqguild_webhook_hint">保存后账号页的 Webhook URL 会反映新配置，实际监听需重启生效；仅在存在启用中的 Webhook 账号时启动。</p>
+                      </div>
+                    </div>
+                  </div>
+                </section>
+
+                <section class="panel settings-card" data-settings-card="language" aria-labelledby="settings-card-language-title">
+                  <div class="settings-card-head">
+                    <h2 id="settings-card-language-title" class="settings-card-title" data-i18n="settings_card_language">语言设置</h2>
+                  </div>
+                  <div class="settings-card-body settings-lang-stack">
+                    <div class="settings-subcard">
+                      <div class="settings-subcard-head">
+                        <h3 data-i18n="settings_browser_lang_title">当前浏览器界面语言</h3>
+                        <span class="settings-status-badge settings-status-saved" data-i18n="settings_badge_instant">即时生效</span>
+                      </div>
+                      <div class="settings-field">
+                        <label for="settings-browser-language" data-i18n="settings_browser_lang_label">浏览器语言</label>
+                        <select id="settings-browser-language">
+                          <option value="zh-CN">简体中文 (zh-CN)</option>
+                          <option value="en-US">English (en-US)</option>
+                        </select>
+                      </div>
+                      <p class="hint" data-i18n="settings_browser_lang_hint">仅保存在当前浏览器（olivos.webui.language），与侧栏语言切换按钮实时同步，不写入 conf/config.json。</p>
+                    </div>
+                    <div class="settings-subcard">
+                      <div class="settings-subcard-head">
+                        <h3 data-i18n="settings_system_lang_title">OlivOS 进程语言</h3>
+                        <span class="hint mono">system.language</span>
+                      </div>
+                      <div class="settings-field">
+                        <label for="settings-system-language" data-i18n="settings_system_lang_label">进程默认语言</label>
+                        <select id="settings-system-language">
+                          <option value="" data-i18n="settings_system_lang_default">跟随默认（清除配置）</option>
+                          <option value="zh-CN">简体中文 (zh-CN)</option>
+                          <option value="en-US">English (en-US)</option>
+                        </select>
+                        <div id="settings-meta-system-language" class="settings-field-meta"></div>
+                      </div>
+                      <p class="hint" data-i18n="settings_system_lang_hint">影响控制台、日志文件、原生 GUI 与 CLI 默认语言，需重启生效；若启动参数带 --lang 将优先生效。</p>
+                    </div>
+                  </div>
+                </section>
+
+                <section class="panel settings-card" data-settings-card="plugin" aria-labelledby="settings-card-plugin-title">
+                  <div class="settings-card-head">
+                    <h2 id="settings-card-plugin-title" class="settings-card-title" data-i18n="settings_card_plugin">插件自动重载</h2>
+                  </div>
+                  <div class="settings-card-body">
+                    <div class="settings-field">
+                      <div class="settings-switch-row">
+                        <label for="settings-plugin-auto-restart" data-i18n="settings_plugin_auto_restart_label">启用插件自动重载（总闸）</label>
+                        <input id="settings-plugin-auto-restart" type="checkbox" class="switch" />
+                      </div>
+                      <div id="settings-meta-plugin-enable-auto-restart" class="settings-field-meta"></div>
+                    </div>
+                    <p id="settings-plugin-disabled-note" class="hint" data-i18n="settings_plugin_auto_disabled_note" hidden>总闸已关闭，下方的定时重载、滚动重载与事件计数重载均不会触发。</p>
+                    <div id="settings-plugin-dependent" class="settings-dependent">
+                      <div class="settings-field">
+                        <label for="settings-restart-at-input" data-i18n="settings_restart_at_label">定时重载时间点（HH:MM）</label>
+                        <span id="settings-restart-at-hint" class="hint" data-i18n="settings_restart_at_hint">24 小时制 HH:MM，支持添加多个时间点。</span>
+                        <div id="settings-restart-at-chips" class="settings-chip-list" role="list"
+                             aria-label="已添加的定时重载时间点" data-i18n-aria-label="settings_restart_at_list_label"></div>
+                        <div class="settings-chip-input-row">
+                          <input id="settings-restart-at-input" type="text" placeholder="04:30" maxlength="5"
+                                 inputmode="numeric" autocorrect="off" autocapitalize="none" spellcheck="false"
+                                 aria-invalid="false" aria-describedby="settings-restart-at-hint"
+                                 data-error="settings-restart-at-error" />
+                          <button id="settings-restart-at-add" type="button" data-i18n="settings_add_time">添加时间点</button>
+                        </div>
+                        <span id="settings-restart-at-error" class="settings-field-error" hidden></span>
+                        <div id="settings-meta-plugin-restart-at" class="settings-field-meta"></div>
+                      </div>
+                      <div class="settings-field">
+                        <label for="settings-restart-interval" data-i18n="settings_restart_interval_label">滚动重载周期（分钟）</label>
+                        <span id="settings-restart-interval-hint" class="hint" data-i18n="settings_restart_interval_hint">填 0 关闭，或填写不小于 6 的分钟数。</span>
+                        <input id="settings-restart-interval" type="number" min="0" step="any"
+                               inputmode="decimal" autocorrect="off" autocapitalize="none" spellcheck="false"
+                               aria-invalid="false" aria-describedby="settings-restart-interval-hint"
+                               data-error="settings-restart-interval-error" />
+                        <span id="settings-restart-interval-error" class="settings-field-error" hidden></span>
+                        <div id="settings-meta-plugin-restart-interval-minutes" class="settings-field-meta"></div>
+                      </div>
+                    </div>
+                  </div>
+                </section>
+              </div>
+
+              <details id="settings-advanced" class="panel settings-advanced">
+                <summary data-i18n="settings_advanced_summary">高级设置</summary>
+                <div class="settings-advanced-body">
+                  <div class="settings-advanced-top-grid">
+                    <div class="settings-subcard settings-advanced-subcard">
+                      <div class="settings-subcard-head">
+                        <h3 data-i18n="settings_adv_group_general">通用与运行</h3>
+                      </div>
+                      <div class="settings-field-pair">
+                        <div class="settings-field">
+                          <label for="settings-system-name" data-i18n="settings_system_name_label">实例名称（system.name）</label>
+                          <input id="settings-system-name" type="text"
+                                 autocorrect="off" autocapitalize="none" spellcheck="false"
+                                 aria-invalid="false" data-error="settings-system-name-error" />
+                          <span id="settings-system-name-error" class="settings-field-error" hidden></span>
+                          <div id="settings-meta-system-name" class="settings-field-meta"></div>
+                        </div>
+                        <div class="settings-field">
+                          <label for="settings-save-timeout" data-i18n="settings_save_timeout_label">保存超时预算（秒）</label>
+                          <input id="settings-save-timeout" type="number" min="0.1" step="any"
+                                 inputmode="decimal" autocorrect="off" autocapitalize="none" spellcheck="false"
+                                 aria-invalid="false" data-error="settings-save-timeout-error" />
+                          <span id="settings-save-timeout-error" class="settings-field-error" hidden></span>
+                          <div id="settings-meta-system-save-timeout" class="settings-field-meta"></div>
+                        </div>
+                      </div>
+                      <div class="settings-field settings-switch-card">
+                        <div class="settings-switch-row">
+                          <label for="settings-update-check-enable" data-i18n="settings_update_check_label">启动时自动检查更新</label>
+                          <input id="settings-update-check-enable" type="checkbox" class="switch" />
+                        </div>
+                        <div id="settings-meta-update-check-enable" class="settings-field-meta"></div>
+                      </div>
+                    </div>
+
+                    <div class="settings-subcard settings-advanced-subcard">
+                      <div class="settings-subcard-head">
+                        <h3 data-i18n="settings_adv_group_webui">WebUI 缓冲与缓存</h3>
+                      </div>
+                      <div class="settings-field">
+                        <div class="settings-field-head">
+                          <label for="settings-webui-buffer-limit" data-i18n="settings_buffer_limit_label">日志/事件内存缓冲条数</label>
+                          <span id="settings-buffer-limit-hint" class="hint" data-i18n="settings_buffer_limit_hint">范围 8–4096。</span>
+                        </div>
+                        <input id="settings-webui-buffer-limit" type="number" min="8" max="4096" step="1"
+                               inputmode="numeric" autocorrect="off" autocapitalize="none" spellcheck="false"
+                               aria-invalid="false" aria-describedby="settings-buffer-limit-hint"
+                               data-error="settings-webui-buffer-limit-error" />
+                        <span id="settings-webui-buffer-limit-error" class="settings-field-error" hidden></span>
+                        <div id="settings-meta-webui-buffer-limit" class="settings-field-meta"></div>
+                      </div>
+                      <div class="settings-field">
+                        <div class="settings-field-head">
+                          <label for="settings-webui-page-cache" data-i18n="settings_page_cache_label">插件页面保活上限</label>
+                          <span id="settings-page-cache-hint" class="hint" data-i18n="settings_page_cache_hint">范围 1–20。</span>
+                        </div>
+                        <input id="settings-webui-page-cache" type="number" min="1" max="20" step="1"
+                               inputmode="numeric" autocorrect="off" autocapitalize="none" spellcheck="false"
+                               aria-invalid="false" aria-describedby="settings-page-cache-hint"
+                               data-error="settings-webui-page-cache-error" />
+                        <span id="settings-webui-page-cache-error" class="settings-field-error" hidden></span>
+                        <div id="settings-meta-webui-plugin-page-cache" class="settings-field-meta"></div>
+                      </div>
+                    </div>
+
+                    <div class="settings-subcard settings-advanced-subcard">
+                      <div class="settings-subcard-head">
+                        <h3 data-i18n="settings_adv_group_plugin">插件高级选项</h3>
+                      </div>
+                      <div class="settings-field">
+                        <label for="settings-plugin-restart-gate" data-i18n="settings_restart_gate_label">按事件计数重载阈值</label>
+                        <input id="settings-plugin-restart-gate" type="number" min="0" step="1"
+                               inputmode="numeric" autocorrect="off" autocapitalize="none" spellcheck="false"
+                               aria-invalid="false" aria-describedby="settings-restart-gate-hint"
+                               data-error="settings-plugin-restart-gate-error" />
+                        <span id="settings-plugin-restart-gate-error" class="settings-field-error" hidden></span>
+                        <span id="settings-restart-gate-hint" class="hint" data-i18n="settings_restart_gate_hint">填 0 表示关闭按事件计数重载；同时受上方自动重载总闸控制。</span>
+                        <div id="settings-meta-plugin-restart-gate" class="settings-field-meta"></div>
+                      </div>
+                      <div class="settings-field settings-switch-card">
+                        <div class="settings-switch-row">
+                          <label for="settings-plugin-debug" data-i18n="settings_plugin_debug_label">插件调试日志（plugin.debug）</label>
+                          <input id="settings-plugin-debug" type="checkbox" class="switch" />
+                        </div>
+                        <div id="settings-meta-plugin-debug" class="settings-field-meta"></div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="settings-subcard settings-logger-card">
+                    <div class="settings-subcard-head">
+                      <h3 data-i18n="settings_adv_group_logger">后端日志记录与输出</h3>
+                    </div>
+                    <div class="settings-logger-grid">
+                      <fieldset class="settings-fieldset">
+                        <legend data-i18n="settings_logger_filter_label">记录与推送级别（logger.fliter）</legend>
+                        <p class="hint" data-i18n="settings_logger_filter_hint">与【日志】页的查看筛选相互独立，修改后需重启生效。</p>
+                        <div id="settings-logger-filter-checks" class="settings-check-grid"></div>
+                        <div id="settings-meta-logger-fliter" class="settings-field-meta"></div>
+                      </fieldset>
+                      <fieldset class="settings-fieldset">
+                        <legend data-i18n="settings_logger_mode_label">输出通道（logger.mode）</legend>
+                        <div id="settings-logger-mode-checks" class="settings-check-grid"></div>
+                        <div id="settings-logger-web-warning" class="settings-banner settings-banner-warning" role="status" hidden>
+                          <div class="settings-banner-body">
+                            <span data-i18n="settings_logger_web_disabled_warning">未勾选 web 通道：重启后 WebUI 日志页将不再接收新日志！</span>
+                          </div>
+                        </div>
+                        <div id="settings-meta-logger-mode" class="settings-field-meta"></div>
+                      </fieldset>
+                    </div>
+                  </div>
+                </div>
+              </details>
+            </form>
+
+            <section class="settings-islands-section" aria-labelledby="settings-islands-title">
+              <h2 id="settings-islands-title" data-i18n="settings_islands_title">其他已独立管理的设置</h2>
+              <p class="hint" data-i18n="settings_islands_subtitle">以下配置已有专用存储文件与界面，点击可直接前往对应位置管理。</p>
+              <div id="settings-islands-grid" class="settings-islands-grid"></div>
+            </section>
+          </div>
+
+          <div id="settings-pane-raw" class="settings-pane" role="tabpanel" aria-labelledby="settings-tab-raw" hidden>
+            <div id="settings-raw-repair-banner" class="settings-banner settings-banner-danger" role="alert" hidden>
+              <div class="settings-banner-body">
+                <strong data-i18n="settings_raw_repair_title">修复模式</strong>
+                <p data-i18n="settings_raw_repair_desc">当前文件存在语法或结构错误；修复所有错误后即可保存覆盖，保存前会自动备份原文件（.webui-backup）。</p>
+              </div>
+            </div>
+            <div id="settings-raw-sensitive-banner" class="settings-banner settings-banner-warning" role="status" hidden>
+              <div class="settings-banner-body">
+                <span data-i18n="settings_raw_sensitive_warning">当前配置包含敏感 token（如签名服务令牌），内容原样读写不做脱敏，请勿截图或分享。</span>
+              </div>
+            </div>
+            <div id="settings-raw-conflict-banner" class="settings-banner settings-banner-warning" role="alert" hidden>
+              <div class="settings-banner-body">
+                <strong data-i18n="settings_conflict_title">配置已被其他窗口或进程修改</strong>
+                <p id="settings-raw-conflict-detail"></p>
+              </div>
+              <div class="settings-banner-actions">
+                <button id="settings-raw-reload-conflict" type="button" data-i18n="settings_reload_config">重新加载配置</button>
+              </div>
+            </div>
+            <section class="panel settings-raw-panel" aria-labelledby="settings-raw-title">
+              <div class="settings-raw-toolbar">
+                <h2 id="settings-raw-title" class="visually-hidden" data-i18n="settings_tab_raw">直接编辑 JSON</h2>
+                <button id="settings-raw-validate-btn" type="button" data-i18n="settings_raw_validate">校验配置</button>
+                <button id="settings-raw-format-btn" type="button" data-i18n="settings_raw_format">格式化 JSON</button>
+                <button id="settings-raw-fill-btn" type="button" disabled data-i18n="settings_raw_fill_partial">补全缺失子字段</button>
+                <button id="settings-raw-diff-toggle" type="button" aria-expanded="false" aria-controls="settings-raw-diff-collapse" data-i18n="settings_raw_preview_diff">预览改动</button>
+                <button id="settings-raw-discard-btn" type="button" disabled data-i18n="discard_changes_2">放弃修改</button>
+                <button id="settings-raw-save-btn" type="button" class="primary" data-i18n="save">保存</button>
+              </div>
+              <label for="settings-raw-textarea" class="visually-hidden" data-i18n="settings_raw_textarea_label">conf/config.json 原文</label>
+              <textarea id="settings-raw-textarea" class="settings-raw-editor mono" rows="20"
+                        autocorrect="off" autocapitalize="none" spellcheck="false" aria-invalid="false"></textarea>
+              <div id="settings-raw-diff-collapse" class="settings-collapsible" data-open="false" hidden>
+                <div class="settings-collapsible-inner">
+                  <section id="settings-raw-diff-panel" class="settings-diff-panel" aria-labelledby="settings-raw-diff-title">
+                    <h3 id="settings-raw-diff-title" data-i18n="settings_raw_diff_title">改动预览</h3>
+                    <div id="settings-raw-diff-list" class="settings-diff-list"></div>
+                  </section>
+                </div>
+              </div>
+              <section id="settings-raw-diagnostics" class="settings-diagnostics" aria-labelledby="settings-raw-diag-title">
+                <div class="settings-card-head">
+                  <h3 id="settings-raw-diag-title" data-i18n="settings_raw_diag_title">校验诊断</h3>
+                  <span id="settings-raw-diag-status" class="hint" role="status"></span>
+                </div>
+                <div id="settings-raw-errors-list" class="settings-diag-list"></div>
+                <div id="settings-raw-warnings-list" class="settings-diag-list"></div>
+                <div id="settings-raw-dangerous-list" class="settings-diag-list"></div>
+              </section>
+            </section>
+          </div>
+        </section>
         <section id="plugin-page" class="page" hidden>
           <div id="plugin-frame-container"></div>
         </section>
@@ -1289,6 +1812,13 @@
             <div class="floating-dirty-actions">
               <button id="accounts-discard" type="button" data-i18n="discard_changes_2">放弃修改</button>
               <button id="accounts-apply-bar" type="button" class="primary" data-i18n="save_and_apply">保存并应用</button>
+            </div>
+          </div>
+          <div id="settings-dirty-bar" class="floating-dirty-bar settings-dirty-bar" role="region" aria-label="未保存的设置更改" data-i18n-aria-label="settings_unsaved_region" hidden>
+            <span id="settings-dirty-bar-text"></span>
+            <div class="floating-dirty-actions">
+              <button id="settings-discard-bar" type="button" data-i18n="discard_changes_2">放弃修改</button>
+              <button id="settings-save-bar" type="button" class="primary" data-i18n="settings_save_btn">保存设置</button>
             </div>
           </div>
           <button
@@ -1725,6 +2255,47 @@
       <div id="qr-actions" class="dialog-actions" hidden>
         <button id="qr-refresh" type="button" data-i18n="refresh_qr_code">刷新二维码</button>
         <button type="button" data-close="qr-dialog" data-i18n="cancel">取消</button>
+      </div>
+    </dialog>
+    <dialog id="settings-confirm-dialog" class="settings-confirm-dialog" aria-labelledby="settings-confirm-title" aria-describedby="settings-confirm-desc">
+      <div class="dialog-title">
+        <h2 id="settings-confirm-title" data-i18n="settings_confirm_title">确认保存配置</h2>
+      </div>
+      <p id="settings-confirm-desc" data-i18n="settings_confirm_desc">检测到以下风险或告警项，请逐项核对并勾选确认后再保存。</p>
+      <div id="settings-confirm-body" class="settings-confirm-body"></div>
+      <div id="settings-confirm-checks" class="settings-confirm-checks"></div>
+      <div class="dialog-actions">
+        <button id="settings-confirm-cancel" type="button" autofocus data-i18n="cancel">取消</button>
+        <button id="settings-confirm-submit" type="button" class="danger" disabled data-i18n="settings_confirm_save">确认保存</button>
+      </div>
+    </dialog>
+    <dialog id="settings-restart-dialog" class="settings-restart-dialog" aria-labelledby="settings-restart-title" aria-describedby="settings-restart-desc">
+      <div class="dialog-title">
+        <h2 id="settings-restart-title" data-i18n="settings_restart_dialog_title">正在重启 OlivOS</h2>
+      </div>
+      <div class="settings-restart-card">
+        <p id="settings-restart-desc"></p>
+        <div id="settings-restart-url-wrap" class="settings-url-row" hidden>
+          <a id="settings-restart-url-link" class="settings-url-code mono" href="#"></a>
+          <button id="settings-restart-url-copy" type="button" data-i18n="copy_url">复制地址</button>
+        </div>
+        <div id="settings-restart-countdown-wrap" class="settings-restart-countdown" hidden>
+          <span id="settings-restart-countdown-text"></span>
+          <button id="settings-restart-cancel-redirect" type="button" data-i18n="settings_cancel_redirect">取消跳转</button>
+        </div>
+        <div id="settings-restart-lan-wrap" class="settings-wizard-note" hidden>
+          <span class="hint" data-i18n="settings_wizard_lan_urls">预计局域网访问地址</span>
+          <div id="settings-restart-lan-urls" class="settings-url-list"></div>
+          <p class="hint" data-i18n="settings_wizard_firewall">请确保系统防火墙已放行对应端口；若需从公网访问，请确认拥有可用的公网 IP 访问权限，云服务器还需在服务商控制台（安全组 / 防火墙）放行对应端口。</p>
+        </div>
+        <div id="settings-restart-cmd-wrap" class="settings-restart-cmd" hidden>
+          <code id="settings-restart-cmd-text" class="mono"></code>
+          <button id="settings-restart-cmd-copy" type="button" data-i18n="settings_copy_command">复制命令</button>
+        </div>
+        <p id="settings-restart-hint" class="hint" hidden></p>
+      </div>
+      <div class="dialog-actions">
+        <button id="settings-restart-close" type="button" data-close="settings-restart-dialog" autofocus data-i18n="close">关闭</button>
       </div>
     </dialog>
   </body>

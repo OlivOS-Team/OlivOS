@@ -12,7 +12,8 @@
     themes: 'VISUAL / 06',
     terminals: 'TERMINAL / 07',
     plugins: 'MODULES / 08',
-    'plugin-page': 'EXTERNAL / 09',
+    settings: 'SETTINGS / 09',
+    'plugin-page': 'EXTERNAL / 10',
   };
   const copy = {
     tag: { 'zh-CN': 'STATUS', 'en-US': 'STATUS' },
@@ -30,7 +31,7 @@
     checkUpdate: { 'zh-CN': '检查更新', 'en-US': 'Check updates' },
     access: { 'zh-CN': '访问级别 // 03 · 操作员', 'en-US': 'ACCESS LEVEL // 03 · OPERATOR' },
   };
-  const footerPages = new Set(['dashboard', 'accounts', 'notifications', 'themes', 'plugins']);
+  const footerPages = new Set(['dashboard', 'accounts', 'notifications', 'themes', 'plugins', 'settings']);
   const levelNames = {
     '-1': 'TRACE', 0: 'DEBUG', 1: 'NOTE', 2: 'INFO',
     3: 'WARN', 4: 'ERROR', 5: 'FATAL',

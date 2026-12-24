@@ -32,6 +32,101 @@ let expandingMarketFilterGroupId = '';
 let lastLogAnimMeta = { viewMode: '', format: '', tailSeq: null, initialized: false };
 let lastTerminalAnimMeta = { key: '', viewMode: '', initialized: false, lastLen: 0, lastSig: '' };
 let terminalOptionsCloseTimer = 0;
+let settingsRawLiveValidateTimer = 0;
+const settingsLoggerLevels = [
+  [-1, 'TRACE'],
+  [0, 'DEBUG'],
+  [1, 'NOTE'],
+  [2, 'INFO'],
+  [3, 'WARN'],
+  [4, 'ERROR'],
+  [5, 'FATAL'],
+];
+const settingsLoggerModes = [
+  ['console', 'settings_logger_mode_console'],
+  ['console_color', 'settings_logger_mode_console_color'],
+  ['logfile', 'settings_logger_mode_logfile'],
+  ['native', 'settings_logger_mode_native'],
+  ['web', 'settings_logger_mode_web'],
+];
+const settingsTimePattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+const settingsHostnameLabelPattern = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/;
+let settingsAnnounceTimer = 0;
+let settingsConfirmResolver = null;
+let settingsRedirectTimer = 0;
+let settingsRedirectDeadline = 0;
+let settingsRestartTargetUrl = '';
+const settingsFieldMetaIds = {
+  'webui.host': 'settings-meta-webui-host',
+  'webui.port': 'settings-meta-webui-port',
+  'webui.buffer_limit': 'settings-meta-webui-buffer-limit',
+  'webui.plugin_page_cache': 'settings-meta-webui-plugin-page-cache',
+  'onebot_post.host': 'settings-meta-onebot-host',
+  'onebot_post.port': 'settings-meta-onebot-port',
+  'qqguild_webhook.host': 'settings-meta-webhook-host',
+  'qqguild_webhook.port': 'settings-meta-webhook-port',
+  'qqguild_webhook.xpath': 'settings-meta-webhook-xpath',
+  'qqguild_webhook.certdir': 'settings-meta-webhook-certdir',
+  'qqguild_webhook.cert': 'settings-meta-webhook-cert',
+  'qqguild_webhook.key': 'settings-meta-webhook-key',
+  'system.language': 'settings-meta-system-language',
+  'system.name': 'settings-meta-system-name',
+  'system.save_timeout': 'settings-meta-system-save-timeout',
+  'update_check.enable': 'settings-meta-update-check-enable',
+  'plugin.enable_auto_restart': 'settings-meta-plugin-enable-auto-restart',
+  'plugin.restart_at': 'settings-meta-plugin-restart-at',
+  'plugin.restart_interval_minutes': 'settings-meta-plugin-restart-interval-minutes',
+  'plugin.restart_gate': 'settings-meta-plugin-restart-gate',
+  'plugin.debug': 'settings-meta-plugin-debug',
+  'logger.fliter': 'settings-meta-logger-fliter',
+  'logger.mode': 'settings-meta-logger-mode',
+};
+const settingsKeyLabelKeys = {
+  'webui.host': 'settings_key_webui_host',
+  'webui.port': 'settings_key_webui_port',
+  'webui.buffer_limit': 'settings_buffer_limit_label',
+  'webui.plugin_page_cache': 'settings_page_cache_label',
+  'onebot_post.host': 'settings_key_onebot_host',
+  'onebot_post.port': 'settings_key_onebot_port',
+  'qqguild_webhook.host': 'settings_key_webhook_host',
+  'qqguild_webhook.port': 'settings_key_webhook_port',
+  'qqguild_webhook.xpath': 'settings_key_webhook_xpath',
+  'qqguild_webhook.certdir': 'settings_key_webhook_certdir',
+  'qqguild_webhook.cert': 'settings_key_webhook_cert',
+  'qqguild_webhook.key': 'settings_key_webhook_key',
+  'system.language': 'settings_system_lang_title',
+  'system.name': 'settings_key_system_name',
+  'system.save_timeout': 'settings_save_timeout_label',
+  'update_check.enable': 'settings_update_check_label',
+  'plugin.enable_auto_restart': 'settings_plugin_auto_restart_label',
+  'plugin.restart_at': 'settings_restart_at_label',
+  'plugin.restart_interval_minutes': 'settings_restart_interval_label',
+  'plugin.restart_gate': 'settings_restart_gate_label',
+  'plugin.debug': 'settings_key_plugin_debug',
+  'logger.fliter': 'settings_key_logger_filter',
+  'logger.mode': 'settings_key_logger_mode',
+};
+const settingsInputIds = {
+  'webui.port': 'settings-webui-port',
+  'webui.buffer_limit': 'settings-webui-buffer-limit',
+  'webui.plugin_page_cache': 'settings-webui-page-cache',
+  'onebot_post.host': 'settings-onebot-host',
+  'onebot_post.port': 'settings-onebot-port',
+  'qqguild_webhook.host': 'settings-webhook-host',
+  'qqguild_webhook.port': 'settings-webhook-port',
+  'qqguild_webhook.xpath': 'settings-webhook-xpath',
+  'qqguild_webhook.certdir': 'settings-webhook-certdir',
+  'qqguild_webhook.cert': 'settings-webhook-cert',
+  'qqguild_webhook.key': 'settings-webhook-key',
+  'system.language': 'settings-system-language',
+  'system.name': 'settings-system-name',
+  'system.save_timeout': 'settings-save-timeout',
+  'update_check.enable': 'settings-update-check-enable',
+  'plugin.enable_auto_restart': 'settings-plugin-auto-restart',
+  'plugin.restart_interval_minutes': 'settings-restart-interval',
+  'plugin.restart_gate': 'settings-plugin-restart-gate',
+  'plugin.debug': 'settings-plugin-debug',
+};
 let opkBatchDragDepth = 0;
 const logScrollFrames = new WeakMap();
 const logScrollCancels = new WeakMap();
@@ -349,6 +444,7 @@ function syncAllSegmentedIndicators({ immediate = true } = {}) {
     'log-message-mode',
     'terminal-view-switch',
     'terminal-log-view-switch',
+    'settings-mode-switch',
   ]) {
     const node = $(id);
     if (node) syncSegmentedIndicator(node, { immediate });
@@ -628,7 +724,7 @@ const state = {
   sidebarOpen: false,
   pluginPagesOpen: false,
   connectionStatus: '',
-  actions: { reload: null, update: null, restart: null },
+  actions: { reload: null, update: null, restart: null, exit: null },
   instance: null,
   updateSettings: null,
   updateAvailable: false,
@@ -641,6 +737,7 @@ const state = {
   pluginEventChain: Promise.resolve(),
   opk: newOpkDraft(),
   market: newMarketState(),
+  settings: newSettingsState(),
 };
 const titles = {
   dashboard: 'dashboard',
@@ -651,6 +748,7 @@ const titles = {
   plugins: 'plugins',
   notifications: 'notifications',
   themes: 'themes',
+  settings: 'settings',
 };
 function isStatusPage(page) {
   return page === 'dashboard' || page === 'performance';
@@ -1832,6 +1930,7 @@ function resetLogin(message = '', kind = 'error', { keepUpdate = false, keepActi
   state.updateOffer = null;
   state.updateMessage = null;
   state.updateSequence = 0;
+  resetSettingsState();
   for (const actionKind of Object.keys(state.actions)) {
     if (actionKind !== keptAction) clearAction(actionKind);
   }
@@ -2001,6 +2100,7 @@ async function navigate(page) {
     closeDialogSmooth($('account-info-dialog'), { immediate: true });
     closeDialogSmooth($('account-dialog'), { immediate: true });
     closeDialogSmooth($('market-filters-dialog'), { immediate: true });
+    closeDialogSmooth($('settings-confirm-dialog'), { immediate: true });
     closeMarketMoreActions({ immediate: true });
     closeDetailsSmooth($('terminal-options'), { immediate: true });
     cancelScrollGlide($('log-output'));
@@ -2013,6 +2113,7 @@ async function navigate(page) {
   state.page = page;
   if (page !== 'plugins') resetOpkBatchDragState();
   syncAccountsDirtyBar();
+  syncSettingsDirtyBar();
   document.querySelectorAll('.page').forEach((node) => {
     node.hidden = node.id !== page;
     if (node.id !== page) node.classList.remove('is-entering');
@@ -2069,6 +2170,7 @@ async function navigate(page) {
     markNotificationsRead();
   }
   if (page === 'themes') renderThemes();
+  if (page === 'settings') await openSettingsPage();
 }
 // 版本简称标识大版本，与版本号分两行显示；横向空间不够时简称按省略号截断，
 // 完整内容留在 title 上，窄屏也不会把卡片撑破。
@@ -14748,23 +14850,46 @@ function actionButtons(kind) {
   if (kind === 'restart') return ['dashboard-restart'];
   return ['reload-plugins', 'dashboard-reload-plugins', 'reload-plugin-files', 'plugin-files-reload', 'market-reload-plugins'];
 }
-// 所有页面的重载插件按钮共用同一状态：重载中转灰并显示「正在重载」。
+const busyInstancePhases = ['pending', 'preparing', 'cancelling', 'saving', 'stopping'];
+function isInstanceShuttingDown() {
+  const op = state.instance?.operation;
+  const lifecycleShuttingDown = Boolean(
+    op &&
+    ['restart', 'stop', 'exit'].includes(op.operation) &&
+    busyInstancePhases.includes(op.phase),
+  );
+  return Boolean(
+    state.actions.restart ||
+    state.actions.exit ||
+    state.settings?.restarting ||
+    lifecycleShuttingDown,
+  );
+}
+// 所有页面的重载插件按钮共用同一状态：重载中转灰并显示「正在重载」，重启或停止中仅锁定点击。
 function syncReloadButtons() {
-  const busy = Boolean(state.actions.reload);
+  const reloading = Boolean(state.actions.reload);
+  const locked = reloading || isInstanceShuttingDown();
   for (const node of document.querySelectorAll('[data-reload-button]')) {
-    node.disabled = busy;
-    node.textContent = t(busy ? 'reloading_plugins' : (node.dataset.reloadLabel || 'reload_plugins'));
-    node.setAttribute('aria-busy', String(busy));
+    node.disabled = locked;
+    node.textContent = t(reloading ? 'reloading_plugins' : (node.dataset.reloadLabel || 'reload_plugins'));
+    node.setAttribute('aria-busy', String(reloading));
   }
 }
-const busyInstancePhases = ['pending', 'preparing', 'cancelling', 'saving', 'stopping'];
+function syncExitButton() {
+  const exitBtn = $('exit');
+  if (!exitBtn) return;
+  exitBtn.disabled = isInstanceShuttingDown();
+}
 function syncRestartButton() {
   const button = $('dashboard-restart');
   const phase = state.instance?.operation?.phase;
-  button.disabled = !state.instance?.restart_supported || !state.instance?.ready || !!state.actions.restart ||
+  button.disabled = !state.instance?.restart_supported || !state.instance?.ready || isInstanceShuttingDown() ||
     !!state.actions.update?.offer || busyInstancePhases.includes(phase);
   button.title = !state.instance?.restart_supported ? t('start_the_source_instance_with_booter_to_enable')
     : !state.instance?.ready ? t('olivos_is_initializing_try_again_shortly') : '';
+  syncSettingsRestartBanner();
+  syncExitButton();
+  syncReloadButtons();
 }
 function clearAction(kind) {
   if (kind === 'restart' && state.actions[kind]) state.actions[kind].cancelled = true;
@@ -14776,8 +14901,7 @@ function clearAction(kind) {
     return;
   }
   if (kind === 'reload') syncReloadButtons();
-  else for (const id of actionButtons(kind)) $(id).disabled = false;
-  if (kind === 'restart') syncRestartButton();
+  else syncRestartButton();
 }
 function showActionResult(kind, message, { page = state.page, rejected = false } = {}) {
   // 结果用非阻塞提示条呈现，避免重载这类高频操作反复弹出模态窗口。
@@ -14811,12 +14935,12 @@ function finishAction(kind, result) {
   showActionResult(kind, message, { page: pending.page, rejected });
 }
 async function runAction(kind, path, progress) {
-  if (state.actions[kind]) return;
+  if (state.actions[kind] || ((kind === 'reload' || kind === 'restart') && isInstanceShuttingDown())) return;
   const pending = { startedAt: null, result: null, timer: null, page: state.page,
     instanceId: state.instance?.instance_id, cancelled: false, authExpired: false, authGeneration: state.authGeneration };
   state.actions[kind] = pending;
   if (kind === 'reload') syncReloadButtons();
-  else for (const id of actionButtons(kind)) $(id).disabled = true;
+  else syncRestartButton();
   notify(progress);
   // 重启保存预算由实例配置决定，不能被固定的前端超时截断。
   if (kind !== 'restart') {
@@ -15606,6 +15730,8 @@ function redrawLocalizedUi() {
   if (state.performanceProcesses) renderProcessTree(state.performanceProcesses);
   if (state.uptimeClock) updateUptime(performance.now());
   syncReloadButtons();
+  syncSettingsLanguageControl();
+  if (state.page === 'settings' || state.settings?.data) renderSettingsLocalizedUi();
   if (state.token && !$('shell').hidden) refreshStatus().catch(notifyError);
 }
 window.addEventListener('olivos:language-changed', redrawLocalizedUi);
@@ -16284,22 +16410,37 @@ bind('update-install', () => {
   return requestUpdate('/api/update/install', 'POST', { candidate_id: offer.candidate_id }, 'requesting_update_installation', offer);
 });
 bind('dashboard-restart', async () => {
+  if (isInstanceShuttingDown()) return;
   if (confirm(t('restart_olivos_all_accounts_and_plugins_will'))) {
+    if (isInstanceShuttingDown()) return;
     await runAction('restart', '/api/restart', t('restarting_olivos'));
   }
 });
 bind('exit', async () => {
-  if (confirm(t('stop_olivos_this_will_stop_all_accounts_and'))) {
+  if (isInstanceShuttingDown()) return;
+  if (!confirm(t('stop_olivos_this_will_stop_all_accounts_and'))) return;
+  if (isInstanceShuttingDown()) return;
+  const pending = { authGeneration: state.authGeneration };
+  state.actions.exit = pending;
+  syncRestartButton();
+  try {
     await api('/api/exit', { method: 'POST' });
-    const pending = state.actions.update;
-    if (pending?.offer) finishInstall(pending, 'the_update_was_cancelled_check_the_logs_for');
+    if (state.actions.exit !== pending || pending.authGeneration !== state.authGeneration) return;
+    const updatePending = state.actions.update;
+    if (updatePending?.offer) finishInstall(updatePending, 'the_update_was_cancelled_check_the_logs_for');
     notify(t('stopping_olivos'));
+  } catch (error) {
+    if (state.actions.exit === pending) {
+      state.actions.exit = null;
+      syncRestartButton();
+    }
+    throw error;
   }
 });
 window.addEventListener('beforeunload', (ev) => {
   const qr = state.qr;
   if (qr && Date.now() < (qr.skipBeforeUnloadUntil || 0)) return;
-  if (state.dirty) {
+  if (state.dirty || (settingsIsDirty() && !state.settings?.redirecting)) {
     // 用户可以取消离开：此时不要销毁仍在编辑的绑定。
     ev.preventDefault();
     ev.returnValue = '';
@@ -16640,3 +16781,2082 @@ function initOverlayScrollbars() {
   }
 }
 initOverlayScrollbars();
+
+/* ==================== 设置中心（常用表单 + Raw JSON + 重启恢复） ==================== */
+function settingsFriendlyKeyLabel(key) {
+  const labelKey = settingsKeyLabelKeys[key];
+  return labelKey ? `${t(labelKey)} (${key})` : key;
+}
+
+function cancelSettingsRawLiveValidate() {
+  if (settingsRawLiveValidateTimer) {
+    window.clearTimeout(settingsRawLiveValidateTimer);
+    settingsRawLiveValidateTimer = 0;
+  }
+}
+
+function scheduleSettingsRawLiveValidate(delayMs = 240) {
+  cancelSettingsRawLiveValidate();
+  settingsRawLiveValidateTimer = window.setTimeout(() => {
+    settingsRawLiveValidateTimer = 0;
+    const s = state.settings;
+    const r = s?.raw;
+    if (!r || s.mode !== 'raw' || !r.loaded || r.loading || r.saving) return;
+    validateSettingsRaw({ live: true }).catch(() => {});
+  }, delayMs);
+}
+
+function syncSettingsCollapsible(node, open, { immediate = false } = {}) {
+  if (!node) return;
+  const targetOpen = Boolean(open);
+  const wasOpen = node.dataset.open === 'true';
+  const ms = immediate || document.hidden ? 0 : motionMs(200);
+  if (targetOpen) {
+    const wasHidden = node.hidden;
+    if (wasOpen && !wasHidden) return;
+    cancelMotion(node);
+    if (ms === 0) {
+      node.hidden = false;
+      node.dataset.open = 'true';
+      return;
+    }
+    if (wasHidden) {
+      node.dataset.open = 'false';
+      node.hidden = false;
+      void node.offsetHeight;
+    }
+    node.dataset.open = 'true';
+    return;
+  }
+  if (!wasOpen && node.hidden) return;
+  cancelMotion(node);
+  if (ms === 0) {
+    node.dataset.open = 'false';
+    node.hidden = true;
+    return;
+  }
+  node.dataset.open = 'false';
+  const finish = () => {
+    cancelMotion(node);
+    if (node.dataset.open === 'false') {
+      node.hidden = true;
+    }
+  };
+  const onEnd = (event) => {
+    if (event.target === node && event.propertyName === 'grid-template-rows') finish();
+  };
+  motionCleanupHandlers.set(node, onEnd);
+  node.addEventListener('transitionend', onEnd);
+  const timer = window.setTimeout(finish, ms + 48);
+  motionTimers.set(node, timer);
+}
+
+function reconcileSettingsAnimatedList(container, entries, { animate = true } = {}) {
+  if (!container) return;
+  const ms = animate && !document.hidden ? motionMs(200) : 0;
+  const existing = new Map();
+  for (const child of Array.from(container.children)) {
+    if (!child.classList?.contains('settings-live-row')) {
+      child.remove();
+      continue;
+    }
+    const key = child.dataset.rowKey;
+    if (key && !existing.has(key)) existing.set(key, child);
+    else child.remove();
+  }
+
+  const nextKeys = new Set();
+  const ordered = [];
+  for (const entry of entries) {
+    nextKeys.add(entry.key);
+    let row = existing.get(entry.key);
+    if (row) {
+      const wasLeaving = row.dataset.state === 'leaving';
+      if (wasLeaving) {
+        cancelMotion(row);
+        row.dataset.state = 'open';
+      }
+      if (row.dataset.rowSig !== entry.signature) {
+        row.dataset.rowSig = entry.signature;
+        const inner = row.firstElementChild;
+        if (inner) inner.replaceChildren(entry.build());
+        if (ms > 0 && !wasLeaving) {
+          restartMotionClass(row, 'is-updated', 200);
+        }
+      }
+    } else {
+      row = rawElement('div', null, {
+        class: 'settings-live-row',
+        'data-row-key': entry.key,
+        'data-row-sig': entry.signature,
+        'data-state': ms > 0 ? 'entering' : 'open',
+      });
+      const inner = rawElement('div', null, { class: 'settings-live-row-inner' });
+      inner.append(entry.build());
+      row.append(inner);
+      row._needsEnter = ms > 0;
+    }
+    ordered.push(row);
+  }
+
+  // 移除不再存在的行：带退场动画时保留至收起结束再从 DOM 移除。
+  for (const [key, row] of existing.entries()) {
+    if (nextKeys.has(key)) continue;
+    if (ms === 0) {
+      cancelMotion(row);
+      row.remove();
+      continue;
+    }
+    if (row.dataset.state === 'leaving') continue;
+    cancelMotion(row);
+    row.classList.remove('is-updated');
+    row.dataset.state = 'leaving';
+    const finish = () => {
+      cancelMotion(row);
+      if (row.dataset.state === 'leaving') row.remove();
+    };
+    const onEnd = (event) => {
+      if (event.target === row && event.propertyName === 'grid-template-rows') finish();
+    };
+    motionCleanupHandlers.set(row, onEnd);
+    row.addEventListener('transitionend', onEnd);
+    const timer = window.setTimeout(finish, ms + 48);
+    motionTimers.set(row, timer);
+  }
+
+  // 仅在顺序变化或新插入时调整节点位置，避免打断正在运行的过渡动画。
+  let anchor = container.firstElementChild;
+  for (const row of ordered) {
+    while (anchor && anchor.dataset.state === 'leaving') {
+      anchor = anchor.nextElementSibling;
+    }
+    if (row !== anchor) {
+      container.insertBefore(row, anchor || null);
+    } else {
+      anchor = anchor.nextElementSibling;
+    }
+  }
+
+  const enteringRows = ordered.filter((row) => row._needsEnter);
+  if (enteringRows.length) {
+    void container.offsetHeight;
+    for (const row of enteringRows) {
+      delete row._needsEnter;
+      if (row.dataset.state === 'entering') {
+        row.dataset.state = 'open';
+      }
+    }
+  }
+}
+
+function newSettingsState() {
+  return {
+    mode: 'form',
+    loading: false,
+    saving: false,
+    restarting: false,
+    redirecting: false,
+    wizardInit: false,
+    data: null,
+    revision: '',
+    error: null,
+    conflict: false,
+    conflictMessage: '',
+    draft: {},
+    resetKeys: new Set(),
+    nonLoopbackAck: false,
+    requestSeq: 0,
+    raw: {
+      loaded: false,
+      loading: false,
+      saving: false,
+      validating: false,
+      liveValidating: false,
+      liveValidateFailed: false,
+      revision: '',
+      exists: true,
+      path: '',
+      parseError: null,
+      hasSensitiveFields: false,
+      savedText: '',
+      text: '',
+      validation: null,
+      dirtySinceValidate: false,
+      diffOpen: false,
+      diffInit: false,
+      diagInit: false,
+      conflict: false,
+      conflictMessage: '',
+      requestSeq: 0,
+      validateSeq: 0,
+    },
+  };
+}
+
+function resetSettingsState() {
+  cancelSettingsRawLiveValidate();
+  const keepRedirecting = Boolean(state.settings?.redirecting);
+  state.settings = newSettingsState();
+  state.settings.redirecting = keepRedirecting;
+  clearTimeout(settingsAnnounceTimer);
+  settingsAnnounceTimer = 0;
+  syncSettingsCollapsible($('settings-wizard-collapse'), false, { immediate: true });
+  syncSettingsCollapsible($('settings-raw-diff-collapse'), false, { immediate: true });
+  if (settingsConfirmResolver) {
+    const resolve = settingsConfirmResolver;
+    settingsConfirmResolver = null;
+    resolve(false);
+  }
+  syncSettingsDirtyBar();
+  if ($('dashboard-restart')) syncRestartButton();
+}
+
+function settingsEqual(a, b) {
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((item, idx) => item === b[idx]);
+  }
+  return a === b;
+}
+
+function settingsFormatValue(value) {
+  if (value === null || value === undefined || value === '') return t('settings_value_empty');
+  if (Array.isArray(value)) return value.length ? `[${value.join(', ')}]` : '[]';
+  return String(value);
+}
+
+function settingsFormatUrlHost(host) {
+  const text = String(host || '').trim();
+  if (text.includes(':') && !text.startsWith('[')) return `[${text}]`;
+  return text;
+}
+
+function settingsIsValidIpv4(text) {
+  const parts = text.split('.');
+  if (parts.length !== 4) return false;
+  return parts.every((part) => /^(?:0|[1-9]\d{0,2})$/.test(part) && Number(part) >= 0 && Number(part) <= 255);
+}
+
+function settingsIsValidIpv6(text) {
+  if (!text.includes(':') || text.includes('[') || text.includes(']')) return false;
+  try {
+    const parsed = new URL(`http://[${text}]/`);
+    return parsed.hostname.startsWith('[') && parsed.hostname.endsWith(']');
+  } catch {
+    return false;
+  }
+}
+
+function settingsIsValidHost(raw) {
+  if (typeof raw !== 'string') return false;
+  const value = raw.trim();
+  if (!value || /\s/.test(value) || value.includes('://')) return false;
+  if (/[[\]/?#]/.test(value)) return false;
+  if (settingsIsValidIpv4(value) || settingsIsValidIpv6(value)) return true;
+  if (value.length > 253 || value.startsWith('.') || value.endsWith('.')) return false;
+  const labels = value.split('.');
+  if (!labels.every((label) => settingsHostnameLabelPattern.test(label))) return false;
+  if (/^\d+$/.test(labels[labels.length - 1])) return false;
+  return true;
+}
+
+function settingsNormalizeIpHost(raw) {
+  let text = String(raw || '').trim().toLowerCase();
+  if (text.startsWith('[') && text.endsWith(']')) text = text.slice(1, -1);
+  if (text.startsWith('::ffff:')) {
+    const mapped = text.slice(7);
+    if (settingsIsValidIpv4(mapped)) return mapped;
+  }
+  return text;
+}
+
+function settingsIsLoopbackHost(host) {
+  if (typeof host !== 'string') return false;
+  const text = settingsNormalizeIpHost(host);
+  if (text.replace(/\.+$/, '') === 'localhost' || text === '::1') return true;
+  if (settingsIsValidIpv4(text)) return text.startsWith('127.');
+  return false;
+}
+
+function settingsHostCovers(bindHost, viewerHost) {
+  const bind = settingsNormalizeIpHost(bindHost);
+  const viewer = settingsNormalizeIpHost(viewerHost);
+  if (!bind || !viewer) return false;
+  if (bind === viewer) return true;
+  if (viewer.replace(/\.+$/, '') === 'localhost') return ['0.0.0.0', '127.0.0.1', '::1', '::'].includes(bind);
+  const viewerIsV4 = settingsIsValidIpv4(viewer);
+  const viewerIsV6 = settingsIsValidIpv6(viewer);
+  if (!viewerIsV4 && !viewerIsV6) return bind === '0.0.0.0' || bind === '::';
+  if (bind === '0.0.0.0') return viewerIsV4;
+  if (bind === '::') return viewerIsV6;
+  return bind === viewer;
+}
+
+function settingsDetectViewerContext(data = state.settings?.data) {
+  const viewer = data?.viewer || {};
+  const effectiveHost = String(data?.items?.['webui.host']?.effective ?? '127.0.0.1').trim() || '127.0.0.1';
+  const rawEffectivePort = data?.items?.['webui.port']?.effective;
+  const hasEffectivePort = rawEffectivePort !== null && rawEffectivePort !== undefined &&
+    String(rawEffectivePort).trim() !== '';
+  const effectivePort = hasEffectivePort ? Number(rawEffectivePort) : Number.NaN;
+  const validEffectivePort = Number.isInteger(effectivePort) && effectivePort > 0 && effectivePort <= 65535;
+  const urlPort = Number(location.port || (location.protocol === 'https:' ? 443 : 80));
+  const browserHttps = location.protocol === 'https:';
+  const browserHost = String(location.hostname || '').trim();
+  const browserNonLoopback = Boolean(browserHost) && !settingsIsLoopbackHost(browserHost);
+  const effectiveHostLoopback = settingsIsLoopbackHost(effectiveHost);
+  const peerLoopback = Boolean(viewer.peer_loopback ?? viewer.loopback);
+  const peerHost = String(viewer.peer_host || '').trim();
+  const portMismatch = validEffectivePort && Number.isInteger(urlPort) && urlPort > 0 && urlPort !== effectivePort;
+  const proxied = Boolean(
+    viewer.proxied ||
+    browserHttps ||
+    (browserNonLoopback && (effectiveHostLoopback || peerLoopback)) ||
+    portMismatch,
+  );
+  return {
+    proxied,
+    peerLoopback,
+    peerHost,
+    effectiveHost,
+    effectivePort: validEffectivePort ? effectivePort : null,
+    effectiveHostLoopback,
+    origin: location.origin || `${location.protocol}//${location.host}`,
+  };
+}
+
+function settingsWouldLoseCurrentAccess(viewerHost, oldHost, newHost, oldEnable = true, newEnable = true) {
+  if (oldEnable && newEnable === false) return true;
+  if (newEnable === false) return false;
+  if (String(oldHost || '').trim().toLowerCase() === String(newHost || '').trim().toLowerCase()) return false;
+  return !settingsHostCovers(newHost, viewerHost);
+}
+
+function settingsAnnounce(message) {
+  const node = $('settings-live-announcer');
+  if (!node) return;
+  clearTimeout(settingsAnnounceTimer);
+  node.textContent = '';
+  if (!message) return;
+  settingsAnnounceTimer = window.setTimeout(() => {
+    node.textContent = message;
+  }, 450);
+}
+
+function settingsLinkFieldError(input, errorId, shown) {
+  if (!input || !errorId) return;
+  const ids = (input.getAttribute('aria-describedby') || '').split(/\s+/).filter((id) => id && id !== errorId);
+  if (shown) ids.push(errorId);
+  if (ids.length) input.setAttribute('aria-describedby', ids.join(' '));
+  else input.removeAttribute('aria-describedby');
+}
+
+function settingsSetFieldError(inputId, message, { announce = false } = {}) {
+  const input = $(inputId);
+  if (!input) return;
+  const errorId = input.dataset.error;
+  const errorEl = errorId ? $(errorId) : null;
+  const hasError = Boolean(message);
+  input.setAttribute('aria-invalid', String(hasError));
+  input.classList.toggle('settings-is-invalid', hasError);
+  if (errorEl) {
+    errorEl.textContent = message || '';
+    errorEl.hidden = !hasError;
+  }
+  settingsLinkFieldError(input, errorId, hasError);
+  if (hasError && announce) {
+    const label = input.labels?.[0]?.textContent?.trim();
+    settingsAnnounce(label ? `${label}: ${message}` : message);
+  }
+}
+
+function settingsClearAllFieldErrors() {
+  const form = $('settings-form');
+  if (!form) return;
+  for (const el of form.querySelectorAll('[data-error]')) {
+    settingsSetFieldError(el.id, '');
+  }
+}
+
+async function settingsCopyText(text, successKey = 'settings_url_copied') {
+  try {
+    await navigator.clipboard.writeText(text);
+    notify(t(successKey), { kind: 'success', page: state.page });
+    return;
+  } catch {
+    // 回退到临时只读 textarea 复制。
+  }
+  const probe = document.createElement('textarea');
+  probe.value = text;
+  probe.setAttribute('readonly', '');
+  probe.className = 'visually-hidden';
+  document.body.append(probe);
+  probe.select();
+  let ok = false;
+  try {
+    ok = document.execCommand('copy');
+  } catch {
+    ok = false;
+  }
+  probe.remove();
+  if (!ok) throw new Error(t('settings_copy_failed'));
+  notify(t(successKey), { kind: 'success', page: state.page });
+}
+
+function settingsCurrentItemValue(key) {
+  const s = state.settings;
+  const item = s.data?.items?.[key];
+  if (s.resetKeys.has(key)) {
+    return clone(item && Object.hasOwn(item, 'base') ? item.base : (item?.default ?? null));
+  }
+  if (Object.hasOwn(s.draft, key)) return s.draft[key];
+  return clone(item && Object.hasOwn(item, 'configured') ? item.configured : (item?.default ?? null));
+}
+
+function settingsFormChangesPayload() {
+  const s = state.settings;
+  const changes = {};
+  const reset = [...s.resetKeys];
+  if (!s.data?.items) return { changes, reset };
+  for (const [key, item] of Object.entries(s.data.items)) {
+    if (s.resetKeys.has(key)) continue;
+    if (item.overridden_by) continue;
+    if (!Object.hasOwn(s.draft, key)) continue;
+    const draftVal = s.draft[key];
+    const configuredVal = item.configured;
+    if (!settingsEqual(draftVal, configuredVal)) {
+      changes[key] = draftVal;
+    }
+  }
+  return { changes, reset };
+}
+
+function settingsFormDirtyCount() {
+  const { changes, reset } = settingsFormChangesPayload();
+  return Object.keys(changes).length + reset.length;
+}
+
+function settingsRawIsDirty() {
+  const r = state.settings?.raw;
+  return Boolean(r?.loaded && r.text !== r.savedText);
+}
+
+function settingsIsDirty() {
+  if (!state.settings) return false;
+  return settingsFormDirtyCount() > 0 || settingsRawIsDirty();
+}
+
+function syncSettingsDirtyBar() {
+  const bar = $('settings-dirty-bar');
+  if (!bar) return;
+  const s = state.settings;
+  if (!s || state.page !== 'settings') {
+    hideWithMotion(bar, { durationMs: 140 });
+    return;
+  }
+  const textEl = $('settings-dirty-bar-text');
+  const saveBtn = $('settings-save-bar');
+  if (s.mode === 'raw') {
+    const dirty = settingsRawIsDirty();
+    if (textEl) textEl.textContent = dirty ? t('settings_raw_unsaved') : '';
+    if (saveBtn) {
+      saveBtn.disabled = s.raw.saving || Boolean(s.raw.validation && !s.raw.validation.ok && !s.raw.dirtySinceValidate);
+      saveBtn.textContent = t('save');
+    }
+    if ($('settings-raw-discard-btn')) $('settings-raw-discard-btn').disabled = !dirty || s.raw.saving;
+    if (dirty) showWithMotion(bar, { durationMs: 200 });
+    else hideWithMotion(bar, { durationMs: 140 });
+    return;
+  }
+  const count = settingsFormDirtyCount();
+  const visible = count > 0 && !s.error;
+  if (textEl) textEl.textContent = visible ? t('settings_unsaved_count', { 0: count }) : '';
+  if (saveBtn) {
+    saveBtn.disabled = s.saving || Boolean(s.error);
+    saveBtn.textContent = t('settings_save_btn');
+  }
+  if (visible) showWithMotion(bar, { durationMs: 200 });
+  else hideWithMotion(bar, { durationMs: 140 });
+}
+
+function initSettingsDraftFromData(data) {
+  const s = state.settings;
+  s.draft = {};
+  s.resetKeys = new Set();
+  s.nonLoopbackAck = false;
+  for (const [key, item] of Object.entries(data?.items || {})) {
+    s.draft[key] = clone(item.configured);
+  }
+}
+
+function syncSettingsLanguageControl() {
+  const sel = $('settings-browser-language');
+  if (sel) sel.value = locale();
+}
+
+function syncSettingsRestartBanner() {
+  const banner = $('settings-restart-banner');
+  if (!banner) return;
+  const s = state.settings;
+  const items = s?.data?.items || {};
+  const pendingKeys = Object.entries(items)
+    .filter(([, meta]) => Boolean(meta?.pending_restart))
+    .map(([key]) => key);
+  const count = pendingKeys.length;
+  banner.hidden = count === 0;
+  if (count === 0) return;
+  $('settings-restart-summary').textContent = t('settings_restart_summary', { 0: count });
+  $('settings-restart-keys').textContent = pendingKeys.map(settingsFriendlyKeyLabel).join(' · ');
+  const supported = Boolean(s.data?.restart?.supported);
+  const ready = Boolean(state.instance?.ready ?? s.data?.restart?.ready);
+  const phase = state.instance?.operation?.phase;
+  const btn = $('settings-restart-btn');
+  const unsupportedEl = $('settings-restart-unsupported');
+  btn.hidden = !supported;
+  unsupportedEl.hidden = supported;
+  btn.disabled = !supported || !ready || isInstanceShuttingDown() ||
+    Boolean(state.actions.update?.offer) || busyInstancePhases.includes(phase);
+}
+
+function renderSettingsFieldMeta(key) {
+  const metaId = settingsFieldMetaIds[key];
+  const host = metaId ? $(metaId) : null;
+  const item = state.settings?.data?.items?.[key];
+  if (!host || !item) return;
+  host.replaceChildren();
+  const isReset = state.settings.resetKeys.has(key);
+  if (item.overridden_by) {
+    host.append(rawElement('span', t('settings_badge_env_override', { 0: item.overridden_by }), {
+      class: 'settings-status-badge settings-status-env',
+    }));
+  }
+  if (item.pending_restart) {
+    host.append(rawElement('span', t('settings_badge_pending_restart'), {
+      class: 'settings-status-badge settings-status-pending',
+    }));
+  }
+  if (isReset) {
+    host.append(rawElement('span', t(item.base_is_custom ? 'settings_badge_will_reset_basic' : 'settings_badge_will_reset'), {
+      class: 'settings-status-badge',
+    }));
+  }
+  const hasDiff = !settingsEqual(item.effective, item.configured);
+  const suppressAutoDiff = Boolean(item.auto_managed && !item.pending_restart && !item.overridden_by);
+  if ((hasDiff && !suppressAutoDiff) || item.overridden_by) {
+    host.append(rawElement('span', t('settings_meta_effective_configured', {
+      0: settingsFormatValue(item.effective),
+      1: settingsFormatValue(item.configured),
+    }), { class: 'settings-field-diff mono' }));
+  }
+  const canReset = item.persisted !== null && item.persisted !== undefined && !item.overridden_by && !state.settings.error;
+  if (canReset) {
+    const resetBtn = rawElement('button', t(isReset ? 'settings_undo_reset' : 'reset_to_default'), {
+      type: 'button',
+      class: 'settings-reset-btn',
+    });
+    resetBtn.addEventListener('click', () => {
+      if (state.settings.resetKeys.has(key)) {
+        state.settings.resetKeys.delete(key);
+      } else {
+        state.settings.resetKeys.add(key);
+        if (state.settings.data?.items?.[key]) {
+          state.settings.draft[key] = clone(state.settings.data.items[key].configured);
+        }
+      }
+      renderSettingsForm();
+    });
+    host.append(resetBtn);
+  }
+}
+
+function renderSettingsUrlList(container, urls, { emptyKey = 'settings_wizard_no_lan_urls' } = {}) {
+  if (!container) return;
+  container.replaceChildren();
+  if (!urls.length) {
+    container.append(element('p', emptyKey, { class: 'hint' }));
+    return;
+  }
+  for (const entry of urls) {
+    const item = typeof entry === 'string' ? { url: entry, tagKey: '', tagClass: '' } : entry;
+    const row = element('div', null, { class: 'settings-url-row' });
+    if (item.tagKey) {
+      const badgeClass = item.tagClass ? `settings-status-badge ${item.tagClass}` : 'settings-status-badge';
+      row.append(rawElement('span', t(item.tagKey), { class: badgeClass }));
+    }
+    row.append(rawElement('code', item.url, { class: 'settings-url-code mono' }));
+    const copyBtn = rawButton(t('copy_url'), () => settingsCopyText(item.url, 'settings_url_copied'));
+    row.append(copyBtn);
+    container.append(row);
+  }
+}
+
+function renderSettingsWizardAndPreviews() {
+  const s = state.settings;
+  if (!s.data) return;
+  const viewerCtx = settingsDetectViewerContext(s.data);
+  const proxyBadge = $('settings-webui-proxy-badge');
+  if (proxyBadge) {
+    proxyBadge.hidden = !viewerCtx.proxied;
+    proxyBadge.textContent = viewerCtx.proxied ? t('settings_badge_proxied') : '';
+  }
+  const proxyBanner = $('settings-proxy-banner');
+  if (proxyBanner) {
+    proxyBanner.hidden = !viewerCtx.proxied;
+    if (viewerCtx.proxied) {
+      $('settings-proxy-title').textContent = t('settings_proxy_banner_title', { 0: viewerCtx.origin });
+      $('settings-proxy-desc').textContent = viewerCtx.effectiveHostLoopback
+        ? t('settings_proxy_banner_loopback_desc', { 0: viewerCtx.effectiveHost })
+        : t('settings_proxy_banner_non_loopback_desc', { 0: viewerCtx.effectiveHost });
+    }
+  }
+  const host = String(settingsCurrentItemValue('webui.host') ?? '127.0.0.1').trim();
+  const portVal = settingsCurrentItemValue('webui.port');
+  const portNum = Number(portVal);
+  const wizardCollapse = $('settings-wizard-collapse');
+  const showWizard = Boolean(host) && !settingsIsLoopbackHost(host);
+  if (showWizard) {
+    const lanContainer = $('settings-lan-urls');
+    const autoPort = Number.isInteger(portNum) && portNum === 0;
+    if (autoPort) {
+      lanContainer.replaceChildren(element('p', 'settings_wizard_auto_port_note', { class: 'hint' }));
+    } else {
+      const displayPort = Number.isInteger(portNum) && portNum >= 1 && portNum <= 65535
+        ? portNum
+        : (s.data.items?.['webui.port']?.effective ?? 20480);
+      const entries = [];
+      const seenUrls = new Set();
+      const pushEntry = (addr, tagKey, tagClass) => {
+        const clean = String(addr || '').trim();
+        if (!clean) return;
+        const url = `http://${settingsFormatUrlHost(clean)}:${displayPort}`;
+        if (seenUrls.has(url)) return;
+        seenUrls.add(url);
+        entries.push({ url, tagKey, tagClass });
+      };
+      // 自定义非通配地址优先列出，便于用户直接复制自定义 IP/域名。
+      if (host !== '0.0.0.0' && host !== '::' && settingsIsValidHost(host) && !settingsIsLoopbackHost(host)) {
+        pushEntry(host, 'settings_url_tag_custom', 'settings-status-proxy');
+      }
+      const publicAddrs = Array.isArray(s.data.network?.public_addresses) ? s.data.network.public_addresses : [];
+      if (publicAddrs.length) {
+        for (const addr of publicAddrs) pushEntry(addr, 'settings_url_tag_public', 'settings-status-env');
+      } else {
+        pushEntry(t('settings_public_ip_placeholder'), 'settings_url_tag_public', 'settings-status-env');
+      }
+      const lanAddrs = Array.isArray(s.data.network?.lan_addresses)
+        ? s.data.network.lan_addresses
+        : (s.data.network?.addresses || []);
+      for (const addr of lanAddrs) pushEntry(addr, 'settings_url_tag_lan', '');
+      renderSettingsUrlList(lanContainer, entries);
+    }
+    $('settings-non-loopback-ack').checked = s.nonLoopbackAck;
+  }
+  syncSettingsCollapsible(wizardCollapse, showWizard, { immediate: !s.wizardInit });
+  s.wizardInit = true;
+
+  const onebotHost = String(settingsCurrentItemValue('onebot_post.host') ?? '127.0.0.1').trim() || '127.0.0.1';
+  const onebotPort = settingsCurrentItemValue('onebot_post.port') ?? 55001;
+  $('settings-preview-onebot-url').textContent = `http://${settingsFormatUrlHost(onebotHost)}:${onebotPort}/OlivOSMsgApi`;
+
+  const webhookPreviewBase = String(s.data.server_previews?.qqguild_webhook_url || '');
+  const webhookScheme = webhookPreviewBase.startsWith('https://') ? 'https' : 'http';
+  const webhookHost = String(settingsCurrentItemValue('qqguild_webhook.host') ?? '0.0.0.0').trim() || '0.0.0.0';
+  const webhookPort = settingsCurrentItemValue('qqguild_webhook.port') ?? 8080;
+  let webhookPath = String(settingsCurrentItemValue('qqguild_webhook.xpath') ?? '/OlivOSQQGuildv2Webhook').trim() || '/OlivOSQQGuildv2Webhook';
+  if (!webhookPath.startsWith('/')) webhookPath = `/${webhookPath}`;
+  if (webhookPath.length > 1 && webhookPath.endsWith('/')) webhookPath = webhookPath.slice(0, -1);
+  $('settings-preview-webhook-url').textContent = `${webhookScheme}://${settingsFormatUrlHost(webhookHost)}:${webhookPort}${webhookPath}/{AppID}`;
+}
+
+function renderSettingsRestartAtChips() {
+  const host = $('settings-restart-at-chips');
+  if (!host) return;
+  host.replaceChildren();
+  const list = Array.isArray(settingsCurrentItemValue('plugin.restart_at'))
+    ? settingsCurrentItemValue('plugin.restart_at')
+    : [];
+  const disabled = Boolean(state.settings.error) || !settingsCurrentItemValue('plugin.enable_auto_restart');
+  for (const timeStr of list) {
+    const chip = rawElement('span', null, { class: 'settings-chip', role: 'listitem' });
+    chip.append(rawElement('span', timeStr));
+    const removeBtn = rawElement('button', '×', {
+      type: 'button',
+      class: 'settings-chip-remove',
+      'aria-label': t('settings_remove_time', { 0: timeStr }),
+    });
+    removeBtn.disabled = disabled;
+    removeBtn.addEventListener('click', () => {
+      state.settings.resetKeys.delete('plugin.restart_at');
+      const current = Array.isArray(state.settings.draft['plugin.restart_at'])
+        ? [...state.settings.draft['plugin.restart_at']]
+        : [];
+      state.settings.draft['plugin.restart_at'] = current.filter((item) => item !== timeStr);
+      renderSettingsForm();
+    });
+    chip.append(removeBtn);
+    host.append(chip);
+  }
+}
+
+function renderSettingsLoggerChecks() {
+  const filterHost = $('settings-logger-filter-checks');
+  const modeHost = $('settings-logger-mode-checks');
+  if (!filterHost || !modeHost) return;
+  const locked = Boolean(state.settings.error);
+  const selectedLevels = new Set(Array.isArray(settingsCurrentItemValue('logger.fliter'))
+    ? settingsCurrentItemValue('logger.fliter')
+    : [2, 3, 4, 5]);
+  filterHost.replaceChildren();
+  for (const [lvl, label] of settingsLoggerLevels) {
+    const wrap = rawElement('label', null, { class: 'settings-check-item' });
+    const input = rawElement('input', null, { type: 'checkbox', value: String(lvl) });
+    input.checked = selectedLevels.has(lvl);
+    input.disabled = locked;
+    input.addEventListener('change', () => {
+      state.settings.resetKeys.delete('logger.fliter');
+      const next = [];
+      for (const box of filterHost.querySelectorAll('input[type="checkbox"]')) {
+        if (box.checked) next.push(Number(box.value));
+      }
+      state.settings.draft['logger.fliter'] = next;
+      syncSettingsDirtyBar();
+    });
+    wrap.append(input, rawElement('span', `${lvl} ${label}`, { class: 'mono' }));
+    filterHost.append(wrap);
+  }
+
+  const selectedModes = new Set(Array.isArray(settingsCurrentItemValue('logger.mode'))
+    ? settingsCurrentItemValue('logger.mode')
+    : ['console_color', 'logfile', 'native', 'web']);
+  modeHost.replaceChildren();
+  for (const [mode, labelKey] of settingsLoggerModes) {
+    const wrap = rawElement('label', null, { class: 'settings-check-item' });
+    const input = rawElement('input', null, { type: 'checkbox', value: mode });
+    input.checked = selectedModes.has(mode);
+    input.disabled = locked;
+    input.addEventListener('change', () => {
+      state.settings.resetKeys.delete('logger.mode');
+      const next = [];
+      for (const box of modeHost.querySelectorAll('input[type="checkbox"]')) {
+        if (box.checked) next.push(box.value);
+      }
+      state.settings.draft['logger.mode'] = next;
+      $('settings-logger-web-warning').hidden = next.includes('web');
+      syncSettingsDirtyBar();
+    });
+    wrap.append(input, element('span', labelKey));
+    modeHost.append(wrap);
+  }
+  $('settings-logger-web-warning').hidden = selectedModes.has('web');
+}
+
+function renderSettingsIslands() {
+  const grid = $('settings-islands-grid');
+  if (!grid) return;
+  const islands = [
+    {
+      title: 'settings_island_update_title',
+      desc: 'settings_island_update_desc',
+      file: 'conf/update.json',
+      action: async () => {
+        await navigate('dashboard');
+        window.requestAnimationFrame(() => $('update-channel-toggle')?.focus());
+      },
+    },
+    {
+      title: 'settings_island_log_display_title',
+      desc: 'settings_island_log_display_desc',
+      file: 'conf/log_display.json',
+      action: async () => {
+        await navigate('logs');
+        window.requestAnimationFrame(() => $('log-message-mode')?.querySelector('button')?.focus());
+      },
+    },
+    {
+      title: 'settings_island_schedule_title',
+      desc: 'settings_island_schedule_desc',
+      file: 'conf/plugin_schedule.json',
+      action: async () => {
+        await navigate('plugins');
+        await switchPluginTab('loaded');
+        setPluginOptionsOpen(true);
+        window.requestAnimationFrame(() => $('plugin-schedule-timezone')?.focus());
+      },
+    },
+    {
+      title: 'settings_island_market_title',
+      desc: 'settings_island_market_desc',
+      file: 'conf/plugin_market.json',
+      action: async () => {
+        if (!state.opk.inventory?.files?.length) await loadOpkFiles().catch(() => null);
+        await openMarketSettingsDialog();
+      },
+    },
+    {
+      title: 'settings_island_priority_title',
+      desc: 'settings_island_priority_desc',
+      file: 'conf/plugin_priority.json',
+      action: async () => {
+        await navigate('plugins');
+        await switchPluginTab('loaded');
+      },
+    },
+    {
+      title: 'settings_island_accounts_title',
+      desc: 'settings_island_accounts_desc',
+      file: 'conf/plugin_accounts.json',
+      action: async () => {
+        await navigate('plugins');
+        await switchPluginTab('loaded');
+        window.requestAnimationFrame(() => $('configure-plugins-by-account')?.focus());
+      },
+    },
+  ];
+  grid.replaceChildren();
+  for (const item of islands) {
+    const card = element('article', null, { class: 'panel settings-island-card' });
+    const head = element('div', null, { class: 'settings-island-head' });
+    head.append(element('strong', item.title));
+    card.append(head);
+    card.append(element('p', item.desc, { class: 'settings-island-meta' }));
+    const foot = element('div', null, { class: 'settings-inline-jump' });
+    foot.append(rawElement('span', item.file, { class: 'hint mono' }));
+    foot.append(button('settings_island_open', item.action));
+    card.append(foot);
+    grid.append(card);
+  }
+}
+
+function renderSettingsForm() {
+  const s = state.settings;
+  const data = s.data;
+  syncSettingsLanguageControl();
+  if (!data) return;
+
+  const locked = Boolean(s.error);
+  $('settings-file-path').textContent = data.patch_path || 'conf/config.json';
+  $('settings-corrupt-banner').hidden = !locked;
+  if (locked) $('settings-corrupt-detail').textContent = s.error;
+  $('settings-conflict-banner').hidden = !s.conflict;
+  if (s.conflict) $('settings-conflict-detail').textContent = s.conflictMessage || t('settings_conflict_detail');
+
+  // WebUI 主机单选模式
+  const hostVal = String(settingsCurrentItemValue('webui.host') ?? '127.0.0.1');
+  const hostOverridden = Boolean(data.items?.['webui.host']?.overridden_by);
+  const hostMode = hostVal === '127.0.0.1' ? 'loopback' : hostVal === '0.0.0.0' ? 'all' : 'custom';
+  for (const radio of document.querySelectorAll('input[name="settings-webui-host-mode"]')) {
+    radio.checked = radio.value === hostMode;
+    radio.disabled = locked || hostOverridden;
+  }
+  const customWrap = $('settings-webui-custom-host-wrap');
+  const customInput = $('settings-webui-custom-host');
+  customWrap.hidden = hostMode !== 'custom';
+  if (document.activeElement !== customInput || customInput.value === '') {
+    customInput.value = hostMode === 'custom' ? hostVal : (customInput.value || '::');
+  }
+  customInput.disabled = locked || hostOverridden;
+
+  // 常规输入框与开关
+  for (const [key, inputId] of Object.entries(settingsInputIds)) {
+    const el = $(inputId);
+    if (!el) continue;
+    const val = settingsCurrentItemValue(key);
+    const overridden = Boolean(data.items?.[key]?.overridden_by);
+    if (el.type === 'checkbox') {
+      el.checked = Boolean(val);
+    } else if (key === 'system.language') {
+      el.value = val ? String(val) : '';
+    } else if (document.activeElement !== el || locked || overridden) {
+      el.value = val === null || val === undefined ? '' : String(val);
+    }
+    el.disabled = locked || overridden;
+  }
+
+  // 插件自动重载总闸
+  const autoRestart = Boolean(settingsCurrentItemValue('plugin.enable_auto_restart'));
+  $('settings-plugin-disabled-note').hidden = autoRestart;
+  $('settings-plugin-dependent').classList.toggle('is-disabled', !autoRestart);
+  for (const id of ['settings-restart-at-input', 'settings-restart-at-add', 'settings-restart-interval', 'settings-plugin-restart-gate']) {
+    const el = $(id);
+    if (el) el.disabled = locked || !autoRestart;
+  }
+  renderSettingsRestartAtChips();
+  renderSettingsLoggerChecks();
+  renderSettingsWizardAndPreviews();
+
+  for (const key of Object.keys(settingsFieldMetaIds)) {
+    renderSettingsFieldMeta(key);
+  }
+  const onebotAutoNote = $('settings-onebot-auto-note');
+  if (onebotAutoNote) {
+    const postHostItem = data.items?.['onebot_post.host'];
+    const postPortItem = data.items?.['onebot_post.port'];
+    const showAutoNote = Boolean(postHostItem?.auto_managed && !postHostItem?.pending_restart);
+    onebotAutoNote.hidden = !showAutoNote;
+    if (showAutoNote) {
+      onebotAutoNote.textContent = t('settings_onebot_auto_note', {
+        0: postHostItem.effective ?? '0.0.0.0',
+        1: postPortItem?.effective ?? 55001,
+      });
+    }
+  }
+  const webuiBadge = $('settings-webui-card-badge');
+  const webuiPending = Boolean(data.items?.['webui.host']?.pending_restart || data.items?.['webui.port']?.pending_restart);
+  webuiBadge.hidden = !webuiPending;
+  webuiBadge.className = 'settings-status-badge settings-status-pending';
+  webuiBadge.textContent = webuiPending ? t('settings_badge_pending_restart') : '';
+
+  syncSettingsRestartBanner();
+  renderSettingsIslands();
+  syncSettingsDirtyBar();
+  if ($('dashboard-restart')) syncRestartButton();
+}
+
+function renderSettingsRaw() {
+  const r = state.settings.raw;
+  $('settings-raw-repair-banner').hidden = !r.parseError;
+  $('settings-raw-sensitive-banner').hidden = !r.hasSensitiveFields;
+  $('settings-raw-conflict-banner').hidden = !r.conflict;
+  if (r.conflict) $('settings-raw-conflict-detail').textContent = r.conflictMessage || t('settings_conflict_detail');
+  const textarea = $('settings-raw-textarea');
+  if (document.activeElement !== textarea || textarea.value !== r.text) {
+    textarea.value = r.text;
+  }
+  textarea.disabled = r.loading || r.saving;
+  const validation = r.validation;
+  const errors = validation?.errors || [];
+  const warnings = validation?.warnings || [];
+  const dangerous = validation?.dangerous_changes || [];
+  const hasKnownErrors = Boolean(validation && !validation.ok && !r.dirtySinceValidate);
+  textarea.setAttribute('aria-invalid', String(hasKnownErrors));
+  $('settings-raw-save-btn').disabled = r.loading || r.saving || hasKnownErrors;
+  $('settings-raw-validate-btn').disabled = r.loading || r.saving || r.validating;
+  $('settings-raw-format-btn').disabled = r.loading || r.saving;
+  $('settings-raw-fill-btn').disabled = r.loading || r.saving || !validation?.can_fill_partial || !validation?.filled_text;
+  $('settings-raw-diff-toggle').setAttribute('aria-expanded', String(r.diffOpen));
+  const diffCollapse = $('settings-raw-diff-collapse');
+  const diffWasOpen = diffCollapse?.dataset.open === 'true' && !diffCollapse.hidden;
+
+  const diffList = $('settings-raw-diff-list');
+  const diffs = validation?.changes_summary || [];
+  const diffEntries = !diffs.length
+    ? [{
+      key: '__empty__',
+      signature: t('settings_raw_diff_empty'),
+      build: () => element('p', 'settings_raw_diff_empty', { class: 'hint' }),
+    }]
+    : diffs.map((diff, idx) => {
+      const actionKey = diff.action === 'add' ? 'settings_raw_diff_add'
+        : diff.action === 'remove' ? 'settings_raw_diff_remove' : 'settings_raw_diff_modify';
+      const detail = diff.action === 'add'
+        ? JSON.stringify(diff.new)
+        : diff.action === 'remove'
+          ? JSON.stringify(diff.old)
+          : `${JSON.stringify(diff.old)} → ${JSON.stringify(diff.new)}`;
+      const key = `${diff.path || '(root)'}#${idx}`;
+      return {
+        key,
+        signature: `${diff.action}|${t(actionKey)}|${detail}`,
+        build: () => {
+          const row = element('div', null, { class: 'settings-diff-item' });
+          row.append(rawElement('span', t(actionKey), { class: 'settings-status-badge' }));
+          row.append(rawElement('strong', diff.path || '(root)'));
+          row.append(rawElement('span', detail));
+          return row;
+        },
+      };
+    });
+  reconcileSettingsAnimatedList(diffList, diffEntries, { animate: r.diffInit && diffWasOpen && r.diffOpen });
+  syncSettingsCollapsible(diffCollapse, r.diffOpen, { immediate: !r.diffInit });
+  r.diffInit = true;
+
+  const statusEl = $('settings-raw-diag-status');
+  if (r.dirtySinceValidate && !r.liveValidateFailed) {
+    statusEl.textContent = t('settings_raw_diag_checking');
+  } else if (r.dirtySinceValidate) {
+    statusEl.textContent = t('settings_raw_diag_dirty');
+  } else if (!validation) {
+    statusEl.textContent = '';
+  } else if (errors.length) {
+    statusEl.textContent = t('settings_raw_diag_errors', { 0: errors.length });
+  } else if (warnings.length || dangerous.length) {
+    statusEl.textContent = t('settings_raw_diag_ok_warn', { 0: warnings.length + dangerous.length });
+  } else {
+    statusEl.textContent = t('settings_raw_diag_ok');
+  }
+
+  const animateDiag = r.diagInit;
+  const errorEntries = errors.map((err, idx) => {
+    const hasLoc = Number.isInteger(err.line) && err.line >= 1;
+    const meta = [];
+    if (err.path) meta.push(err.path);
+    if (hasLoc) {
+      meta.push(t('settings_raw_err_line_col', { 0: err.line, 1: err.column || 1 }) + ' ' + t('settings_raw_jump_hint'));
+    }
+    const locText = meta.join(' · ');
+    const msgText = err.message || err.code || 'Error';
+    return {
+      key: `err|${err.path || ''}|${err.code || ''}|${idx}`,
+      signature: `${hasLoc ? 1 : 0}|${locText}|${msgText}`,
+      build: () => {
+        const item = element(hasLoc ? 'button' : 'div', null, {
+          class: 'settings-diag-item settings-diag-error',
+          ...(hasLoc ? { type: 'button' } : {}),
+        });
+        if (locText) item.append(rawElement('span', locText, { class: 'settings-diag-loc' }));
+        item.append(rawElement('span', msgText));
+        if (hasLoc) {
+          item.addEventListener('click', () => settingsJumpRawEditor(err.line, err.column || 1));
+        }
+        return item;
+      },
+    };
+  });
+  reconcileSettingsAnimatedList($('settings-raw-errors-list'), errorEntries, { animate: animateDiag });
+
+  const warningEntries = warnings.map((warn, idx) => {
+    const msgText = warn.message || warn.code || 'Warning';
+    return {
+      key: `warn|${warn.path || ''}|${warn.code || ''}|${idx}`,
+      signature: `${warn.path || ''}|${msgText}`,
+      build: () => {
+        const item = element('div', null, { class: 'settings-diag-item settings-diag-warning' });
+        if (warn.path) item.append(rawElement('span', warn.path, { class: 'settings-diag-loc' }));
+        item.append(rawElement('span', msgText));
+        return item;
+      },
+    };
+  });
+  reconcileSettingsAnimatedList($('settings-raw-warnings-list'), warningEntries, { animate: animateDiag });
+
+  const dangerousEntries = dangerous.map((itemData, idx) => {
+    const titleText = `${t('settings_raw_dangerous_label')}: ${itemData.path || ''}`;
+    const msgText = itemData.message || itemData.code || '';
+    const recoveryText = itemData.recovery_hint ? t('settings_raw_recovery_hint', { 0: itemData.recovery_hint }) : '';
+    return {
+      key: `danger|${itemData.path || ''}|${itemData.code || ''}|${idx}`,
+      signature: `${titleText}|${msgText}|${recoveryText}`,
+      build: () => {
+        const item = element('div', null, { class: 'settings-diag-item settings-diag-dangerous' });
+        item.append(rawElement('strong', titleText));
+        item.append(rawElement('span', msgText));
+        if (recoveryText) {
+          item.append(rawElement('code', recoveryText, { class: 'settings-diag-recovery' }));
+        }
+        return item;
+      },
+    };
+  });
+  reconcileSettingsAnimatedList($('settings-raw-dangerous-list'), dangerousEntries, { animate: animateDiag });
+  r.diagInit = true;
+  syncSettingsDirtyBar();
+  if ($('dashboard-restart')) syncRestartButton();
+}
+
+function renderSettingsLocalizedUi() {
+  if (state.settings.data) renderSettingsForm();
+  if (state.settings.raw.loaded) renderSettingsRaw();
+  syncSettingsRestartBanner();
+}
+
+function settingsJumpRawEditor(line, column = 1) {
+  const textarea = $('settings-raw-textarea');
+  if (!textarea) return;
+  const text = textarea.value;
+  let lineStart = 0;
+  for (let i = 1; i < line; i++) {
+    const nextNl = text.indexOf('\n', lineStart);
+    if (nextNl === -1) {
+      lineStart = text.length;
+      break;
+    }
+    lineStart = nextNl + 1;
+  }
+  const offset = Math.min(text.length, lineStart + Math.max(0, column - 1));
+  textarea.focus();
+  textarea.setSelectionRange(offset, Math.min(text.length, offset + 1));
+  const lineHeight = Number.parseFloat(getComputedStyle(textarea).lineHeight) || 20;
+  textarea.scrollTop = Math.max(0, (line - 4) * lineHeight);
+}
+
+async function loadSettings({ preserveDraft = false } = {}) {
+  const s = state.settings;
+  const seq = ++s.requestSeq;
+  const authGen = state.authGeneration;
+  s.loading = true;
+  $('settings-loading').hidden = false;
+  try {
+    const data = await api('/api/settings');
+    if (seq !== s.requestSeq || authGen !== state.authGeneration) return null;
+    s.data = data;
+    s.revision = data.revision;
+    s.error = data.error || null;
+    s.conflict = false;
+    s.conflictMessage = '';
+    if (!preserveDraft) {
+      initSettingsDraftFromData(data);
+      settingsClearAllFieldErrors();
+    }
+    renderSettingsForm();
+    return data;
+  } finally {
+    if (seq === s.requestSeq && authGen === state.authGeneration) {
+      s.loading = false;
+      $('settings-loading').hidden = true;
+    }
+  }
+}
+
+async function loadSettingsRaw() {
+  cancelSettingsRawLiveValidate();
+  const r = state.settings.raw;
+  const seq = ++r.requestSeq;
+  const authGen = state.authGeneration;
+  r.validateSeq++;
+  r.validating = false;
+  r.liveValidating = false;
+  r.liveValidateFailed = false;
+  r.loading = true;
+  renderSettingsRaw();
+  try {
+    const data = await api('/api/settings/raw');
+    if (seq !== r.requestSeq || authGen !== state.authGeneration) return null;
+    r.loaded = true;
+    r.revision = data.revision;
+    r.exists = Boolean(data.exists);
+    r.path = data.path || '';
+    r.parseError = data.parse_error || null;
+    r.hasSensitiveFields = Boolean(data.has_sensitive_fields);
+    r.savedText = data.text ?? '';
+    r.text = r.savedText;
+    r.validation = data.validation || null;
+    r.dirtySinceValidate = false;
+    r.conflict = false;
+    r.conflictMessage = '';
+    r.diagInit = false;
+    renderSettingsRaw();
+    return data;
+  } finally {
+    if (seq === r.requestSeq && authGen === state.authGeneration) {
+      r.loading = false;
+      renderSettingsRaw();
+    }
+  }
+}
+
+async function openSettingsPage() {
+  syncSettingsLanguageControl();
+  if (!state.settings.data || state.settings.conflict) {
+    await loadSettings();
+  } else {
+    renderSettingsForm();
+  }
+  applySettingsModeUi(state.settings.mode, { immediate: true });
+  if (state.settings.mode === 'raw' && !state.settings.raw.loaded) {
+    await loadSettingsRaw();
+  }
+}
+
+function applySettingsModeUi(mode, { immediate = false } = {}) {
+  const prevMode = state.settings.mode;
+  state.settings.mode = mode === 'raw' ? 'raw' : 'form';
+  const changed = prevMode !== state.settings.mode;
+  const formTab = $('settings-tab-form');
+  const rawTab = $('settings-tab-raw');
+  const formPane = $('settings-pane-form');
+  const rawPane = $('settings-pane-raw');
+  const isRaw = state.settings.mode === 'raw';
+  if (!isRaw) cancelSettingsRawLiveValidate();
+  formTab.classList.toggle('active', !isRaw);
+  rawTab.classList.toggle('active', isRaw);
+  formTab.setAttribute('aria-selected', String(!isRaw));
+  rawTab.setAttribute('aria-selected', String(isRaw));
+  formTab.tabIndex = isRaw ? -1 : 0;
+  rawTab.tabIndex = isRaw ? 0 : -1;
+  formPane.hidden = isRaw;
+  rawPane.hidden = !isRaw;
+  formPane.classList.remove('is-entering');
+  rawPane.classList.remove('is-entering');
+  if (!immediate && changed) {
+    restartMotionClass(isRaw ? rawPane : formPane, 'is-entering', 200);
+  }
+  syncSegmentedIndicator($('settings-mode-switch'), { immediate });
+  syncSettingsDirtyBar();
+  if ($('dashboard-restart')) syncRestartButton();
+}
+
+async function switchSettingsMode(nextMode, { force = false } = {}) {
+  const target = nextMode === 'raw' ? 'raw' : 'form';
+  if (target === state.settings.mode) return false;
+  const currentDirty = state.settings.mode === 'raw' ? settingsRawIsDirty() : settingsFormDirtyCount() > 0;
+  if (!force && currentDirty) {
+    if (!window.confirm(t('settings_discard_switch_confirm'))) return false;
+    if (state.settings.mode === 'raw') {
+      state.settings.raw.text = state.settings.raw.savedText;
+      state.settings.raw.dirtySinceValidate = false;
+    } else if (state.settings.data) {
+      initSettingsDraftFromData(state.settings.data);
+      settingsClearAllFieldErrors();
+      renderSettingsForm();
+    }
+  }
+  applySettingsModeUi(target);
+  if (target === 'raw') {
+    await loadSettingsRaw();
+  } else {
+    await loadSettings();
+  }
+  return true;
+}
+
+function settingsValidateField(key, { announce = false } = {}) {
+  const val = settingsCurrentItemValue(key);
+  let inputId = settingsInputIds[key] || '';
+  let message = '';
+  if (key === 'webui.host') {
+    const radioMode = document.querySelector('input[name="settings-webui-host-mode"]:checked')?.value;
+    if (radioMode !== 'custom') return '';
+    inputId = 'settings-webui-custom-host';
+    if (!settingsIsValidHost(String(val || ''))) message = t('settings_err_host_invalid');
+  } else if (key === 'webui.port') {
+    const num = Number(val);
+    if (!Number.isInteger(num) || num < 0 || num > 65535 || String(val).trim() === '') {
+      message = t('settings_err_port_range', { 0: 0, 1: 65535 });
+    }
+  } else if (key === 'onebot_post.host' || key === 'qqguild_webhook.host') {
+    if (!settingsIsValidHost(String(val || ''))) message = t('settings_err_host_invalid');
+  } else if (key === 'onebot_post.port' || key === 'qqguild_webhook.port') {
+    const num = Number(val);
+    if (!Number.isInteger(num) || num < 1 || num > 65535 || String(val).trim() === '') {
+      message = t('settings_err_port_range', { 0: 1, 1: 65535 });
+    }
+  } else if (key === 'qqguild_webhook.xpath') {
+    const text = String(val || '').trim();
+    if (!text.startsWith('/') || /[\s?#]/.test(text)) message = t('settings_err_xpath_invalid');
+  } else if (key === 'plugin.restart_interval_minutes') {
+    const num = Number(val);
+    if (String(val).trim() === '' || !Number.isFinite(num) || (num !== 0 && num < 6)) {
+      message = t('settings_err_restart_interval');
+    }
+  } else if (key === 'system.name') {
+    if (!String(val || '').trim()) message = t('settings_err_system_name');
+  } else if (key === 'system.save_timeout') {
+    const num = Number(val);
+    if (String(val).trim() === '' || !Number.isFinite(num) || num <= 0) {
+      message = t('settings_err_positive_number');
+    }
+  } else if (key === 'webui.buffer_limit') {
+    const num = Number(val);
+    if (!Number.isInteger(num) || num < 8 || num > 4096 || String(val).trim() === '') {
+      message = t('settings_err_int_range', { 0: 8, 1: 4096 });
+    }
+  } else if (key === 'webui.plugin_page_cache') {
+    const num = Number(val);
+    if (!Number.isInteger(num) || num < 1 || num > 20 || String(val).trim() === '') {
+      message = t('settings_err_int_range', { 0: 1, 1: 20 });
+    }
+  } else if (key === 'plugin.restart_gate') {
+    const num = Number(val);
+    if (!Number.isInteger(num) || num < 0 || String(val).trim() === '') {
+      message = t('settings_err_non_negative_int');
+    }
+  }
+  if (inputId) settingsSetFieldError(inputId, message, { announce });
+  return message;
+}
+
+function settingsValidateAllFormFields() {
+  const keys = [
+    'webui.host',
+    'webui.port',
+    'onebot_post.host',
+    'onebot_post.port',
+    'qqguild_webhook.host',
+    'qqguild_webhook.port',
+    'qqguild_webhook.xpath',
+    'plugin.restart_interval_minutes',
+    'system.name',
+    'system.save_timeout',
+    'webui.buffer_limit',
+    'webui.plugin_page_cache',
+    'plugin.restart_gate',
+  ];
+  let firstInvalid = null;
+  let invalidCount = 0;
+  for (const key of keys) {
+    if (state.settings.data?.items?.[key]?.overridden_by) continue;
+    const msg = settingsValidateField(key);
+    if (msg) {
+      invalidCount++;
+      if (!firstInvalid) {
+        const inputId = key === 'webui.host' ? 'settings-webui-custom-host' : settingsInputIds[key];
+        firstInvalid = $(inputId);
+      }
+    }
+  }
+  if (invalidCount > 0) {
+    if (firstInvalid?.closest('details') && !firstInvalid.closest('details').open) {
+      firstInvalid.closest('details').open = true;
+    }
+    firstInvalid?.focus();
+    settingsAnnounce(t('settings_err_form_fix', { 0: invalidCount }));
+    return false;
+  }
+  return true;
+}
+
+function settingsShowConfirmDialog({
+  requires = [],
+  warnings = [],
+  dangerousChanges = [],
+} = {}) {
+  const dialog = $('settings-confirm-dialog');
+  dialog.returnValue = '';
+  if (settingsConfirmResolver) {
+    const prev = settingsConfirmResolver;
+    settingsConfirmResolver = null;
+    prev(false);
+  }
+  const body = $('settings-confirm-body');
+  const checks = $('settings-confirm-checks');
+  const submitBtn = $('settings-confirm-submit');
+  body.replaceChildren();
+  checks.replaceChildren();
+
+  if (dangerousChanges.length) {
+    const box = element('div', null, { class: 'settings-confirm-box settings-confirm-box-danger' });
+    box.append(element('strong', 'settings_confirm_section_dangerous'));
+    for (const item of dangerousChanges) {
+      box.append(rawElement('p', `${item.path ? item.path + ': ' : ''}${item.message || ''}`));
+      if (item.recovery_hint) {
+        box.append(rawElement('code', t('settings_raw_recovery_hint', { 0: item.recovery_hint }), {
+          class: 'settings-diag-recovery',
+        }));
+      }
+    }
+    body.append(box);
+  }
+  if (requires.includes('confirm_non_loopback')) {
+    const box = element('div', null, { class: 'settings-confirm-box settings-confirm-box-warning' });
+    box.append(element('strong', 'settings_confirm_section_non_loopback'));
+    box.append(element('p', 'settings_wizard_http_risk'));
+    box.append(element('p', 'settings_wizard_firewall'));
+    body.append(box);
+  }
+  if (requires.includes('confirm_remote_lockout')) {
+    const box = element('div', null, { class: 'settings-confirm-box settings-confirm-box-danger' });
+    box.append(element('strong', 'settings_confirm_section_lockout'));
+    box.append(element('p', 'settings_confirm_lockout_desc'));
+    body.append(box);
+  }
+  if (warnings.length) {
+    const box = element('div', null, { class: 'settings-confirm-box settings-confirm-box-warning' });
+    box.append(element('strong', 'settings_confirm_section_warnings'));
+    for (const item of warnings) {
+      box.append(rawElement('p', `${item.path ? item.path + ': ' : ''}${item.message || ''}`));
+    }
+    body.append(box);
+  }
+
+  const labelMap = {
+    confirm_dangerous: 'settings_confirm_check_dangerous',
+    confirm_non_loopback: 'settings_confirm_check_non_loopback',
+    confirm_remote_lockout: 'settings_confirm_check_lockout',
+    confirm_warnings: 'settings_confirm_check_warnings',
+  };
+  const boxes = [];
+  for (const flag of requires) {
+    const label = element('label', null, { class: 'settings-confirm-check' });
+    const checkbox = rawElement('input', null, { type: 'checkbox', 'data-confirm-flag': flag });
+    label.append(checkbox, element('span', labelMap[flag] || 'settings_confirm_check_warnings'));
+    boxes.push(checkbox);
+    checks.append(label);
+  }
+  const syncSubmit = () => {
+    submitBtn.disabled = boxes.some((box) => !box.checked);
+  };
+  boxes.forEach((box) => box.addEventListener('change', syncSubmit));
+  submitBtn.classList.toggle('danger', requires.includes('confirm_dangerous') || requires.includes('confirm_remote_lockout'));
+  submitBtn.classList.toggle('primary', !submitBtn.classList.contains('danger'));
+  syncSubmit();
+
+  return new Promise((resolve) => {
+    settingsConfirmResolver = resolve;
+    openDialogSmooth(dialog);
+  });
+}
+
+async function saveSettingsForm(ev) {
+  ev?.preventDefault();
+  const s = state.settings;
+  if (!s.data || s.error || s.saving) return;
+  if (!settingsValidateAllFormFields()) return;
+  const { changes, reset } = settingsFormChangesPayload();
+  if (!Object.keys(changes).length && !reset.length) return;
+
+  const confirmFlags = {};
+  s.saving = true;
+  syncSettingsDirtyBar();
+  try {
+    if (Object.hasOwn(changes, 'webui.host')) {
+      const oldHost = s.data.items?.['webui.host']?.configured || '127.0.0.1';
+      const newHost = String(changes['webui.host']);
+      if (!settingsIsLoopbackHost(newHost) && s.nonLoopbackAck) {
+        confirmFlags.confirm_non_loopback = true;
+      }
+      const needsNonLoopback = !settingsIsLoopbackHost(newHost) && oldHost !== newHost && !confirmFlags.confirm_non_loopback;
+      const viewerCtx = settingsDetectViewerContext();
+      const accessHost = viewerCtx.proxied
+        ? (viewerCtx.peerHost || (viewerCtx.peerLoopback ? '127.0.0.1' : location.hostname))
+        : location.hostname;
+      const needsLockout = settingsWouldLoseCurrentAccess(accessHost, oldHost, newHost, true, true);
+      if (needsNonLoopback || needsLockout) {
+        const preRequires = [];
+        if (needsNonLoopback) preRequires.push('confirm_non_loopback');
+        if (needsLockout) preRequires.push('confirm_remote_lockout');
+        const ok = await settingsShowConfirmDialog({ requires: preRequires });
+        if (!ok) return;
+        for (const flag of preRequires) confirmFlags[flag] = true;
+      }
+    }
+
+    let result = null;
+    while (!result) {
+      try {
+        result = await api('/api/settings', {
+          method: 'PUT',
+          body: { revision: s.revision, changes, reset, ...confirmFlags },
+        });
+      } catch (error) {
+        if (error.status === 409) {
+          s.conflict = true;
+          s.conflictMessage = error.message || t('settings_conflict_detail');
+          renderSettingsForm();
+          return;
+        }
+        const requires = error.data?.requires_confirm;
+        if (error.status === 400 && Array.isArray(requires) && requires.length) {
+          const ok = await settingsShowConfirmDialog({
+            requires,
+            warnings: error.data.warnings || [],
+            dangerousChanges: error.data.dangerous_changes || [],
+          });
+          if (!ok) return;
+          for (const flag of requires) confirmFlags[flag] = true;
+          continue;
+        }
+        if (error.status === 400 && Array.isArray(error.data?.errors) && error.data.errors.length) {
+          settingsAnnounce(error.data.errors[0].message || error.message);
+        }
+        throw error;
+      }
+    }
+    s.revision = result.revision;
+    s.conflict = false;
+    s.conflictMessage = '';
+    s.data.items = result.items;
+    s.data.warnings = result.warnings || [];
+    s.data.has_sensitive_fields = Boolean(result.has_sensitive_fields);
+    s.data.server_previews = result.server_previews || s.data.server_previews;
+    s.data.restart_redirect = result.restart_redirect || s.data.restart_redirect;
+    initSettingsDraftFromData(s.data);
+    settingsClearAllFieldErrors();
+    renderSettingsForm();
+    notify(t(result.restart_required ? 'settings_saved_restart_hint' : 'settings_saved_ok'), {
+      kind: 'success',
+      page: 'settings',
+    });
+  } finally {
+    s.saving = false;
+    syncSettingsDirtyBar();
+  }
+}
+
+function discardSettingsForm() {
+  if (!state.settings.data) return;
+  initSettingsDraftFromData(state.settings.data);
+  settingsClearAllFieldErrors();
+  renderSettingsForm();
+}
+
+async function validateSettingsRaw({ live = false } = {}) {
+  cancelSettingsRawLiveValidate();
+  const r = state.settings.raw;
+  const seq = ++r.validateSeq;
+  const authGen = state.authGeneration;
+  const textSnapshot = $('settings-raw-textarea').value;
+  r.text = textSnapshot;
+  r.liveValidateFailed = false;
+  if (live) {
+    r.liveValidating = true;
+  } else {
+    r.validating = true;
+    renderSettingsRaw();
+  }
+  try {
+    const result = await api('/api/settings/raw/validate', {
+      method: 'POST',
+      body: { text: textSnapshot },
+    });
+    if (seq !== r.validateSeq || authGen !== state.authGeneration || r.text !== textSnapshot) return null;
+    r.validation = result;
+    r.hasSensitiveFields = Boolean(result.has_sensitive_fields);
+    r.dirtySinceValidate = false;
+    r.liveValidateFailed = false;
+    renderSettingsRaw();
+    if (!live) {
+      if (result.errors?.length) settingsAnnounce(t('settings_raw_diag_errors', { 0: result.errors.length }));
+      else settingsAnnounce(t('settings_raw_diag_ok'));
+    }
+    return result;
+  } catch (error) {
+    if (live) {
+      if (seq === r.validateSeq && authGen === state.authGeneration) {
+        r.liveValidateFailed = true;
+        renderSettingsRaw();
+      }
+      return null;
+    }
+    throw error;
+  } finally {
+    if (seq === r.validateSeq && authGen === state.authGeneration) {
+      r.validating = false;
+      r.liveValidating = false;
+      if (!live) renderSettingsRaw();
+    }
+  }
+}
+
+async function formatSettingsRaw() {
+  const textarea = $('settings-raw-textarea');
+  const r = state.settings.raw;
+  if (r.loading || r.saving) return;
+  const result = await validateSettingsRaw();
+  if (!result) return;
+  if (result.formatted_text != null) {
+    r.text = result.formatted_text;
+    textarea.value = result.formatted_text;
+    renderSettingsRaw();
+    notify(t('settings_raw_formatted'), { kind: 'success', page: 'settings' });
+  } else {
+    const firstErr = result.errors?.[0]?.message || t('settings_raw_diag_errors', { 0: result.errors?.length || 1 });
+    notify(t('settings_raw_format_failed', { 0: firstErr }), { kind: 'error', page: 'settings' });
+  }
+}
+
+function fillPartialSettingsRaw() {
+  const r = state.settings.raw;
+  if (!r.validation?.can_fill_partial || !r.validation.filled_text) return;
+  cancelSettingsRawLiveValidate();
+  r.validateSeq++;
+  r.validating = false;
+  r.text = r.validation.filled_text;
+  $('settings-raw-textarea').value = r.text;
+  r.dirtySinceValidate = true;
+  r.liveValidateFailed = false;
+  renderSettingsRaw();
+  notify(t('settings_raw_filled'), { kind: 'success', page: 'settings' });
+  validateSettingsRaw({ live: true }).catch(() => {});
+}
+
+function discardSettingsRaw() {
+  cancelSettingsRawLiveValidate();
+  const r = state.settings.raw;
+  r.validateSeq++;
+  r.validating = false;
+  r.text = r.savedText;
+  r.validation = null;
+  r.dirtySinceValidate = false;
+  r.liveValidateFailed = false;
+  renderSettingsRaw();
+  validateSettingsRaw({ live: true }).catch(() => {});
+}
+
+async function saveSettingsRaw() {
+  cancelSettingsRawLiveValidate();
+  const r = state.settings.raw;
+  if (r.saving) return;
+  const authGen = state.authGeneration;
+  r.text = $('settings-raw-textarea').value;
+  const confirmFlags = {};
+  r.validateSeq++;
+  r.validating = false;
+  r.liveValidating = false;
+  r.saving = true;
+  renderSettingsRaw();
+  try {
+    let result = null;
+    while (!result) {
+      try {
+        result = await api('/api/settings/raw', {
+          method: 'PUT',
+          body: { revision: r.revision, text: r.text, ...confirmFlags },
+        });
+        if (authGen !== state.authGeneration) return;
+      } catch (error) {
+        if (authGen !== state.authGeneration) return;
+        if (error.status === 409) {
+          r.conflict = true;
+          r.conflictMessage = error.message || t('settings_conflict_detail');
+          renderSettingsRaw();
+          return;
+        }
+        const requires = error.data?.requires_confirm;
+        if (error.status === 400 && Array.isArray(requires) && requires.length) {
+          const ok = await settingsShowConfirmDialog({
+            requires,
+            warnings: error.data.warnings || [],
+            dangerousChanges: error.data.dangerous_changes || [],
+          });
+          if (authGen !== state.authGeneration || !ok) return;
+          for (const flag of requires) confirmFlags[flag] = true;
+          continue;
+        }
+        if (error.status === 400 && error.data) {
+          r.validation = {
+            ...(r.validation || {}),
+            ok: false,
+            errors: error.data.errors || [],
+            warnings: error.data.warnings || [],
+            dangerous_changes: error.data.dangerous_changes || [],
+          };
+          r.dirtySinceValidate = false;
+          renderSettingsRaw();
+          if (error.data.errors?.length) {
+            settingsAnnounce(error.data.errors[0].message || error.message);
+          }
+          return;
+        }
+        throw error;
+      }
+    }
+    r.revision = result.revision;
+    r.savedText = r.text;
+    r.parseError = null;
+    r.conflict = false;
+    r.conflictMessage = '';
+    r.hasSensitiveFields = Boolean(result.has_sensitive_fields);
+    r.dirtySinceValidate = false;
+    r.validation = {
+      ok: true,
+      errors: [],
+      warnings: result.warnings || [],
+      dangerous_changes: [],
+      can_fill_partial: false,
+      filled_text: null,
+      changes_summary: [],
+    };
+    renderSettingsRaw();
+    await loadSettings();
+    if (authGen !== state.authGeneration) return;
+    notify(t(result.restart_required ? 'settings_saved_restart_hint' : 'settings_saved_ok'), {
+      kind: 'success',
+      page: 'settings',
+    });
+  } finally {
+    if (authGen === state.authGeneration) {
+      r.saving = false;
+      renderSettingsRaw();
+    }
+  }
+}
+
+function stopSettingsRedirectCountdown() {
+  clearInterval(settingsRedirectTimer);
+  settingsRedirectTimer = 0;
+  settingsRedirectDeadline = 0;
+  if (state.settings) state.settings.redirecting = false;
+}
+
+function showSettingsRestartModalState({
+  desc = '',
+  url = '',
+  lanUrls = [],
+  command = '',
+  hint = '',
+  showCountdown = false,
+} = {}) {
+  const dialog = $('settings-restart-dialog');
+  $('settings-restart-desc').textContent = desc;
+  const urlWrap = $('settings-restart-url-wrap');
+  urlWrap.hidden = !url;
+  if (url) {
+    settingsRestartTargetUrl = url;
+    const link = $('settings-restart-url-link');
+    link.href = url;
+    link.textContent = url;
+  }
+  const lanWrap = $('settings-restart-lan-wrap');
+  lanWrap.hidden = !lanUrls.length;
+  if (lanUrls.length) renderSettingsUrlList($('settings-restart-lan-urls'), lanUrls);
+  const cmdWrap = $('settings-restart-cmd-wrap');
+  cmdWrap.hidden = !command;
+  if (command) $('settings-restart-cmd-text').textContent = command;
+  const hintEl = $('settings-restart-hint');
+  hintEl.hidden = !hint;
+  hintEl.textContent = hint;
+  $('settings-restart-countdown-wrap').hidden = !showCountdown;
+  openDialogSmooth(dialog);
+}
+
+function startSettingsRedirectCountdown(targetUrl) {
+  stopSettingsRedirectCountdown();
+  state.settings.redirecting = true;
+  settingsRedirectDeadline = Date.now() + 5000;
+  const update = () => {
+    const remaining = Math.max(0, Math.ceil((settingsRedirectDeadline - Date.now()) / 1000));
+    $('settings-restart-countdown-text').textContent = t('settings_restart_redirect_countdown', { 0: remaining });
+    if (remaining <= 0) {
+      stopSettingsRedirectCountdown();
+      state.settings.redirecting = true;
+      window.location.assign(targetUrl);
+    }
+  };
+  update();
+  settingsRedirectTimer = window.setInterval(update, 250);
+}
+
+async function triggerSettingsRestart() {
+  if (isInstanceShuttingDown()) return;
+  const authGen = state.authGeneration;
+  state.settings.restarting = true;
+  syncRestartButton();
+  let fresh = null;
+  try {
+    fresh = await api('/api/settings');
+    if (authGen !== state.authGeneration || !state.settings.restarting) return;
+    state.settings.data = fresh;
+    state.settings.revision = fresh.revision;
+  } catch (error) {
+    if (authGen === state.authGeneration) {
+      state.settings.restarting = false;
+      syncRestartButton();
+    }
+    notifyError(error);
+    return;
+  }
+  if (!fresh.restart?.supported) {
+    state.settings.restarting = false;
+    syncRestartButton();
+    return;
+  }
+  const redirect = { ...(fresh.restart_redirect || { mode: 'same' }) };
+  const viewerCtx = settingsDetectViewerContext(fresh);
+  if (redirect.mode === 'redirect' && viewerCtx.proxied) {
+    redirect.mode = 'proxied';
+  }
+  if (redirect.mode === 'same') {
+    state.settings.restarting = false;
+    if (isInstanceShuttingDown()) {
+      syncRestartButton();
+      return;
+    }
+    if (Array.isArray(redirect.lan_urls) && redirect.lan_urls.length) {
+      showSettingsRestartModalState({
+        desc: t('settings_restart_lan_desc'),
+        lanUrls: redirect.lan_urls,
+        hint: t('settings_wizard_firewall'),
+      });
+    }
+    await runAction('restart', '/api/restart', t('settings_restart_starting'));
+    return;
+  }
+
+  const prevInstanceId = state.instance?.instance_id || null;
+  let restartMeta = null;
+  showSettingsRestartModalState({ desc: t('settings_restart_waiting') });
+  try {
+    restartMeta = await api('/api/restart', { method: 'POST' });
+    if (authGen !== state.authGeneration) return;
+  } catch (error) {
+    if (authGen === state.authGeneration) {
+      state.settings.restarting = false;
+      syncRestartButton();
+      closeDialogSmooth($('settings-restart-dialog'), { immediate: true });
+    }
+    throw error;
+  }
+
+  const maxWaitMs = Math.max(15000, ((restartMeta?.save_timeout || 120) + 15) * 1000);
+  const deadline = performance.now() + maxWaitMs;
+  let disconnected = false;
+  while (performance.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    if (authGen !== state.authGeneration) return;
+    try {
+      const health = await readInstanceHealth();
+      if (authGen !== state.authGeneration) return;
+      if (!health || (prevInstanceId && health.instance_id && health.instance_id !== prevInstanceId)) {
+        disconnected = true;
+        break;
+      }
+    } catch {
+      disconnected = true;
+      break;
+    }
+  }
+  if (authGen !== state.authGeneration) return;
+  if (!disconnected) {
+    state.settings.restarting = false;
+    syncRestartButton();
+    showSettingsRestartModalState({ desc: t('settings_restart_disconnect_timeout') });
+    return;
+  }
+
+  if (redirect.mode === 'redirect') {
+    const targetUrl = `${location.protocol}//${settingsFormatUrlHost(location.hostname)}:${redirect.port}`;
+    const msg = t('settings_restart_redirect_desc');
+    resetLogin(msg, 'info');
+    showSettingsRestartModalState({
+      desc: msg,
+      url: targetUrl,
+      hint: t('settings_restart_port_shift_hint'),
+      showCountdown: true,
+    });
+    startSettingsRedirectCountdown(targetUrl);
+  } else if (redirect.mode === 'auto_port') {
+    const msg = t('settings_restart_auto_port_desc');
+    resetLogin(msg, 'info');
+    showSettingsRestartModalState({ desc: msg });
+  } else if (redirect.mode === 'proxied') {
+    const msg = t('settings_restart_proxied_desc', { 0: redirect.port });
+    resetLogin(msg, 'info');
+    showSettingsRestartModalState({ desc: msg });
+  } else if (redirect.mode === 'disabled') {
+    const cmd = redirect.recovery_hint || 'python main.py --config-set models.OlivOS_webUI.enable=true';
+    const msg = t('settings_restart_disabled_desc');
+    resetLogin(`${msg} ${cmd}`, 'info');
+    showSettingsRestartModalState({ desc: msg, command: cmd });
+  }
+}
+
+function addSettingsRestartAtTime() {
+  const input = $('settings-restart-at-input');
+  const raw = input.value.trim();
+  if (!settingsTimePattern.test(raw)) {
+    settingsSetFieldError(input.id, t('settings_err_time_format'), { announce: true });
+    input.focus();
+    return;
+  }
+  const current = Array.isArray(settingsCurrentItemValue('plugin.restart_at'))
+    ? [...settingsCurrentItemValue('plugin.restart_at')]
+    : [];
+  if (current.includes(raw)) {
+    settingsSetFieldError(input.id, t('settings_err_time_duplicate'), { announce: true });
+    input.focus();
+    return;
+  }
+  settingsSetFieldError(input.id, '');
+  state.settings.resetKeys.delete('plugin.restart_at');
+  current.push(raw);
+  current.sort();
+  state.settings.draft['plugin.restart_at'] = current;
+  input.value = '';
+  renderSettingsForm();
+  input.focus();
+}
+
+function bindSettingsEvents() {
+  if (!$('settings')) return;
+  const tabButtons = [$('settings-tab-form'), $('settings-tab-raw')];
+  for (const btn of tabButtons) {
+    btn.addEventListener('click', () => {
+      switchSettingsMode(btn.dataset.settingsMode).catch(notifyError);
+    });
+    btn.addEventListener('keydown', (event) => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+      event.preventDefault();
+      const idx = tabButtons.indexOf(btn);
+      let nextIdx = idx;
+      if (event.key === 'ArrowRight') nextIdx = (idx + 1) % tabButtons.length;
+      else if (event.key === 'ArrowLeft') nextIdx = (idx + tabButtons.length - 1) % tabButtons.length;
+      else if (event.key === 'Home') nextIdx = 0;
+      else if (event.key === 'End') nextIdx = tabButtons.length - 1;
+      const target = tabButtons[nextIdx];
+      switchSettingsMode(target.dataset.settingsMode)
+        .then((switched) => {
+          if (switched) target.focus();
+        })
+        .catch(notifyError);
+    });
+  }
+
+  bind('settings-refresh-btn', async () => {
+    if (state.settings.mode === 'raw') await loadSettingsRaw();
+    else await loadSettings();
+  });
+  bind('settings-goto-raw-repair', () => switchSettingsMode('raw', { force: true }));
+  bind('settings-reload-conflict', () => loadSettings());
+  bind('settings-raw-reload-conflict', () => loadSettingsRaw());
+  bind('settings-restart-btn', triggerSettingsRestart);
+  bind('settings-goto-accounts-btn', () => navigate('accounts'));
+  bind('settings-copy-onebot-url', () => settingsCopyText($('settings-preview-onebot-url').textContent, 'settings_url_copied'));
+  bind('settings-copy-webhook-url', () => settingsCopyText($('settings-preview-webhook-url').textContent, 'settings_url_copied'));
+  bind('settings-restart-url-copy', () => settingsCopyText(settingsRestartTargetUrl || $('settings-restart-url-link').href, 'settings_url_copied'));
+  bind('settings-restart-cmd-copy', () => settingsCopyText($('settings-restart-cmd-text').textContent, 'settings_cmd_copied'));
+  bind('settings-restart-cancel-redirect', () => {
+    stopSettingsRedirectCountdown();
+    $('settings-restart-countdown-wrap').hidden = true;
+    $('settings-restart-hint').textContent = t('settings_restart_redirect_cancelled');
+    $('settings-restart-hint').hidden = false;
+  });
+
+  bind('settings-browser-language', (ev) => {
+    window.OlivOSI18N?.setLanguage(ev.target.value);
+  }, 'change');
+
+  for (const radio of document.querySelectorAll('input[name="settings-webui-host-mode"]')) {
+    radio.addEventListener('change', () => {
+      if (!radio.checked) return;
+      state.settings.resetKeys.delete('webui.host');
+      if (radio.value === 'loopback') {
+        state.settings.draft['webui.host'] = '127.0.0.1';
+        settingsSetFieldError('settings-webui-custom-host', '');
+      } else if (radio.value === 'all') {
+        state.settings.draft['webui.host'] = '0.0.0.0';
+        settingsSetFieldError('settings-webui-custom-host', '');
+      } else {
+        const current = String($('settings-webui-custom-host').value || '').trim();
+        state.settings.draft['webui.host'] = current || '::';
+      }
+      renderSettingsForm();
+      if (radio.value === 'custom') $('settings-webui-custom-host')?.focus();
+    });
+  }
+  const customHostEl = $('settings-webui-custom-host');
+  customHostEl.addEventListener('input', () => {
+    state.settings.resetKeys.delete('webui.host');
+    state.settings.draft['webui.host'] = customHostEl.value.trim();
+    if (customHostEl.getAttribute('aria-invalid') === 'true') settingsValidateField('webui.host');
+    renderSettingsWizardAndPreviews();
+    syncSettingsDirtyBar();
+  });
+  customHostEl.addEventListener('blur', () => settingsValidateField('webui.host', { announce: true }));
+
+  $('settings-non-loopback-ack').addEventListener('change', (ev) => {
+    state.settings.nonLoopbackAck = Boolean(ev.target.checked);
+  });
+
+  for (const [key, inputId] of Object.entries(settingsInputIds)) {
+    const el = $(inputId);
+    if (!el) continue;
+    const isBool = el.type === 'checkbox';
+    const isInt = ['webui.port', 'onebot_post.port', 'qqguild_webhook.port', 'webui.buffer_limit', 'webui.plugin_page_cache', 'plugin.restart_gate'].includes(key);
+    const isNumber = ['system.save_timeout', 'plugin.restart_interval_minutes'].includes(key);
+    const onValueChange = (announceError) => {
+      state.settings.resetKeys.delete(key);
+      if (isBool) {
+        state.settings.draft[key] = Boolean(el.checked);
+      } else if (key === 'system.language') {
+        state.settings.draft[key] = el.value || null;
+      } else if (isInt || isNumber) {
+        state.settings.draft[key] = el.value.trim() === '' ? '' : Number(el.value);
+      } else {
+        state.settings.draft[key] = el.value.trim();
+      }
+      if (key === 'plugin.enable_auto_restart') renderSettingsForm();
+      else {
+        if (announceError) settingsValidateField(key, { announce: true });
+        else if (el.getAttribute('aria-invalid') === 'true') settingsValidateField(key);
+        if (['webui.port', 'onebot_post.host', 'onebot_post.port', 'qqguild_webhook.host', 'qqguild_webhook.port', 'qqguild_webhook.xpath'].includes(key)) {
+          renderSettingsWizardAndPreviews();
+        }
+        syncSettingsDirtyBar();
+      }
+    };
+    el.addEventListener(isBool || el.tagName === 'SELECT' ? 'change' : 'input', () => onValueChange(false));
+    if (!isBool && el.tagName !== 'SELECT') {
+      el.addEventListener('blur', () => onValueChange(true));
+    }
+  }
+
+  bind('settings-restart-at-add', addSettingsRestartAtTime);
+  $('settings-restart-at-input').addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' || event.isComposing) return;
+    event.preventDefault();
+    addSettingsRestartAtTime();
+  });
+  $('settings-restart-at-input').addEventListener('input', () => {
+    if ($('settings-restart-at-input').getAttribute('aria-invalid') === 'true') {
+      settingsSetFieldError('settings-restart-at-input', '');
+    }
+  });
+
+  bind('settings-form', saveSettingsForm, 'submit');
+  bind('settings-discard-bar', () => {
+    if (state.settings.mode === 'raw') discardSettingsRaw();
+    else discardSettingsForm();
+  });
+  bind('settings-save-bar', () => {
+    if (state.settings.mode === 'raw') return saveSettingsRaw();
+    return saveSettingsForm();
+  });
+
+  // Raw JSON 编辑器
+  const rawTextarea = $('settings-raw-textarea');
+  const onRawTextEdited = () => {
+    const r = state.settings.raw;
+    r.validateSeq++;
+    r.validating = false;
+    r.liveValidating = false;
+    r.liveValidateFailed = false;
+    r.text = rawTextarea.value;
+    r.dirtySinceValidate = true;
+    renderSettingsRaw();
+    scheduleSettingsRawLiveValidate(240);
+  };
+  rawTextarea.addEventListener('input', onRawTextEdited);
+  rawTextarea.addEventListener('keydown', (event) => {
+    if (event.key !== 'Tab' || event.isComposing || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return;
+    event.preventDefault();
+    const start = rawTextarea.selectionStart;
+    const end = rawTextarea.selectionEnd;
+    if (typeof rawTextarea.setRangeText === 'function') {
+      rawTextarea.setRangeText('    ', start, end, 'end');
+    } else {
+      rawTextarea.value = rawTextarea.value.slice(0, start) + '    ' + rawTextarea.value.slice(end);
+      rawTextarea.selectionStart = rawTextarea.selectionEnd = start + 4;
+    }
+    onRawTextEdited();
+  });
+  bind('settings-raw-validate-btn', () => validateSettingsRaw());
+  bind('settings-raw-format-btn', formatSettingsRaw);
+  bind('settings-raw-fill-btn', fillPartialSettingsRaw);
+  bind('settings-raw-diff-toggle', async () => {
+    const r = state.settings.raw;
+    r.diffOpen = !r.diffOpen;
+    renderSettingsRaw();
+    if (r.diffOpen && (r.dirtySinceValidate || !r.validation)) {
+      await validateSettingsRaw({ live: true });
+    }
+  });
+  bind('settings-raw-discard-btn', discardSettingsRaw);
+  bind('settings-raw-save-btn', saveSettingsRaw);
+
+  // 原生 <dialog> 关闭与 returnValue 立即清空
+  const confirmDialog = $('settings-confirm-dialog');
+  bind('settings-confirm-cancel', () => {
+    confirmDialog.returnValue = 'cancel';
+    closeDialogSmooth(confirmDialog);
+  });
+  bind('settings-confirm-submit', () => {
+    confirmDialog.returnValue = 'confirm';
+    closeDialogSmooth(confirmDialog);
+  });
+  confirmDialog.addEventListener('cancel', () => {
+    confirmDialog.returnValue = 'cancel';
+  });
+  confirmDialog.addEventListener('close', () => {
+    const choice = confirmDialog.returnValue;
+    confirmDialog.returnValue = '';
+    const resolve = settingsConfirmResolver;
+    settingsConfirmResolver = null;
+    resolve?.(choice === 'confirm');
+  });
+
+  const restartDialog = $('settings-restart-dialog');
+  restartDialog.addEventListener('close', () => {
+    restartDialog.returnValue = '';
+    stopSettingsRedirectCountdown();
+  });
+}
+bindSettingsEvents();

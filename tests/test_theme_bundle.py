@@ -425,6 +425,97 @@ def test_theme_css_does_not_override_plugin_accounts_row_states():
                 )
 
 
+def test_theme_settings_adaptation_contract_across_all_themes():
+    """12 套主题与 3 套行为脚本均须适配设置中心，且提示框/向导/确认框不使用左侧提示条。"""
+    required_selectors = (
+        '.settings-mode-switch',
+        '.settings-card',
+        '.settings-subcard',
+        '.settings-radio-card',
+        '.settings-wizard',
+        '.settings-island-card',
+        '.settings-raw-panel',
+        '.settings-raw-editor',
+        '.settings-diag-item',
+        '.settings-diff-panel',
+        '.settings-status-badge',
+        '.settings-chip',
+        '.settings-banner',
+        '.settings-proxy-notice',
+        '.settings-status-proxy',
+        '.settings-dirty-bar',
+        '.settings-confirm-box',
+        '.settings-restart-card',
+    )
+    prompt_tokens = (
+        '.settings-banner',
+        '.settings-proxy-notice',
+        '.settings-wizard',
+        '.settings-confirm-box',
+        '.settings-dirty-bar',
+    )
+    forbidden_left_border = (
+        'border-left',
+        'border-inline-start',
+        'border-left-width',
+        'border-left-color',
+        'border-inline-start-color',
+    )
+
+    def assert_no_left_bar(source, rules):
+        for selectors, declarations in rules:
+            for selector in selectors:
+                if not any(token in selector for token in prompt_tokens):
+                    continue
+                hit = [name for name in forbidden_left_border if name in declarations]
+                assert not hit, (source, selector, hit)
+
+    style_text = (STATIC / 'style.css').read_text(encoding='utf-8')
+    assert_no_left_bar('style.css', _style_rules(style_text))
+    assert '.settings-dirty-bar::before' not in style_text
+    assert '.settings-proxy-notice::before' not in style_text
+
+    for theme_id in EXPECTED_IDS:
+        text = (THEMES / theme_id / 'theme.css').read_text(encoding='utf-8')
+        rules = _style_rules(text)
+        for selector in required_selectors:
+            assert selector in text, (theme_id, selector)
+        assert_no_left_bar(theme_id, rules)
+        assert '.settings-dirty-bar::before' not in text, theme_id
+        assert '.settings-banner::before' not in text, theme_id
+        assert '.settings-proxy-notice::before' not in text, theme_id
+        assert '.settings-wizard::before' not in text, theme_id
+        assert any(
+            'settings-card-title' in selector
+            and declarations.get('font-family') == 'var(--font-display)'
+            for selectors, declarations in rules
+            for selector in selectors
+        ), theme_id
+
+    for theme_id in ('olivos-neo-brutalism', 'olivos-avant-garde'):
+        text = (THEMES / theme_id / 'theme.css').read_text(encoding='utf-8')
+        for selectors, declarations in _style_rules(text):
+            if 'box-shadow' not in declarations:
+                continue
+            for selector in selectors:
+                if '#page-scroll' in selector and 'button:not(' in selector:
+                    for cls in ('settings-chip-remove', 'settings-reset-btn', 'settings-diag-item'):
+                        assert f':not(.{cls})' in selector, (theme_id, cls, selector)
+
+    dense_plus_js = (THEMES / 'dense-ai-plus' / 'theme.js').read_text(encoding='utf-8')
+    assert re.search(r'\bsettings\s*:', dense_plus_js), 'dense-ai-plus/theme.js missing settings intro'
+    assert "'zh-CN':" in dense_plus_js and "'en-US':" in dense_plus_js
+
+    prts_js = (THEMES / 'prts' / 'theme.js').read_text(encoding='utf-8')
+    assert re.search(r"\bsettings\s*:\s*'09'", prts_js), 'prts/theme.js missing settings code 09'
+    assert re.search(r"\bsettings\s*:\s*'(?:SETTINGS|CONFIG)'", prts_js), 'prts/theme.js missing settings name'
+    assert "'settings'" in prts_js, 'prts/theme.js missing settings in footerPages'
+
+    tt_js = (THEMES / 'tactical-terminal' / 'theme.js').read_text(encoding='utf-8')
+    assert re.search(r"\bsettings\s*:\s*'SETTINGS / 09'", tt_js), 'tactical-terminal/theme.js missing settings code'
+    assert "'settings'" in tt_js, 'tactical-terminal/theme.js missing settings in footerPages'
+
+
 _CONDITIONAL_AT_RULES = {'media', 'supports', 'container', 'layer', 'scope'}
 
 

@@ -596,3 +596,105 @@ def test_instance_lock_blocks_across_processes_without_lock_files(tmp_path):
     )
     assert acquired.returncode == 0
     assert list(tmp_path.rglob('*.lock')) == []
+
+
+def test_headless_initial_password_env_initializes_once_without_output_and_keeps_reset(
+        tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(authAPI, 'interactive_output', lambda: False)
+    monkeypatch.setattr(serverAPI, '_runtime_password_display', lambda runtime: None)
+    monkeypatch.delenv('OLIVOS_WEBUI_INITIAL_PASSWORD_FILE', raising=False)
+    monkeypatch.setenv('OLIVOS_WEBUI_INITIAL_PASSWORD', ' docker-init-pass ')
+
+    host = serverAPI.server(root_path=tmp_path)
+    try:
+        assert host.error is None
+        assert authAPI.verify(' docker-init-pass ', host.credentials)
+        output = capsys.readouterr()
+        assert 'docker-init-pass' not in output.out + output.err
+        saved = (tmp_path / 'conf/webui_auth.json').read_text(encoding='utf-8')
+        assert 'docker-init-pass' not in saved
+    finally:
+        host.on_terminate()
+
+    # 重置密码后，哪怕环境变量仍残留，重启也不会把新密码覆盖回初始密码。
+    replacement = authAPI.password_record('reset-after-docker-init')
+    assert authAPI.set_local_password(tmp_path, replacement) is False
+    monkeypatch.setenv('OLIVOS_WEBUI_INITIAL_PASSWORD', 'different-ignored-pass')
+    restarted = serverAPI.server(root_path=tmp_path)
+    try:
+        assert restarted.error is None
+        assert authAPI.verify('reset-after-docker-init', restarted.credentials)
+        assert not authAPI.verify('different-ignored-pass', restarted.credentials)
+    finally:
+        restarted.on_terminate()
+
+
+def test_initial_password_file_takes_precedence_strips_newlines_and_bom(tmp_path, monkeypatch):
+    monkeypatch.setattr(authAPI, 'interactive_output', lambda: False)
+    secret = tmp_path / 'secret.txt'
+    secret.write_bytes(b'\xef\xbb\xbf  secret-from-file  \r\n')
+    monkeypatch.setenv('OLIVOS_WEBUI_INITIAL_PASSWORD_FILE', str(secret))
+    monkeypatch.setenv('OLIVOS_WEBUI_INITIAL_PASSWORD', 'lower-priority-env-pass')
+
+    record = authAPI.initialize(tmp_path, serverAPI.DEFAULT_SERVER)
+    assert authAPI.verify('  secret-from-file  ', record)
+    assert not authAPI.verify('lower-priority-env-pass', record)
+
+    # 初始化完成后即便删除 Secret 文件，后续启动依然以 webui_auth.json 为准。
+    secret.unlink()
+    assert authAPI.initialize(tmp_path, serverAPI.DEFAULT_SERVER) == record
+
+
+def test_legacy_token_takes_precedence_over_initial_password_env(tmp_path, monkeypatch):
+    monkeypatch.setattr(authAPI, 'interactive_output', lambda: False)
+    monkeypatch.setenv('OLIVOS_WEBUI_INITIAL_PASSWORD', 'env-password-ignored')
+    legacy = tmp_path / 'conf/webui_token.txt'
+    legacy.parent.mkdir()
+    legacy.write_text('legacy-existing-token', encoding='utf-8')
+
+    record = authAPI.initialize(tmp_path, serverAPI.DEFAULT_SERVER)
+    assert authAPI.verify('legacy-existing-token', record)
+    assert not authAPI.verify('env-password-ignored', record)
+
+
+@pytest.mark.parametrize('env_setup,forbidden_value,expected_fragment', [
+    ({'OLIVOS_WEBUI_INITIAL_PASSWORD': 'short'}, 'short', '8'),
+    ({'OLIVOS_WEBUI_INITIAL_PASSWORD_FILE': 'missing-secret.txt'}, '', 'OLIVOS_WEBUI_INITIAL_PASSWORD_FILE'),
+])
+def test_invalid_initial_password_env_reports_specific_error_without_leaking_secret(
+        tmp_path, monkeypatch, env_setup, forbidden_value, expected_fragment):
+    monkeypatch.setattr(authAPI, 'interactive_output', lambda: False)
+    monkeypatch.setattr(serverAPI, '_runtime_password_display', lambda runtime: None)
+    monkeypatch.delenv('OLIVOS_WEBUI_INITIAL_PASSWORD', raising=False)
+    monkeypatch.delenv('OLIVOS_WEBUI_INITIAL_PASSWORD_FILE', raising=False)
+    for k, v in env_setup.items():
+        monkeypatch.setenv(k, v)
+
+    host = serverAPI.server(root_path=tmp_path)
+    try:
+        assert host.credentials is None
+        assert host.error is not None
+        assert expected_fragment in host.error
+        if forbidden_value:
+            assert forbidden_value not in host.error
+        assert not (tmp_path / 'conf/webui_auth.json').exists()
+    finally:
+        host.on_terminate()
+
+
+def test_headless_missing_password_error_guides_docker_env_and_reset_without_permission_blame(
+        tmp_path, monkeypatch):
+    monkeypatch.setattr(authAPI, 'interactive_output', lambda: False)
+    monkeypatch.setattr(serverAPI, '_runtime_password_display', lambda runtime: None)
+    monkeypatch.delenv('OLIVOS_WEBUI_INITIAL_PASSWORD', raising=False)
+    monkeypatch.delenv('OLIVOS_WEBUI_INITIAL_PASSWORD_FILE', raising=False)
+
+    host = serverAPI.server(root_path=tmp_path)
+    try:
+        assert host.credentials is None
+        assert host.error is not None
+        assert 'OLIVOS_WEBUI_INITIAL_PASSWORD_FILE' in host.error
+        assert '--reset-webui-password' in host.error
+        assert '权限' not in host.error and 'permissions' not in host.error
+    finally:
+        host.on_terminate()

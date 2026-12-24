@@ -110,6 +110,7 @@ python main.py --version
 python main.py --booter --basic-conf ./conf/basic.json --patch-conf ./conf/config.json
 python main.py --booter --noblock
 python main.py --booter --lang en-US
+python main.py --config-list
 ```
 `--booter` 启用常驻启动器；`--noblock` 跳过启动时的多账号登录界面；`--reset-webui-password` 用于在本机交互式终端重置 WebUI 密码；`--lang` 选择界面语言（`zh-CN` / `en-US`，也可用 `OLIVOS_LANGUAGE` 或配置 `system.language`）。未知参数会保持忽略，兼容既有包装脚本。
 + 调试 WebUI 前端  

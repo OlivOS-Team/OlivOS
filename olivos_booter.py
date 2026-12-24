@@ -1680,6 +1680,23 @@ def _close_host_splash():
             pass
 
 
+_CONFIG_CLI_FLAGS = (
+    '--config-list',
+    '--config-get',
+    '--config-set',
+    '--config-reset',
+    '--config-validate',
+    '--config-import',
+)
+
+
+def _has_config_cli_flag(argv):
+    return any(
+        item in _CONFIG_CLI_FLAGS or any(item.startswith(flag + '=') for flag in _CONFIG_CLI_FLAGS)
+        for item in argv
+    )
+
+
 def bootstrap(argv, entry=None, compiled=False):
     """main 最前 freeze_support 之后调用。argv 为不含程序名的列表；core 分派会原地移除内部参数。"""
     import multiprocessing
@@ -1718,6 +1735,9 @@ def bootstrap(argv, entry=None, compiled=False):
             return 1
     if _core_context() or any(item in ('--help', '-h', '--version', '--reset-webui-password') for item in argv):
         argv[:] = _args(argv)
+        return None
+    if _has_config_cli_flag(argv):
+        # 保留 --booter，交由 bootCLIAPI 拒绝离线配置命令与运行参数混用。
         return None
     if '--booter' not in argv and not (compiled or getattr(sys, 'frozen', False)):
         return None

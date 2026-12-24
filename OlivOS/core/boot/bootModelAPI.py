@@ -208,6 +208,9 @@ def handle_webUI(ctx, model_conf, mode):
         account_path=ctx.models['OlivOS_account_config']['data']['path'],
         runtime=ctx.procs,
         boot_config=ctx.config,
+        startup_boot_config=getattr(ctx, 'startup_config', None),
+        basic_conf_path=getattr(ctx, 'basic_conf_path', './conf/basic.json'),
+        patch_conf_path=getattr(ctx, 'patch_conf_path', './conf/config.json'),
     )
     ctx.start_component(name, webui_proc, model_conf=model_conf)
     schedule_status_packet = ctx.schedule_status_packet

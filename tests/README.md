@@ -179,7 +179,9 @@ V8 block 分支参考 **92.53%**（1401/1514）。报告识别并去除了 106 �
 | WebUI 密码与本机管理 | `test_webui_passwords.py` | scrypt 存储、密码长度下限与两次输入校验、旧令牌迁移及中断恢复、终端重置、本机 IPC 权限、一次性凭证和在线连接撤销 |
 | WebUI 托盘密码 | `test_native_webui_passwords.py` | 一次展示窗口的选中与复制、取消不修改、无需旧密码的本机重置 |
 | WebUI 导航 | `test_webui_navigation.py` | 分组、重名、页面保活、消息回包、关闭、刷新恢复、响应布局（含吸顶页头、仪表盘版本卡、统计卡片窄屏与深浅主题）、侧栏短滑/快甩/反向取消、插件导航行防误点、时区标签与内嵌页宿主顶栏右滑、插件表格左端右滑与双向滚动、iframe 与控件手势隔离、运行状态栏目顺序、运行时长整秒补零平滑推进、通知 toast/历史与未读状态、主题定义与行为模块（令牌注入、mount/update/unmount 生命周期）、参考主题（经典/青果先锋/Fluent/青果科技/青果新粗野派/仪表/终端/浓郁智能/真·浓郁智能/战术终端/PRTS 终端/Metro 磁贴）、明暗专用模式限制与布局不变性、外部链接、优先级编辑 |
-| WebUI 主题包 | `test_theme_bundle.py`、`test_webui.py` | 主题源目录完整性、源码路由按需生成 bundle、生成物不入 Git、主题 CSS 作用域、`--split` 拆分、宿主无主题专属内容 |
+| WebUI 主题包 | `test_theme_bundle.py`、`test_webui.py` | 主题源目录完整性、源码路由按需生成 bundle、生成物不入 Git、主题 CSS 作用域、`--split` 拆分、宿主无主题专属内容、12 套主题与 3 套行为脚本的设置中心适配契约（必需选择器、无左侧提示条、字体令牌与主题页码/导语） |
+| 系统设置核心与 CLI | `test_boot_settings_api.py`、`test_boot_cli.py` | 23 项设置注册表默认值一致性、四层校验（语法/结构/子对象完整性/风险告警与危险变更）、敏感 token 检测不脱敏、原子写入与 `.webui-backup` 备份、环境变量覆盖、`--config-list/--config-get/--config-set/--config-reset/--config-validate/--config-import` 无启动绕行与 revision 冲突退出码 |
+| WebUI 设置中心（API 与浏览器） | `test_webui_settings.py`、`test_webui_settings_browser.py` | `/api/settings*` 鉴权与 auth revision 校验、表单与 Raw JSON 保存/确认门禁/冲突 409、损坏修复备份、自定义配置路径透传；浏览器验证分段条滑动指示器与键盘切换、公网访问向导与待重启横幅、上报地址实时预览与证书折叠、双语言分离、环境变量覆盖、插件自动重载总闸与时间芯片、防失联确认弹窗聚焦与门禁、Raw JSON 行列跳转/一键补全/告警与危险确认/敏感 token 原样读写、6 张独立设置跳转卡片、4 种重启恢复弹窗模式与 12 套主题桌面/移动端无溢出及主题导语/页码渲染 |
 | WebUI 环境配置 | `test_webui_environment.py` | 监听覆盖、无效输入、端口 0 与实际监听地址 |
 | 插件消息桥 | `test_webui_plugin_template.py` | 宿主菜单事件、浏览器 payload、会话隔离回包，无相邻仓库依赖 |
 | WebUI 统计 | `test_statistics.py` | 流量计数聚合、控制包上报、分钟速率、全卷磁盘聚合、性能采样与历史边界、psutil 降级、出站去重及插件异常计数 |
@@ -227,6 +229,10 @@ job 匹配规则并调用共享 action `OlivOS-Team/ci-retry@v1`，判断本阶�
 
 测试矩阵：Python 3.11，Linux x64（含 Chrome）、Windows x64（含 Chrome）、Linux ARM64、Windows ARM64、
 macOS Intel/Apple Silicon。不表示已在每个旧 Python 构建版本上运行测试。
+测试范围按平台裁剪：完整 Selenium 浏览器套件只在 `ubuntu-latest` 运行；`windows-latest` 只保留登录认证、
+账号列表与实例启动的浏览器冒烟；`test_api_event_routing.py` 与 Node 前端 harness 只在 `ubuntu-latest` /
+`windows-latest` 运行，其余 ARM/macOS 平台通过 `OLIVOS_CI_REDUCED=1` 跳过；其余纯 Python 套件、
+Windows 原生 GUI 与 Python 覆盖率仍按原矩阵全平台运行。
 发布权限和发布动作沿用已有 workflow，测试只需仓库只读权限。
 
 ## Adapter 通用业务测试

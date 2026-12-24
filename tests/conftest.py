@@ -71,8 +71,18 @@ def frontend_browser_coverage(request):
             session.set_coverage_context(None)
 
 
+BROWSER_SMOKE_SKIP_FILES = (
+    'tests/test_webui_navigation.py::',
+    'tests/test_webui_settings_browser.py::',
+)
+
+
 def pytest_collection_modifyitems(items):
+    browser_smoke = os.environ.get('OLIVOS_WEBUI_BROWSER_SMOKE') == '1'
     for item in items:
+        if browser_smoke and item.nodeid.startswith(BROWSER_SMOKE_SKIP_FILES):
+            item.add_marker(pytest.mark.skip(reason='Windows browser smoke excludes full browser suites'))
+            continue
         if 'browser' in item.name or item.originalname in (
             'test_obsolete_login_cannot_finish_a_new_attempt',
             'test_grouped_navigation_preserves_all_pages',

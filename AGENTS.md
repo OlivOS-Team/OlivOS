@@ -115,7 +115,7 @@ CI 顺序为 **Lint → Test → Build**（`.github/workflows/build.yml`），�
 | `OlivOS/libBooter/*` | Windows 下启动/管理外部协议程序（NapCat、go-cqhttp 等）。 |
 | `OlivOS/thirdPartyModule/*` | 内置第三方实现（blivedm、mhyVilaProto）；不基于 PyPI 引入的第三方模块统一放这里，flake8 与覆盖率均排除。 |
 | `plugin/{app,conf,data,tmp}` | 插件目录；`app` 放源码或 `.opk`，运行期数据在 `data/<namespace>/`。 |
-| `conf/` | `account.json`、`config.json`（补丁配置）；`basic.json`、`webui_auth.json` 由运行期生成，旧 `webui_token.txt` 首次升级时迁移。 |
+| `conf/` | `account.json`、`config.json`（补丁配置）；`basic.json` 为可选基础配置（源码无写入方，缺失时退回 `bootDataAPI.default_Conf`）；`webui_auth.json` 由运行期生成，旧 `webui_token.txt` 首次升级时迁移。 |
 | `script/` | 打包产物启动器与本地启动、清理、PyInstaller 打包辅助脚本；构建工具在 `tools/`。 |
 | `tools/` | CI 检查、覆盖率汇总、前端覆盖率报告、WebUI 内嵌和打包构建工具。 |
 | `tests/` | pytest 功能测试，策略见 `tests/README.md`。 |
@@ -314,8 +314,7 @@ CI 顺序为 **Lint → Test → Build**（`.github/workflows/build.yml`），�
   `python tools/lint/l10n_check.py` 校验目录完整性与静态翻译源；新增动态包装函数需登记到
   `DYNAMIC_SOURCE_ALLOWLIST`。账号类型等稳定 ID 不得翻译，显示名走
   `accountMetadataAPI.getAccountLabel` / `accountMetadataL10N.get_label`。
-- `conf/basic.json` 是基础配置；`conf/config.json` 是补丁配置，启动时由 `bootAPI.get_patch_config`
-  深合并；两者不存在时退化为 `bootDataAPI.default_Conf`。
+- `conf/basic.json` 是可选基础配置（源码无写入方，仅作外部自定义基础配置读取）；`conf/config.json` 是补丁配置，启动时由 `bootAPI.get_patch_config` 浅合并（`system` 白名单字段与 `models.*` 子对象均按现有浅合并语义处理）；缺失时退回 `bootDataAPI.default_Conf`。
 - 启动时 `bootConfigAPI.load_boot_config` 会调用 `validate_boot_config` 校验 `system`/`models`/`queue`、
   `system.init` 引用、`control_queue` 与 `event`/`type_event` 结构；缺字段会抛出包含模型名的 `ValueError`。
   可选字段读取用 `bootConfigAPI.model_option`，必需字段用 `model_required`。未知模型 type 仍静默跳过。
