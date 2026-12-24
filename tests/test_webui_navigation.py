@@ -14428,13 +14428,12 @@ def test_golden_strawberry_theme_light_dark_sprites_animations_and_unmount(brows
         assert light['connectionState'] in ('connected', 'sync', 'offline'), light
         assert light['overflow'] <= 1, light
 
-        # 验证右上角按钮/状态胶囊文字居中、呼吸光圈与绿点同心、彩虹草莓具备彩虹光晕
+        # 验证右上角已无暂停动效按钮、状态胶囊居中、呼吸光圈同心、彩虹草莓光晕紧凑且含 4 角色多动作背景
         polish = driver.execute_script("""
             const conn = document.getElementById('connection');
-            const toggle = document.querySelector('.gs-motion-toggle');
             const rb = document.querySelector('#status-cards .gs-card-berry[data-gs-berry="rainbow"]');
+            const cast = [...document.querySelectorAll('.gs-cast-item')];
             const cs = getComputedStyle(conn);
-            const ts = getComputedStyle(toggle);
             const dot = getComputedStyle(conn, '::before');
             const ring = getComputedStyle(conn, '::after');
             const rbBefore = getComputedStyle(rb, '::before');
@@ -14443,25 +14442,34 @@ def test_golden_strawberry_theme_light_dark_sprites_animations_and_unmount(brows
             const dotW = parseFloat(dot.width);
             const ringLeft = parseFloat(ring.left);
             return {
+              hasMotionToggle: Boolean(document.querySelector('.gs-motion-toggle, .gs-header-hud')),
               connCenter: ['flex', 'inline-flex'].includes(cs.display)
                 && cs.alignItems === 'center' && cs.justifyContent === 'center',
-              toggleCenter: ['flex', 'inline-flex'].includes(ts.display)
-                && ts.alignItems === 'center' && ts.justifyContent === 'center',
               ringBoxSizing: ring.boxSizing,
               ringCenterDelta: Math.abs(ringLeft - (padLeft + dotW / 2)),
               ringHeight: ring.height,
               dotHeight: dot.height,
               rainbowAura: rbBefore.backgroundImage.includes('conic-gradient'),
-              rainbowShadow: rbStyle.boxShadow.includes('255, 59, 107')
-                && rbStyle.boxShadow.includes('99, 102, 241'),
+              rainbowAuraW: parseFloat(rbBefore.width),
+              rainbowShadow: rbStyle.boxShadow,
+              castChars: [...new Set(cast.map((n) => n.dataset.gsChar))].sort(),
+              castPoseCount: new Set(cast.map((n) => n.dataset.gsPose)).size,
+              castImgsReady: cast.length >= 16 && cast.every((n) => {
+                const img = n.querySelector('img');
+                return Boolean(img && img.src.startsWith('data:image/png;base64,'));
+              }),
             };
         """)
-        assert polish['connCenter'] is True and polish['toggleCenter'] is True, polish
+        assert polish['hasMotionToggle'] is False, polish
+        assert polish['connCenter'] is True, polish
         assert polish['ringBoxSizing'] == 'border-box', polish
         assert polish['ringCenterDelta'] <= 0.5 and polish['ringHeight'] == polish['dotHeight'], polish
-        assert polish['rainbowAura'] is True and polish['rainbowShadow'] is True, polish
+        assert polish['rainbowAura'] is True and polish['rainbowAuraW'] <= 24, polish
+        assert polish['rainbowShadow'] == 'none', polish
+        assert polish['castChars'] == ['badeline', 'granny', 'madeline', 'theo'], polish
+        assert polish['castPoseCount'] >= 16 and polish['castImgsReady'] is True, polish
 
-        # 切到深色模式并验证动画帧推进（金草莓 + 在线卡彩虹草莓）、暂停开关与英文文案
+        # 切到深色模式并验证动画帧推进（金草莓 + 在线卡彩虹草莓）与 #status-cards 刷新重挂
         driver.execute_script("OlivOSThemes.setMode('dark');")
         browser.wait.until(lambda _: driver.execute_script(
             "return document.documentElement.dataset.theme === 'dark'"))
@@ -14483,9 +14491,7 @@ def test_golden_strawberry_theme_light_dark_sprites_animations_and_unmount(brows
             return Boolean(now) && now !== arguments[0];
         """, rainbow_initial))
 
-        driver.execute_script("document.querySelector('.gs-motion-toggle').click()")
-        assert driver.execute_script("return document.body.dataset.gsMotion") == 'paused'
-        # 暂停状态下重复刷新 #status-cards，验证断开节点清理且卡片草莓重新挂载无残留
+        # 重复刷新 #status-cards，验证断开节点清理且卡片草莓重新挂载无残留
         driver.execute_script("""
             const host = document.getElementById('status-cards');
             const clones = [...host.children].map((node) => {
@@ -14497,13 +14503,6 @@ def test_golden_strawberry_theme_light_dark_sprites_animations_and_unmount(brows
         """)
         browser.wait.until(lambda _: driver.execute_script(
             "return document.querySelectorAll('#status-cards .gs-card-berry').length === 4"))
-        driver.execute_script("document.querySelector('.gs-motion-toggle').click()")
-        assert driver.execute_script("return document.body.dataset.gsMotion") == 'running'
-
-        driver.execute_script("OlivOSI18N.setLanguage('en-US')")
-        browser.wait.until(lambda _: driver.execute_script(
-            "return document.querySelector('.gs-motion-toggle')?.textContent === 'Pause FX'"))
-        driver.execute_script("OlivOSI18N.setLanguage('zh-CN')")
 
         # 插件页 iframe 保持全宽，不混入任何破坏布局的装饰
         browser.select()
@@ -14526,7 +14525,7 @@ def test_golden_strawberry_theme_light_dark_sprites_animations_and_unmount(brows
         leftovers = driver.execute_script("""
             return {
               nodes: document.querySelectorAll(
-                '.gs-atmosphere, .gs-sparkle-layer, .gs-header-berry, .gs-header-hud,'
+                '.gs-atmosphere, .gs-cast-layer, .gs-sparkle-layer, .gs-header-berry, .gs-header-hud,'
                 + ' .gs-brand-berry, .gs-login-berry, .gs-dashboard-hero, .gs-card-berry'
               ).length,
               bodyMotion: document.body.dataset.gsMotion || '',
@@ -14603,6 +14602,35 @@ def test_delicious_fruit_theme_light_dark_sprites_animations_and_unmount(browser
         """)
         assert df_conn['display'] in ('flex', 'inline-flex'), df_conn
         assert df_conn['align'] == 'center' and df_conn['justify'] == 'center', df_conn
+
+        # 验证背景飘动层包含 1:1 Kid（多动作）、云、树、砖块、刺儿与红苹果，且不再残留旧像素火星层
+        scene_info = driver.execute_script("""
+            const motes = [...document.querySelectorAll('.df-atmosphere .df-atmo-mote')];
+            const kids = motes.filter((m) => m.dataset.dfKind === 'kid');
+            return {
+              kinds: [...new Set(motes.map((m) => m.dataset.dfKind))].sort(),
+              kidPoses: new Set(kids.map((m) => m.dataset.dfPose)).size,
+              imgCount: motes.filter((m) => m.querySelector('img[src^="data:image/png;base64,"]')).length,
+              hasSparkLayer: Boolean(document.querySelector('.df-spark-layer')),
+            };
+        """)
+        assert scene_info['kinds'] == ['apple', 'brick', 'cloud', 'kid', 'spike', 'tree'], scene_info
+        assert scene_info['kidPoses'] >= 5 and scene_info['imgCount'] >= 19, scene_info
+        assert scene_info['hasSparkLayer'] is False, scene_info
+
+        # 验证切入设置页期间反代提示框不会被向下起始过渡抵消上浮动画
+        proxy_motion = driver.execute_script("""
+            const page = document.getElementById('settings');
+            const notice = document.getElementById('settings-proxy-banner');
+            const prevHidden = notice.hidden;
+            page.classList.add('is-entering');
+            notice.hidden = false;
+            const tr = getComputedStyle(notice).transitionProperty;
+            page.classList.remove('is-entering');
+            notice.hidden = prevHidden;
+            return tr;
+        """)
+        assert proxy_motion == 'none', proxy_motion
 
         # 验证 #page-scroll 未建立层叠上下文陷阱，且 header/login 层级正确
         stacking = driver.execute_script("""

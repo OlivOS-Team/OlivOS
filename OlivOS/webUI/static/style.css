@@ -10179,11 +10179,15 @@ dialog a.button-link:focus-visible {
       display;
     transition-behavior: allow-discrete;
   }
+  .page.is-entering :is(.settings-banner, .settings-proxy-notice),
+  .settings-pane.is-entering :is(.settings-banner, .settings-proxy-notice) {
+    transition: none;
+  }
   .settings-banner:not([hidden]),
   .settings-proxy-notice:not([hidden]) {
     @starting-style {
       opacity: 0;
-      translate: 0 -6px;
+      translate: 0 8px;
     }
   }
   .settings-chip {

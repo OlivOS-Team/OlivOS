@@ -95,6 +95,50 @@
   }
 }
 
+@keyframes gs-cast-drift-r {
+  0% {
+    opacity: 0;
+    transform: translate3d(-120px, 0, 0);
+  }
+  8% {
+    opacity: var(--gs-cast-alpha, 0.36);
+  }
+  92% {
+    opacity: var(--gs-cast-alpha, 0.36);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(calc(100vw + 140px), var(--gs-cast-dy, -22px), 0);
+  }
+}
+
+@keyframes gs-cast-drift-l {
+  0% {
+    opacity: 0;
+    transform: translate3d(calc(100vw + 140px), 0, 0);
+  }
+  8% {
+    opacity: var(--gs-cast-alpha, 0.36);
+  }
+  92% {
+    opacity: var(--gs-cast-alpha, 0.36);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-120px, var(--gs-cast-dy, 20px), 0);
+  }
+}
+
+@keyframes gs-cast-bob {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -6px, 0);
+  }
+}
+
 @keyframes gs-card-reveal {
   from {
     opacity: 0;
@@ -178,6 +222,45 @@
   opacity: 0.65;
 }
 
+/* 1:1 原版蔚蓝角色背景飘动层（玛德琳 / Badeline / Theo / 奶奶） */
+:root[data-theme-id='golden-strawberry'] .gs-cast-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+:root[data-theme-id='golden-strawberry'] .gs-cast-item {
+  position: absolute;
+  top: var(--gs-cast-top, 20%);
+  left: 0;
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+:root[data-theme-id='golden-strawberry'] .gs-cast-bob {
+  display: block;
+  will-change: transform;
+}
+
+:root[data-theme-id='golden-strawberry'] .gs-cast-img {
+  display: block;
+  width: var(--gs-cast-w, 32px);
+  height: var(--gs-cast-h, 32px);
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.34));
+}
+
+:root[data-theme-id='golden-strawberry'][data-theme='light'] .gs-cast-img {
+  filter: drop-shadow(0 2px 5px rgba(15, 23, 42, 0.16));
+}
+
+:root[data-theme-id='golden-strawberry'] .gs-cast-item.is-flipped .gs-cast-img {
+  transform: scaleX(-1);
+}
+
 :root[data-theme-id='golden-strawberry'] .gs-sparkle-layer {
   position: fixed;
   inset: 0;
@@ -226,46 +309,12 @@
   letter-spacing: -0.015em;
 }
 
-/* 顶栏 1:1 金草莓徽章与动效开关 */
+/* 顶栏 1:1 金草莓徽章 */
 :root[data-theme-id='golden-strawberry'] .gs-header-berry {
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-}
-
-:root[data-theme-id='golden-strawberry'] .gs-header-hud {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 8px;
-  margin-left: auto;
-}
-
-:root[data-theme-id='golden-strawberry'] .gs-motion-toggle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 28px;
-  padding: 0 12px;
-  border: 1px solid color-mix(in srgb, var(--gs-mui-blue) 42%, var(--line));
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--gs-mui-blue) 8%, var(--panel));
-  color: var(--gs-mui-blue);
-  font-family: var(--font-ui);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0;
-  line-height: 1;
-  text-align: center;
-  white-space: nowrap;
-}
-
-:root[data-theme-id='golden-strawberry'] .gs-motion-toggle:hover:not(:disabled) {
-  border-color: var(--gs-mui-blue);
-  background: color-mix(in srgb, var(--gs-mui-blue) 16%, var(--panel));
-  color: var(--gs-mui-blue);
 }
 
 /* 羽毛呼吸环：#connection 状态胶囊 */
@@ -396,8 +445,8 @@
   left: 50%;
   top: 50%;
   z-index: 0;
-  width: 180%;
-  height: 180%;
+  width: 22px;
+  height: 22px;
   border-radius: 50%;
   background: conic-gradient(
     #ff3b6b,
@@ -409,22 +458,22 @@
     #d946ef,
     #ff3b6b
   );
-  filter: blur(5px);
-  opacity: 0.48;
+  filter: blur(3px);
+  opacity: 0.24;
   transform: translate(-50%, -50%) rotate(0deg);
   pointer-events: none;
 }
 
 :root[data-theme-id='golden-strawberry'][data-theme='light'] .gs-berry-badge[data-gs-tier='rainbow']::before {
-  opacity: 0.34;
+  opacity: 0.16;
 }
 
 :root[data-theme-id='golden-strawberry'] .gs-berry-badge[data-gs-tier='rainbow'] .gs-berry-svg {
   filter:
-    drop-shadow(-1px -1px 3px rgba(255, 77, 148, 0.72))
-    drop-shadow(1px -1px 3px rgba(255, 214, 51, 0.65))
-    drop-shadow(1px 1px 3px rgba(56, 232, 160, 0.68))
-    drop-shadow(-1px 1px 3px rgba(96, 165, 250, 0.72));
+    drop-shadow(-1px -1px 2.5px rgba(255, 77, 148, 0.52))
+    drop-shadow(1px -1px 2.5px rgba(255, 214, 51, 0.46))
+    drop-shadow(1px 1px 2.5px rgba(56, 232, 160, 0.48))
+    drop-shadow(-1px 1px 2.5px rgba(96, 165, 250, 0.52));
 }
 
 /* ===== 侧栏与导航 ===== */
@@ -604,9 +653,12 @@
 }
 
 :root[data-theme-id='golden-strawberry'] #status-cards .card:nth-child(4) .gs-card-berry {
-  border: 1.5px solid transparent;
+  border: 1px solid transparent;
   background:
-    linear-gradient(var(--bg), var(--bg)) padding-box,
+    linear-gradient(
+      color-mix(in srgb, var(--bg) 72%, var(--panel)),
+      color-mix(in srgb, var(--bg) 72%, var(--panel))
+    ) padding-box,
     conic-gradient(
       #ff3b6b,
       #ff9a2e,
@@ -617,21 +669,7 @@
       #d946ef,
       #ff3b6b
     ) border-box;
-  box-shadow:
-    -3px -3px 10px -1px rgba(255, 59, 107, 0.58),
-    3px -3px 10px -1px rgba(255, 221, 51, 0.54),
-    3px 3px 10px -1px rgba(56, 232, 107, 0.56),
-    -3px 3px 10px -1px rgba(99, 102, 241, 0.62),
-    0 0 14px rgba(217, 70, 239, 0.38);
-}
-
-:root[data-theme-id='golden-strawberry'][data-theme='light'] #status-cards .card:nth-child(4) .gs-card-berry {
-  box-shadow:
-    -3px -3px 9px -1px rgba(255, 59, 107, 0.40),
-    3px -3px 9px -1px rgba(234, 179, 8, 0.38),
-    3px 3px 9px -1px rgba(34, 197, 94, 0.38),
-    -3px 3px 9px -1px rgba(99, 102, 241, 0.44),
-    0 0 12px rgba(217, 70, 239, 0.28);
+  box-shadow: none;
 }
 
 /* ===== 面板、分组标题与指标卡 ===== */
@@ -1341,69 +1379,79 @@
   color: var(--selected-text);
 }
 
-/* ===== 动效启用层（仅在 prefers-reduced-motion: no-preference 且未暂停时运行） ===== */
+/* ===== 动效启用层（始终随 prefers-reduced-motion: no-preference 自动运行） ===== */
+:root[data-theme-id='golden-strawberry'] .gs-reveal :is(.settings-banner, .settings-proxy-notice) {
+  transition: none;
+}
+
 @media (prefers-reduced-motion: no-preference) {
-  :root[data-theme-id='golden-strawberry'] body:not([data-gs-motion='paused']) #shell > main > header::after {
+  :root[data-theme-id='golden-strawberry'] #shell > main > header::after {
     animation: gs-prism-flow calc(10s * var(--motion-scale)) linear infinite;
   }
 
-  :root[data-theme-id='golden-strawberry'] body:not([data-gs-motion='paused']) .gs-snow-far {
+  :root[data-theme-id='golden-strawberry'] .gs-snow-far {
     animation: gs-snow-far calc(34s * var(--motion-scale)) linear infinite;
   }
 
-  :root[data-theme-id='golden-strawberry'] body:not([data-gs-motion='paused']) .gs-snow-near {
+  :root[data-theme-id='golden-strawberry'] .gs-snow-near {
     animation: gs-snow-near calc(22s * var(--motion-scale)) linear infinite;
   }
 
-  :root[data-theme-id='golden-strawberry'] body:not([data-gs-motion='paused']) .gs-stardust {
+  :root[data-theme-id='golden-strawberry'] .gs-stardust {
     animation: gs-stardust-drift calc(18s * var(--motion-scale)) ease-in-out infinite;
   }
 
-  :root[data-theme-id='golden-strawberry'] body:not([data-gs-motion='paused']) .gs-berry-bob {
+  :root[data-theme-id='golden-strawberry'] .gs-cast-item.is-dir-r {
+    animation: gs-cast-drift-r calc(var(--gs-cast-dur, 28s) * var(--motion-scale)) linear var(--gs-cast-delay, 0s) infinite;
+  }
+
+  :root[data-theme-id='golden-strawberry'] .gs-cast-item.is-dir-l {
+    animation: gs-cast-drift-l calc(var(--gs-cast-dur, 30s) * var(--motion-scale)) linear var(--gs-cast-delay, 0s) infinite;
+  }
+
+  :root[data-theme-id='golden-strawberry'] .gs-cast-bob {
+    animation: gs-cast-bob calc(var(--gs-cast-bob, 3.6s) * var(--motion-scale)) ease-in-out var(--gs-cast-bob-delay, 0s) infinite;
+  }
+
+  :root[data-theme-id='golden-strawberry'] .gs-berry-bob {
     animation: gs-berry-bob calc(3.2s * var(--motion-scale)) ease-in-out infinite;
   }
 
-  :root[data-theme-id='golden-strawberry'] body:not([data-gs-motion='paused']) .gs-berry-badge::after {
+  :root[data-theme-id='golden-strawberry'] .gs-berry-badge::after {
     animation: gs-berry-shine calc(4.8s * var(--motion-scale)) ease-in-out infinite;
   }
 
-  :root[data-theme-id='golden-strawberry'] body:not([data-gs-motion='paused']) #status-cards .card:nth-child(2) .gs-berry-badge::after {
+  :root[data-theme-id='golden-strawberry'] #status-cards .card:nth-child(2) .gs-berry-badge::after {
     animation-delay: 0.9s;
   }
 
-  :root[data-theme-id='golden-strawberry'] body:not([data-gs-motion='paused']) #status-cards .card:nth-child(3) .gs-berry-badge::after {
+  :root[data-theme-id='golden-strawberry'] #status-cards .card:nth-child(3) .gs-berry-badge::after {
     animation-delay: 1.8s;
   }
 
-  :root[data-theme-id='golden-strawberry'] body:not([data-gs-motion='paused']) #status-cards .card:nth-child(4) .gs-berry-badge::after {
+  :root[data-theme-id='golden-strawberry'] #status-cards .card:nth-child(4) .gs-berry-badge::after {
     animation-delay: 2.7s;
   }
 
-  :root[data-theme-id='golden-strawberry'] body:not([data-gs-motion='paused']) .gs-berry-badge[data-gs-tier='rainbow']::before {
+  :root[data-theme-id='golden-strawberry'] .gs-berry-badge[data-gs-tier='rainbow']::before {
     animation: gs-rainbow-spin calc(4.5s * var(--motion-scale)) linear infinite;
   }
 
-  :root[data-theme-id='golden-strawberry'] body:not([data-gs-motion='paused']) #connection[data-gs-state='connected']::after {
+  :root[data-theme-id='golden-strawberry'] #connection[data-gs-state='connected']::after {
     animation: gs-feather-breathe calc(2.8s * var(--motion-scale)) ease-out infinite;
   }
 
-  :root[data-theme-id='golden-strawberry'] body:not([data-gs-motion='paused']) #status-cards .card:hover::after {
+  :root[data-theme-id='golden-strawberry'] #status-cards .card:hover::after {
     animation: gs-hover-sheen calc(680ms * var(--motion-scale)) ease-out 1;
   }
 
-  :root[data-theme-id='golden-strawberry'] body:not([data-gs-motion='paused']) .gs-reveal {
+  :root[data-theme-id='golden-strawberry'] .gs-reveal {
     animation: gs-card-reveal calc(280ms * var(--motion-scale)) var(--motion-ease-out) both;
     animation-delay: calc(var(--gs-stagger, 0) * 34ms * var(--motion-scale));
   }
 }
 
 /* ===== 响应式（390px 移动端零横向溢出） ===== */
-@media (max-width: 800px) {
-  :root[data-theme-id='golden-strawberry'] .gs-header-hud {
-    display: none;
-  }
-}
-
 @media (max-width: 359px) {
   :root[data-theme-id='golden-strawberry'] .gs-header-berry {
     display: none;

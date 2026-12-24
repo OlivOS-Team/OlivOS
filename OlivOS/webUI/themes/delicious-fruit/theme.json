@@ -129,9 +129,6 @@
       "--df-chart-bg": "#f8f8f8",
       "--df-atmo-a": "rgba(72, 61, 139, 0.06)",
       "--df-atmo-b": "rgba(30, 144, 255, 0.05)",
-      "--df-spark-1": "#d91a2a",
-      "--df-spark-2": "#f5b800",
-      "--df-spark-3": "#22a544",
       "--df-gloss": "rgba(255, 255, 255, 0.62)",
       "--df-input-shadow": "inset 0 1px 3px rgba(0, 0, 0, 0.14)"
     },
@@ -218,9 +215,6 @@
       "--df-chart-bg": "#201f24",
       "--df-atmo-a": "rgba(236, 137, 78, 0.08)",
       "--df-atmo-b": "rgba(116, 66, 179, 0.14)",
-      "--df-spark-1": "#ec894e",
-      "--df-spark-2": "#ffcf4d",
-      "--df-spark-3": "#c48aff",
       "--df-gloss": "rgba(255, 224, 185, 0.32)",
       "--df-input-shadow": "inset 0 1px 3px rgba(0, 0, 0, 0.45)"
     }

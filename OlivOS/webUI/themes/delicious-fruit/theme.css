@@ -48,32 +48,51 @@
 @keyframes df-drift-float {
   0% {
     opacity: 0;
-    transform: translate3d(0, 18px, 0) rotate(0deg);
+    transform: translate3d(0, 24px, 0) rotate(0deg);
   }
-  14% {
-    opacity: var(--df-particle-alpha, 0.14);
+  12% {
+    opacity: var(--df-particle-alpha, 0.30);
   }
-  86% {
-    opacity: var(--df-particle-alpha, 0.14);
+  88% {
+    opacity: var(--df-particle-alpha, 0.30);
   }
   100% {
     opacity: 0;
-    transform: translate3d(var(--df-drift-x, 14px), -110vh, 0) rotate(var(--df-drift-rot, 16deg));
+    transform: translate3d(var(--df-drift-x, 14px), -112vh, 0) rotate(var(--df-drift-rot, 8deg));
   }
 }
 
-@keyframes df-spark-pop {
+@keyframes df-drift-horiz-r {
   0% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0;
+    transform: translate3d(-120px, 0, 0);
   }
-  70% {
-    opacity: 0.95;
-    transform: translate3d(var(--df-sx, 0px), var(--df-sy, 0px), 0) scale(1);
+  8% {
+    opacity: var(--df-particle-alpha, 0.36);
+  }
+  92% {
+    opacity: var(--df-particle-alpha, 0.36);
   }
   100% {
     opacity: 0;
-    transform: translate3d(var(--df-sx-end, 0px), var(--df-sy-end, 14px), 0) scale(0.35);
+    transform: translate3d(calc(100vw + 140px), var(--df-drift-y, -16px), 0);
+  }
+}
+
+@keyframes df-drift-horiz-l {
+  0% {
+    opacity: 0;
+    transform: translate3d(calc(100vw + 140px), 0, 0);
+  }
+  8% {
+    opacity: var(--df-particle-alpha, 0.36);
+  }
+  92% {
+    opacity: var(--df-particle-alpha, 0.36);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-120px, var(--df-drift-y, 14px), 0);
   }
 }
 
@@ -104,21 +123,40 @@
 
 :root[data-theme-id='delicious-fruit'] .df-atmo-mote {
   position: absolute;
-  bottom: -36px;
+  bottom: -96px;
   left: var(--df-left, 50%);
-  width: var(--df-size, 14px);
-  height: var(--df-size, 14px);
+  width: var(--df-w, var(--df-size, 24px));
+  height: var(--df-h, var(--df-size, 24px));
   opacity: 0;
   will-change: transform, opacity;
   pointer-events: none;
 }
 
-:root[data-theme-id='delicious-fruit'] .df-atmo-mote svg {
+:root[data-theme-id='delicious-fruit'] .df-atmo-mote.is-horiz-r,
+:root[data-theme-id='delicious-fruit'] .df-atmo-mote.is-horiz-l {
+  bottom: auto;
+  top: var(--df-top, 20%);
+  left: 0;
+}
+
+:root[data-theme-id='delicious-fruit'] .df-atmo-mote svg,
+:root[data-theme-id='delicious-fruit'] .df-atmo-mote img {
   display: block;
   width: 100%;
   height: 100%;
   image-rendering: pixelated;
+  image-rendering: crisp-edges;
   shape-rendering: crispEdges;
+  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.28));
+}
+
+:root[data-theme-id='delicious-fruit'][data-theme='light'] .df-atmo-mote svg,
+:root[data-theme-id='delicious-fruit'][data-theme='light'] .df-atmo-mote img {
+  filter: drop-shadow(0 2px 4px rgba(15, 23, 42, 0.14));
+}
+
+:root[data-theme-id='delicious-fruit'] .df-atmo-mote.is-flipped img {
+  transform: scaleX(-1);
 }
 
 :root[data-theme-id='delicious-fruit'][data-theme='dark'] .df-atmo-ember {
@@ -138,15 +176,7 @@
   display: none;
 }
 
-/* ===== 点击 50 FPS 像素火星与 Kid 像素血爆发层 ===== */
-:root[data-theme-id='delicious-fruit'] .df-spark-layer {
-  position: fixed;
-  inset: 0;
-  z-index: 2500;
-  overflow: hidden;
-  pointer-events: none;
-}
-
+/* ===== 点击 50 FPS Kid 像素血喷溅画布 ===== */
 :root[data-theme-id='delicious-fruit'] .df-blood-canvas {
   position: fixed;
   inset: 0;
@@ -156,16 +186,6 @@
   pointer-events: none;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
-}
-
-:root[data-theme-id='delicious-fruit'] .df-spark {
-  position: fixed;
-  width: var(--df-spark-size, 5px);
-  height: var(--df-spark-size, 5px);
-  background: var(--df-spark-color, var(--df-spark-1));
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.28);
-  pointer-events: none;
-  will-change: transform, opacity;
 }
 
 /* ===== 顶栏与侧栏：6px double 经典双实线与纸页层级 ===== */
@@ -1121,18 +1141,22 @@
     animation: df-apple-tease calc(480ms * var(--motion-scale)) cubic-bezier(0.22, 1, 0.36, 1) 1;
   }
 
-  :root[data-theme-id='delicious-fruit'] .df-atmo-mote,
+  :root[data-theme-id='delicious-fruit'] .df-atmo-mote:not(.is-horiz-r):not(.is-horiz-l),
   :root[data-theme-id='delicious-fruit'][data-theme='dark'] .df-atmo-ember {
     animation: df-drift-float calc(var(--df-dur, 18s) * var(--motion-scale)) linear var(--df-delay, 0s) infinite;
+  }
+
+  :root[data-theme-id='delicious-fruit'] .df-atmo-mote.is-horiz-r {
+    animation: df-drift-horiz-r calc(var(--df-dur, 28s) * var(--motion-scale)) linear var(--df-delay, 0s) infinite;
+  }
+
+  :root[data-theme-id='delicious-fruit'] .df-atmo-mote.is-horiz-l {
+    animation: df-drift-horiz-l calc(var(--df-dur, 30s) * var(--motion-scale)) linear var(--df-delay, 0s) infinite;
   }
 
   :root[data-theme-id='delicious-fruit'] #status-cards.is-entering .card {
     animation: df-card-pop calc(240ms * var(--motion-scale)) var(--motion-ease-out) backwards;
     animation-delay: calc(var(--df-stagger, 0) * 55ms * var(--motion-scale));
-  }
-
-  :root[data-theme-id='delicious-fruit'] .df-spark {
-    animation: df-spark-pop calc(360ms * var(--motion-scale)) steps(9, end) forwards;
   }
 }
 
@@ -1140,7 +1164,6 @@
   :root[data-theme-id='delicious-fruit'] .df-apple-badge,
   :root[data-theme-id='delicious-fruit'] .df-atmo-mote,
   :root[data-theme-id='delicious-fruit'] .df-atmo-ember,
-  :root[data-theme-id='delicious-fruit'] .df-spark,
   :root[data-theme-id='delicious-fruit'] #status-cards .card,
   :root[data-theme-id='delicious-fruit'] #navigation button,
   :root[data-theme-id='delicious-fruit'] #navigation button::after,
@@ -1165,7 +1188,6 @@
 
 @media (forced-colors: active) {
   :root[data-theme-id='delicious-fruit'] .df-atmosphere,
-  :root[data-theme-id='delicious-fruit'] .df-spark-layer,
   :root[data-theme-id='delicious-fruit'] .df-blood-canvas {
     display: none;
   }

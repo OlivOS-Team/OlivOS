@@ -574,6 +574,9 @@ def test_golden_strawberry_and_delicious_fruit_static_contracts():
     assert gs_manifest['tokens']['light']['--gs-gm-green'] == '#116932'
     assert 'pruneDisconnectedBerries' in gs_js
     assert 'gs-dashboard-hero' not in gs_js and 'gs-dashboard-hero' not in gs_css
+    assert 'gs-motion-toggle' not in gs_js and 'gs-motion-toggle' not in gs_css
+    assert 'madeline_dash' in gs_js and 'badeline_hover' in gs_js
+    assert 'theo_selfie' in gs_js and 'granny_laugh' in gs_js
     assert re.search(r'\.account-card:where\(\s*:not\(', gs_css)
 
     df_manifest = json.loads((THEMES / 'delicious-fruit' / 'theme.json').read_text(encoding='utf-8'))
@@ -583,7 +586,9 @@ def test_golden_strawberry_and_delicious_fruit_static_contracts():
     assert df_manifest['tokens']['dark']['--log-level-fatal'] == '#ff7a96'
     assert '#page-scroll' not in df_css
     assert ':is(#shell, #login, #loading)' in df_css
-    for removed in ('df-page-footer', 'df-skin-tag', 'df-fx-toggle'):
+    assert 'kid_jump' in df_js and 'cloud_classic' in df_js
+    assert 'tree_apple' in df_js and 'brick_grass' in df_js and 'spike_up' in df_js
+    for removed in ('df-page-footer', 'df-skin-tag', 'df-fx-toggle', 'df-spark-layer', 'df-spark'):
         assert removed not in df_js and removed not in df_css, removed
 
 
