@@ -14614,10 +14614,18 @@ def test_delicious_fruit_theme_light_dark_sprites_animations_and_unmount(browser
         """)
         assert stacking == {'pageScrollZ': 'auto', 'headerZ': '9', 'loginZ': '1'}, stacking
 
-        # 验证语言切换同步更新顶栏苹果 tooltip
+        # 验证中文在线卡片评语不含英文前缀，英文模式仍保留英文评语
+        online_zh = driver.execute_script(
+            "return document.querySelector('#status-cards .card:nth-child(4) .df-rating-verdict')?.textContent || ''")
+        assert online_zh in ('全线在线', '稳定在线', '待机观察'), online_zh
+
+        # 验证语言切换同步更新顶栏苹果 tooltip 与在线卡英文评语
         driver.execute_script("OlivOSI18N.setLanguage('en-US')")
         browser.wait.until(lambda _: driver.execute_script(
-            "return (document.querySelector('.df-header-apple')?.title || '').includes('Delicious Fruit')"))
+            "const el = document.querySelector('#status-cards .card:nth-child(4) .df-rating-verdict');"
+            "const v = el?.textContent || '';"
+            "return (document.querySelector('.df-header-apple')?.title || '').includes('Delicious Fruit')"
+            " && ['Brilliant!', 'Good Run', 'Standby'].includes(v);"))
         driver.execute_script("OlivOSI18N.setLanguage('zh-CN')")
         browser.wait.until(lambda _: driver.execute_script(
             "return (document.querySelector('.df-header-apple')?.title || '').includes('美味水果')"))
@@ -14627,7 +14635,7 @@ def test_delicious_fruit_theme_light_dark_sprites_animations_and_unmount(browser
             "const groups = [...document.querySelectorAll('.df-header-apple svg g')];"
             "return groups.length === 2 && groups[0].hasAttribute('hidden') && !groups[1].hasAttribute('hidden');"))
 
-        # 切换到 Halloween 深色皮肤 + 点击苹果触发抖动与像素火星
+        # 切换到 Halloween 深色皮肤 + 点击红苹果触发 IWBTG 原版 Kid #ff0000 像素血喷溅
         driver.execute_script("OlivOSThemes.setMode('dark');")
         browser.wait.until(lambda _: driver.execute_script(
             "return document.documentElement.dataset.theme === 'dark'"))
@@ -14636,8 +14644,28 @@ def test_delicious_fruit_theme_light_dark_sprites_animations_and_unmount(browser
             "return getComputedStyle(document.querySelector('.df-atmo-ember')).display") != 'none'
 
         driver.execute_script("document.querySelector('.df-header-apple').click()")
-        assert driver.execute_script(
-            "return document.querySelectorAll('.df-spark-layer .df-spark').length > 0") is True
+        blood_state = driver.execute_script("""
+            const canvas = document.querySelector('.df-blood-canvas');
+            const ctx = canvas?.getContext('2d');
+            const rect = document.querySelector('.df-header-apple').getBoundingClientRect();
+            const dpr = canvas.width / Math.max(1, window.innerWidth);
+            const sx = Math.max(0, Math.floor((rect.left - 30) * dpr));
+            const sy = Math.max(0, Math.floor((rect.top - 30) * dpr));
+            const sw = Math.min(canvas.width - sx, Math.ceil((rect.width + 60) * dpr));
+            const sh = Math.min(canvas.height - sy, Math.ceil((rect.height + 60) * dpr));
+            const img = ctx.getImageData(sx, sy, Math.max(1, sw), Math.max(1, sh)).data;
+            let redPixels = 0;
+            for (let i = 0; i < img.length; i += 4) {
+              if (img[i] === 255 && img[i + 1] === 0 && img[i + 2] === 0 && img[i + 3] > 0) {
+                redPixels += 1;
+              }
+            }
+            return {
+              active: canvas?.dataset.dfBloodActive === 'true',
+              redPixels,
+            };
+        """)
+        assert blood_state['active'] is True and blood_state['redPixels'] > 0, blood_state
 
         # 插件页 iframe 保持全宽，不混入多余装饰
         browser.select()
@@ -14667,7 +14695,7 @@ def test_delicious_fruit_theme_light_dark_sprites_animations_and_unmount(browser
         leftovers = driver.execute_script("""
             return {
               nodes: document.querySelectorAll(
-                '.df-atmosphere, .df-spark-layer, .df-top-chrome, .df-apple-badge,'
+                '.df-atmosphere, .df-spark-layer, .df-blood-canvas, .df-top-chrome, .df-apple-badge,'
                 + ' .df-skin-tag, .df-fx-toggle, .df-page-footer, .df-rating-verdict'
               ).length,
             };

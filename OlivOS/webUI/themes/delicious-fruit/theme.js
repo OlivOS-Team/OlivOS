@@ -2,7 +2,8 @@
 
 // 美味水果 (Delicious Fruit) 主题行为模块：
 // 嵌入 1:1 像素级原版 IWBTG / Delicious Fruit 红苹果双帧动画 (21x24 @ 300ms)、
-// 飘动水果/万圣火星背景氛围、50 FPS 像素火星点击反馈与动态评分评语。
+// 原版 YoYoYo 引擎 Kid 死亡 50 FPS 像素血喷溅 (sprBlood 3 形态 / 36 向放射 / 重力抛物线)、
+// 飘动水果/万圣火星背景氛围、按钮像素火星点击反馈与动态评分评语。
 // 严格遵循离线 CSP（不注入 <style>、零外链）与完整 unmount() 清理契约。
 (window.OlivOSThemeBehaviors = window.OlivOSThemeBehaviors || {})['delicious-fruit'] = (() => {
   const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -10,6 +11,12 @@
   const SPRITE_H = 24;
   const FRAME_MS = 300;
   const MAX_SPARKS = 36;
+  const BLOOD_COLOR = '#ff0000';
+  const BLOOD_PIXEL = 2;
+  const BLOOD_STEP_MS = 20;
+  const BLOOD_EMITTER_STEPS = 16;
+  const BLOOD_PER_STEP = 18;
+  const MAX_BLOOD_PARTICLES = 900;
 
   // 1:1 exact palette & horizontal pixel runs from delicious-fruit.com/images/cherry.gif (df_cherry.gif, 21x24, 2 frames)
   const PALETTE = [
@@ -55,9 +62,9 @@
   const copy = {
     verdictAccounts: { 'zh-CN': '已收录节点', 'en-US': 'Cataloged' },
     verdictEnabled: { 'zh-CN': '就绪槽位', 'en-US': 'Active Slots' },
-    verdictBrilliant: { 'zh-CN': 'Brilliant · 全线在线', 'en-US': 'Brilliant!' },
-    verdictGood: { 'zh-CN': 'Good Run · 稳定在线', 'en-US': 'Good Run' },
-    verdictStandby: { 'zh-CN': 'Standby · 待机观察', 'en-US': 'Standby' },
+    verdictBrilliant: { 'zh-CN': '全线在线', 'en-US': 'Brilliant!' },
+    verdictGood: { 'zh-CN': '稳定在线', 'en-US': 'Good Run' },
+    verdictStandby: { 'zh-CN': '待机观察', 'en-US': 'Standby' },
     appleTitle: { 'zh-CN': '美味水果 · 小心头顶苹果！', 'en-US': 'Delicious Fruit · Watch out for apples!' },
   };
 
@@ -65,6 +72,16 @@
   let currentContext = null;
   let atmosphere = null;
   let sparkLayer = null;
+  let bloodCanvas = null;
+  let bloodCtx = null;
+  let bloodWidth = 0;
+  let bloodHeight = 0;
+  let bloodDpr = 1;
+  let bloodRaf = null;
+  let bloodLastTime = 0;
+  let bloodAccum = 0;
+  let bloodEmitters = [];
+  let bloodParticles = [];
   let topChrome = null;
   let brandApple = null;
   let loginApple = null;
@@ -269,6 +286,156 @@
     badge.addEventListener('animationend', clear, { once: true });
   }
 
+  function ensureBloodCanvasSize() {
+    if (!bloodCanvas) return;
+    const width = Math.max(1, window.innerWidth || document.documentElement.clientWidth || 1);
+    const height = Math.max(1, window.innerHeight || document.documentElement.clientHeight || 1);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (width === bloodWidth && height === bloodHeight && dpr === bloodDpr) return;
+    bloodWidth = width;
+    bloodHeight = height;
+    bloodDpr = dpr;
+    bloodCanvas.width = Math.round(width * dpr);
+    bloodCanvas.height = Math.round(height * dpr);
+    if (bloodCtx) {
+      bloodCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      bloodCtx.imageSmoothingEnabled = false;
+    }
+  }
+
+  function clearBlood() {
+    if (bloodRaf !== null) {
+      cancelAnimationFrame(bloodRaf);
+      bloodRaf = null;
+    }
+    bloodEmitters = [];
+    bloodParticles = [];
+    bloodLastTime = 0;
+    bloodAccum = 0;
+    if (bloodCtx && bloodCanvas) {
+      bloodCtx.clearRect(0, 0, bloodWidth, bloodHeight);
+    }
+    if (bloodCanvas) {
+      delete bloodCanvas.dataset.dfBloodActive;
+    }
+  }
+
+  // 还原 YoYoYo_Engine objBlood: direction = irandom(35)*10, speed = random(6), gravity = 0.1 + random(0.2)
+  function emitBloodWave(x, y, count) {
+    for (let i = 0; i < count; i += 1) {
+      if (bloodParticles.length >= MAX_BLOOD_PARTICLES) {
+        bloodParticles.shift();
+      }
+      const angle = Math.floor(Math.random() * 36) * (Math.PI / 18);
+      const speed = Math.random() * 6;
+      bloodParticles.push({
+        x,
+        y,
+        vx: Math.cos(angle) * speed,
+        vy: -Math.sin(angle) * speed,
+        gravity: 0.1 + Math.random() * 0.2,
+        shape: Math.floor(Math.random() * 3),
+        age: 0,
+        maxAge: 75 + Math.floor(Math.random() * 35),
+      });
+    }
+  }
+
+  function stepBloodPhysics() {
+    for (let i = bloodEmitters.length - 1; i >= 0; i -= 1) {
+      const emitter = bloodEmitters[i];
+      emitBloodWave(emitter.x, emitter.y, BLOOD_PER_STEP);
+      emitter.stepsLeft -= 1;
+      if (emitter.stepsLeft <= 0) {
+        bloodEmitters.splice(i, 1);
+      }
+    }
+    for (let i = bloodParticles.length - 1; i >= 0; i -= 1) {
+      const p = bloodParticles[i];
+      p.vy += p.gravity;
+      p.x += p.vx;
+      p.y += p.vy;
+      p.age += 1;
+      if (
+        p.age >= p.maxAge
+        || p.x < -16
+        || p.x > bloodWidth + 16
+        || p.y > bloodHeight + 16
+      ) {
+        bloodParticles.splice(i, 1);
+      }
+    }
+  }
+
+  // 1:1 复刻 sprBlood_0 (2x1), sprBlood_1 (1x1), sprBlood_2 (3px L 血滴), 纯 #ff0000
+  function drawBloodFrame() {
+    if (!bloodCtx) return;
+    bloodCtx.clearRect(0, 0, bloodWidth, bloodHeight);
+    bloodCtx.fillStyle = BLOOD_COLOR;
+    const s = BLOOD_PIXEL;
+    for (let i = 0; i < bloodParticles.length; i += 1) {
+      const p = bloodParticles[i];
+      const fadeStart = p.maxAge * 0.75;
+      const alpha = p.age <= fadeStart ? 1 : Math.max(0, 1 - (p.age - fadeStart) / (p.maxAge - fadeStart));
+      if (alpha <= 0) continue;
+      bloodCtx.globalAlpha = alpha;
+      const px = Math.round(p.x);
+      const py = Math.round(p.y);
+      if (p.shape === 0) {
+        bloodCtx.fillRect(px, py, s * 2, s);
+      } else if (p.shape === 1) {
+        bloodCtx.fillRect(px, py, s, s);
+      } else {
+        bloodCtx.fillRect(px + s, py, s, s);
+        bloodCtx.fillRect(px, py + s, s * 2, s);
+      }
+    }
+    bloodCtx.globalAlpha = 1;
+  }
+
+  function tickBlood(timestamp) {
+    if (!mounted || !isMotionActive()) {
+      clearBlood();
+      return;
+    }
+    if (!bloodLastTime) bloodLastTime = timestamp;
+    const delta = Math.min(60, Math.max(0, timestamp - bloodLastTime));
+    bloodLastTime = timestamp;
+    bloodAccum += delta;
+    while (bloodAccum >= BLOOD_STEP_MS) {
+      stepBloodPhysics();
+      bloodAccum -= BLOOD_STEP_MS;
+    }
+    if (!bloodEmitters.length && !bloodParticles.length) {
+      clearBlood();
+      return;
+    }
+    drawBloodFrame();
+    bloodRaf = requestAnimationFrame(tickBlood);
+  }
+
+  function spawnKidBlood(x, y) {
+    if (!mounted || !bloodCanvas || !bloodCtx || !isMotionActive()) return;
+    ensureBloodCanvasSize();
+    bloodEmitters.push({ x, y, stepsLeft: BLOOD_EMITTER_STEPS - 1 });
+    emitBloodWave(x, y, BLOOD_PER_STEP);
+    stepBloodPhysics();
+    drawBloodFrame();
+    bloodCanvas.dataset.dfBloodActive = 'true';
+    if (bloodRaf === null) {
+      bloodLastTime = 0;
+      bloodAccum = 0;
+      bloodRaf = requestAnimationFrame(tickBlood);
+    }
+  }
+
+  function onWindowResize() {
+    if (mounted && (bloodEmitters.length || bloodParticles.length)) {
+      ensureBloodCanvasSize();
+      drawBloodFrame();
+    }
+  }
+
   function onDocumentClick(event) {
     if (!mounted) return;
     const target = event.target instanceof Element ? event.target : null;
@@ -278,7 +445,7 @@
     if (apple) {
       triggerAppleTease(apple);
       const rect = apple.getBoundingClientRect();
-      spawnPixelSparks(rect.left + rect.width / 2, rect.top + rect.height / 2);
+      spawnKidBlood(rect.left + rect.width / 2, rect.top + rect.height / 2);
       return;
     }
 
@@ -356,11 +523,13 @@
 
   function onMotionChange() {
     if (!mounted) return;
+    if (!isMotionActive()) clearBlood();
     syncSpriteTimer();
   }
 
   function cleanup() {
     mounted = false;
+    clearBlood();
     if (frameTimer !== null) {
       window.clearInterval(frameTimer);
       frameTimer = null;
@@ -377,14 +546,21 @@
     motionMedia = null;
     document.removeEventListener('click', onDocumentClick);
     window.removeEventListener('olivos:theme-applied', onThemeApplied);
+    window.removeEventListener('resize', onWindowResize);
     atmosphere?.remove();
     sparkLayer?.remove();
+    bloodCanvas?.remove();
     topChrome?.remove();
     brandApple?.remove();
     loginApple?.remove();
     document.querySelectorAll('.df-rating-verdict').forEach((node) => node.remove());
     atmosphere = null;
     sparkLayer = null;
+    bloodCanvas = null;
+    bloodCtx = null;
+    bloodWidth = 0;
+    bloodHeight = 0;
+    bloodDpr = 1;
     topChrome = null;
     brandApple = null;
     loginApple = null;
@@ -409,6 +585,13 @@
       sparkLayer.className = 'df-spark-layer';
       sparkLayer.setAttribute('aria-hidden', 'true');
       context.body.append(sparkLayer);
+
+      bloodCanvas = document.createElement('canvas');
+      bloodCanvas.className = 'df-blood-canvas';
+      bloodCanvas.setAttribute('aria-hidden', 'true');
+      bloodCtx = bloodCanvas.getContext?.('2d') || null;
+      context.body.append(bloodCanvas);
+      window.addEventListener('resize', onWindowResize);
 
       const sidebarBrand = document.querySelector('#sidebar .brand');
       if (sidebarBrand) {
