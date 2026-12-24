@@ -20,6 +20,7 @@ from types import SimpleNamespace
 
 import pytest
 
+import webui_test_support
 from frontend_coverage_support import (
     filter_coverage_scripts,
     prepare_frontend_coverage,
@@ -252,6 +253,83 @@ def test_chrome_session_open_discards_stale_driver_without_coverage_or_double_qu
     assert stale.commands == []
     assert stale.quit_calls == 1
     assert session.driver is replacement
+
+
+def test_chrome_session_open_retries_renderer_disconnect(tmp_path, monkeypatch):
+    # Windows CI 重开浏览器时 renderer 偶发尚未就绪，应等待后重试创建会话。
+    from selenium import webdriver
+    from selenium.common.exceptions import SessionNotCreatedException
+
+    replacement = FakeDriver()
+    attempts, delays = [], []
+    transient = SessionNotCreatedException(
+        'session not created\nfrom disconnected: unable to connect to renderer')
+
+    def fake_chrome(service=None, options=None):
+        attempts.append(True)
+        if len(attempts) == 1:
+            raise transient
+        return replacement
+
+    monkeypatch.delenv('OLIVOS_CHROMEDRIVER', raising=False)
+    monkeypatch.delenv('OLIVOS_CHROME_BINARY', raising=False)
+    monkeypatch.setattr(webdriver, 'Chrome', fake_chrome)
+    monkeypatch.setattr(webui_test_support.time, 'sleep', delays.append)
+    session = ChromeSession(tmp_path)
+    assert session.open() is replacement
+    assert len(attempts) == 2
+    assert delays == [webui_test_support.SESSION_START_RETRY_DELAY]
+    assert session.driver is replacement
+
+
+def test_chrome_session_open_stops_retrying_renderer_disconnect_after_limit(tmp_path, monkeypatch):
+    # renderer 持续无法连接时最多按退避启动三次，不无限重试。
+    from selenium import webdriver
+    from selenium.common.exceptions import SessionNotCreatedException
+
+    attempts, delays = [], []
+
+    def fake_chrome(service=None, options=None):
+        attempts.append(True)
+        raise SessionNotCreatedException(
+            'session not created\nfrom disconnected: unable to connect to renderer')
+
+    monkeypatch.delenv('OLIVOS_CHROMEDRIVER', raising=False)
+    monkeypatch.delenv('OLIVOS_CHROME_BINARY', raising=False)
+    monkeypatch.setattr(webdriver, 'Chrome', fake_chrome)
+    monkeypatch.setattr(webui_test_support.time, 'sleep', delays.append)
+    session = ChromeSession(tmp_path)
+    with pytest.raises(SessionNotCreatedException):
+        session.open()
+    assert len(attempts) == webui_test_support.SESSION_START_ATTEMPTS
+    assert delays == [
+        webui_test_support.SESSION_START_RETRY_DELAY,
+        webui_test_support.SESSION_START_RETRY_DELAY * 2,
+    ]
+    assert session.driver is None
+
+
+def test_chrome_session_open_does_not_retry_configuration_errors(tmp_path, monkeypatch):
+    # 版本不匹配等配置错误不属于瞬态失败，应立即抛出而不是等待重试。
+    from selenium import webdriver
+    from selenium.common.exceptions import SessionNotCreatedException
+
+    attempts, delays = [], []
+
+    def fake_chrome(service=None, options=None):
+        attempts.append(True)
+        raise SessionNotCreatedException(
+            'session not created: This version of ChromeDriver only supports Chrome version 158')
+
+    monkeypatch.delenv('OLIVOS_CHROMEDRIVER', raising=False)
+    monkeypatch.delenv('OLIVOS_CHROME_BINARY', raising=False)
+    monkeypatch.setattr(webdriver, 'Chrome', fake_chrome)
+    monkeypatch.setattr(webui_test_support.time, 'sleep', delays.append)
+    session = ChromeSession(tmp_path)
+    with pytest.raises(SessionNotCreatedException):
+        session.open()
+    assert len(attempts) == 1
+    assert delays == []
 
 
 def test_chrome_session_close_can_skip_intermediate_coverage(tmp_path, monkeypatch):
