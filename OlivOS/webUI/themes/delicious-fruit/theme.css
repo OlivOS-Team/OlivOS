@@ -364,14 +364,22 @@
 }
 
 :root[data-theme-id='delicious-fruit'] #connection {
-  padding: 2px 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 26px;
+  padding: 0 10px;
   border: 1px solid var(--df-border-strong);
   border-radius: var(--radius-badge);
   background: var(--df-owner-bg);
   color: var(--text);
-  font-family: var(--font-mono-ui);
+  font-family: var(--font-ui);
   font-size: 12px;
   font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1;
+  text-align: center;
+  white-space: nowrap;
 }
 
 /* ===== 招牌：div.rating 动态着色双层评分/难度卡 (#status-cards) ===== */

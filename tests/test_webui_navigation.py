@@ -14428,6 +14428,39 @@ def test_golden_strawberry_theme_light_dark_sprites_animations_and_unmount(brows
         assert light['connectionState'] in ('connected', 'sync', 'offline'), light
         assert light['overflow'] <= 1, light
 
+        # 验证右上角按钮/状态胶囊文字居中、呼吸光圈与绿点同心、彩虹草莓具备彩虹光晕
+        polish = driver.execute_script("""
+            const conn = document.getElementById('connection');
+            const toggle = document.querySelector('.gs-motion-toggle');
+            const rb = document.querySelector('#status-cards .gs-card-berry[data-gs-berry="rainbow"]');
+            const cs = getComputedStyle(conn);
+            const ts = getComputedStyle(toggle);
+            const dot = getComputedStyle(conn, '::before');
+            const ring = getComputedStyle(conn, '::after');
+            const rbBefore = getComputedStyle(rb, '::before');
+            const rbStyle = getComputedStyle(rb);
+            const padLeft = parseFloat(cs.paddingLeft);
+            const dotW = parseFloat(dot.width);
+            const ringLeft = parseFloat(ring.left);
+            return {
+              connCenter: ['flex', 'inline-flex'].includes(cs.display)
+                && cs.alignItems === 'center' && cs.justifyContent === 'center',
+              toggleCenter: ['flex', 'inline-flex'].includes(ts.display)
+                && ts.alignItems === 'center' && ts.justifyContent === 'center',
+              ringBoxSizing: ring.boxSizing,
+              ringCenterDelta: Math.abs(ringLeft - (padLeft + dotW / 2)),
+              ringHeight: ring.height,
+              dotHeight: dot.height,
+              rainbowAura: rbBefore.backgroundImage.includes('conic-gradient'),
+              rainbowShadow: rbStyle.boxShadow.includes('255, 59, 107')
+                && rbStyle.boxShadow.includes('99, 102, 241'),
+            };
+        """)
+        assert polish['connCenter'] is True and polish['toggleCenter'] is True, polish
+        assert polish['ringBoxSizing'] == 'border-box', polish
+        assert polish['ringCenterDelta'] <= 0.5 and polish['ringHeight'] == polish['dotHeight'], polish
+        assert polish['rainbowAura'] is True and polish['rainbowShadow'] is True, polish
+
         # 切到深色模式并验证动画帧推进（金草莓 + 在线卡彩虹草莓）、暂停开关与英文文案
         driver.execute_script("OlivOSThemes.setMode('dark');")
         browser.wait.until(lambda _: driver.execute_script(
@@ -14558,6 +14591,18 @@ def test_delicious_fruit_theme_light_dark_sprites_animations_and_unmount(browser
         assert light['distinctCardColors'] >= 3, light
         assert light['verdictCount'] >= 2, light
         assert light['overflow'] <= 1, light
+
+        df_conn = driver.execute_script("""
+            const cs = getComputedStyle(document.getElementById('connection'));
+            return {
+              display: cs.display,
+              align: cs.alignItems,
+              justify: cs.justifyContent,
+              lineHeight: cs.lineHeight,
+            };
+        """)
+        assert df_conn['display'] in ('flex', 'inline-flex'), df_conn
+        assert df_conn['align'] == 'center' and df_conn['justify'] == 'center', df_conn
 
         # 验证 #page-scroll 未建立层叠上下文陷阱，且 header/login 层级正确
         stacking = driver.execute_script("""
