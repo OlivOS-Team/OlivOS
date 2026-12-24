@@ -5,6 +5,7 @@ import json
 import os
 import secrets
 import subprocess
+import time
 import warnings
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -76,6 +77,8 @@ COVERAGE_COMMAND_TIMEOUT = 30
 WINDOW_PROBE_TIMEOUT = 10
 QUIT_TIMEOUT = 10
 COMMAND_TIMEOUT = 120
+SESSION_START_ATTEMPTS = 3
+SESSION_START_RETRY_DELAY = 1.0
 
 
 def stop_process_tree(process, *, terminate_timeout=3, kill_timeout=2):
@@ -394,8 +397,15 @@ class ChromeSession:
             self.coverage_pending = (nodeid, self.coverage_outcome, message, [], ignored)
         return path
 
+    @staticmethod
+    def _is_transient_session_start_error(exc):
+        """只重试 renderer 断连类的会话启动瞬态错误，配置类错误仍立即失败。"""
+        message = (getattr(exc, 'msg', None) or str(exc) or '').lower()
+        return 'unable to connect to renderer' in message or 'from disconnected' in message
+
     def open(self):
         from selenium import webdriver
+        from selenium.common.exceptions import WebDriverException
         from selenium.webdriver.chrome.service import Service
 
         if self.driver is not None:
@@ -411,7 +421,19 @@ class ChromeSession:
         if os.environ.get('OLIVOS_CHROME_BINARY'):
             options.binary_location = os.environ['OLIVOS_CHROME_BINARY']
         path = os.environ.get('OLIVOS_CHROMEDRIVER')
-        self.driver = webdriver.Chrome(service=Service(executable_path=path) if path else None, options=options)
+        # Windows CI 重开浏览器时偶发 renderer 尚未就绪（session not created ...
+        # unable to connect to renderer）；短暂等待后重试启动，避免单次偶发拖垮整个 job。
+        for attempt in range(SESSION_START_ATTEMPTS):
+            try:
+                self.driver = webdriver.Chrome(
+                    service=Service(executable_path=path) if path else None,
+                    options=options,
+                )
+                break
+            except WebDriverException as exc:
+                if attempt + 1 >= SESSION_START_ATTEMPTS or not self._is_transient_session_start_error(exc):
+                    raise
+                time.sleep(SESSION_START_RETRY_DELAY * (attempt + 1))
         # ChromeDriver 在 Windows 偶发在导航/CDP/触控命令上无响应；给命令加超时并禁用
         # urllib3 默认读超时重试，让测试快速失败而不是把整个 CI job 挂到超时。
         try:
