@@ -2323,3 +2323,46 @@ def test_account_update_reconciles_terminal_models(host):
     bot.enable = False
     send(host, {'action': 'account_update', 'data': {bot_hash: bot}})
     assert not host.terminals
+
+
+def test_close_sockets_runs_concurrently_with_timeout(host):
+    import asyncio
+
+    closed = []
+
+    class HangingSocket:
+        async def close(self, *, code=1000, message=b''):
+            await asyncio.sleep(5)
+
+    class FastSocket:
+        async def close(self, *, code=1000, message=b''):
+            closed.append((code, message))
+
+    started = time.monotonic()
+    asyncio.run(host._close_sockets([HangingSocket(), FastSocket()], code=1008, message=b'bye', timeout=0.05))
+    assert time.monotonic() - started < 1.0
+    assert closed == [(1008, b'bye')]
+
+
+def test_submit_accounts_unblocks_immediately_on_terminate(host):
+    outcome = {}
+
+    def submit():
+        outcome['result'] = host.submit_accounts({'account': [], 'revision': 'fixture'})
+
+    worker = threading.Thread(target=submit, daemon=True)
+    worker.start()
+    deadline = time.monotonic() + 2
+    while not host.pending and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert host.pending
+    started = time.monotonic()
+    host.on_terminate()
+    worker.join(timeout=2)
+    assert not worker.is_alive()
+    assert time.monotonic() - started < 1.0
+    assert outcome['result'][1] == 503
+    # 停机后再调用也必须立即拒绝，不再等待 15 秒。
+    started = time.monotonic()
+    assert host.submit_accounts({'account': [], 'revision': 'fixture'})[1] == 503
+    assert time.monotonic() - started < 1.0

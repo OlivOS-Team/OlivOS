@@ -13,7 +13,7 @@ import requests
 
 import OlivOS
 from OlivOS.webUI import authAPI
-from webui_test_support import FIXTURE_PASSWORD, login_ui
+from webui_test_support import FIXTURE_PASSWORD, login_ui, stop_process_tree
 
 
 pytestmark = [
@@ -100,7 +100,7 @@ def live_instance(tmp_path, request):
         except requests.RequestException:
             pass
         if time.monotonic() >= deadline:
-            process.terminate()
+            stop_process_tree(process)
             log.close()
             pytest.fail('Isolated WebUI did not start')
         time.sleep(0.1)
@@ -113,17 +113,7 @@ def live_instance(tmp_path, request):
             requests.post(url + '/api/exit', headers={'X-Auth-Token': token['browser_token']}, timeout=3)
             process.wait(timeout=10)
         except (requests.RequestException, ValueError, KeyError, subprocess.TimeoutExpired):
-            if process.poll() is None:
-                owner = psutil.Process(process.pid)
-                owned = owner.children(recursive=True) + [owner]
-                for child in owned:
-                    try:
-                        child.terminate()
-                    except psutil.NoSuchProcess:
-                        pass
-                _, alive = psutil.wait_procs(owned, timeout=3)
-                for child in alive:
-                    child.kill()
+            stop_process_tree(process)
         log.close()
 
 

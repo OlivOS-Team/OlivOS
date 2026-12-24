@@ -622,3 +622,121 @@ def test_prepare_frontend_coverage_keeps_raw_when_disabled(tmp_path, monkeypatch
     monkeypatch.setenv('OLIVOS_WEBUI_COVERAGE_DIR', str(tmp_path))
     prepare_frontend_coverage()
     assert previous.is_file()
+
+
+def test_chrome_session_updates_instance_client_config_without_touching_sibling(tmp_path):
+    # 两个 ChromeSession 并存时，改写超时必须只作用在当前驱动的 _client_config 上。
+    class Executor:
+        def __init__(self, timeout):
+            self._client_config = SimpleNamespace(timeout=timeout)
+
+        def set_timeout(self, value):
+            raise AssertionError('should not call deprecated classmethod set_timeout')
+
+    class ConfigDriver(FakeDriver):
+        def __init__(self, timeout):
+            super().__init__()
+            self.command_executor = Executor(timeout)
+
+        def execute_cdp_cmd(self, command, params):
+            if command == 'Profiler.takePreciseCoverage':
+                assert self.command_executor._client_config.timeout == 30
+            return super().execute_cdp_cmd(command, params)
+
+    first = ChromeSession(tmp_path / 'first')
+    first.driver = ConfigDriver(90)
+    first.coverage_enabled = True
+    first.coverage_directory = tmp_path / 'coverage'
+    first.coverage_open = True
+    first.set_coverage_context('tests/test_example.py::test_isolation', 'passed')
+
+    sibling = ChromeSession(tmp_path / 'sibling')
+    sibling.driver = ConfigDriver(45)
+
+    first.take_coverage()
+    assert first.driver.command_executor._client_config.timeout == 90
+    assert sibling.driver.command_executor._client_config.timeout == 45
+
+
+def test_chrome_session_quit_stops_real_service_process_tree_without_shutdown_http(tmp_path, monkeypatch):
+    # quit 失败且 service 持有真实子进程时，直接终止进程树，不走无超时的 /shutdown。
+    import webui_test_support
+
+    stopped = []
+
+    class RealLikeService:
+        def __init__(self):
+            self.process = SimpleNamespace(pid=424242, stdin=None, stdout=None, stderr=None)
+            self.log_output = None
+
+        def stop(self):
+            raise AssertionError('must not invoke unbounded Service.stop() /shutdown HTTP call')
+
+    class HangingDriver:
+        def __init__(self):
+            self.command_executor = SimpleNamespace(_client_config=SimpleNamespace(timeout=120))
+            self.service = RealLikeService()
+
+        def quit(self):
+            assert self.command_executor._client_config.timeout == 10
+            raise TimeoutError('quit timed out')
+
+    monkeypatch.setattr(webui_test_support, 'stop_process_tree', lambda process: stopped.append(process.pid))
+    session = ChromeSession(tmp_path)
+    session._quit_driver(HangingDriver())
+    assert stopped == [424242]
+    assert session.coverage_errors == []
+
+
+def test_disable_executor_read_retries_blocks_get_and_delete_timeout_retries():
+    from urllib3.exceptions import ReadTimeoutError
+    from webui_test_support import _disable_executor_read_retries
+
+    class FakeConn:
+        def __init__(self):
+            self.cleared = False
+
+        def clear(self):
+            self.cleared = True
+
+    class FakeExecutor:
+        def __init__(self):
+            self._client_config = SimpleNamespace(keep_alive=True, init_args_for_pool_manager={})
+            self._conn = FakeConn()
+            self.captured_retries = None
+
+        def _get_connection_manager(self):
+            args = self._client_config.init_args_for_pool_manager['init_args_for_pool_manager']
+            self.captured_retries = args['retries']
+            return FakeConn()
+
+    old_conn = FakeExecutor()
+    previous = old_conn._conn
+    _disable_executor_read_retries(old_conn)
+    assert previous.cleared is True
+    retries = old_conn.captured_retries
+    assert retries is not None
+    for method in ('GET', 'DELETE'):
+        with pytest.raises(ReadTimeoutError):
+            retries.increment(method=method, error=ReadTimeoutError(None, 'http://127.0.0.1/', 'timeout'))
+
+
+def test_chrome_session_ensure_window_ignores_disappearing_extra_tab(tmp_path):
+    from selenium.common.exceptions import NoSuchWindowException
+
+    class FlakyTabsDriver(FakeDriver):
+        def __init__(self):
+            super().__init__()
+            self._window_handles = ['main', 'gone']
+            self.closed = []
+
+        def close(self):
+            self.closed.append(self.switch_to.selected)
+            raise NoSuchWindowException('already closed')
+
+    session = ChromeSession(tmp_path)
+    driver = FlakyTabsDriver()
+    session.driver = driver
+    assert session.ensure_window() is driver
+    assert driver.closed == ['gone']
+    assert driver.switch_to.selected == 'main'
