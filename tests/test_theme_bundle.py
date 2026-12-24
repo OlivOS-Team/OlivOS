@@ -26,6 +26,8 @@ EXPECTED_IDS = [
     'tactical-terminal',
     'prts',
     'metro',
+    'golden-strawberry',
+    'delicious-fruit',
 ]
 
 
@@ -176,11 +178,13 @@ def test_theme_market_adaptation_contract_across_all_themes():
         assert any('market-card-title-btn' in selector
                    and declarations.get('font-family') == 'var(--font-display)'
                    for selectors, declarations in rules for selector in selectors), theme_id
-        if theme_id in ('classic', 'fluent', 'dashboard', 'metro'):
+        if theme_id in ('classic', 'fluent', 'dashboard', 'metro', 'golden-strawberry', 'delicious-fruit'):
             assert '.opk-file-card.is-selected' in text, theme_id
-        if theme_id in ('fluent', 'dashboard', 'olivos-tech', 'olivos-neo-brutalism', 'console', 'metro'):
+        if theme_id in ('fluent', 'dashboard', 'olivos-tech', 'olivos-neo-brutalism', 'console', 'metro',
+                        'golden-strawberry', 'delicious-fruit'):
             assert '.metric-card' in text, theme_id
-        if theme_id in ('fluent', 'olivos-tech', 'olivos-neo-brutalism', 'dashboard', 'console', 'olivos-avant-garde'):
+        if theme_id in ('fluent', 'olivos-tech', 'olivos-neo-brutalism', 'dashboard', 'console', 'olivos-avant-garde',
+                        'golden-strawberry', 'delicious-fruit'):
             assert 'dialog' in text, theme_id
     metro_tokens = json.loads((THEMES / 'metro' / 'theme.json').read_text(encoding='utf-8'))['tokens']['shared']
     assert metro_tokens['--nav-active-bg'] != 'transparent'
@@ -407,7 +411,7 @@ def test_plugin_accounts_styles_preserve_selected_and_hover_states():
 
 
 def test_theme_css_does_not_override_plugin_accounts_row_states():
-    """12 套主题给 .plugin-accounts-row 设底色时必须让出 :hover 与 .is-disabled 状态。"""
+    """所有内置主题给 .plugin-accounts-row 设底色时必须让出 :hover 与 .is-disabled 状态。"""
     row_ref = re.compile(r'\.plugin-accounts-row(?![\w-])')
     row_guarded = re.compile(
         r'\.plugin-accounts-row(?::not\(:hover\):not\(\.is-disabled\)|:not\(\.is-disabled\):not\(:hover\))'
@@ -426,7 +430,7 @@ def test_theme_css_does_not_override_plugin_accounts_row_states():
 
 
 def test_theme_settings_adaptation_contract_across_all_themes():
-    """12 套主题与 3 套行为脚本均须适配设置中心，且提示框/向导/确认框不使用左侧提示条。"""
+    """所有内置主题与行为脚本均须适配设置中心，且提示框/向导/确认框不使用左侧提示条。"""
     required_selectors = (
         '.settings-mode-switch',
         '.settings-card',
@@ -514,6 +518,78 @@ def test_theme_settings_adaptation_contract_across_all_themes():
     tt_js = (THEMES / 'tactical-terminal' / 'theme.js').read_text(encoding='utf-8')
     assert re.search(r"\bsettings\s*:\s*'SETTINGS / 09'", tt_js), 'tactical-terminal/theme.js missing settings code'
     assert "'settings'" in tt_js, 'tactical-terminal/theme.js missing settings in footerPages'
+
+
+def test_golden_strawberry_and_delicious_fruit_static_contracts():
+    expected = {
+        'golden-strawberry': {
+            'order': 130,
+            'name': {'zh-CN': '金草莓', 'en-US': 'Golden Strawberry'},
+            'description': {'zh-CN': '只需呼吸。', 'en-US': 'Just breathe.'},
+            'preview_light_bg': '#fafafa',
+            'preview_dark_bg': '#0a0a0a',
+            'js_markers': ("'golden-strawberry'", 'crispEdges', 'unmount', 'gs-atmosphere', '"rainbow"'),
+        },
+        'delicious-fruit': {
+            'order': 140,
+            'name': {'zh-CN': '美味水果', 'en-US': 'Delicious Fruit'},
+            'description': {
+                'zh-CN': '哎，我真的是服了，大明星主题啊。',
+                'en-US': 'Oh come on, seriously? A superstar theme?!',
+            },
+            'preview_light_bg': '#f0f0f0',
+            'preview_dark_bg': '#292929',
+            'js_markers': ("'delicious-fruit'", 'crispEdges', 'unmount', 'df-atmosphere', 'df-header-apple'),
+        },
+    }
+    for theme_id, spec in expected.items():
+        manifest = json.loads((THEMES / theme_id / 'theme.json').read_text(encoding='utf-8'))
+        assert manifest['id'] == theme_id
+        assert manifest['order'] == spec['order']
+        assert manifest['apiVersion'] == 1
+        assert manifest['scheme'] == 'both'
+        assert manifest['name'] == spec['name']
+        assert manifest['description'] == spec['description']
+        assert manifest['tokens']['shared'].get('--motion-scale') == '1'
+        assert manifest['tokens']['light'] and manifest['tokens']['dark']
+        assert manifest['preview']['tokens']['--preview-bg'] == spec['preview_light_bg']
+        assert manifest['preview']['dark']['--preview-bg'] == spec['preview_dark_bg']
+        for group in (manifest.get('preview') or {}).values():
+            for name, value in group.items():
+                assert name.startswith('--')
+                assert 'url(' not in value and '@import' not in value and 'expression(' not in value
+        behavior = (THEMES / theme_id / 'theme.js').read_text(encoding='utf-8')
+        behavior_code = re.sub(r'//[^\n]*|/\*.*?\*/', '', behavior, flags=re.S).lower()
+        assert '<style' not in behavior_code and "createelement('style')" not in behavior_code, theme_id
+        assert 'createelement("style")' not in behavior_code, theme_id
+        assert 'mount(' in behavior and 'update(' in behavior and 'unmount' in behavior, theme_id
+        for marker in spec['js_markers']:
+            assert marker in behavior, (theme_id, marker)
+
+    gs_manifest = json.loads((THEMES / 'golden-strawberry' / 'theme.json').read_text(encoding='utf-8'))
+    gs_css = (THEMES / 'golden-strawberry' / 'theme.css').read_text(encoding='utf-8')
+    gs_js = (THEMES / 'golden-strawberry' / 'theme.js').read_text(encoding='utf-8')
+    assert gs_manifest['tokens']['shared']['--nav-indicator-width'] == '0'
+    assert gs_manifest['tokens']['light']['--success'] == '#116932'
+    assert gs_manifest['tokens']['light']['--gs-gm-green'] == '#116932'
+    assert 'pruneDisconnectedBerries' in gs_js
+    assert 'gs-dashboard-hero' not in gs_js and 'gs-dashboard-hero' not in gs_css
+    assert 'gs-motion-toggle' not in gs_js and 'gs-motion-toggle' not in gs_css
+    assert 'madeline_dash' in gs_js and 'badeline_hover' in gs_js
+    assert 'theo_selfie' in gs_js and 'granny_laugh' in gs_js
+    assert re.search(r'\.account-card:where\(\s*:not\(', gs_css)
+
+    df_manifest = json.loads((THEMES / 'delicious-fruit' / 'theme.json').read_text(encoding='utf-8'))
+    df_css = (THEMES / 'delicious-fruit' / 'theme.css').read_text(encoding='utf-8')
+    df_js = (THEMES / 'delicious-fruit' / 'theme.js').read_text(encoding='utf-8')
+    assert df_manifest['tokens']['shared']['--nav-indicator-width'] == '0'
+    assert df_manifest['tokens']['dark']['--log-level-fatal'] == '#ff7a96'
+    assert '#page-scroll' not in df_css
+    assert ':is(#shell, #login, #loading)' in df_css
+    assert 'kid_jump' in df_js and 'cloud_classic' in df_js
+    assert 'tree_apple' in df_js and 'brick_grass' in df_js and 'spike_up' in df_js
+    for removed in ('df-page-footer', 'df-skin-tag', 'df-fx-toggle', 'df-spark-layer', 'df-spark'):
+        assert removed not in df_js and removed not in df_css, removed
 
 
 _CONDITIONAL_AT_RULES = {'media', 'supports', 'container', 'layer', 'scope'}

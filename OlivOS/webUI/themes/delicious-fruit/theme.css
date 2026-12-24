@@ -1,0 +1,1274 @@
+/* theme: delicious-fruit */
+
+/* 美味水果 (Delicious Fruit) — I Wanna 同人社区档案馆双皮肤主题
+   Light: Delicious Fruit Official Default (#f0f0f0 纸页 / #483d8b Georgia 衬线 / 冰蓝光泽 .navbutton2)
+   Dark : Delicious Fruit Official Halloween (#292929 暗炭 / #ec894e 南瓜橙 / #3b245c 万圣紫) */
+
+@keyframes df-apple-tease {
+  0% {
+    transform: translateY(0) rotate(0deg) scale(1);
+  }
+  20% {
+    transform: translateY(-4px) rotate(-8deg) scale(1.06);
+  }
+  42% {
+    transform: translateY(2px) rotate(7deg) scale(0.96, 1.04);
+  }
+  65% {
+    transform: translateY(-2px) rotate(-4deg) scale(1.03);
+  }
+  84% {
+    transform: translateY(1px) rotate(2deg) scale(0.99);
+  }
+  100% {
+    transform: translateY(0) rotate(0deg) scale(1);
+  }
+}
+
+@keyframes df-apple-idle {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2px);
+  }
+}
+
+@keyframes df-card-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes df-drift-float {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 24px, 0) rotate(0deg);
+  }
+  12% {
+    opacity: var(--df-particle-alpha, 0.30);
+  }
+  88% {
+    opacity: var(--df-particle-alpha, 0.30);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--df-drift-x, 14px), -112vh, 0) rotate(var(--df-drift-rot, 8deg));
+  }
+}
+
+@keyframes df-drift-horiz-r {
+  0% {
+    opacity: 0;
+    transform: translate3d(-120px, 0, 0);
+  }
+  8% {
+    opacity: var(--df-particle-alpha, 0.36);
+  }
+  92% {
+    opacity: var(--df-particle-alpha, 0.36);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(calc(100vw + 140px), var(--df-drift-y, -16px), 0);
+  }
+}
+
+@keyframes df-drift-horiz-l {
+  0% {
+    opacity: 0;
+    transform: translate3d(calc(100vw + 140px), 0, 0);
+  }
+  8% {
+    opacity: var(--df-particle-alpha, 0.36);
+  }
+  92% {
+    opacity: var(--df-particle-alpha, 0.36);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-120px, var(--df-drift-y, 14px), 0);
+  }
+}
+
+/* ===== 底层画布与低多边形三角马赛克底纹 ===== */
+:root[data-theme-id='delicious-fruit'] body {
+  isolation: isolate;
+  background-color: var(--bg);
+  background-image: var(--bg-image);
+  background-position: 28px 0, 28px 0, 0 0, 0 0;
+  background-size: var(--bg-size);
+  background-attachment: fixed;
+}
+
+:root[data-theme-id='delicious-fruit'] :is(#shell, #login, #loading) {
+  position: relative;
+  z-index: 1;
+}
+
+/* ===== 低透明度背景氛围层（飘动像素水果 / 万圣火星） ===== */
+:root[data-theme-id='delicious-fruit'] .df-atmosphere {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+
+:root[data-theme-id='delicious-fruit'] .df-atmo-mote {
+  position: absolute;
+  bottom: -96px;
+  left: var(--df-left, 50%);
+  width: var(--df-w, var(--df-size, 24px));
+  height: var(--df-h, var(--df-size, 24px));
+  opacity: 0;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+:root[data-theme-id='delicious-fruit'] .df-atmo-mote.is-horiz-r,
+:root[data-theme-id='delicious-fruit'] .df-atmo-mote.is-horiz-l {
+  bottom: auto;
+  top: var(--df-top, 20%);
+  left: 0;
+}
+
+:root[data-theme-id='delicious-fruit'] .df-atmo-mote svg,
+:root[data-theme-id='delicious-fruit'] .df-atmo-mote img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  shape-rendering: crispEdges;
+  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.28));
+}
+
+:root[data-theme-id='delicious-fruit'][data-theme='light'] .df-atmo-mote svg,
+:root[data-theme-id='delicious-fruit'][data-theme='light'] .df-atmo-mote img {
+  filter: drop-shadow(0 2px 4px rgba(15, 23, 42, 0.14));
+}
+
+:root[data-theme-id='delicious-fruit'] .df-atmo-mote.is-flipped img {
+  transform: scaleX(-1);
+}
+
+:root[data-theme-id='delicious-fruit'][data-theme='dark'] .df-atmo-ember {
+  position: absolute;
+  bottom: -16px;
+  left: var(--df-left, 50%);
+  width: var(--df-size, 5px);
+  height: var(--df-size, 5px);
+  background: var(--df-ember-color, #ec894e);
+  box-shadow: 0 0 6px var(--df-ember-color, #ec894e);
+  opacity: 0;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+:root[data-theme-id='delicious-fruit'][data-theme='light'] .df-atmo-ember {
+  display: none;
+}
+
+/* ===== 点击 50 FPS Kid 像素血喷溅画布 ===== */
+:root[data-theme-id='delicious-fruit'] .df-blood-canvas {
+  position: fixed;
+  inset: 0;
+  z-index: 2501;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+/* ===== 顶栏与侧栏：6px double 经典双实线与纸页层级 ===== */
+:root[data-theme-id='delicious-fruit'] #shell > main > header {
+  background-color: var(--sidebar-bg);
+  background-image: none;
+  border-bottom: 6px double var(--df-double-rule);
+}
+
+:root[data-theme-id='delicious-fruit'] aside {
+  background-color: var(--sidebar-bg);
+  background-image: none;
+  border-right: 1px solid var(--df-border-strong);
+}
+
+:root[data-theme-id='delicious-fruit'] .sidebar-head {
+  background-color: var(--sidebar-bg);
+  background-image: none;
+  border-bottom: 6px double var(--df-double-rule);
+}
+
+:root[data-theme-id='delicious-fruit'] .sidebar-footer {
+  background-color: var(--sidebar-bg);
+  background-image: none;
+  border-top: 6px double var(--df-double-rule);
+}
+
+:root[data-theme-id='delicious-fruit'] aside .brand {
+  gap: 6px;
+}
+
+:root[data-theme-id='delicious-fruit'] aside .brand-logo {
+  border: 1px solid var(--df-border-strong);
+  border-radius: var(--radius-panel);
+  background: var(--panel);
+}
+
+:root[data-theme-id='delicious-fruit'] .brand-text strong {
+  color: var(--brand);
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
+:root[data-theme-id='delicious-fruit'] .brand-text span {
+  color: var(--muted);
+}
+
+/* 侧栏品牌与顶栏 1:1 像素苹果装饰 */
+:root[data-theme-id='delicious-fruit'] .df-apple-badge {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 26px;
+  vertical-align: middle;
+  cursor: pointer;
+}
+
+:root[data-theme-id='delicious-fruit'] .df-apple-badge svg,
+:root[data-theme-id='delicious-fruit'] .df-apple-badge img {
+  display: block;
+  width: 21px;
+  height: 24px;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  shape-rendering: crispEdges;
+}
+
+:root[data-theme-id='delicious-fruit'] .df-top-chrome {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  margin-right: 8px;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* ===== 经典 Web 2.0 冰蓝光泽 .navbutton2 导航按钮 + 光泽扫掠 ===== */
+:root[data-theme-id='delicious-fruit'] #navigation button {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--df-nav-border);
+  border-radius: var(--radius-panel);
+  background-color: var(--panel);
+  background-image: var(--df-nav-grad);
+  color: var(--text);
+  font-weight: 700;
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--df-nav-border) 42%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.48);
+  transition:
+    background-color calc(120ms * var(--motion-scale)) ease,
+    border-color calc(120ms * var(--motion-scale)) ease,
+    color calc(120ms * var(--motion-scale)) ease,
+    box-shadow calc(120ms * var(--motion-scale)) ease,
+    transform calc(90ms * var(--motion-scale)) ease;
+}
+
+:root[data-theme-id='delicious-fruit'] #navigation button::after {
+  content: '';
+  position: absolute;
+  inset: -4px -20%;
+  background: linear-gradient(
+    115deg,
+    transparent 28%,
+    var(--df-gloss) 50%,
+    transparent 72%
+  );
+  opacity: 0;
+  transform: translateX(-115%);
+  pointer-events: none;
+  transition:
+    transform calc(380ms * var(--motion-scale)) cubic-bezier(0.22, 1, 0.36, 1),
+    opacity calc(180ms * var(--motion-scale)) ease;
+}
+
+:root[data-theme-id='delicious-fruit'] #navigation button:hover:not(:disabled, .active) {
+  background-color: var(--nav-hover-bg);
+  background-image: var(--df-nav-grad-hover);
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+:root[data-theme-id='delicious-fruit'] #navigation button:hover:not(:disabled)::after {
+  opacity: 1;
+  transform: translateX(115%);
+}
+
+:root[data-theme-id='delicious-fruit'] #navigation button.active {
+  background-color: var(--nav-active-bg);
+  background-image: var(--df-nav-grad-active);
+  border-color: var(--nav-active-border);
+  color: var(--nav-active-text);
+  font-weight: 700;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 1px 4px rgba(0, 0, 0, 0.24);
+}
+
+:root[data-theme-id='delicious-fruit'] #navigation button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+:root[data-theme-id='delicious-fruit'] #navigation .nav-badge {
+  border: 1px solid var(--df-border-strong);
+  border-radius: var(--radius-badge);
+  background: #aa0000;
+  color: #ffffff;
+  font-weight: 700;
+}
+
+:root[data-theme-id='delicious-fruit'] .sidebar-footer > .sidebar-action {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--panel);
+  color: var(--text);
+}
+
+:root[data-theme-id='delicious-fruit'] .sidebar-footer > .sidebar-action:hover:not(:disabled) {
+  border-color: var(--df-nav-border);
+  background-image: var(--df-nav-grad-hover);
+}
+
+:root[data-theme-id='delicious-fruit'] .performance-category.active,
+:root[data-theme-id='delicious-fruit'] #plugin-links .plugin-link-entry.active {
+  background-color: var(--nav-active-bg);
+  background-image: var(--df-nav-grad-active);
+  border-color: var(--nav-active-border);
+  color: var(--nav-active-text);
+  font-weight: 700;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 1px 4px rgba(0, 0, 0, 0.24);
+}
+
+:root[data-theme-id='delicious-fruit'] .terminal-drawer-list button[aria-selected='true'] {
+  background-color: var(--selected-bg);
+  color: var(--selected-text);
+  border-color: var(--df-nav-border);
+  font-weight: 700;
+}
+
+/* ===== 衬线标题层级（Georgia） ===== */
+:root[data-theme-id='delicious-fruit'] #page-title {
+  color: var(--brand);
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+:root[data-theme-id='delicious-fruit'] :is(
+  h1,
+  h2,
+  h3,
+  .section-heading h2,
+  .panel-heading h3,
+  .theme-section h2,
+  .theme-card-name
+) {
+  color: var(--brand);
+  font-family: var(--font-display);
+}
+
+:root[data-theme-id='delicious-fruit'] #connection {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--df-border-strong);
+  border-radius: var(--radius-badge);
+  background: var(--df-owner-bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* ===== 招牌：div.rating 动态着色双层评分/难度卡 (#status-cards) ===== */
+:root[data-theme-id='delicious-fruit'] #status-cards .card {
+  --df-rating-bg: var(--df-rating-1);
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--df-border-strong);
+  border-radius: var(--radius-surface);
+  background-color: var(--df-rating-bg);
+  background-image: none;
+  box-shadow: 3px 3px 10px rgba(34, 34, 34, 0.32);
+  color: var(--df-rating-ink);
+  padding: 10px 8px 12px;
+  text-align: center;
+  transition:
+    transform calc(140ms * var(--motion-scale)) var(--motion-ease-out),
+    box-shadow calc(140ms * var(--motion-scale)) var(--motion-ease-out);
+}
+
+:root[data-theme-id='delicious-fruit'] #status-cards .card:nth-child(1) {
+  --df-rating-bg: var(--df-rating-1);
+  --df-stagger: 0;
+}
+
+:root[data-theme-id='delicious-fruit'] #status-cards .card:nth-child(2) {
+  --df-rating-bg: var(--df-rating-2);
+  --df-stagger: 1;
+}
+
+:root[data-theme-id='delicious-fruit'] #status-cards .card:nth-child(3) {
+  --df-rating-bg: var(--df-rating-3);
+  --df-stagger: 2;
+}
+
+:root[data-theme-id='delicious-fruit'] #status-cards .card:nth-child(4) {
+  --df-rating-bg: var(--df-rating-4);
+  --df-stagger: 3;
+}
+
+:root[data-theme-id='delicious-fruit'] #status-cards .card:hover {
+  transform: translateY(-2px);
+  box-shadow: 4px 5px 12px rgba(24, 24, 24, 0.42);
+}
+
+:root[data-theme-id='delicious-fruit'] #status-cards .card > span:first-child {
+  display: block;
+  color: var(--df-rating-ink);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+:root[data-theme-id='delicious-fruit'] #status-cards .card > strong {
+  display: block;
+  margin-top: 8px;
+  padding: 6px 8px;
+  border: 1px solid rgba(0, 0, 0, 0.28);
+  border-radius: 2px;
+  background: var(--df-rating-inner);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-weight: 700;
+  text-align: center;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.12);
+}
+
+:root[data-theme-id='delicious-fruit'] #status-cards .card .version-slogan,
+:root[data-theme-id='delicious-fruit'] #status-cards .card .df-rating-verdict {
+  display: block;
+  margin-top: 5px;
+  color: var(--df-rating-ink);
+  font-size: 12px;
+  font-style: italic;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+/* ===== 面板、表单与 .styled-button-1 操作钮 ===== */
+:root[data-theme-id='delicious-fruit'] .panel {
+  border: 1px solid var(--df-border-strong);
+  border-radius: var(--radius-surface);
+  background-color: var(--panel);
+  background-image: none;
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='delicious-fruit'] .login-card {
+  border: 2px solid var(--df-border-strong);
+  border-radius: var(--radius-surface);
+  background-color: var(--panel);
+  box-shadow: var(--shadow-dialog);
+}
+
+:root[data-theme-id='delicious-fruit'] .login-card .brand {
+  padding-bottom: 12px;
+  border-bottom: 4px double var(--df-double-rule);
+}
+
+:root[data-theme-id='delicious-fruit'] input:not([type='checkbox']):not([type='radio']),
+:root[data-theme-id='delicious-fruit'] select,
+:root[data-theme-id='delicious-fruit'] textarea {
+  border-radius: var(--radius-control);
+  box-shadow: var(--df-input-shadow);
+}
+
+:root[data-theme-id='delicious-fruit'] :is(button.primary, .button-link.primary) {
+  position: relative;
+  overflow: hidden;
+  border-color: var(--primary-border);
+  border-radius: var(--radius-control);
+  background-color: var(--primary-bg);
+  background-image: var(--df-btn-grad);
+  color: var(--primary-text);
+  font-weight: 700;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    0 1px 0 rgba(0, 0, 0, 0.28);
+}
+
+:root[data-theme-id='delicious-fruit'] :is(button.primary, .button-link.primary)::after {
+  content: '';
+  position: absolute;
+  inset: -4px -20%;
+  background: linear-gradient(
+    115deg,
+    transparent 26%,
+    var(--df-gloss) 50%,
+    transparent 74%
+  );
+  opacity: 0;
+  transform: translateX(-115%);
+  pointer-events: none;
+  transition:
+    transform calc(340ms * var(--motion-scale)) cubic-bezier(0.22, 1, 0.36, 1),
+    opacity calc(160ms * var(--motion-scale)) ease;
+}
+
+:root[data-theme-id='delicious-fruit'] :is(button.primary:hover:not(:disabled), .button-link.primary:hover) {
+  background-color: var(--primary-hover);
+  background-image: var(--df-btn-grad-hover);
+  border-color: var(--primary-border);
+  color: var(--primary-text);
+}
+
+:root[data-theme-id='delicious-fruit'] :is(button.primary:hover:not(:disabled), .button-link.primary:hover)::after {
+  opacity: 1;
+  transform: translateX(115%);
+}
+
+:root[data-theme-id='delicious-fruit'] button.danger {
+  border-color: var(--danger-border);
+  border-radius: var(--radius-control);
+  font-weight: 700;
+}
+
+/* ===== 表格与图表面板（经典 DF table.gamelist 黑框斑马纹） ===== */
+:root[data-theme-id='delicious-fruit'] th {
+  background: var(--df-table-head);
+  color: var(--text);
+  border-color: var(--df-border-strong);
+  font-weight: 700;
+}
+
+:root[data-theme-id='delicious-fruit'] td {
+  border-color: var(--line);
+}
+
+:root[data-theme-id='delicious-fruit'] tbody tr:nth-child(even) {
+  background: var(--df-table-stripe);
+}
+
+:root[data-theme-id='delicious-fruit'] tbody tr:hover {
+  background: var(--hover);
+}
+
+:root[data-theme-id='delicious-fruit'] .statistics-chart {
+  border: 1px solid var(--df-border-strong);
+  border-radius: var(--radius-sm);
+  background-color: var(--df-chart-bg);
+}
+
+:root[data-theme-id='delicious-fruit'] .metric-card {
+  border: 1px solid var(--df-border-strong);
+  border-radius: var(--radius-surface);
+  background-color: var(--panel);
+  background-image: none;
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='delicious-fruit'] .metric-card .metric-value {
+  color: var(--brand);
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
+/* ===== 分段控件与标签页（保留 .has-seg-indicator 滑动指示器契约） ===== */
+:root[data-theme-id='delicious-fruit'] :is(
+  .segmented-switch,
+  .performance-window-switch,
+  .plugin-tabs
+) {
+  border: 1px solid var(--df-border-strong);
+  border-radius: var(--radius-segmented);
+  background: var(--segmented-bg);
+}
+
+:root[data-theme-id='delicious-fruit'] :is(
+  .segmented-switch.has-seg-indicator,
+  .performance-window-switch.has-seg-indicator,
+  .plugin-tabs.has-seg-indicator
+)::before {
+  background: var(--selected-bg);
+  border-radius: var(--radius-sm);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+:root[data-theme-id='delicious-fruit'] :is(
+  .segmented-switch:not(.has-seg-indicator) button:is(.active, [aria-pressed='true'], [aria-selected='true']),
+  .performance-window-switch:not(.has-seg-indicator) button.active,
+  .plugin-tabs:not(.has-seg-indicator) .plugin-tab:is(.active, [aria-selected='true'])
+) {
+  background: var(--selected-bg);
+  color: var(--selected-text);
+  font-weight: 700;
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+:root[data-theme-id='delicious-fruit'] :is(
+  .segmented-switch.has-seg-indicator button:is(.active, [aria-pressed='true'], [aria-selected='true']),
+  .performance-window-switch.has-seg-indicator button.active,
+  .plugin-tabs.has-seg-indicator .plugin-tab:is(.active, [aria-selected='true'])
+) {
+  color: var(--selected-text);
+  font-weight: 700;
+}
+
+/* ===== 主题卡、账号卡、插件卡与日志（DF Review / Owner 风格） ===== */
+:root[data-theme-id='delicious-fruit'] .theme-card {
+  border: 1px solid var(--df-border-strong);
+  border-radius: var(--radius-surface);
+  background-color: var(--panel);
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='delicious-fruit'] .theme-card:hover:not(:disabled),
+:root[data-theme-id='delicious-fruit'] .theme-card:focus-visible {
+  border-color: var(--accent);
+}
+
+:root[data-theme-id='delicious-fruit'] .theme-card[aria-checked='true'] {
+  border-color: var(--df-owner-border);
+  background-color: var(--df-owner-bg);
+  box-shadow: inset 0 0 0 1px var(--df-owner-border), var(--shadow-small);
+}
+
+:root[data-theme-id='delicious-fruit'] .theme-card-badge {
+  border: 1px solid var(--df-border-strong);
+  border-radius: var(--radius-badge);
+  background: var(--df-tag-bg);
+  color: var(--df-tag-text);
+  font-weight: 700;
+}
+
+:root[data-theme-id='delicious-fruit'] :is(
+  .account-card,
+  .plugin-card,
+  .opk-file-card,
+  .account-empty,
+  .plugin-empty
+) {
+  border-color: var(--df-border-strong);
+  border-radius: var(--radius-surface);
+  background-color: var(--panel);
+  background-image: none;
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='delicious-fruit'] .account-card.is-selected,
+:root[data-theme-id='delicious-fruit'] .opk-file-card.is-selected {
+  border-color: var(--df-owner-border);
+  background-color: var(--df-owner-bg);
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='delicious-fruit'] .opk-file-card[data-queued='true'] {
+  border-style: dashed;
+}
+
+:root[data-theme-id='delicious-fruit'] :is(
+  .account-card-name,
+  .account-nickname,
+  .plugin-card-name,
+  .opk-file-card-name
+) {
+  color: var(--brand);
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
+:root[data-theme-id='delicious-fruit'] :is(
+  .account-card-id,
+  .region-value.mono,
+  .region-sub.mono,
+  .plugin-version,
+  .plugin-card-namespace,
+  .plugin-prio-num,
+  .plugin-prio-default,
+  .plugin-path-line,
+  .plugin-tab-badge,
+  .plugin-accounts-badge,
+  .plugin-accounts-namespace,
+  .plugin-accounts-row-meta,
+  .plugin-accounts-count,
+  .opk-file-path,
+  .opk-source code,
+  #menu-namespace,
+  #menu-priority,
+  .account-details code
+) {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-theme-id='delicious-fruit'] .plugin-accounts-row:not(:hover):not(.is-disabled) {
+  background-color: var(--panel);
+}
+
+:root[data-theme-id='delicious-fruit'] .plugin-accounts-badge,
+:root[data-theme-id='delicious-fruit'] .plugin-tab-badge {
+  border: 1px solid var(--df-border-strong);
+  border-radius: var(--radius-badge);
+  background-color: var(--df-tag-bg);
+  color: var(--df-tag-text);
+}
+
+:root[data-theme-id='delicious-fruit'] .account-plugins-account-item[aria-selected='true'] {
+  background-color: var(--selected-bg);
+  color: var(--selected-text);
+  border-color: var(--df-nav-border);
+}
+
+:root[data-theme-id='delicious-fruit'] .log-card {
+  border-color: var(--df-border-strong);
+  border-radius: 0;
+  background-color: var(--panel);
+}
+
+:root[data-theme-id='delicious-fruit'] .log-card[data-level='2'] {
+  --log-level-color: var(--df-info);
+}
+
+:root[data-theme-id='delicious-fruit'] .log-card[data-level='3'] {
+  border-color: color-mix(in srgb, var(--log-level-warn) 56%, var(--df-border-strong));
+  background-color: color-mix(in srgb, var(--log-level-warn) 10%, var(--panel));
+}
+
+:root[data-theme-id='delicious-fruit'] .log-card-level {
+  border: 1px solid var(--df-border-strong);
+  border-radius: var(--radius-badge);
+  font-family: var(--font-mono-ui);
+  font-weight: 700;
+}
+
+:root[data-theme-id='delicious-fruit'] :is(.notification-item, .toast) {
+  border-color: var(--df-border-strong);
+  border-radius: var(--radius-surface);
+  background-color: var(--popover);
+  box-shadow: var(--menu-shadow);
+}
+
+:root[data-theme-id='delicious-fruit'] :is(.notification-item, .toast)[data-kind='info'] {
+  --toast-color: var(--df-info);
+}
+
+:root[data-theme-id='delicious-fruit'] :is(.notification-item, .toast)[data-kind='warning'] {
+  border-color: color-mix(in srgb, var(--toast-warning) 58%, var(--df-border-strong));
+  background-color: color-mix(in srgb, var(--toast-warning) 10%, var(--popover));
+}
+
+/* ===== 弹窗、菜单与浮层（统一 dialog 样式） ===== */
+:root[data-theme-id='delicious-fruit'] dialog {
+  border: 2px solid var(--df-border-strong);
+  border-radius: var(--radius-surface);
+  background-color: var(--popover);
+  color: var(--text);
+  box-shadow: var(--shadow-dialog);
+}
+
+:root[data-theme-id='delicious-fruit'] dialog .dialog-title {
+  padding-bottom: 10px;
+  border-bottom: 4px double var(--df-double-rule);
+}
+
+:root[data-theme-id='delicious-fruit'] dialog::backdrop {
+  background: var(--overlay);
+}
+
+:root[data-theme-id='delicious-fruit'] :is(
+  .select-menu,
+  .account-split-menu,
+  .terminal-options-panel,
+  .plugin-options-popover,
+  .floating-top-btn,
+  .chart-tooltip,
+  .market-more-actions-menu
+) {
+  border: 1px solid var(--df-border-strong);
+  border-radius: var(--radius-surface);
+  background-color: var(--popover);
+  color: var(--text);
+  box-shadow: var(--menu-shadow);
+}
+
+:root[data-theme-id='delicious-fruit'] .floating-dirty-bar {
+  border: 1px solid var(--df-border-strong);
+  border-radius: var(--radius-surface);
+  background-color: var(--df-owner-bg);
+  color: var(--text);
+  box-shadow: var(--menu-shadow);
+}
+
+/* ===== 插件市场全量适配 ===== */
+:root[data-theme-id='delicious-fruit'] :is(
+  .market-stat-card,
+  .market-task-card,
+  .market-version-item,
+  .market-filter-group,
+  .market-detail-header-card,
+  .market-bundle-preview,
+  .market-about-hero,
+  .opk-batch-summary,
+  .opk-plan-group,
+  .opk-batch-empty,
+  .market-source-edit-card
+) {
+  border-color: var(--df-border-strong);
+  border-radius: var(--radius-surface);
+  background-color: var(--panel);
+  background-image: none;
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='delicious-fruit'] .market-bundle-member-row {
+  border-color: var(--df-border-strong);
+  border-radius: var(--radius-panel);
+  background-color: var(--panel);
+  background-image: none;
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='delicious-fruit'] .market-quote {
+  border-color: var(--df-border-strong);
+  border-radius: var(--radius-surface);
+  background-color: var(--df-owner-bg);
+  background-image: none;
+  box-shadow: none;
+}
+
+:root[data-theme-id='delicious-fruit'] .opk-group-head {
+  border-color: var(--line);
+}
+
+:root[data-theme-id='delicious-fruit'] .opk-batch-note:not(.is-accent):not(.opk-errors) {
+  border-color: var(--line);
+  border-radius: var(--radius-sm);
+  background-color: var(--panel);
+}
+
+:root[data-theme-id='delicious-fruit'] :is(
+  .market-card-title-btn,
+  .market-detail-title-wrap h2,
+  .market-hero-head h2,
+  .market-section-head h3,
+  .market-about-title h2
+) {
+  color: var(--brand);
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
+:root[data-theme-id='delicious-fruit'] :is(
+  .market-meta-item.mono,
+  .market-stat-value,
+  .market-chip-count,
+  .market-version-head .mono
+) {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-theme-id='delicious-fruit'] :is(
+  .opk-badge,
+  .market-flag,
+  .market-badge
+) {
+  border-radius: var(--radius-badge);
+  box-shadow: none;
+}
+
+:root[data-theme-id='delicious-fruit'] :is(
+  .market-tag,
+  .market-bundle-preview-chip,
+  .market-bundle-preview-more,
+  .opk-batch-meta-chip
+) {
+  border: 1px solid var(--df-border-strong);
+  border-radius: var(--radius-badge);
+  background-color: var(--df-tag-bg);
+  color: var(--df-tag-text);
+  box-shadow: none;
+}
+
+:root[data-theme-id='delicious-fruit'] .market-pagination :is(.market-page-input, button, .button-link) {
+  border-radius: var(--radius-control);
+}
+
+:root[data-theme-id='delicious-fruit'] :is(
+  .market-settings-dialog,
+  .market-settings-section,
+  .market-probe-list
+) {
+  color: var(--text);
+}
+
+/* ===== 设置中心全量适配（全部提示框严格四边一致，无左侧提示条） ===== */
+:root[data-theme-id='delicious-fruit'] .settings-mode-switch {
+  border: 1px solid var(--df-border-strong);
+  border-radius: var(--radius-segmented);
+  background: var(--segmented-bg);
+}
+
+:root[data-theme-id='delicious-fruit'] .settings-mode-switch.has-seg-indicator::before {
+  background: var(--selected-bg);
+  border-radius: var(--radius-sm);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+:root[data-theme-id='delicious-fruit'] .settings-mode-switch:not(.has-seg-indicator) button:is(.active, [aria-selected='true']) {
+  background: var(--selected-bg);
+  color: var(--selected-text);
+  font-weight: 700;
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+:root[data-theme-id='delicious-fruit'] .settings-mode-switch.has-seg-indicator button:is(.active, [aria-selected='true']) {
+  color: var(--selected-text);
+  font-weight: 700;
+}
+
+:root[data-theme-id='delicious-fruit'] :is(
+  .settings-card,
+  .settings-island-card,
+  .settings-raw-panel,
+  .settings-advanced
+) {
+  border-color: var(--df-border-strong);
+  border-radius: var(--radius-surface);
+  background-color: var(--panel);
+  background-image: none;
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='delicious-fruit'] :is(
+  .settings-card-title,
+  .settings-islands-section > h2
+) {
+  color: var(--brand);
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
+:root[data-theme-id='delicious-fruit'] :is(
+  .settings-subcard,
+  .settings-cert-details,
+  .settings-diff-panel,
+  .settings-url-row,
+  .settings-restart-cmd
+) {
+  border-color: var(--line);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg);
+}
+
+:root[data-theme-id='delicious-fruit'] .settings-radio-card {
+  border-color: var(--line);
+  border-radius: var(--radius-control);
+  background-color: var(--control-bg);
+  color: var(--text);
+}
+
+:root[data-theme-id='delicious-fruit'] .settings-radio-card:hover:not(:has(input:disabled)):not(:has(input:checked)) {
+  border-color: var(--accent);
+  background-color: var(--hover);
+}
+
+:root[data-theme-id='delicious-fruit'] .settings-radio-card:has(input:checked),
+:root[data-theme-id='delicious-fruit'] .settings-radio-card:has(input:checked):hover:not(:has(input:disabled)) {
+  border-color: var(--df-owner-border);
+  background-color: var(--df-owner-bg);
+  color: var(--text);
+}
+
+:root[data-theme-id='delicious-fruit'] .settings-radio-card:has(input:checked) .hint {
+  color: var(--muted);
+}
+
+:root[data-theme-id='delicious-fruit'] .settings-check-item {
+  border-color: var(--line);
+  border-radius: var(--radius-control);
+  background-color: var(--control-bg);
+}
+
+:root[data-theme-id='delicious-fruit'] .settings-check-item:has(input:checked),
+:root[data-theme-id='delicious-fruit'] .settings-check-item:has(input:checked):hover:not(:has(input:disabled)) {
+  border-color: var(--df-owner-border);
+  background-color: var(--df-owner-bg);
+  color: var(--text);
+}
+
+:root[data-theme-id='delicious-fruit'] :is(.settings-banner, .settings-proxy-notice, .settings-wizard, .settings-confirm-box) {
+  border: 1px solid var(--df-border-strong);
+  border-radius: var(--radius-surface);
+  background-color: var(--panel);
+  color: var(--text);
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='delicious-fruit'] .settings-proxy-notice {
+  border: 1px solid var(--df-owner-border);
+  background-color: var(--df-owner-bg);
+  color: var(--text);
+}
+
+:root[data-theme-id='delicious-fruit'] :is(.settings-banner-warning, .settings-wizard, .settings-confirm-box-warning, .settings-diag-warning) {
+  border: 1px solid color-mix(in srgb, var(--toast-warning) 62%, var(--line));
+  background-color: color-mix(in srgb, var(--toast-warning) 12%, var(--panel));
+  color: var(--text);
+}
+
+:root[data-theme-id='delicious-fruit'] :is(.settings-banner-danger, .settings-confirm-box-danger, .settings-diag-error) {
+  border: 1px solid var(--danger-border);
+  background-color: var(--danger-bg);
+  color: var(--danger);
+}
+
+:root[data-theme-id='delicious-fruit'] .settings-status-badge {
+  border: 1px solid var(--df-border-strong);
+  border-radius: var(--radius-badge);
+  font-family: var(--font-mono-ui);
+}
+
+:root[data-theme-id='delicious-fruit'] .settings-status-pending {
+  border-color: color-mix(in srgb, var(--toast-warning) 60%, var(--line));
+  background-color: color-mix(in srgb, var(--toast-warning) 14%, var(--panel));
+  color: color-mix(in srgb, var(--toast-warning) 90%, var(--text));
+}
+
+:root[data-theme-id='delicious-fruit'] :is(.settings-status-env, .settings-status-proxy) {
+  border-color: var(--df-border-strong);
+  background-color: var(--df-tag-bg);
+  color: var(--df-tag-text);
+}
+
+:root[data-theme-id='delicious-fruit'] .settings-status-saved {
+  border-color: var(--df-owner-border);
+  background-color: var(--df-owner-bg);
+  color: var(--text);
+}
+
+:root[data-theme-id='delicious-fruit'] .settings-chip {
+  border: 1px solid var(--df-border-strong);
+  border-radius: var(--radius-badge);
+  background-color: var(--df-tag-bg);
+  color: var(--df-tag-text);
+}
+
+:root[data-theme-id='delicious-fruit'] .settings-island-card:hover {
+  border-color: var(--accent);
+}
+
+:root[data-theme-id='delicious-fruit'] .settings-raw-editor {
+  border-color: var(--df-border-strong);
+  border-radius: var(--radius-control);
+  background-color: var(--control-bg);
+  color: var(--text);
+  font-family: var(--font-mono-cn);
+}
+
+:root[data-theme-id='delicious-fruit'] :is(.settings-diff-item, .settings-diag-item) {
+  border-radius: var(--radius-sm);
+}
+
+:root[data-theme-id='delicious-fruit'] .settings-diag-dangerous {
+  border: 1px solid var(--danger-border);
+  background-color: color-mix(in srgb, var(--danger-bg) 75%, var(--panel));
+  color: var(--text);
+}
+
+:root[data-theme-id='delicious-fruit'] button.settings-diag-error:hover:not(:disabled) {
+  border-color: var(--danger);
+}
+
+:root[data-theme-id='delicious-fruit'] .settings-dirty-bar {
+  border: 1px solid var(--df-border-strong);
+  border-radius: var(--radius-surface);
+  background-color: var(--df-owner-bg);
+  color: var(--text);
+  box-shadow: var(--menu-shadow);
+}
+
+:root[data-theme-id='delicious-fruit'] :is(#settings-confirm-dialog, #settings-restart-dialog) {
+  border: 2px solid var(--df-border-strong);
+  border-radius: var(--radius-surface);
+  background-color: var(--popover);
+  color: var(--text);
+  box-shadow: var(--shadow-dialog);
+}
+
+:root[data-theme-id='delicious-fruit'] .settings-confirm-check {
+  border-color: var(--line);
+  border-radius: var(--radius-control);
+  background-color: var(--control-bg);
+}
+
+:root[data-theme-id='delicious-fruit'] .settings-restart-card {
+  color: var(--text);
+}
+
+:root[data-theme-id='delicious-fruit'] .settings-restart-countdown {
+  border: 1px solid var(--df-border-strong);
+  border-radius: var(--radius-badge);
+  background-color: var(--df-tag-bg);
+  color: var(--df-tag-text);
+}
+
+/* ===== 动效：严格遵循 prefers-reduced-motion ===== */
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-theme-id='delicious-fruit'] .df-apple-badge {
+    animation: df-apple-idle calc(2400ms * var(--motion-scale)) ease-in-out infinite;
+  }
+
+  :root[data-theme-id='delicious-fruit'] .df-apple-badge:hover,
+  :root[data-theme-id='delicious-fruit'] .df-apple-badge.is-teasing {
+    animation: df-apple-tease calc(480ms * var(--motion-scale)) cubic-bezier(0.22, 1, 0.36, 1) 1;
+  }
+
+  :root[data-theme-id='delicious-fruit'] .df-atmo-mote:not(.is-horiz-r):not(.is-horiz-l),
+  :root[data-theme-id='delicious-fruit'][data-theme='dark'] .df-atmo-ember {
+    animation: df-drift-float calc(var(--df-dur, 18s) * var(--motion-scale)) linear var(--df-delay, 0s) infinite;
+  }
+
+  :root[data-theme-id='delicious-fruit'] .df-atmo-mote.is-horiz-r {
+    animation: df-drift-horiz-r calc(var(--df-dur, 28s) * var(--motion-scale)) linear var(--df-delay, 0s) infinite;
+  }
+
+  :root[data-theme-id='delicious-fruit'] .df-atmo-mote.is-horiz-l {
+    animation: df-drift-horiz-l calc(var(--df-dur, 30s) * var(--motion-scale)) linear var(--df-delay, 0s) infinite;
+  }
+
+  :root[data-theme-id='delicious-fruit'] #status-cards.is-entering .card {
+    animation: df-card-pop calc(240ms * var(--motion-scale)) var(--motion-ease-out) backwards;
+    animation-delay: calc(var(--df-stagger, 0) * 55ms * var(--motion-scale));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme-id='delicious-fruit'] .df-apple-badge,
+  :root[data-theme-id='delicious-fruit'] .df-atmo-mote,
+  :root[data-theme-id='delicious-fruit'] .df-atmo-ember,
+  :root[data-theme-id='delicious-fruit'] #status-cards .card,
+  :root[data-theme-id='delicious-fruit'] #navigation button,
+  :root[data-theme-id='delicious-fruit'] #navigation button::after,
+  :root[data-theme-id='delicious-fruit'] button.primary::after,
+  :root[data-theme-id='delicious-fruit'] .button-link.primary::after,
+  :root[data-theme-id='delicious-fruit'] .theme-card {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* ===== 窄屏与折叠侧栏响应式护栏（确保 390px / 320px 零横向溢出） ===== */
+:root[data-theme-id='delicious-fruit'] #shell[data-sidebar-collapsed='true'] .df-brand-apple {
+  display: none;
+}
+
+@media (max-width: 420px) {
+  :root[data-theme-id='delicious-fruit'] .df-top-chrome {
+    display: none;
+  }
+}
+
+@media (forced-colors: active) {
+  :root[data-theme-id='delicious-fruit'] .df-atmosphere,
+  :root[data-theme-id='delicious-fruit'] .df-blood-canvas {
+    display: none;
+  }
+}
+
+/* ===== 主题卡片缩略图预览（严禁出现 data-theme-id=） ===== */
+[data-theme-preview='delicious-fruit'] {
+  background-color: #f0f0f0;
+  background-image:
+    linear-gradient(135deg, rgba(72, 61, 139, 0.08) 25%, transparent 25%),
+    linear-gradient(225deg, rgba(0, 0, 0, 0.06) 25%, transparent 25%),
+    linear-gradient(45deg, rgba(72, 61, 139, 0.08) 25%, transparent 25%),
+    linear-gradient(315deg, rgba(0, 0, 0, 0.05) 25%, transparent 25%);
+  background-position: 8px 0, 8px 0, 0 0, 0 0;
+  background-size: 16px 16px;
+  border-color: #1c1c1c;
+}
+
+[data-theme-preview='delicious-fruit'][data-preview-scheme='dark'] {
+  background-color: #292929;
+  background-image:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.05) 25%, transparent 25%),
+    linear-gradient(225deg, rgba(0, 0, 0, 0.25) 25%, transparent 25%),
+    linear-gradient(45deg, rgba(255, 255, 255, 0.04) 25%, transparent 25%),
+    linear-gradient(315deg, rgba(0, 0, 0, 0.25) 25%, transparent 25%);
+  border-color: #787384;
+}
+
+[data-theme-preview='delicious-fruit'] .theme-preview-head {
+  padding-bottom: 3px;
+  border-bottom: 3px double #808080;
+}
+
+[data-theme-preview='delicious-fruit'] .theme-preview-nav {
+  border: 1px solid #556699;
+  background: linear-gradient(180deg, #c6d7f7, #fdfdfd, #c6d7f7);
+}
+
+[data-theme-preview='delicious-fruit'][data-preview-scheme='dark'] .theme-preview-nav {
+  border-color: #ec894e;
+  background: linear-gradient(180deg, #4a4256, #2f2a38, #4a4256);
+}
+
+[data-theme-preview='delicious-fruit'] .theme-preview-nav.is-active {
+  background: linear-gradient(180deg, #2b6ad9, #1064c4, #194ea8);
+  border-color: #263f78;
+}
+
+[data-theme-preview='delicious-fruit'][data-preview-scheme='dark'] .theme-preview-nav.is-active {
+  background: linear-gradient(180deg, #52337d, #3b245c, #2c1947);
+  border-color: #ec894e;
+}
+
+[data-theme-preview='delicious-fruit'] .theme-preview-card {
+  border-color: #1c1c1c;
+  box-shadow: 2px 2px 0 rgba(34, 34, 34, 0.22);
+}
+
+[data-theme-preview='delicious-fruit'][data-preview-scheme='dark'] .theme-preview-card {
+  border-color: #787384;
+  box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.45);
+}
+
+[data-theme-preview='delicious-fruit'] .theme-preview-button {
+  box-shadow: none;
+}

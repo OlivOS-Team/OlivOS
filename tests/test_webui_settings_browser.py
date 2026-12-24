@@ -1,4 +1,4 @@
-"""真实浏览器验证 WebUI 设置中心、Raw JSON 编辑器、重启恢复与 12 套主题布局。"""
+"""真实浏览器验证 WebUI 设置中心、Raw JSON 编辑器、重启恢复与内置主题布局。"""
 
 import copy
 import json
@@ -25,6 +25,8 @@ EXPECTED_IDS = (
     'tactical-terminal',
     'prts',
     'metro',
+    'golden-strawberry',
+    'delicious-fruit',
 )
 
 
