@@ -366,6 +366,10 @@
   filter: drop-shadow(0 0 5px color-mix(in srgb, var(--gs-silver) 40%, transparent));
 }
 
+:root[data-theme-id='golden-strawberry'] .gs-berry-badge[data-gs-tier='rainbow'] .gs-berry-svg {
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--gs-platinum) 44%, var(--gs-gm-green)));
+}
+
 /* ===== 侧栏与导航 ===== */
 :root[data-theme-id='golden-strawberry'] aside {
   background-color: var(--sidebar-bg);
@@ -419,11 +423,6 @@
   box-shadow: 0 2px 10px color-mix(in srgb, var(--gs-gold) 12%, transparent);
 }
 
-:root[data-theme-id='golden-strawberry'] #navigation button.active::before {
-  background: var(--nav-indicator-bg);
-  box-shadow: var(--nav-indicator-glow);
-}
-
 :root[data-theme-id='golden-strawberry'] #sidebar .sidebar-footer > .sidebar-action {
   border-radius: var(--radius-panel);
 }
@@ -436,116 +435,6 @@
 
 :root[data-theme-id='golden-strawberry'] #shell[data-sidebar-collapsed='true'] .gs-brand-berry {
   display: none;
-}
-
-/* ===== 仪表盘金草莓山巅横幅 ===== */
-:root[data-theme-id='golden-strawberry'] .gs-dashboard-hero {
-  position: relative;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px 18px;
-  margin-bottom: 18px;
-  padding: 14px 18px;
-  overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--gs-gold) 38%, var(--line));
-  border-radius: var(--radius-panel);
-  background:
-    linear-gradient(
-      115deg,
-      color-mix(in srgb, var(--gs-gold) 11%, var(--panel)) 0%,
-      var(--panel) 54%,
-      color-mix(in srgb, var(--gs-platinum) 10%, var(--panel)) 100%
-    );
-  box-shadow: var(--shadow-small);
-}
-
-:root[data-theme-id='golden-strawberry'] .gs-hero-main {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  min-width: 0;
-  flex: 1 1 240px;
-}
-
-:root[data-theme-id='golden-strawberry'] .gs-hero-emblem {
-  display: grid;
-  place-items: center;
-  width: 46px;
-  height: 46px;
-  flex: 0 0 auto;
-  border: 1px solid color-mix(in srgb, var(--gs-gold) 48%, var(--line));
-  border-radius: var(--radius-panel);
-  background: color-mix(in srgb, var(--gs-gold) 14%, var(--bg));
-}
-
-:root[data-theme-id='golden-strawberry'] .gs-hero-copy {
-  display: grid;
-  gap: 3px;
-  min-width: 0;
-}
-
-:root[data-theme-id='golden-strawberry'] .gs-hero-kicker {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--brand);
-  font-family: var(--font-mono-ui);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-:root[data-theme-id='golden-strawberry'] .gs-hero-quote {
-  margin: 0;
-  color: var(--text);
-  font-family: var(--font-display);
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1.4;
-}
-
-:root[data-theme-id='golden-strawberry'] .gs-hero-berries {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  flex: 0 0 auto;
-}
-
-:root[data-theme-id='golden-strawberry'] .gs-tier-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-pill);
-  background: var(--bg);
-  color: var(--text);
-  font-family: var(--font-mono-ui);
-  font-size: 11px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-:root[data-theme-id='golden-strawberry'] .gs-tier-pill[data-gs-tier='platinum'] {
-  border-color: color-mix(in srgb, var(--gs-platinum) 52%, var(--line));
-  background: color-mix(in srgb, var(--gs-platinum) 12%, var(--panel));
-  color: var(--gs-platinum);
-}
-
-:root[data-theme-id='golden-strawberry'] .gs-tier-pill[data-gs-tier='gold'] {
-  border-color: color-mix(in srgb, var(--gs-gold) 52%, var(--line));
-  background: color-mix(in srgb, var(--gs-gold) 12%, var(--panel));
-  color: var(--gs-gold);
-}
-
-:root[data-theme-id='golden-strawberry'] .gs-tier-pill[data-gs-tier='silver'] {
-  border-color: color-mix(in srgb, var(--gs-silver) 52%, var(--line));
-  background: color-mix(in srgb, var(--gs-silver) 12%, var(--panel));
-  color: var(--gs-silver);
 }
 
 /* ===== 仪表盘状态卡：4 阶色彩描边 + 1:1 像素草莓角标 ===== */
@@ -658,7 +547,13 @@
 }
 
 :root[data-theme-id='golden-strawberry'] #status-cards .card:nth-child(4) .gs-card-berry {
-  border-color: color-mix(in srgb, var(--gs-gm-green) 48%, var(--line));
+  border-color: color-mix(in srgb, var(--gs-gm-green) 48%, var(--gs-platinum));
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--gs-platinum) 14%, var(--bg)),
+    color-mix(in srgb, var(--gs-gm-green) 14%, var(--bg)),
+    color-mix(in srgb, var(--gs-mui-blue) 14%, var(--bg))
+  );
 }
 
 /* ===== 面板、分组标题与指标卡 ===== */
@@ -1425,24 +1320,6 @@
   :root[data-theme-id='golden-strawberry'] .gs-header-hud {
     display: none;
   }
-
-  :root[data-theme-id='golden-strawberry'] .gs-dashboard-hero {
-    padding: 12px 14px;
-    gap: 10px;
-  }
-
-  :root[data-theme-id='golden-strawberry'] .gs-hero-emblem {
-    width: 38px;
-    height: 38px;
-  }
-
-  :root[data-theme-id='golden-strawberry'] .gs-hero-quote {
-    font-size: 13.5px;
-  }
-
-  :root[data-theme-id='golden-strawberry'] .gs-hero-berries {
-    gap: 6px;
-  }
 }
 
 @media (max-width: 359px) {
@@ -1477,7 +1354,6 @@
   :root[data-theme-id='golden-strawberry'] :is(
     .panel,
     #status-cards .card,
-    .gs-dashboard-hero,
     .account-card,
     .plugin-card,
     .settings-card,

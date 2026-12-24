@@ -4755,8 +4755,8 @@ def test_theme_navigation_indicator_uses_theme_tokens(browser):
         'dense-ai-plus': ('3px', '999px'),
         'tactical-terminal': ('3px', '0px'),
         'prts': ('2px', '0px'),
-        'golden-strawberry': ('3px', '999px'),
-        'delicious-fruit': ('3px', '2px'),
+        'golden-strawberry': ('0px', '0px'),
+        'delicious-fruit': ('0px', '0px'),
     }
     for theme_id, (width, radius) in expectations.items():
         browser.click(f'#theme-list .theme-card[data-theme-id="{theme_id}"]')
@@ -14394,13 +14394,12 @@ def test_golden_strawberry_theme_light_dark_sprites_animations_and_unmount(brows
             " && document.documentElement.dataset.theme === 'light'"))
         browser.click('[data-page="dashboard"]')
         browser.wait.until(lambda _: driver.execute_script(
-            "return state.page === 'dashboard' && Boolean(document.querySelector('.gs-dashboard-hero'))"
+            "return state.page === 'dashboard'"
             " && document.querySelectorAll('#status-cards .gs-card-berry').length >= 4"))
 
         light = driver.execute_script("""
             const headerAfter = getComputedStyle(document.querySelector('#shell > main > header'), '::after');
             const atmo = document.querySelector('.gs-atmosphere');
-            const hero = document.querySelector('.gs-dashboard-hero');
             const svgs = [...document.querySelectorAll('.gs-berry-svg')];
             const cardBerries = [...document.querySelectorAll('#status-cards .gs-card-berry')];
             return {
@@ -14410,10 +14409,8 @@ def test_golden_strawberry_theme_light_dark_sprites_animations_and_unmount(brows
               prismAnim: headerAfter.animationName,
               atmoPointer: atmo ? getComputedStyle(atmo).pointerEvents : '',
               atmoOverflow: atmo ? getComputedStyle(atmo).overflow : '',
-              heroQuote: hero?.querySelector('.gs-hero-quote')?.textContent || '',
-              heroBerries: [...hero.querySelectorAll('.gs-tier-pill .gs-berry-badge')]
-                .map((node) => node.dataset.gsBerry),
-              cardBerryCount: cardBerries.length,
+              hasHero: Boolean(document.querySelector('.gs-dashboard-hero')),
+              cardBerries: cardBerries.map((node) => node.dataset.gsBerry),
               crispAll: svgs.length >= 6 && svgs.every((svg) => svg.getAttribute('shape-rendering') === 'crispEdges'),
               viewBoxes: [...new Set(svgs.map((svg) => svg.getAttribute('viewBox')))].sort(),
               connectionState: document.getElementById('connection')?.dataset.gsState || '',
@@ -14424,25 +14421,34 @@ def test_golden_strawberry_theme_light_dark_sprites_animations_and_unmount(brows
         assert light['toggleDisabled'] is False, light
         assert light['prismHeight'] == '2px' and light['prismAnim'] == 'gs-prism-flow', light
         assert light['atmoPointer'] == 'none' and light['atmoOverflow'] == 'hidden', light
-        assert light['heroQuote'] == '只需呼吸。', light
-        assert light['heroBerries'] == ['platinum', 'golden', 'silver'], light
-        assert light['cardBerryCount'] >= 3, light
+        assert light['hasHero'] is False, light
+        assert light['cardBerries'] == ['platinum', 'golden', 'silver', 'rainbow'], light
         assert light['crispAll'] is True, light
-        assert light['viewBoxes'] == ['0 0 18 16', '0 0 20 18'], light
+        assert light['viewBoxes'] == ['0 0 18 16', '0 0 18 21', '0 0 20 18'], light
         assert light['connectionState'] in ('connected', 'sync', 'offline'), light
         assert light['overflow'] <= 1, light
 
-        # 切到深色模式并验证动画帧推进、暂停开关、英文文案与点击星尘粒子
+        # 切到深色模式并验证动画帧推进（金草莓 + 在线卡彩虹草莓）、暂停开关与英文文案
         driver.execute_script("OlivOSThemes.setMode('dark');")
         browser.wait.until(lambda _: driver.execute_script(
             "return document.documentElement.dataset.theme === 'dark'"))
         assert driver.execute_script("return getComputedStyle(document.body).backgroundColor") == 'rgb(10, 10, 10)'
 
         initial_d = driver.execute_script(
-            "return document.querySelector('.gs-hero-emblem .gs-berry-svg path')?.getAttribute('d') || ''")
+            "return document.querySelector('.gs-header-berry .gs-berry-svg path')?.getAttribute('d') || ''")
         browser.wait.until(lambda _: driver.execute_script(
-            "return (document.querySelector('.gs-hero-emblem .gs-berry-svg path')?.getAttribute('d') || '')"
+            "return (document.querySelector('.gs-header-berry .gs-berry-svg path')?.getAttribute('d') || '')"
             " !== arguments[0]", initial_d))
+
+        rainbow_initial = driver.execute_script("""
+            const svg = document.querySelector('#status-cards .gs-card-berry[data-gs-berry="rainbow"] .gs-berry-svg');
+            return svg ? [...svg.querySelectorAll('path')].map((p) => p.getAttribute('d') || '').join('|') : '';
+        """)
+        browser.wait.until(lambda _: driver.execute_script("""
+            const svg = document.querySelector('#status-cards .gs-card-berry[data-gs-berry="rainbow"] .gs-berry-svg');
+            const now = svg ? [...svg.querySelectorAll('path')].map((p) => p.getAttribute('d') || '').join('|') : '';
+            return Boolean(now) && now !== arguments[0];
+        """, rainbow_initial))
 
         driver.execute_script("document.querySelector('.gs-motion-toggle').click()")
         assert driver.execute_script("return document.body.dataset.gsMotion") == 'paused'
@@ -14463,7 +14469,7 @@ def test_golden_strawberry_theme_light_dark_sprites_animations_and_unmount(brows
 
         driver.execute_script("OlivOSI18N.setLanguage('en-US')")
         browser.wait.until(lambda _: driver.execute_script(
-            "return document.querySelector('.gs-hero-quote')?.textContent === 'Just breathe.'"))
+            "return document.querySelector('.gs-motion-toggle')?.textContent === 'Pause FX'"))
         driver.execute_script("OlivOSI18N.setLanguage('zh-CN')")
 
         # 插件页 iframe 保持全宽，不混入任何破坏布局的装饰
@@ -14514,7 +14520,7 @@ def test_delicious_fruit_theme_light_dark_sprites_animations_and_unmount(browser
             " && document.documentElement.dataset.theme === 'light'"))
         browser.click('[data-page="dashboard"]')
         browser.wait.until(lambda _: driver.execute_script(
-            "return state.page === 'dashboard' && Boolean(document.querySelector('.df-page-footer'))"
+            "return state.page === 'dashboard'"
             " && document.querySelectorAll('#status-cards .df-rating-verdict').length >= 3"))
 
         light = driver.execute_script("""
@@ -14529,7 +14535,7 @@ def test_delicious_fruit_theme_light_dark_sprites_animations_and_unmount(browser
               toggleDisabled: document.querySelector('#sidebar [data-theme-toggle]').disabled,
               headerBorderStyle: header.borderBottomStyle,
               headerBorderWidth: header.borderBottomWidth,
-              skinTag: document.querySelector('.df-skin-tag')?.textContent || '',
+              removedChromeCount: document.querySelectorAll('.df-skin-tag, .df-fx-toggle, .df-page-footer').length,
               atmoPointer: atmo ? getComputedStyle(atmo).pointerEvents : '',
               atmoOverflow: atmo ? getComputedStyle(atmo).overflow : '',
               moteCount: document.querySelectorAll('.df-atmo-mote').length,
@@ -14538,21 +14544,19 @@ def test_delicious_fruit_theme_light_dark_sprites_animations_and_unmount(browser
               frameRectCounts: groups.map((group) => group.querySelectorAll('rect').length),
               distinctCardColors: new Set(cardBgs).size,
               verdictCount: document.querySelectorAll('#status-cards .df-rating-verdict').length,
-              footerVisible: !document.querySelector('.df-page-footer')?.hidden,
               overflow: document.documentElement.scrollWidth - window.innerWidth,
             };
         """)
         assert light['bg'] == 'rgb(240, 240, 240)', light
         assert light['toggleDisabled'] is False, light
         assert light['headerBorderStyle'] == 'double' and light['headerBorderWidth'] == '6px', light
-        assert light['skinTag'] == 'Default 经典纸页', light
+        assert light['removedChromeCount'] == 0, light
         assert light['atmoPointer'] == 'none' and light['atmoOverflow'] == 'hidden', light
         assert light['moteCount'] >= 5, light
         assert light['appleViewBox'] == '0 0 21 24' and light['appleCrisp'] == 'crispEdges', light
         assert light['frameRectCounts'] == [112, 111], light
         assert light['distinctCardColors'] >= 3, light
         assert light['verdictCount'] >= 2, light
-        assert light['footerVisible'] is True, light
         assert light['overflow'] <= 1, light
 
         # 验证 #page-scroll 未建立层叠上下文陷阱，且 header/login 层级正确
@@ -14578,11 +14582,10 @@ def test_delicious_fruit_theme_light_dark_sprites_animations_and_unmount(browser
             "const groups = [...document.querySelectorAll('.df-header-apple svg g')];"
             "return groups.length === 2 && groups[0].hasAttribute('hidden') && !groups[1].hasAttribute('hidden');"))
 
-        # 切换到 Halloween 深色皮肤 + 点击苹果触发抖动与像素火星 + 暂停开关
+        # 切换到 Halloween 深色皮肤 + 点击苹果触发抖动与像素火星
         driver.execute_script("OlivOSThemes.setMode('dark');")
         browser.wait.until(lambda _: driver.execute_script(
-            "return document.documentElement.dataset.theme === 'dark'"
-            " && document.querySelector('.df-skin-tag')?.textContent === 'Halloween 万圣暗黑'"))
+            "return document.documentElement.dataset.theme === 'dark'"))
         assert driver.execute_script("return getComputedStyle(document.body).backgroundColor") == 'rgb(41, 41, 41)'
         assert driver.execute_script(
             "return getComputedStyle(document.querySelector('.df-atmo-ember')).display") != 'none'
@@ -14591,31 +14594,23 @@ def test_delicious_fruit_theme_light_dark_sprites_animations_and_unmount(browser
         assert driver.execute_script(
             "return document.querySelectorAll('.df-spark-layer .df-spark').length > 0") is True
 
-        driver.execute_script("document.querySelector('.df-fx-toggle').click()")
-        assert driver.execute_script("return document.documentElement.dataset.dfFxPaused") == 'true'
-        driver.execute_script("document.querySelector('.df-fx-toggle').click()")
-        assert driver.execute_script("return document.documentElement.dataset.dfFxPaused || ''") == ''
-
-        # 插件页不显示页脚，iframe 保持全宽
+        # 插件页 iframe 保持全宽，不混入多余装饰
         browser.select()
         driver.switch_to.default_content()
         plugin_check = driver.execute_script("""
-            const page = document.getElementById('plugin-page');
             const frame = document.querySelector('#plugin-frame-container iframe:not([hidden])');
             const scroll = document.getElementById('page-scroll');
             const fr = frame.getBoundingClientRect();
             const sr = scroll.getBoundingClientRect();
             const style = getComputedStyle(scroll);
             return {
-              footerInPluginPage: Boolean(page.querySelector('.df-page-footer')),
-              footerHidden: Boolean(document.querySelector('.df-page-footer')?.hidden),
+              removedChromeCount: document.querySelectorAll('.df-skin-tag, .df-fx-toggle, .df-page-footer').length,
               leftOk: Math.abs((fr.left - sr.left) - parseFloat(style.paddingLeft)) <= 1,
               rightOk: Math.abs((sr.right - fr.right) - parseFloat(style.paddingRight)) <= 1,
             };
         """)
         assert plugin_check == {
-            'footerInPluginPage': False,
-            'footerHidden': True,
+            'removedChromeCount': 0,
             'leftOk': True,
             'rightOk': True,
         }, plugin_check
@@ -14628,12 +14623,11 @@ def test_delicious_fruit_theme_light_dark_sprites_animations_and_unmount(browser
             return {
               nodes: document.querySelectorAll(
                 '.df-atmosphere, .df-spark-layer, .df-top-chrome, .df-apple-badge,'
-                + ' .df-page-footer, .df-rating-verdict'
+                + ' .df-skin-tag, .df-fx-toggle, .df-page-footer, .df-rating-verdict'
               ).length,
-              fxAttr: document.documentElement.dataset.dfFxPaused || '',
             };
         """)
-        assert leftovers == {'nodes': 0, 'fxAttr': ''}, leftovers
+        assert leftovers == {'nodes': 0}, leftovers
     finally:
         driver.switch_to.default_content()
         driver.execute_cdp_cmd('Emulation.setEmulatedMedia', {'features': []})

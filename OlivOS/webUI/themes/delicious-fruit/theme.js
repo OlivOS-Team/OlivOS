@@ -2,11 +2,10 @@
 
 // 美味水果 (Delicious Fruit) 主题行为模块：
 // 嵌入 1:1 像素级原版 IWBTG / Delicious Fruit 红苹果双帧动画 (21x24 @ 300ms)、
-// 飘动水果/万圣火星背景氛围、50 FPS 像素火星点击反馈、动态评分评语与档案馆页脚。
+// 飘动水果/万圣火星背景氛围、50 FPS 像素火星点击反馈与动态评分评语。
 // 严格遵循离线 CSP（不注入 <style>、零外链）与完整 unmount() 清理契约。
 (window.OlivOSThemeBehaviors = window.OlivOSThemeBehaviors || {})['delicious-fruit'] = (() => {
   const SVG_NS = 'http://www.w3.org/2000/svg';
-  const FX_STORAGE_KEY = 'olivos.webui.df.fxPaused';
   const SPRITE_W = 21;
   const SPRITE_H = 24;
   const FRAME_MS = 300;
@@ -53,19 +52,7 @@
     ],
   ];
 
-  // 插件页由 #plugin-page 承载全高 iframe，绝不追加页脚。
-  const footerPages = new Set([
-    'dashboard', 'accounts', 'logs', 'notifications', 'performance',
-    'themes', 'terminals', 'plugins', 'settings',
-  ]);
-
   const copy = {
-    skinDefault: { 'zh-CN': 'Default 经典纸页', 'en-US': 'Default Paper' },
-    skinHalloween: { 'zh-CN': 'Halloween 万圣暗黑', 'en-US': 'Halloween Dark' },
-    fxPause: { 'zh-CN': '暂停动效', 'en-US': 'Pause FX' },
-    fxResume: { 'zh-CN': '恢复动效', 'en-US': 'Resume FX' },
-    footerLead: { 'zh-CN': '美味水果 · I Wanna 档案馆主题', 'en-US': 'Delicious Fruit · I Wanna Archive Theme' },
-    footerNote: { 'zh-CN': '皮肤：', 'en-US': 'Skin: ' },
     verdictAccounts: { 'zh-CN': '已收录节点', 'en-US': 'Cataloged' },
     verdictEnabled: { 'zh-CN': '就绪槽位', 'en-US': 'Active Slots' },
     verdictBrilliant: { 'zh-CN': 'Brilliant · 全线在线', 'en-US': 'Brilliant!' },
@@ -79,21 +66,15 @@
   let atmosphere = null;
   let sparkLayer = null;
   let topChrome = null;
-  let skinTag = null;
-  let fxToggle = null;
   let brandApple = null;
   let loginApple = null;
   let headerApple = null;
-  let pageFooter = null;
-  let footerSkin = null;
-  let footerLead = null;
   let animatedSprites = [];
   let frameIndex = 0;
   let frameTimer = null;
   let cardObserver = null;
   let cardFrame = null;
   let motionMedia = null;
-  let fxPaused = false;
   const sparkTimers = new Set();
 
   function textOf(key) {
@@ -101,37 +82,16 @@
     return currentContext ? currentContext.localize(entry) : entry['zh-CN'];
   }
 
-  function isDarkScheme() {
-    return document.documentElement.dataset.theme === 'dark';
-  }
-
   function prefersReducedMotion() {
     return Boolean(motionMedia?.matches);
   }
 
   function isMotionActive() {
-    if (prefersReducedMotion() || fxPaused) return false;
+    if (prefersReducedMotion()) return false;
     const scale = parseFloat(
       getComputedStyle(document.documentElement).getPropertyValue('--motion-scale'),
     );
     return Number.isNaN(scale) ? true : scale > 0;
-  }
-
-  function loadPausedState() {
-    try {
-      return localStorage.getItem(FX_STORAGE_KEY) === '1';
-    } catch {
-      return false;
-    }
-  }
-
-  function savePausedState(value) {
-    try {
-      if (value) localStorage.setItem(FX_STORAGE_KEY, '1');
-      else localStorage.removeItem(FX_STORAGE_KEY);
-    } catch {
-      // Storage may be unavailable in restricted contexts.
-    }
   }
 
   function buildFrameGroup(runs, hidden) {
@@ -336,21 +296,6 @@
     spawnPixelSparks(x, y);
   }
 
-  function syncFxState() {
-    if (fxPaused) {
-      document.documentElement.dataset.dfFxPaused = 'true';
-    } else {
-      delete document.documentElement.dataset.dfFxPaused;
-    }
-    if (fxToggle) {
-      const label = textOf(fxPaused ? 'fxResume' : 'fxPause');
-      fxToggle.textContent = label;
-      fxToggle.setAttribute('aria-label', label);
-      fxToggle.title = label;
-    }
-    syncSpriteTimer();
-  }
-
   function decorateStatusCards() {
     const cards = [...document.querySelectorAll('#status-cards .card')];
     if (cards.length < 4) return;
@@ -396,31 +341,17 @@
     decorateStatusCards();
   }
 
-  function placeFooter(page) {
-    if (!pageFooter) return;
-    const visible = Boolean(page && footerPages.has(page));
-    pageFooter.hidden = !visible;
-    if (!visible) return;
-    const host = document.getElementById(page);
-    if (host) host.append(pageFooter);
-  }
-
-  function refreshCopyAndScheme(page) {
-    const skinText = textOf(isDarkScheme() ? 'skinHalloween' : 'skinDefault');
-    if (skinTag) skinTag.textContent = skinText;
-    if (footerLead) footerLead.textContent = textOf('footerLead');
-    if (footerSkin) footerSkin.textContent = `${textOf('footerNote')}${skinText}`;
+  function refreshCopyAndMotion() {
     if (brandApple) brandApple.title = textOf('appleTitle');
     if (loginApple) loginApple.title = textOf('appleTitle');
     if (headerApple) headerApple.title = textOf('appleTitle');
-    syncFxState();
+    syncSpriteTimer();
     decorateStatusCards();
-    placeFooter(page);
   }
 
   function onThemeApplied() {
     if (!mounted) return;
-    refreshCopyAndScheme(currentContext?.page || null);
+    refreshCopyAndMotion();
   }
 
   function onMotionChange() {
@@ -446,25 +377,18 @@
     motionMedia = null;
     document.removeEventListener('click', onDocumentClick);
     window.removeEventListener('olivos:theme-applied', onThemeApplied);
-    delete document.documentElement.dataset.dfFxPaused;
     atmosphere?.remove();
     sparkLayer?.remove();
     topChrome?.remove();
     brandApple?.remove();
     loginApple?.remove();
-    pageFooter?.remove();
     document.querySelectorAll('.df-rating-verdict').forEach((node) => node.remove());
     atmosphere = null;
     sparkLayer = null;
     topChrome = null;
-    skinTag = null;
-    fxToggle = null;
     brandApple = null;
     loginApple = null;
     headerApple = null;
-    pageFooter = null;
-    footerSkin = null;
-    footerLead = null;
     animatedSprites = [];
     currentContext = null;
     frameIndex = 0;
@@ -475,7 +399,6 @@
       if (mounted) cleanup();
       mounted = true;
       currentContext = context;
-      fxPaused = loadPausedState();
       motionMedia = window.matchMedia('(prefers-reduced-motion: reduce)');
       motionMedia.addEventListener?.('change', onMotionChange);
 
@@ -505,36 +428,20 @@
         topChrome = document.createElement('div');
         topChrome.className = 'df-top-chrome';
         headerApple = createAppleBadge('df-header-apple');
-        skinTag = document.createElement('span');
-        skinTag.className = 'df-skin-tag';
-        fxToggle = document.createElement('button');
-        fxToggle.type = 'button';
-        fxToggle.className = 'df-fx-toggle';
-        fxToggle.addEventListener('click', () => {
-          fxPaused = !fxPaused;
-          savePausedState(fxPaused);
-          syncFxState();
-        });
-        topChrome.append(headerApple, skinTag, fxToggle);
+        topChrome.append(headerApple);
         header.insertBefore(topChrome, connection || null);
       }
-
-      pageFooter = document.createElement('footer');
-      pageFooter.className = 'df-page-footer';
-      footerLead = document.createElement('strong');
-      footerSkin = document.createElement('span');
-      pageFooter.append(footerLead, footerSkin);
 
       document.addEventListener('click', onDocumentClick);
       window.addEventListener('olivos:theme-applied', onThemeApplied);
 
       observeStatusCards();
-      refreshCopyAndScheme(context.page);
+      refreshCopyAndMotion();
     },
     update(context) {
       if (!mounted) return;
       currentContext = context;
-      refreshCopyAndScheme(context.page);
+      refreshCopyAndMotion();
     },
     unmount() {
       cleanup();

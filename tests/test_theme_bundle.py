@@ -528,7 +528,7 @@ def test_golden_strawberry_and_delicious_fruit_static_contracts():
             'description': {'zh-CN': '只需呼吸。', 'en-US': 'Just breathe.'},
             'preview_light_bg': '#fafafa',
             'preview_dark_bg': '#0a0a0a',
-            'js_markers': ("'golden-strawberry'", 'crispEdges', 'unmount', 'gs-atmosphere', 'gs-dashboard-hero'),
+            'js_markers': ("'golden-strawberry'", 'crispEdges', 'unmount', 'gs-atmosphere', '"rainbow"'),
         },
         'delicious-fruit': {
             'order': 140,
@@ -539,7 +539,7 @@ def test_golden_strawberry_and_delicious_fruit_static_contracts():
             },
             'preview_light_bg': '#f0f0f0',
             'preview_dark_bg': '#292929',
-            'js_markers': ("'delicious-fruit'", 'crispEdges', 'unmount', 'df-atmosphere', 'df-page-footer'),
+            'js_markers': ("'delicious-fruit'", 'crispEdges', 'unmount', 'df-atmosphere', 'df-header-apple'),
         },
     }
     for theme_id, spec in expected.items():
@@ -569,16 +569,22 @@ def test_golden_strawberry_and_delicious_fruit_static_contracts():
     gs_manifest = json.loads((THEMES / 'golden-strawberry' / 'theme.json').read_text(encoding='utf-8'))
     gs_css = (THEMES / 'golden-strawberry' / 'theme.css').read_text(encoding='utf-8')
     gs_js = (THEMES / 'golden-strawberry' / 'theme.js').read_text(encoding='utf-8')
+    assert gs_manifest['tokens']['shared']['--nav-indicator-width'] == '0'
     assert gs_manifest['tokens']['light']['--success'] == '#116932'
     assert gs_manifest['tokens']['light']['--gs-gm-green'] == '#116932'
     assert 'pruneDisconnectedBerries' in gs_js
+    assert 'gs-dashboard-hero' not in gs_js and 'gs-dashboard-hero' not in gs_css
     assert re.search(r'\.account-card:where\(\s*:not\(', gs_css)
 
     df_manifest = json.loads((THEMES / 'delicious-fruit' / 'theme.json').read_text(encoding='utf-8'))
     df_css = (THEMES / 'delicious-fruit' / 'theme.css').read_text(encoding='utf-8')
+    df_js = (THEMES / 'delicious-fruit' / 'theme.js').read_text(encoding='utf-8')
+    assert df_manifest['tokens']['shared']['--nav-indicator-width'] == '0'
     assert df_manifest['tokens']['dark']['--log-level-fatal'] == '#ff7a96'
     assert '#page-scroll' not in df_css
     assert ':is(#shell, #login, #loading)' in df_css
+    for removed in ('df-page-footer', 'df-skin-tag', 'df-fx-toggle'):
+        assert removed not in df_js and removed not in df_css, removed
 
 
 _CONDITIONAL_AT_RULES = {'media', 'supports', 'container', 'layer', 'scope'}

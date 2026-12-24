@@ -32,9 +32,9 @@
       "--font-mono": "Consolas, \"Cascadia Mono\", \"JetBrains Mono\", monospace",
       "--font-mono-cn": "Consolas, \"Cascadia Mono\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", monospace",
       "--font-mono-ui": "Consolas, ui-monospace, SFMono-Regular, monospace",
-      "--nav-indicator-width": "3px",
-      "--nav-indicator-inset-block": "4px",
-      "--nav-indicator-radius": "2px",
+      "--nav-indicator-width": "0",
+      "--nav-indicator-inset-block": "0px",
+      "--nav-indicator-radius": "0",
       "--nav-indicator-glow": "none",
       "--log-indicator-border": "var(--log-level-color)",
       "--log-indicator-bg": "var(--log-level-color)",
@@ -246,9 +246,9 @@
       "--preview-pill-radius": "999px",
       "--preview-dot-radius": "50%",
       "--preview-level-radius": "2px",
-      "--preview-indicator-width": "3px",
-      "--preview-indicator-inset": "2px",
-      "--preview-indicator-radius": "2px"
+      "--preview-indicator-width": "0px",
+      "--preview-indicator-inset": "0px",
+      "--preview-indicator-radius": "0px"
     },
     "dark": {
       "--preview-bg": "#292929",
