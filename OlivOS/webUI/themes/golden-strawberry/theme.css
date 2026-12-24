@@ -1,0 +1,1488 @@
+/* theme: golden-strawberry */
+
+/* 金草莓 (Golden Strawberry) — Goldberries × Hard Clears 原创社区榜单设计语言。
+   极简炭黑/雪白画布 + 2px 流动彩虹棱镜顶线 + 多景深飘雪星尘 + 1:1 像素草莓徽章。 */
+
+/* ===== 关键帧（合成层优先 transform / opacity） ===== */
+@keyframes gs-prism-flow {
+  from {
+    background-position: 0% 50%;
+  }
+  to {
+    background-position: 200% 50%;
+  }
+}
+
+@keyframes gs-snow-far {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-48px, 320px, 0);
+  }
+}
+
+@keyframes gs-snow-near {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-76px, 420px, 0);
+  }
+}
+
+@keyframes gs-stardust-drift {
+  0% {
+    opacity: 0.48;
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    opacity: 0.85;
+    transform: translate3d(26px, -110px, 0);
+  }
+  100% {
+    opacity: 0.48;
+    transform: translate3d(52px, -220px, 0);
+  }
+}
+
+@keyframes gs-berry-bob {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -3.5px, 0);
+  }
+}
+
+@keyframes gs-berry-shine {
+  0%,
+  72% {
+    opacity: 0;
+    transform: translate3d(-150%, 0, 0) skewX(-24deg);
+  }
+  80% {
+    opacity: 0.92;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(180%, 0, 0) skewX(-24deg);
+  }
+}
+
+@keyframes gs-feather-breathe {
+  0% {
+    opacity: 0.72;
+    transform: scale(0.92);
+  }
+  65% {
+    opacity: 0;
+    transform: scale(2.45);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.45);
+  }
+}
+
+@keyframes gs-card-reveal {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes gs-hover-sheen {
+  from {
+    opacity: 0;
+    transform: translate3d(-120%, 0, 0) skewX(-20deg);
+  }
+  35% {
+    opacity: 0.5;
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(160%, 0, 0) skewX(-20deg);
+  }
+}
+
+/* ===== 画布层级与多景深飘雪星尘 ===== */
+:root[data-theme-id='golden-strawberry'] body {
+  isolation: isolate;
+  background-attachment: fixed;
+  -webkit-font-smoothing: antialiased;
+}
+
+:root[data-theme-id='golden-strawberry'] :is(#shell, #login, #loading) {
+  position: relative;
+  z-index: 1;
+}
+
+:root[data-theme-id='golden-strawberry'] .gs-atmosphere {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+
+:root[data-theme-id='golden-strawberry'] .gs-atmosphere > span {
+  position: absolute;
+  inset: -440px -90px -260px -90px;
+  pointer-events: none;
+  will-change: transform;
+}
+
+:root[data-theme-id='golden-strawberry'] .gs-snow-far {
+  background-image:
+    radial-gradient(4px 4px at 12% 18%, var(--gs-snow) 92%, transparent),
+    radial-gradient(6px 6px at 34% 52%, var(--gs-snow) 92%, transparent),
+    radial-gradient(3.5px 3.5px at 56% 24%, var(--gs-snow) 92%, transparent),
+    radial-gradient(5px 5px at 78% 68%, var(--gs-snow) 92%, transparent),
+    radial-gradient(4px 4px at 91% 38%, var(--gs-snow) 92%, transparent);
+  background-size: 380px 320px;
+  opacity: 0.72;
+}
+
+:root[data-theme-id='golden-strawberry'] .gs-snow-near {
+  background-image:
+    radial-gradient(7px 7px at 20% 30%, var(--gs-snow) 90%, transparent),
+    radial-gradient(9px 9px at 62% 74%, var(--gs-snow) 88%, transparent),
+    radial-gradient(5.5px 5.5px at 84% 16%, var(--gs-snow) 92%, transparent);
+  background-size: 520px 420px;
+  opacity: 0.56;
+}
+
+:root[data-theme-id='golden-strawberry'] .gs-stardust {
+  background-image:
+    radial-gradient(2.5px 2.5px at 18% 72%, var(--gs-stardust) 92%, transparent),
+    radial-gradient(3px 3px at 46% 36%, var(--gs-stardust) 92%, transparent),
+    radial-gradient(2px 2px at 73% 58%, var(--gs-stardust) 92%, transparent),
+    radial-gradient(3px 3px at 88% 82%, var(--gs-stardust) 92%, transparent);
+  background-size: 460px 220px;
+  opacity: 0.65;
+}
+
+:root[data-theme-id='golden-strawberry'] .gs-sparkle-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 2600;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+:root[data-theme-id='golden-strawberry'] .gs-sparkle-dot {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 6px;
+  height: 6px;
+  margin-top: -3px;
+  margin-left: -3px;
+  pointer-events: none;
+  will-change: transform, opacity;
+  clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%);
+}
+
+/* ===== 顶栏：2px Hard Clears 棱镜彩虹底线与轻盈磨砂 ===== */
+:root[data-theme-id='golden-strawberry'] #shell > main > header {
+  position: relative;
+  border-bottom-color: transparent;
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+:root[data-theme-id='golden-strawberry'] #shell > main > header::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  bottom: -1px;
+  height: 2px;
+  background: var(--gs-prism);
+  background-size: 200% 100%;
+  box-shadow: 0 1px 12px color-mix(in srgb, var(--gs-platinum) 26%, transparent);
+  pointer-events: none;
+}
+
+:root[data-theme-id='golden-strawberry'] #page-title {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+/* 顶栏 1:1 金草莓徽章与动效开关 */
+:root[data-theme-id='golden-strawberry'] .gs-header-berry {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+}
+
+:root[data-theme-id='golden-strawberry'] .gs-header-hud {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+:root[data-theme-id='golden-strawberry'] .gs-motion-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 3px 10px;
+  border: 1px solid color-mix(in srgb, var(--gs-mui-blue) 42%, var(--line));
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--gs-mui-blue) 8%, var(--panel));
+  color: var(--gs-mui-blue);
+  font-family: var(--font-mono-ui);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+:root[data-theme-id='golden-strawberry'] .gs-motion-toggle:hover:not(:disabled) {
+  border-color: var(--gs-mui-blue);
+  background: color-mix(in srgb, var(--gs-mui-blue) 16%, var(--panel));
+  color: var(--gs-mui-blue);
+}
+
+/* 羽毛呼吸环：#connection 状态胶囊 */
+:root[data-theme-id='golden-strawberry'] #connection {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--panel);
+  color: var(--muted);
+  font-family: var(--font-mono-ui);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.25;
+}
+
+:root[data-theme-id='golden-strawberry'] #connection::before {
+  content: '';
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--gs-gm-yellow);
+}
+
+:root[data-theme-id='golden-strawberry'] #connection[data-gs-state='connected'] {
+  border-color: color-mix(in srgb, var(--gs-gm-green) 52%, var(--line));
+  background: color-mix(in srgb, var(--gs-gm-green) 10%, var(--panel));
+  color: var(--gs-gm-green);
+}
+
+:root[data-theme-id='golden-strawberry'] #connection[data-gs-state='connected']::before {
+  background: var(--gs-gm-green);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--gs-gm-green) 58%, transparent);
+}
+
+:root[data-theme-id='golden-strawberry'] #connection[data-gs-state='connected']::after {
+  content: '';
+  position: absolute;
+  left: 11px;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  margin-top: -3.5px;
+  border: 1.5px solid var(--gs-gold);
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+}
+
+:root[data-theme-id='golden-strawberry'] #connection[data-gs-state='offline'] {
+  border-color: var(--danger-border);
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+:root[data-theme-id='golden-strawberry'] #connection[data-gs-state='offline']::before {
+  background: var(--danger);
+}
+
+/* ===== 1:1 像素草莓容器：轻盈悬浮 + 斜向金属高光扫过 ===== */
+:root[data-theme-id='golden-strawberry'] .gs-berry-badge {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: var(--radius-control);
+  pointer-events: none;
+  flex-shrink: 0;
+}
+
+:root[data-theme-id='golden-strawberry'] .gs-berry-badge::after {
+  content: '';
+  position: absolute;
+  inset: -25% -40%;
+  width: 48%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.72),
+    color-mix(in srgb, var(--gs-gold) 45%, #ffffff),
+    transparent
+  );
+  opacity: 0;
+  pointer-events: none;
+  transform: translate3d(-150%, 0, 0) skewX(-24deg);
+}
+
+:root[data-theme-id='golden-strawberry'] .gs-berry-svg {
+  display: block;
+  shape-rendering: crispEdges;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.35));
+}
+
+:root[data-theme-id='golden-strawberry'] .gs-berry-badge[data-gs-tier='platinum'] .gs-berry-svg {
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--gs-platinum) 45%, transparent));
+}
+
+:root[data-theme-id='golden-strawberry'] .gs-berry-badge[data-gs-tier='gold'] .gs-berry-svg {
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--gs-gold) 48%, transparent));
+}
+
+:root[data-theme-id='golden-strawberry'] .gs-berry-badge[data-gs-tier='silver'] .gs-berry-svg {
+  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--gs-silver) 40%, transparent));
+}
+
+/* ===== 侧栏与导航 ===== */
+:root[data-theme-id='golden-strawberry'] aside {
+  background-color: var(--sidebar-bg);
+  border-right-color: var(--line);
+}
+
+:root[data-theme-id='golden-strawberry'] :is(.sidebar-head, .sidebar-footer) {
+  background-color: var(--sidebar-bg);
+  border-color: var(--line);
+}
+
+:root[data-theme-id='golden-strawberry'] #sidebar .brand-logo {
+  border: 1px solid color-mix(in srgb, var(--gs-gold) 42%, var(--line));
+  border-radius: var(--radius-panel);
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--gs-gold) 18%, transparent);
+}
+
+:root[data-theme-id='golden-strawberry'] aside .brand-text strong {
+  font-family: var(--font-display);
+  letter-spacing: -0.01em;
+}
+
+:root[data-theme-id='golden-strawberry'] .gs-brand-berry {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 4px;
+  vertical-align: -2px;
+}
+
+:root[data-theme-id='golden-strawberry'] #navigation button {
+  border-radius: var(--radius-panel);
+  color: var(--muted);
+  transition:
+    background-color calc(140ms * var(--motion-scale)) ease,
+    border-color calc(140ms * var(--motion-scale)) ease,
+    color calc(140ms * var(--motion-scale)) ease,
+    box-shadow calc(160ms * var(--motion-scale)) ease;
+}
+
+:root[data-theme-id='golden-strawberry'] #navigation button:hover:not(:disabled, .active) {
+  border-color: color-mix(in srgb, var(--gs-gold) 30%, var(--line));
+  background-color: var(--nav-hover-bg);
+  color: var(--text);
+}
+
+:root[data-theme-id='golden-strawberry'] #navigation button.active {
+  border-radius: var(--radius-panel);
+  border-color: var(--nav-active-border);
+  background-color: var(--nav-active-bg);
+  color: var(--nav-active-text);
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--gs-gold) 12%, transparent);
+}
+
+:root[data-theme-id='golden-strawberry'] #navigation button.active::before {
+  background: var(--nav-indicator-bg);
+  box-shadow: var(--nav-indicator-glow);
+}
+
+:root[data-theme-id='golden-strawberry'] #sidebar .sidebar-footer > .sidebar-action {
+  border-radius: var(--radius-panel);
+}
+
+:root[data-theme-id='golden-strawberry'] #plugin-links .plugin-link-entry.active {
+  border-color: var(--nav-active-border);
+  background: var(--nav-active-bg);
+  color: var(--nav-active-text);
+}
+
+:root[data-theme-id='golden-strawberry'] #shell[data-sidebar-collapsed='true'] .gs-brand-berry {
+  display: none;
+}
+
+/* ===== 仪表盘金草莓山巅横幅 ===== */
+:root[data-theme-id='golden-strawberry'] .gs-dashboard-hero {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 18px;
+  margin-bottom: 18px;
+  padding: 14px 18px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--gs-gold) 38%, var(--line));
+  border-radius: var(--radius-panel);
+  background:
+    linear-gradient(
+      115deg,
+      color-mix(in srgb, var(--gs-gold) 11%, var(--panel)) 0%,
+      var(--panel) 54%,
+      color-mix(in srgb, var(--gs-platinum) 10%, var(--panel)) 100%
+    );
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='golden-strawberry'] .gs-hero-main {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
+:root[data-theme-id='golden-strawberry'] .gs-hero-emblem {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  flex: 0 0 auto;
+  border: 1px solid color-mix(in srgb, var(--gs-gold) 48%, var(--line));
+  border-radius: var(--radius-panel);
+  background: color-mix(in srgb, var(--gs-gold) 14%, var(--bg));
+}
+
+:root[data-theme-id='golden-strawberry'] .gs-hero-copy {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+:root[data-theme-id='golden-strawberry'] .gs-hero-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--brand);
+  font-family: var(--font-mono-ui);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+:root[data-theme-id='golden-strawberry'] .gs-hero-quote {
+  margin: 0;
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+:root[data-theme-id='golden-strawberry'] .gs-hero-berries {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+:root[data-theme-id='golden-strawberry'] .gs-tier-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-mono-ui);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+:root[data-theme-id='golden-strawberry'] .gs-tier-pill[data-gs-tier='platinum'] {
+  border-color: color-mix(in srgb, var(--gs-platinum) 52%, var(--line));
+  background: color-mix(in srgb, var(--gs-platinum) 12%, var(--panel));
+  color: var(--gs-platinum);
+}
+
+:root[data-theme-id='golden-strawberry'] .gs-tier-pill[data-gs-tier='gold'] {
+  border-color: color-mix(in srgb, var(--gs-gold) 52%, var(--line));
+  background: color-mix(in srgb, var(--gs-gold) 12%, var(--panel));
+  color: var(--gs-gold);
+}
+
+:root[data-theme-id='golden-strawberry'] .gs-tier-pill[data-gs-tier='silver'] {
+  border-color: color-mix(in srgb, var(--gs-silver) 52%, var(--line));
+  background: color-mix(in srgb, var(--gs-silver) 12%, var(--panel));
+  color: var(--gs-silver);
+}
+
+/* ===== 仪表盘状态卡：4 阶色彩描边 + 1:1 像素草莓角标 ===== */
+:root[data-theme-id='golden-strawberry'] #status-cards .card {
+  position: relative;
+  overflow: hidden;
+  border-color: var(--line);
+  background-color: var(--panel);
+  box-shadow: var(--shadow-small);
+  transition:
+    border-color calc(180ms * var(--motion-scale)) ease,
+    box-shadow calc(180ms * var(--motion-scale)) ease,
+    background-color calc(180ms * var(--motion-scale)) ease;
+}
+
+:root[data-theme-id='golden-strawberry'] #status-cards .card::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 44%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--gs-gold) 18%, transparent),
+    transparent
+  );
+  opacity: 0;
+  pointer-events: none;
+  transform: translate3d(-120%, 0, 0) skewX(-20deg);
+}
+
+:root[data-theme-id='golden-strawberry'] #status-cards .card:nth-child(1) {
+  border-color: color-mix(in srgb, var(--gs-platinum) 44%, var(--line));
+  background-image: linear-gradient(135deg, color-mix(in srgb, var(--gs-platinum) 9%, transparent), transparent 58%);
+}
+
+:root[data-theme-id='golden-strawberry'] #status-cards .card:nth-child(1):hover {
+  border-color: var(--gs-platinum);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--gs-platinum) 34%, transparent), var(--shadow-small);
+}
+
+:root[data-theme-id='golden-strawberry'] #status-cards .card:nth-child(2) {
+  border-color: color-mix(in srgb, var(--gs-gold) 44%, var(--line));
+  background-image: linear-gradient(135deg, color-mix(in srgb, var(--gs-gold) 9%, transparent), transparent 58%);
+}
+
+:root[data-theme-id='golden-strawberry'] #status-cards .card:nth-child(2):hover {
+  border-color: var(--gs-gold);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--gs-gold) 34%, transparent), var(--shadow-small);
+}
+
+:root[data-theme-id='golden-strawberry'] #status-cards .card:nth-child(3) {
+  border-color: color-mix(in srgb, var(--gs-silver) 44%, var(--line));
+  background-image: linear-gradient(135deg, color-mix(in srgb, var(--gs-silver) 9%, transparent), transparent 58%);
+}
+
+:root[data-theme-id='golden-strawberry'] #status-cards .card:nth-child(3):hover {
+  border-color: var(--gs-silver);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--gs-silver) 34%, transparent), var(--shadow-small);
+}
+
+:root[data-theme-id='golden-strawberry'] #status-cards .card:nth-child(4) {
+  border-color: color-mix(in srgb, var(--gs-gm-green) 48%, var(--line));
+  background-image: linear-gradient(135deg, color-mix(in srgb, var(--gs-gm-green) 10%, transparent), transparent 58%);
+}
+
+:root[data-theme-id='golden-strawberry'] #status-cards .card:nth-child(4):hover {
+  border-color: var(--gs-gm-green);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--gs-gm-green) 36%, transparent), var(--shadow-small);
+}
+
+:root[data-theme-id='golden-strawberry'] #status-cards .card > span:first-child {
+  padding-right: 34px;
+  color: var(--muted);
+  font-family: var(--font-mono-ui);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+:root[data-theme-id='golden-strawberry'] :is(.card strong, .metric-card .metric-value) {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-theme-id='golden-strawberry'] .gs-card-berry {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--bg) 72%, var(--panel));
+}
+
+:root[data-theme-id='golden-strawberry'] #status-cards .card:nth-child(1) .gs-card-berry {
+  border-color: color-mix(in srgb, var(--gs-platinum) 45%, var(--line));
+}
+
+:root[data-theme-id='golden-strawberry'] #status-cards .card:nth-child(2) .gs-card-berry {
+  border-color: color-mix(in srgb, var(--gs-gold) 45%, var(--line));
+}
+
+:root[data-theme-id='golden-strawberry'] #status-cards .card:nth-child(3) .gs-card-berry {
+  border-color: color-mix(in srgb, var(--gs-silver) 45%, var(--line));
+}
+
+:root[data-theme-id='golden-strawberry'] #status-cards .card:nth-child(4) .gs-card-berry {
+  border-color: color-mix(in srgb, var(--gs-gm-green) 48%, var(--line));
+}
+
+/* ===== 面板、分组标题与指标卡 ===== */
+:root[data-theme-id='golden-strawberry'] .panel {
+  border-color: var(--line);
+  border-radius: var(--radius-panel);
+  background-color: var(--panel);
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='golden-strawberry'] :is(.section-heading h2, .theme-section h2, .panel-heading h3) {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+:root[data-theme-id='golden-strawberry'] .metric-card {
+  border-color: var(--line);
+  border-radius: var(--radius-panel);
+  background-color: var(--panel);
+  background-image: var(--panel-image, none);
+  box-shadow: var(--shadow-small);
+  transition: border-color calc(150ms * var(--motion-scale)) ease;
+}
+
+:root[data-theme-id='golden-strawberry'] .metric-card:hover {
+  border-color: var(--gs-border-hover);
+}
+
+/* ===== 按钮双轨：Hard Clears 高对比主钮 + Goldberries 描边次级钮 ===== */
+:root[data-theme-id='golden-strawberry'] :is(button.primary, .button-link.primary) {
+  border-color: var(--primary-border);
+  background: var(--primary-bg);
+  color: var(--primary-text);
+  font-weight: 700;
+}
+
+:root[data-theme-id='golden-strawberry'] :is(button.primary:hover:not(:disabled), .button-link.primary:hover) {
+  border-color: var(--primary-hover);
+  background: var(--primary-hover);
+  color: var(--primary-text);
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--gs-gold) 22%, transparent);
+}
+
+:root[data-theme-id='golden-strawberry'] :is(
+  .toolbar button:not(.primary):not(.danger):not(#dashboard-restart):hover:not(:disabled),
+  .button-link:not(.primary):hover
+) {
+  border-color: color-mix(in srgb, var(--gs-mui-blue) 52%, var(--gs-border-hover));
+  color: var(--gs-mui-blue);
+}
+
+/* ===== 开关与分段滑动条 ===== */
+:root[data-theme-id='golden-strawberry'][data-theme='dark'] .switch:checked {
+  --switch-thumb: #0a0a0a;
+}
+
+:root[data-theme-id='golden-strawberry'] :is(.segmented-switch, .performance-window-switch, .plugin-tabs) {
+  border-color: var(--line);
+  border-radius: var(--radius-segmented);
+  background: var(--segmented-bg);
+}
+
+:root[data-theme-id='golden-strawberry'] :is(
+  .segmented-switch.has-seg-indicator,
+  .performance-window-switch.has-seg-indicator,
+  .plugin-tabs.has-seg-indicator
+)::before {
+  background: var(--selected-bg);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+:root[data-theme-id='golden-strawberry'] :is(.segmented-switch, .performance-window-switch):not(.has-seg-indicator)
+  button:is(.active, [aria-pressed='true'], [aria-selected='true']) {
+  background: var(--selected-bg);
+  color: var(--selected-text);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+:root[data-theme-id='golden-strawberry'] .plugin-tabs:not(.has-seg-indicator)
+  .plugin-tab:is(.active, [aria-selected='true']) {
+  background: var(--selected-bg);
+  color: var(--selected-text);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+:root[data-theme-id='golden-strawberry'] .plugin-tab:is(.active, [aria-selected='true']) {
+  color: var(--selected-text);
+  font-weight: 650;
+}
+
+:root[data-theme-id='golden-strawberry'] .plugin-tab-badge {
+  border-radius: var(--radius-badge);
+  background: color-mix(in srgb, var(--gs-gold) 22%, var(--panel));
+  color: var(--selected-text);
+}
+
+/* ===== 性能、图表与表格 ===== */
+:root[data-theme-id='golden-strawberry'] .performance-categories,
+:root[data-theme-id='golden-strawberry'] .terminal-picker,
+:root[data-theme-id='golden-strawberry'] .terminal-drawer {
+  border-color: var(--line);
+  background-color: var(--sidebar-bg);
+}
+
+:root[data-theme-id='golden-strawberry'] .performance-category.active,
+:root[data-theme-id='golden-strawberry'] .terminal-drawer-list button[aria-selected='true'] {
+  border-color: var(--nav-active-border);
+  background: var(--nav-active-bg);
+  color: var(--nav-active-text);
+}
+
+:root[data-theme-id='golden-strawberry'] .statistics-chart {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background-color: var(--bg);
+}
+
+:root[data-theme-id='golden-strawberry'] .performance-fact {
+  border-color: var(--line);
+  background-color: var(--panel);
+}
+
+:root[data-theme-id='golden-strawberry'] th {
+  background: color-mix(in srgb, var(--bg) 70%, var(--panel));
+  color: var(--muted);
+  font-family: var(--font-mono-ui);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+:root[data-theme-id='golden-strawberry'] tbody tr:hover {
+  background: var(--hover);
+}
+
+/* ===== 账号、日志、插件与 OPK ===== */
+:root[data-theme-id='golden-strawberry'] :is(
+  .account-card,
+  .plugin-card,
+  .account-empty,
+  .plugin-empty
+) {
+  border-color: var(--line);
+  border-radius: var(--radius-panel);
+  background-color: var(--panel);
+  box-shadow: var(--shadow-small);
+  transition: border-color calc(160ms * var(--motion-scale)) ease;
+}
+
+:root[data-theme-id='golden-strawberry'] .account-card:where(
+  :not(.is-disabled, .is-selected, .is-dirty, [data-dirty='true'], .is-offline, [data-connection='offline'], [data-account-status='offline'], .account-row-dragging)
+) {
+  border-color: color-mix(in srgb, var(--gs-gm-green) 42%, var(--line));
+}
+
+:root[data-theme-id='golden-strawberry'] .account-card:hover:not(.is-disabled) {
+  border-color: var(--gs-border-hover);
+}
+
+:root[data-theme-id='golden-strawberry'] .account-card.is-disabled {
+  background-color: color-mix(in srgb, var(--bg) 72%, var(--panel));
+}
+
+:root[data-theme-id='golden-strawberry'] .account-card.is-selected {
+  border-color: var(--accent);
+  background-color: var(--selected-bg);
+}
+
+:root[data-theme-id='golden-strawberry'] .account-card:is(
+  .is-dirty,
+  [data-dirty='true']
+):not(.is-offline):not([data-connection='offline']):not([data-account-status='offline']) {
+  border-color: color-mix(in srgb, var(--toast-warning) 56%, var(--line));
+  --account-indicator-width: 3px;
+  --account-indicator-inset-block: 8px;
+  --account-indicator-radius: var(--radius-pill);
+  --account-indicator-color: var(--toast-warning);
+}
+
+:root[data-theme-id='golden-strawberry'] .account-card:is(
+  .is-offline,
+  [data-connection='offline'],
+  [data-account-status='offline']
+) {
+  border-color: color-mix(in srgb, var(--danger) 56%, var(--line));
+  --account-indicator-width: 3px;
+  --account-indicator-inset-block: 8px;
+  --account-indicator-radius: var(--radius-pill);
+  --account-indicator-color: var(--danger);
+}
+
+:root[data-theme-id='golden-strawberry'] :is(
+  .account-card-name,
+  .account-nickname,
+  .plugin-card-name,
+  .opk-file-card-name
+) {
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
+:root[data-theme-id='golden-strawberry'] :is(
+  .account-card-id,
+  .region-value.mono,
+  .region-sub.mono,
+  .plugin-version,
+  .plugin-card-namespace,
+  .plugin-prio-num,
+  .plugin-prio-default,
+  .plugin-path-line,
+  .plugin-tab-badge,
+  .plugin-accounts-badge,
+  .plugin-accounts-namespace,
+  .plugin-accounts-row-meta,
+  .plugin-accounts-count,
+  .opk-file-path,
+  .opk-source code,
+  #menu-namespace,
+  #menu-priority,
+  .account-details code
+) {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-theme-id='golden-strawberry'] :is(
+  .card-region,
+  .account-detail-item,
+  .plugin-prio-cell:not(.is-custom),
+  .plugin-path-line,
+  .plugin-accounts-row:not(:hover):not(.is-disabled),
+  .account-plugins-accounts-pane
+) {
+  background-color: color-mix(in srgb, var(--bg) 56%, var(--panel));
+}
+
+:root[data-theme-id='golden-strawberry'] .plugin-prio-cell.is-custom,
+:root[data-theme-id='golden-strawberry'] .plugin-accounts-badge {
+  border-color: color-mix(in srgb, var(--gs-platinum) 52%, var(--line));
+  border-radius: var(--radius-badge);
+  background: color-mix(in srgb, var(--gs-platinum) 14%, var(--panel));
+  color: var(--gs-platinum);
+}
+
+:root[data-theme-id='golden-strawberry'] .account-plugins-account-item[aria-selected='true'] {
+  border-color: var(--nav-active-border);
+  background: var(--selected-bg);
+  color: var(--selected-text);
+}
+
+:root[data-theme-id='golden-strawberry'] .opk-file-card {
+  border-color: var(--line);
+  border-radius: var(--radius-panel);
+  background-color: var(--panel);
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='golden-strawberry'] .opk-file-card.is-selected {
+  border-color: var(--accent);
+  background-color: var(--selected-bg);
+}
+
+:root[data-theme-id='golden-strawberry'] .log-card {
+  border-color: var(--line);
+  border-radius: var(--radius-panel);
+  background-color: var(--panel);
+}
+
+:root[data-theme-id='golden-strawberry'] :is(.log-card-time, .log-card-source, .log-card-level) {
+  font-family: var(--font-mono);
+}
+
+/* ===== 弹层、通知与对话框（全弹窗统一视觉） ===== */
+:root[data-theme-id='golden-strawberry'] :is(.notification-item, .toast) {
+  border-color: var(--line);
+  border-radius: var(--radius-surface);
+  background-color: var(--panel);
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='golden-strawberry'] :is(
+  dialog,
+  .select-menu,
+  .account-split-menu,
+  .terminal-options-panel,
+  .plugin-options-popover,
+  .chart-tooltip,
+  .floating-dirty-bar,
+  .floating-top-btn,
+  .market-more-actions-menu
+) {
+  border-color: var(--gs-border-hover);
+  border-radius: var(--radius-panel);
+  background-color: var(--popover);
+  color: var(--text);
+  box-shadow: var(--menu-shadow);
+}
+
+:root[data-theme-id='golden-strawberry'] dialog {
+  border-color: var(--gs-border-hover);
+  background-color: var(--popover);
+  box-shadow: var(--shadow-dialog);
+}
+
+:root[data-theme-id='golden-strawberry'] dialog::backdrop {
+  background: var(--overlay);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+
+:root[data-theme-id='golden-strawberry'] .floating-top-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--brand);
+}
+
+/* ===== 主题卡片与登录页 ===== */
+:root[data-theme-id='golden-strawberry'] .theme-card {
+  border-color: var(--line);
+  border-radius: var(--radius-surface);
+  background-color: var(--panel);
+  box-shadow: var(--shadow-small);
+  transition:
+    border-color calc(160ms * var(--motion-scale)) ease,
+    box-shadow calc(160ms * var(--motion-scale)) ease;
+}
+
+:root[data-theme-id='golden-strawberry'] .theme-card:hover:not(:disabled),
+:root[data-theme-id='golden-strawberry'] .theme-card:focus-visible {
+  border-color: var(--gs-gold);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--gs-gold) 32%, transparent), var(--shadow-small);
+}
+
+:root[data-theme-id='golden-strawberry'] .theme-card[aria-checked='true'] {
+  border-color: var(--gs-gold);
+  box-shadow: inset 0 0 0 1px var(--gs-gold), var(--shadow-small);
+}
+
+:root[data-theme-id='golden-strawberry'] .theme-card-name {
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
+:root[data-theme-id='golden-strawberry'] .theme-card-check {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+:root[data-theme-id='golden-strawberry'] .login-card {
+  border-color: color-mix(in srgb, var(--gs-gold) 42%, var(--line));
+  box-shadow: var(--shadow-dialog);
+}
+
+:root[data-theme-id='golden-strawberry'] .login-card h1 {
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
+/* ===== 主题缩略图独立预览（不引用 data-theme-id） ===== */
+[data-theme-preview='golden-strawberry'] {
+  box-shadow: inset 0 2px 0 #bd60ff;
+}
+
+[data-theme-preview='golden-strawberry']::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    #9900ff,
+    #ff39d2,
+    #ff5435,
+    #ffff32,
+    #32ff32,
+    #83ffe9,
+    #4058fc,
+    #bd60ff
+  );
+  pointer-events: none;
+}
+
+[data-theme-preview='golden-strawberry'] .theme-preview-card {
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
+}
+
+[data-theme-preview='golden-strawberry'] .theme-preview-button {
+  box-shadow: none;
+}
+
+/* ===== 插件市场全量适配 ===== */
+:root[data-theme-id='golden-strawberry'] :is(
+  .market-stat-card,
+  .market-task-card,
+  .market-version-item,
+  .market-filter-group,
+  .market-detail-header-card
+) {
+  border-color: var(--line);
+  border-radius: var(--radius-panel);
+  background-color: var(--panel);
+  background-image: var(--panel-image, none);
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='golden-strawberry'] :is(
+  .market-meta-item.mono,
+  .market-stat-value,
+  .market-chip-count,
+  .market-version-head .mono
+) {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-theme-id='golden-strawberry'] :is(
+  .market-card-title-btn,
+  .market-detail-title-wrap h2,
+  .market-hero-head h2,
+  .market-section-head h3
+) {
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
+:root[data-theme-id='golden-strawberry'] .market-card-title-btn:hover:not(:disabled) {
+  color: var(--brand);
+}
+
+:root[data-theme-id='golden-strawberry'] :is(
+  .market-bundle-preview,
+  .market-about-hero,
+  .opk-batch-summary,
+  .opk-plan-group,
+  .opk-batch-empty,
+  .market-source-edit-card
+) {
+  border-color: var(--line);
+  border-radius: var(--radius-panel);
+  background-color: var(--panel);
+  background-image: var(--panel-image, none);
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='golden-strawberry'] .market-bundle-member-row {
+  border-radius: var(--radius-panel);
+  background-color: var(--panel);
+  background-image: var(--panel-image, none);
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='golden-strawberry'] .market-quote {
+  border-radius: var(--radius-panel);
+  background-color: var(--panel);
+  background-image: var(--panel-image, none);
+  box-shadow: none;
+}
+
+:root[data-theme-id='golden-strawberry'] .opk-group-head {
+  border-color: var(--line);
+}
+
+:root[data-theme-id='golden-strawberry'] .opk-batch-note:not(.is-accent):not(.opk-errors) {
+  border-color: var(--line);
+  border-radius: var(--radius-sm);
+  background-color: var(--panel);
+}
+
+:root[data-theme-id='golden-strawberry'] :is(
+  .opk-badge,
+  .market-tag,
+  .market-flag,
+  .market-badge,
+  .market-bundle-preview-chip,
+  .market-bundle-preview-more,
+  .opk-batch-meta-chip
+) {
+  border-radius: var(--radius-badge);
+  font-family: var(--font-mono-ui);
+  box-shadow: none;
+}
+
+:root[data-theme-id='golden-strawberry'] .market-pagination :is(.market-page-input, button, .button-link) {
+  border-radius: var(--radius-control);
+}
+
+:root[data-theme-id='golden-strawberry'] .market-about-title h2 {
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
+:root[data-theme-id='golden-strawberry'] :is(
+  .market-settings-dialog,
+  .market-settings-section,
+  .market-probe-list
+) {
+  color: var(--text);
+}
+
+/* ===== 设置中心全量适配（全四周边框，零左侧竖条） ===== */
+:root[data-theme-id='golden-strawberry'] .settings-mode-switch {
+  border-color: var(--line);
+  border-radius: var(--radius-segmented);
+  background: var(--segmented-bg);
+}
+
+:root[data-theme-id='golden-strawberry'] .settings-mode-switch:not(.has-seg-indicator)
+  button:is(.active, [aria-selected='true']) {
+  background: var(--selected-bg);
+  color: var(--selected-text);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+:root[data-theme-id='golden-strawberry'] .settings-mode-switch button:is(.active, [aria-selected='true']) {
+  color: var(--selected-text);
+  font-weight: 650;
+}
+
+:root[data-theme-id='golden-strawberry'] :is(
+  .settings-card,
+  .settings-island-card,
+  .settings-raw-panel,
+  .settings-advanced
+) {
+  border-color: var(--line);
+  border-radius: var(--radius-panel);
+  background-color: var(--panel);
+  background-image: var(--panel-image, none);
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='golden-strawberry'] :is(
+  .settings-card-title,
+  .settings-islands-section > h2
+) {
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
+:root[data-theme-id='golden-strawberry'] :is(
+  .settings-subcard,
+  .settings-cert-details,
+  .settings-diff-panel,
+  .settings-url-row,
+  .settings-restart-cmd
+) {
+  border-color: var(--line);
+  border-radius: var(--radius-surface);
+  background-color: color-mix(in srgb, var(--bg) 58%, var(--panel));
+}
+
+:root[data-theme-id='golden-strawberry'] .settings-radio-card {
+  border-color: var(--line);
+  border-radius: var(--radius-control);
+  background-color: var(--control-bg);
+}
+
+:root[data-theme-id='golden-strawberry'] .settings-radio-card:hover:not(:has(input:disabled)):not(:has(input:checked)) {
+  border-color: color-mix(in srgb, var(--gs-gold) 48%, var(--line));
+  background-color: var(--hover);
+}
+
+:root[data-theme-id='golden-strawberry'] .settings-radio-card:has(input:checked),
+:root[data-theme-id='golden-strawberry'] .settings-radio-card:has(input:checked):hover:not(:has(input:disabled)) {
+  border-color: var(--accent);
+  background-color: var(--selected-bg);
+  color: var(--selected-text);
+}
+
+:root[data-theme-id='golden-strawberry'] .settings-radio-card:has(input:checked) .hint {
+  color: color-mix(in srgb, var(--selected-text) 82%, transparent);
+}
+
+:root[data-theme-id='golden-strawberry'] .settings-check-item {
+  border-color: var(--line);
+  border-radius: var(--radius-control);
+  background-color: var(--control-bg);
+}
+
+:root[data-theme-id='golden-strawberry'] .settings-check-item:has(input:checked),
+:root[data-theme-id='golden-strawberry'] .settings-check-item:has(input:checked):hover:not(:has(input:disabled)) {
+  border-color: var(--accent);
+  background-color: var(--selected-bg);
+  color: var(--selected-text);
+}
+
+:root[data-theme-id='golden-strawberry'] :is(.settings-banner, .settings-proxy-notice, .settings-wizard, .settings-confirm-box) {
+  border-color: var(--line);
+  border-radius: var(--radius-panel);
+  background-color: var(--panel);
+  color: var(--text);
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='golden-strawberry'] .settings-proxy-notice {
+  border-color: color-mix(in srgb, var(--gs-mui-blue) 48%, var(--line));
+  background-color: color-mix(in srgb, var(--gs-mui-blue) 10%, var(--panel));
+  color: var(--text);
+}
+
+:root[data-theme-id='golden-strawberry'] :is(.settings-banner-warning, .settings-wizard, .settings-confirm-box-warning, .settings-diag-warning) {
+  border-color: color-mix(in srgb, var(--toast-warning) 52%, var(--line));
+  background-color: color-mix(in srgb, var(--toast-warning) 11%, var(--panel));
+  color: var(--text);
+}
+
+:root[data-theme-id='golden-strawberry'] :is(.settings-banner-danger, .settings-confirm-box-danger, .settings-diag-error) {
+  border-color: var(--danger-border);
+  background-color: var(--danger-bg);
+  color: var(--danger);
+}
+
+:root[data-theme-id='golden-strawberry'] .settings-status-badge {
+  border-radius: var(--radius-badge);
+  font-family: var(--font-mono);
+}
+
+:root[data-theme-id='golden-strawberry'] .settings-status-pending {
+  border-color: color-mix(in srgb, var(--toast-warning) 54%, var(--line));
+  background-color: color-mix(in srgb, var(--toast-warning) 13%, var(--panel));
+  color: color-mix(in srgb, var(--toast-warning) 92%, var(--text));
+}
+
+:root[data-theme-id='golden-strawberry'] :is(.settings-status-env, .settings-status-proxy) {
+  border-color: color-mix(in srgb, var(--gs-mui-blue) 48%, var(--line));
+  background-color: color-mix(in srgb, var(--gs-mui-blue) 12%, var(--panel));
+  color: var(--gs-mui-blue);
+}
+
+:root[data-theme-id='golden-strawberry'] .settings-status-saved {
+  border-color: color-mix(in srgb, var(--success) 48%, var(--line));
+  background-color: color-mix(in srgb, var(--success) 12%, var(--panel));
+  color: var(--success);
+}
+
+:root[data-theme-id='golden-strawberry'] .settings-chip {
+  border-color: color-mix(in srgb, var(--gs-platinum) 48%, var(--line));
+  border-radius: var(--radius-pill);
+  background-color: color-mix(in srgb, var(--gs-platinum) 14%, var(--panel));
+  color: var(--gs-platinum);
+}
+
+:root[data-theme-id='golden-strawberry'] .settings-island-card {
+  transition:
+    border-color calc(150ms * var(--motion-scale)) ease,
+    box-shadow calc(150ms * var(--motion-scale)) ease;
+}
+
+:root[data-theme-id='golden-strawberry'] .settings-island-card:hover {
+  border-color: var(--gs-gold);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--gs-gold) 28%, transparent), var(--shadow-small);
+}
+
+:root[data-theme-id='golden-strawberry'] .settings-raw-editor {
+  border-color: var(--line);
+  border-radius: var(--radius-control);
+  background-color: var(--bg);
+  color: var(--text);
+  font-family: var(--font-mono-cn);
+}
+
+:root[data-theme-id='golden-strawberry'] :is(.settings-diff-item, .settings-diag-item) {
+  border-radius: var(--radius-sm);
+}
+
+:root[data-theme-id='golden-strawberry'] .settings-diag-dangerous {
+  border-color: var(--danger-border);
+  background-color: color-mix(in srgb, var(--danger-bg) 75%, var(--panel));
+  color: var(--text);
+}
+
+:root[data-theme-id='golden-strawberry'] button.settings-diag-error:hover:not(:disabled) {
+  border-color: var(--danger);
+}
+
+:root[data-theme-id='golden-strawberry'] .settings-dirty-bar {
+  border-color: color-mix(in srgb, var(--gs-gold) 45%, var(--line));
+  border-radius: var(--radius-panel);
+  background-color: var(--popover);
+  box-shadow: var(--menu-shadow);
+}
+
+:root[data-theme-id='golden-strawberry'] :is(#settings-confirm-dialog, #settings-restart-dialog) {
+  border-color: var(--gs-border-hover);
+  border-radius: var(--radius-panel);
+  background-color: var(--popover);
+  color: var(--text);
+  box-shadow: var(--shadow-dialog);
+}
+
+:root[data-theme-id='golden-strawberry'] .settings-confirm-check {
+  border-color: var(--line);
+  border-radius: var(--radius-control);
+  background-color: var(--control-bg);
+}
+
+:root[data-theme-id='golden-strawberry'] .settings-restart-card {
+  color: var(--text);
+}
+
+:root[data-theme-id='golden-strawberry'] .settings-restart-countdown {
+  border-color: color-mix(in srgb, var(--gs-gold) 52%, var(--line));
+  border-radius: var(--radius-surface);
+  background-color: var(--selected-bg);
+  color: var(--selected-text);
+}
+
+/* ===== 动效启用层（仅在 prefers-reduced-motion: no-preference 且未暂停时运行） ===== */
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-theme-id='golden-strawberry'] body:not([data-gs-motion='paused']) #shell > main > header::after {
+    animation: gs-prism-flow calc(10s * var(--motion-scale)) linear infinite;
+  }
+
+  :root[data-theme-id='golden-strawberry'] body:not([data-gs-motion='paused']) .gs-snow-far {
+    animation: gs-snow-far calc(34s * var(--motion-scale)) linear infinite;
+  }
+
+  :root[data-theme-id='golden-strawberry'] body:not([data-gs-motion='paused']) .gs-snow-near {
+    animation: gs-snow-near calc(22s * var(--motion-scale)) linear infinite;
+  }
+
+  :root[data-theme-id='golden-strawberry'] body:not([data-gs-motion='paused']) .gs-stardust {
+    animation: gs-stardust-drift calc(18s * var(--motion-scale)) ease-in-out infinite;
+  }
+
+  :root[data-theme-id='golden-strawberry'] body:not([data-gs-motion='paused']) .gs-berry-bob {
+    animation: gs-berry-bob calc(3.2s * var(--motion-scale)) ease-in-out infinite;
+  }
+
+  :root[data-theme-id='golden-strawberry'] body:not([data-gs-motion='paused']) .gs-berry-badge::after {
+    animation: gs-berry-shine calc(4.8s * var(--motion-scale)) ease-in-out infinite;
+  }
+
+  :root[data-theme-id='golden-strawberry'] body:not([data-gs-motion='paused']) #status-cards .card:nth-child(2) .gs-berry-badge::after {
+    animation-delay: 0.9s;
+  }
+
+  :root[data-theme-id='golden-strawberry'] body:not([data-gs-motion='paused']) #status-cards .card:nth-child(3) .gs-berry-badge::after {
+    animation-delay: 1.8s;
+  }
+
+  :root[data-theme-id='golden-strawberry'] body:not([data-gs-motion='paused']) #status-cards .card:nth-child(4) .gs-berry-badge::after {
+    animation-delay: 2.7s;
+  }
+
+  :root[data-theme-id='golden-strawberry'] body:not([data-gs-motion='paused']) #connection[data-gs-state='connected']::after {
+    animation: gs-feather-breathe calc(2.8s * var(--motion-scale)) ease-out infinite;
+  }
+
+  :root[data-theme-id='golden-strawberry'] body:not([data-gs-motion='paused']) #status-cards .card:hover::after {
+    animation: gs-hover-sheen calc(680ms * var(--motion-scale)) ease-out 1;
+  }
+
+  :root[data-theme-id='golden-strawberry'] body:not([data-gs-motion='paused']) .gs-reveal {
+    animation: gs-card-reveal calc(280ms * var(--motion-scale)) var(--motion-ease-out) both;
+    animation-delay: calc(var(--gs-stagger, 0) * 34ms * var(--motion-scale));
+  }
+}
+
+/* ===== 响应式（390px 移动端零横向溢出） ===== */
+@media (max-width: 800px) {
+  :root[data-theme-id='golden-strawberry'] .gs-header-hud {
+    display: none;
+  }
+
+  :root[data-theme-id='golden-strawberry'] .gs-dashboard-hero {
+    padding: 12px 14px;
+    gap: 10px;
+  }
+
+  :root[data-theme-id='golden-strawberry'] .gs-hero-emblem {
+    width: 38px;
+    height: 38px;
+  }
+
+  :root[data-theme-id='golden-strawberry'] .gs-hero-quote {
+    font-size: 13.5px;
+  }
+
+  :root[data-theme-id='golden-strawberry'] .gs-hero-berries {
+    gap: 6px;
+  }
+}
+
+@media (max-width: 359px) {
+  :root[data-theme-id='golden-strawberry'] .gs-header-berry {
+    display: none;
+  }
+
+  :root[data-theme-id='golden-strawberry'] #connection {
+    padding: 3px 8px;
+    font-size: 10.5px;
+  }
+}
+
+/* ===== 无障碍：减少动效与强制高对比度 ===== */
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme-id='golden-strawberry'] .theme-card,
+  :root[data-theme-id='golden-strawberry'] #status-cards .card,
+  :root[data-theme-id='golden-strawberry'] .settings-island-card,
+  :root[data-theme-id='golden-strawberry'] #navigation button {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  :root[data-theme-id='golden-strawberry'] .gs-atmosphere,
+  :root[data-theme-id='golden-strawberry'] .gs-sparkle-layer,
+  :root[data-theme-id='golden-strawberry'] #shell > main > header::after,
+  :root[data-theme-id='golden-strawberry'] .gs-berry-badge::after {
+    display: none;
+  }
+
+  :root[data-theme-id='golden-strawberry'] :is(
+    .panel,
+    #status-cards .card,
+    .gs-dashboard-hero,
+    .account-card,
+    .plugin-card,
+    .settings-card,
+    dialog
+  ) {
+    border: 1px solid CanvasText;
+  }
+}

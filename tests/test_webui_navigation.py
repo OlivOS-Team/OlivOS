@@ -533,7 +533,7 @@ def test_market_mobile_layout_across_themes(browser, monkeypatch):
     themes = [
         'classic', 'console', 'dashboard', 'dense-ai', 'dense-ai-plus', 'fluent',
         'metro', 'olivos-avant-garde', 'olivos-neo-brutalism', 'olivos-tech',
-        'prts', 'tactical-terminal',
+        'prts', 'tactical-terminal', 'golden-strawberry', 'delicious-fruit',
     ]
     try:
         set_viewport(browser, 390, 844, mobile_device=True)
@@ -762,7 +762,7 @@ def test_market_filter_active_hover_keeps_selected_colors_across_themes(browser)
     themes = (
         'classic', 'console', 'dashboard', 'dense-ai', 'dense-ai-plus', 'fluent',
         'metro', 'olivos-avant-garde', 'olivos-neo-brutalism', 'olivos-tech',
-        'prts', 'tactical-terminal',
+        'prts', 'tactical-terminal', 'golden-strawberry', 'delicious-fruit',
     )
     try:
         for theme_id in themes:
@@ -1283,7 +1283,7 @@ def test_market_bundles_and_batch_dialog_layout_across_themes(browser, navigatio
     themes = [
         'classic', 'console', 'dashboard', 'dense-ai', 'dense-ai-plus', 'fluent',
         'metro', 'olivos-avant-garde', 'olivos-neo-brutalism', 'olivos-tech',
-        'prts', 'tactical-terminal',
+        'prts', 'tactical-terminal', 'golden-strawberry', 'delicious-fruit',
     ]
 
     def count_nodes(selector):
@@ -2243,7 +2243,7 @@ def test_notification_cards_and_toasts_use_inset_accent_bars(browser):
     for theme_id in (
         'classic', 'fluent', 'console', 'dashboard', 'olivos-tech',
         'olivos-neo-brutalism', 'olivos-avant-garde', 'dense-ai', 'dense-ai-plus',
-        'prts', 'metro', 'tactical-terminal',
+        'prts', 'metro', 'tactical-terminal', 'golden-strawberry', 'delicious-fruit',
     ):
         driver.execute_script(
             "OlivOSThemes.apply(arguments[0]); notify('侧条样式通知 ' + arguments[0])", theme_id)
@@ -2455,16 +2455,16 @@ def test_theme_page_switches_builtin_themes_and_modes(browser):
     assert [card['id'] for card in cards] == [
         'classic', 'olivos-avant-garde', 'fluent', 'olivos-tech',
         'olivos-neo-brutalism', 'dashboard', 'console', 'dense-ai', 'dense-ai-plus',
-        'tactical-terminal', 'prts', 'metro',
+        'tactical-terminal', 'prts', 'metro', 'golden-strawberry', 'delicious-fruit',
     ]
     assert [card['name'] for card in cards] == [
         '经典', '青果先锋', 'Fluent', '青果科技', '青果新粗野派', '仪表', '终端', '浓郁智能', '真·浓郁智能',
-        '战术终端', 'PRTS 终端', 'Metro 磁贴',
+        '战术终端', 'PRTS 终端', 'Metro 磁贴', '金草莓', '美味水果',
     ]
     assert cards[0]['checked'] == 'true'
     assert [card['darkOnly'] for card in cards] == [
         'false', 'false', 'false', 'false', 'false', 'true', 'true', 'true', 'false', 'true', 'true',
-        'false',
+        'false', 'false', 'false',
     ]
 
     browser.click('#theme-list .theme-card[data-theme-id="console"]')
@@ -2565,7 +2565,7 @@ def test_theme_previews_are_not_repainted_by_active_theme(browser):
     assert baseline['tactical-terminal'][1] != 'none', baseline
     assert baseline['prts'][1] != 'none', baseline
 
-    for theme_id in ('tactical-terminal', 'prts'):
+    for theme_id in ('tactical-terminal', 'prts', 'golden-strawberry', 'delicious-fruit'):
         driver.execute_script("OlivOSThemes.apply(arguments[0])", theme_id)
         browser.wait.until(lambda _, target=theme_id: driver.execute_script(
             "return document.documentElement.dataset.themeId === arguments[0]", target))
@@ -2631,6 +2631,8 @@ def test_theme_descriptions_are_localized(browser):
         '部署状态正常，等待下一步指令',
         '博士，系统已就绪。',
         '内容先于装饰，磁贴就是界面',
+        '只需呼吸。',
+        '哎，我真的是服了，大明星主题啊。',
     ]
     driver.execute_script("document.querySelector('#sidebar [data-language-toggle]').click()")
     browser.wait.until(lambda _: driver.execute_script(
@@ -2648,9 +2650,15 @@ def test_theme_descriptions_are_localized(browser):
         'Deployment status nominal. Awaiting the next order.',
         'Doctor, the system is ready.',
         'Content before chrome. Tiles are the interface.',
+        'Just breathe.',
+        'Oh come on, seriously? A superstar theme?!',
     ])
     assert browser.text(
         '#theme-list .theme-card[data-theme-id="dense-ai-plus"] .theme-card-name') == 'Dense AI Plus'
+    assert browser.text(
+        '#theme-list .theme-card[data-theme-id="golden-strawberry"] .theme-card-name') == 'Golden Strawberry'
+    assert browser.text(
+        '#theme-list .theme-card[data-theme-id="delicious-fruit"] .theme-card-name') == 'Delicious Fruit'
 
 
 @pytest.mark.browser
@@ -3091,6 +3099,10 @@ def test_theme_previews_follow_current_scheme(browser):
     assert light['dense-ai']['background'] == 'rgb(5, 6, 15)', light
     assert light['dense-ai-plus']['scheme'] == 'light', light
     assert light['dense-ai-plus']['background'] == 'rgb(238, 244, 255)', light
+    assert light['golden-strawberry']['scheme'] == 'light', light
+    assert light['golden-strawberry']['background'] == 'rgb(250, 250, 250)', light
+    assert light['delicious-fruit']['scheme'] == 'light', light
+    assert light['delicious-fruit']['background'] == 'rgb(240, 240, 240)', light
 
     driver.execute_script("OlivOSThemes.setMode('dark')")
     browser.wait.until(lambda _: driver.execute_script(
@@ -3108,6 +3120,10 @@ def test_theme_previews_follow_current_scheme(browser):
     assert dark['dense-ai']['background'] == light['dense-ai']['background'], dark
     assert dark['dense-ai-plus']['scheme'] == 'dark', dark
     assert dark['dense-ai-plus']['background'] == 'rgb(12, 22, 43)', dark
+    assert dark['golden-strawberry']['scheme'] == 'dark', dark
+    assert dark['golden-strawberry']['background'] == 'rgb(10, 10, 10)', dark
+    assert dark['delicious-fruit']['scheme'] == 'dark', dark
+    assert dark['delicious-fruit']['background'] == 'rgb(41, 41, 41)', dark
 
 
 @pytest.mark.browser
@@ -3152,6 +3168,8 @@ def test_theme_previews_show_component_details(browser):
         'tactical-terminal': '2px',
         'prts': '0px',
         'metro': '0px',
+        'golden-strawberry': '8px',
+        'delicious-fruit': '3px',
     }
     assert [preview['id'] for preview in previews] == list(radii), previews
     for preview in previews:
@@ -3188,6 +3206,8 @@ def test_theme_tokens_drive_shapes_and_fonts(browser):
         'tactical-terminal': ('0px', '2px', 'Bahnschrift'),
         'prts': ('0px', '0px', 'Bahnschrift'),
         'metro': ('0px', '0px', 'Segoe UI'),
+        'golden-strawberry': ('7px', '8px', 'Renogare'),
+        'delicious-fruit': ('4px', '3px', 'Georgia'),
     }
     for theme_id, (segmented, surface, font_marker) in expectations.items():
         browser.click(f'#theme-list .theme-card[data-theme-id="{theme_id}"]')
@@ -4547,7 +4567,7 @@ def test_switch_thumb_uses_same_corner_radius_as_track(browser):
     for theme_id in (
         'classic', 'fluent', 'console', 'dashboard', 'olivos-tech',
         'olivos-neo-brutalism', 'olivos-avant-garde', 'dense-ai', 'dense-ai-plus',
-        'tactical-terminal', 'metro',
+        'tactical-terminal', 'metro', 'golden-strawberry', 'delicious-fruit',
     ):
         driver.execute_script('OlivOSThemes.apply(arguments[0])', theme_id)
         browser.wait.until(lambda _, target=theme_id: driver.execute_script(
@@ -4688,6 +4708,8 @@ def test_theme_component_tokens_are_themed(browser):
         'tactical-terminal': ('#0a0f1e', 'transparent', '#1cc3e6', '#ffffff'),
         'prts': ('#0b0c0d', '#141516', '#18d1ff', '#f0f0f0'),
         'metro': ('#ffffff', '#ffffff', '#0078d7', '#ffffff'),
+        'golden-strawberry': ('#f4f4f5', '#f0f0f3', '#0369a1', '#ffffff'),
+        'delicious-fruit': ('#dddddd', '#dcdce2', '#1064c4', '#ffffff'),
     }
     for theme_id, (sidebar, segmented, chart, switch) in expectations.items():
         browser.click(f'#theme-list .theme-card[data-theme-id="{theme_id}"]')
@@ -4733,6 +4755,8 @@ def test_theme_navigation_indicator_uses_theme_tokens(browser):
         'dense-ai-plus': ('3px', '999px'),
         'tactical-terminal': ('3px', '0px'),
         'prts': ('2px', '0px'),
+        'golden-strawberry': ('3px', '999px'),
+        'delicious-fruit': ('3px', '2px'),
     }
     for theme_id, (width, radius) in expectations.items():
         browser.click(f'#theme-list .theme-card[data-theme-id="{theme_id}"]')
@@ -5057,7 +5081,7 @@ def test_sidebar_surfaces_share_active_navigation_corner_radius(browser):
     for theme_id in (
         'classic', 'fluent', 'console', 'dashboard', 'olivos-tech',
         'olivos-neo-brutalism', 'olivos-avant-garde', 'dense-ai', 'dense-ai-plus',
-        'tactical-terminal', 'metro',
+        'tactical-terminal', 'metro', 'golden-strawberry', 'delicious-fruit',
     ):
         driver.execute_script('OlivOSThemes.apply(arguments[0])', theme_id)
         browser.wait.until(lambda _, target=theme_id: driver.execute_script(
@@ -5363,7 +5387,7 @@ def test_segmented_controls_share_sliding_indicator_across_themes(browser):
     assert_indicator('#theme-mode-switch')
     for theme_id in ('classic', 'console', 'dashboard', 'dense-ai', 'dense-ai-plus', 'fluent',
                      'metro', 'olivos-avant-garde', 'olivos-neo-brutalism', 'olivos-tech',
-                     'prts', 'tactical-terminal'):
+                     'prts', 'tactical-terminal', 'golden-strawberry', 'delicious-fruit'):
         driver.execute_script("OlivOSThemes.apply(arguments[0])", theme_id)
         browser.wait.until(lambda _, theme_id=theme_id: driver.execute_script(
             "return document.documentElement.dataset.themeId === arguments[0]", theme_id))
@@ -14016,6 +14040,7 @@ def test_theme_components_cover_market_opk_metric_dialog_and_metro_states(browse
         'classic', 'olivos-avant-garde', 'fluent', 'olivos-tech',
         'olivos-neo-brutalism', 'dashboard', 'console', 'dense-ai',
         'dense-ai-plus', 'tactical-terminal', 'prts', 'metro',
+        'golden-strawberry', 'delicious-fruit',
     )
     try:
         for theme_id in themes:
@@ -14354,3 +14379,262 @@ def test_opk_batch_keep_dir_default_matches_casefold_existing_name(browser):
             state.opk.inventory = null;
             if (typeof renderOpkBatch === 'function') renderOpkBatch();
         """)
+
+
+@pytest.mark.browser
+def test_golden_strawberry_theme_light_dark_sprites_animations_and_unmount(browser):
+    driver = browser.driver
+    driver.execute_cdp_cmd('Emulation.setEmulatedMedia', {
+        'features': [{'name': 'prefers-reduced-motion', 'value': 'no-preference'}],
+    })
+    try:
+        driver.execute_script("OlivOSThemes.apply('golden-strawberry'); OlivOSThemes.setMode('light');")
+        browser.wait.until(lambda _: driver.execute_script(
+            "return document.documentElement.dataset.themeId === 'golden-strawberry'"
+            " && document.documentElement.dataset.theme === 'light'"))
+        browser.click('[data-page="dashboard"]')
+        browser.wait.until(lambda _: driver.execute_script(
+            "return state.page === 'dashboard' && Boolean(document.querySelector('.gs-dashboard-hero'))"
+            " && document.querySelectorAll('#status-cards .gs-card-berry').length >= 4"))
+
+        light = driver.execute_script("""
+            const headerAfter = getComputedStyle(document.querySelector('#shell > main > header'), '::after');
+            const atmo = document.querySelector('.gs-atmosphere');
+            const hero = document.querySelector('.gs-dashboard-hero');
+            const svgs = [...document.querySelectorAll('.gs-berry-svg')];
+            const cardBerries = [...document.querySelectorAll('#status-cards .gs-card-berry')];
+            return {
+              bg: getComputedStyle(document.body).backgroundColor,
+              toggleDisabled: document.querySelector('#sidebar [data-theme-toggle]').disabled,
+              prismHeight: headerAfter.height,
+              prismAnim: headerAfter.animationName,
+              atmoPointer: atmo ? getComputedStyle(atmo).pointerEvents : '',
+              atmoOverflow: atmo ? getComputedStyle(atmo).overflow : '',
+              heroQuote: hero?.querySelector('.gs-hero-quote')?.textContent || '',
+              heroBerries: [...hero.querySelectorAll('.gs-tier-pill .gs-berry-badge')]
+                .map((node) => node.dataset.gsBerry),
+              cardBerryCount: cardBerries.length,
+              crispAll: svgs.length >= 6 && svgs.every((svg) => svg.getAttribute('shape-rendering') === 'crispEdges'),
+              viewBoxes: [...new Set(svgs.map((svg) => svg.getAttribute('viewBox')))].sort(),
+              connectionState: document.getElementById('connection')?.dataset.gsState || '',
+              overflow: document.documentElement.scrollWidth - window.innerWidth,
+            };
+        """)
+        assert light['bg'] == 'rgb(250, 250, 250)', light
+        assert light['toggleDisabled'] is False, light
+        assert light['prismHeight'] == '2px' and light['prismAnim'] == 'gs-prism-flow', light
+        assert light['atmoPointer'] == 'none' and light['atmoOverflow'] == 'hidden', light
+        assert light['heroQuote'] == '只需呼吸。', light
+        assert light['heroBerries'] == ['platinum', 'golden', 'silver'], light
+        assert light['cardBerryCount'] >= 3, light
+        assert light['crispAll'] is True, light
+        assert light['viewBoxes'] == ['0 0 18 16', '0 0 20 18'], light
+        assert light['connectionState'] in ('connected', 'sync', 'offline'), light
+        assert light['overflow'] <= 1, light
+
+        # 切到深色模式并验证动画帧推进、暂停开关、英文文案与点击星尘粒子
+        driver.execute_script("OlivOSThemes.setMode('dark');")
+        browser.wait.until(lambda _: driver.execute_script(
+            "return document.documentElement.dataset.theme === 'dark'"))
+        assert driver.execute_script("return getComputedStyle(document.body).backgroundColor") == 'rgb(10, 10, 10)'
+
+        initial_d = driver.execute_script(
+            "return document.querySelector('.gs-hero-emblem .gs-berry-svg path')?.getAttribute('d') || ''")
+        browser.wait.until(lambda _: driver.execute_script(
+            "return (document.querySelector('.gs-hero-emblem .gs-berry-svg path')?.getAttribute('d') || '')"
+            " !== arguments[0]", initial_d))
+
+        driver.execute_script("document.querySelector('.gs-motion-toggle').click()")
+        assert driver.execute_script("return document.body.dataset.gsMotion") == 'paused'
+        # 暂停状态下重复刷新 #status-cards，验证断开节点清理且卡片草莓重新挂载无残留
+        driver.execute_script("""
+            const host = document.getElementById('status-cards');
+            const clones = [...host.children].map((node) => {
+              const copy = node.cloneNode(true);
+              copy.querySelectorAll('.gs-card-berry').forEach((badge) => badge.remove());
+              return copy;
+            });
+            host.replaceChildren(...clones);
+        """)
+        browser.wait.until(lambda _: driver.execute_script(
+            "return document.querySelectorAll('#status-cards .gs-card-berry').length === 4"))
+        driver.execute_script("document.querySelector('.gs-motion-toggle').click()")
+        assert driver.execute_script("return document.body.dataset.gsMotion") == 'running'
+
+        driver.execute_script("OlivOSI18N.setLanguage('en-US')")
+        browser.wait.until(lambda _: driver.execute_script(
+            "return document.querySelector('.gs-hero-quote')?.textContent === 'Just breathe.'"))
+        driver.execute_script("OlivOSI18N.setLanguage('zh-CN')")
+
+        # 插件页 iframe 保持全宽，不混入任何破坏布局的装饰
+        browser.select()
+        driver.switch_to.default_content()
+        iframe_ok = driver.execute_script("""
+            const frame = document.querySelector('#plugin-frame-container iframe:not([hidden])');
+            const scroll = document.getElementById('page-scroll');
+            const fr = frame.getBoundingClientRect();
+            const sr = scroll.getBoundingClientRect();
+            const style = getComputedStyle(scroll);
+            return Math.abs((fr.left - sr.left) - parseFloat(style.paddingLeft)) <= 1
+              && Math.abs((sr.right - fr.right) - parseFloat(style.paddingRight)) <= 1;
+        """)
+        assert iframe_ok is True
+
+        # 切回经典主题：100% 干净卸载
+        driver.execute_script("OlivOSThemes.apply('classic')")
+        browser.wait.until(lambda _: driver.execute_script(
+            "return document.documentElement.dataset.themeId === 'classic'"))
+        leftovers = driver.execute_script("""
+            return {
+              nodes: document.querySelectorAll(
+                '.gs-atmosphere, .gs-sparkle-layer, .gs-header-berry, .gs-header-hud,'
+                + ' .gs-brand-berry, .gs-login-berry, .gs-dashboard-hero, .gs-card-berry'
+              ).length,
+              bodyMotion: document.body.dataset.gsMotion || '',
+              connState: document.getElementById('connection')?.dataset.gsState || '',
+            };
+        """)
+        assert leftovers == {'nodes': 0, 'bodyMotion': '', 'connState': ''}, leftovers
+    finally:
+        driver.switch_to.default_content()
+        driver.execute_cdp_cmd('Emulation.setEmulatedMedia', {'features': []})
+        driver.execute_script("OlivOSI18N.setLanguage('zh-CN'); OlivOSThemes.apply('classic');")
+
+
+@pytest.mark.browser
+def test_delicious_fruit_theme_light_dark_sprites_animations_and_unmount(browser):
+    driver = browser.driver
+    driver.execute_cdp_cmd('Emulation.setEmulatedMedia', {
+        'features': [{'name': 'prefers-reduced-motion', 'value': 'no-preference'}],
+    })
+    try:
+        driver.execute_script("OlivOSThemes.apply('delicious-fruit'); OlivOSThemes.setMode('light');")
+        browser.wait.until(lambda _: driver.execute_script(
+            "return document.documentElement.dataset.themeId === 'delicious-fruit'"
+            " && document.documentElement.dataset.theme === 'light'"))
+        browser.click('[data-page="dashboard"]')
+        browser.wait.until(lambda _: driver.execute_script(
+            "return state.page === 'dashboard' && Boolean(document.querySelector('.df-page-footer'))"
+            " && document.querySelectorAll('#status-cards .df-rating-verdict').length >= 3"))
+
+        light = driver.execute_script("""
+            const header = getComputedStyle(document.querySelector('#shell > main > header'));
+            const atmo = document.querySelector('.df-atmosphere');
+            const appleSvg = document.querySelector('.df-header-apple svg');
+            const groups = appleSvg ? [...appleSvg.querySelectorAll('g')] : [];
+            const cardBgs = [...document.querySelectorAll('#status-cards .card')]
+              .map((card) => getComputedStyle(card).backgroundColor);
+            return {
+              bg: getComputedStyle(document.body).backgroundColor,
+              toggleDisabled: document.querySelector('#sidebar [data-theme-toggle]').disabled,
+              headerBorderStyle: header.borderBottomStyle,
+              headerBorderWidth: header.borderBottomWidth,
+              skinTag: document.querySelector('.df-skin-tag')?.textContent || '',
+              atmoPointer: atmo ? getComputedStyle(atmo).pointerEvents : '',
+              atmoOverflow: atmo ? getComputedStyle(atmo).overflow : '',
+              moteCount: document.querySelectorAll('.df-atmo-mote').length,
+              appleViewBox: appleSvg?.getAttribute('viewBox') || '',
+              appleCrisp: appleSvg?.getAttribute('shape-rendering') || '',
+              frameRectCounts: groups.map((group) => group.querySelectorAll('rect').length),
+              distinctCardColors: new Set(cardBgs).size,
+              verdictCount: document.querySelectorAll('#status-cards .df-rating-verdict').length,
+              footerVisible: !document.querySelector('.df-page-footer')?.hidden,
+              overflow: document.documentElement.scrollWidth - window.innerWidth,
+            };
+        """)
+        assert light['bg'] == 'rgb(240, 240, 240)', light
+        assert light['toggleDisabled'] is False, light
+        assert light['headerBorderStyle'] == 'double' and light['headerBorderWidth'] == '6px', light
+        assert light['skinTag'] == 'Default 经典纸页', light
+        assert light['atmoPointer'] == 'none' and light['atmoOverflow'] == 'hidden', light
+        assert light['moteCount'] >= 5, light
+        assert light['appleViewBox'] == '0 0 21 24' and light['appleCrisp'] == 'crispEdges', light
+        assert light['frameRectCounts'] == [112, 111], light
+        assert light['distinctCardColors'] >= 3, light
+        assert light['verdictCount'] >= 2, light
+        assert light['footerVisible'] is True, light
+        assert light['overflow'] <= 1, light
+
+        # 验证 #page-scroll 未建立层叠上下文陷阱，且 header/login 层级正确
+        stacking = driver.execute_script("""
+            return {
+              pageScrollZ: getComputedStyle(document.getElementById('page-scroll')).zIndex,
+              headerZ: getComputedStyle(document.querySelector('#shell > main > header')).zIndex,
+              loginZ: getComputedStyle(document.getElementById('login')).zIndex,
+            };
+        """)
+        assert stacking == {'pageScrollZ': 'auto', 'headerZ': '9', 'loginZ': '1'}, stacking
+
+        # 验证语言切换同步更新顶栏苹果 tooltip
+        driver.execute_script("OlivOSI18N.setLanguage('en-US')")
+        browser.wait.until(lambda _: driver.execute_script(
+            "return (document.querySelector('.df-header-apple')?.title || '').includes('Delicious Fruit')"))
+        driver.execute_script("OlivOSI18N.setLanguage('zh-CN')")
+        browser.wait.until(lambda _: driver.execute_script(
+            "return (document.querySelector('.df-header-apple')?.title || '').includes('美味水果')"))
+
+        # 1:1 苹果双帧动画自动切换（300ms 周期）
+        browser.wait.until(lambda _: driver.execute_script(
+            "const groups = [...document.querySelectorAll('.df-header-apple svg g')];"
+            "return groups.length === 2 && groups[0].hasAttribute('hidden') && !groups[1].hasAttribute('hidden');"))
+
+        # 切换到 Halloween 深色皮肤 + 点击苹果触发抖动与像素火星 + 暂停开关
+        driver.execute_script("OlivOSThemes.setMode('dark');")
+        browser.wait.until(lambda _: driver.execute_script(
+            "return document.documentElement.dataset.theme === 'dark'"
+            " && document.querySelector('.df-skin-tag')?.textContent === 'Halloween 万圣暗黑'"))
+        assert driver.execute_script("return getComputedStyle(document.body).backgroundColor") == 'rgb(41, 41, 41)'
+        assert driver.execute_script(
+            "return getComputedStyle(document.querySelector('.df-atmo-ember')).display") != 'none'
+
+        driver.execute_script("document.querySelector('.df-header-apple').click()")
+        assert driver.execute_script(
+            "return document.querySelectorAll('.df-spark-layer .df-spark').length > 0") is True
+
+        driver.execute_script("document.querySelector('.df-fx-toggle').click()")
+        assert driver.execute_script("return document.documentElement.dataset.dfFxPaused") == 'true'
+        driver.execute_script("document.querySelector('.df-fx-toggle').click()")
+        assert driver.execute_script("return document.documentElement.dataset.dfFxPaused || ''") == ''
+
+        # 插件页不显示页脚，iframe 保持全宽
+        browser.select()
+        driver.switch_to.default_content()
+        plugin_check = driver.execute_script("""
+            const page = document.getElementById('plugin-page');
+            const frame = document.querySelector('#plugin-frame-container iframe:not([hidden])');
+            const scroll = document.getElementById('page-scroll');
+            const fr = frame.getBoundingClientRect();
+            const sr = scroll.getBoundingClientRect();
+            const style = getComputedStyle(scroll);
+            return {
+              footerInPluginPage: Boolean(page.querySelector('.df-page-footer')),
+              footerHidden: Boolean(document.querySelector('.df-page-footer')?.hidden),
+              leftOk: Math.abs((fr.left - sr.left) - parseFloat(style.paddingLeft)) <= 1,
+              rightOk: Math.abs((sr.right - fr.right) - parseFloat(style.paddingRight)) <= 1,
+            };
+        """)
+        assert plugin_check == {
+            'footerInPluginPage': False,
+            'footerHidden': True,
+            'leftOk': True,
+            'rightOk': True,
+        }, plugin_check
+
+        # 切回经典主题：100% 干净卸载
+        driver.execute_script("OlivOSThemes.apply('classic')")
+        browser.wait.until(lambda _: driver.execute_script(
+            "return document.documentElement.dataset.themeId === 'classic'"))
+        leftovers = driver.execute_script("""
+            return {
+              nodes: document.querySelectorAll(
+                '.df-atmosphere, .df-spark-layer, .df-top-chrome, .df-apple-badge,'
+                + ' .df-page-footer, .df-rating-verdict'
+              ).length,
+              fxAttr: document.documentElement.dataset.dfFxPaused || '',
+            };
+        """)
+        assert leftovers == {'nodes': 0, 'fxAttr': ''}, leftovers
+    finally:
+        driver.switch_to.default_content()
+        driver.execute_cdp_cmd('Emulation.setEmulatedMedia', {'features': []})
+        driver.execute_script("OlivOSI18N.setLanguage('zh-CN'); OlivOSThemes.apply('classic');")

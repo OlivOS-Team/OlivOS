@@ -91,7 +91,12 @@ def test_theme_bundle_assets_are_served_from_sources(client):
     for body in (data.get_data(as_text=True), css.get_data(as_text=True)):
         assert 'theme:classic' in body
         assert 'theme:dense-ai' in body
-    assert 'window.OlivOSThemeBehaviors' in behaviors.get_data(as_text=True)
+        assert 'theme:golden-strawberry' in body
+        assert 'theme:delicious-fruit' in body
+    behavior_body = behaviors.get_data(as_text=True)
+    assert 'window.OlivOSThemeBehaviors' in behavior_body
+    assert 'theme:golden-strawberry' in behavior_body
+    assert 'theme:delicious-fruit' in behavior_body
 
 
 def test_api_errors_follow_request_language(host):
