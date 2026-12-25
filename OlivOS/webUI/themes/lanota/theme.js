@@ -43,6 +43,7 @@
   let harmonyDpr = 1;
   let harmonyBursts = [];
   let harmonyRaf = null;
+  let harmonyArt = null;
 
   let sidebarCrest = null;
   let loginCrest = null;
@@ -729,18 +730,11 @@
     }
   }
 
-  function createTunerPlateSvg(plateKey, extraClass) {
-    gradientCounter += 1;
-    const clipId = `ln-plate-clip-${plateKey}-${gradientCounter}`;
-    const maskId = `ln-plate-mask-${plateKey}-${gradientCounter}`;
-    const svg = svgEl('svg', {
-      class: `ln-atmo-ring ${extraClass}`,
-      viewBox: '0 0 600 600',
-      fill: 'none',
-      'aria-hidden': 'true',
-      focusable: 'false',
-    });
-    svg.dataset.lnPlate = plateKey;
+  // 两个角各自旋转同一幅遮罩，不在每帧重新绘制数百个 SVG 节点。
+  function createTunerPlateMask(plateKey) {
+    const clipId = 'ln-plate-clip';
+    const maskId = 'ln-plate-mask';
+    const svg = svgEl('svg', { viewBox: '0 0 600 600', fill: 'none' });
 
     const defs = svgEl('defs');
     const clip = svgEl('clipPath', { id: clipId });
@@ -768,7 +762,8 @@
     }
 
     svg.append(interior, buildSharedBezelGroup(), buildSharedHubGroup());
-    return svg;
+    const data = new XMLSerializer().serializeToString(svg);
+    return `url("data:image/svg+xml,${encodeURIComponent(data)}")`;
   }
 
   // ===== 背景星盘刻环（白天 1:1 Tune 蓝盘 / 夜晚 1:1 Purify 红盘线条勾勒）与飘浮晶矿层 =====
@@ -777,12 +772,17 @@
     layer.className = 'ln-atmosphere';
     layer.setAttribute('aria-hidden', 'true');
 
-    layer.append(
-      createTunerPlateSvg('tune', 'ln-atmo-ring-tr'),
-      createTunerPlateSvg('tune', 'ln-atmo-ring-bl'),
-      createTunerPlateSvg('purify', 'ln-atmo-ring-tr'),
-      createTunerPlateSvg('purify', 'ln-atmo-ring-bl'),
-    );
+    for (const plate of ['tune', 'purify']) {
+      const mask = createTunerPlateMask(plate);
+      for (const corner of ['tr', 'bl']) {
+        const ring = document.createElement('span');
+        ring.className = `ln-atmo-ring ln-atmo-ring-${corner}`;
+        ring.dataset.lnPlate = plate;
+        ring.style.webkitMaskImage = mask;
+        ring.style.maskImage = mask;
+        layer.append(ring);
+      }
+    }
 
     for (const item of ATMO_SHARDS) {
       const shard = svgEl('svg', {
@@ -874,133 +874,131 @@
     }
   }
 
-  function drawHarmonyFrame(now) {
-    if (!harmonyCtx) return false;
-    harmonyCtx.clearRect(0, 0, harmonyWidth, harmonyHeight);
-    const alive = [];
+  // 只在首次按下时栅格化渐变、发光和文字；每帧只缩放、淡出这些小图。
+  function harmonySprite(width, height, paint) {
+    const canvas = document.createElement('canvas');
+    canvas.width = width * 2;
+    canvas.height = height * 2;
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(2, 0, 0, 2, width, height);
+    paint(ctx);
+    return canvas;
+  }
 
-    for (let idx = 0; idx < harmonyBursts.length; idx += 1) {
-      const b = harmonyBursts[idx];
-      const elapsed = Math.max(0, now - b.start);
-      const t = Math.min(1, elapsed / b.duration);
-      if (t >= 1) continue;
-      alive.push(b);
+  function buildHarmonyArt() {
+    const glow = (center, mid, edge, stop = 0.55) => harmonySprite(76, 76, (ctx) => {
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 38);
+      g.addColorStop(0, center);
+      g.addColorStop(stop, mid);
+      g.addColorStop(1, edge);
+      ctx.fillStyle = g;
+      ctx.fillRect(-38, -38, 76, 76);
+    });
+    return {
+      red: glow('rgba(255,198,92,.483)', 'rgba(235,92,36,.336)', 'rgba(220,60,20,0)'),
+      gold: glow('rgba(255,240,175,.504)', 'rgba(255,162,46,.315)', 'rgba(245,120,20,0)'),
+      core: glow('rgba(255,255,255,.95)', 'rgba(255,218,120,.65)', 'rgba(255,150,40,0)', 0.45),
+      halo: harmonySprite(144, 144, (ctx) => {
+        ctx.strokeStyle = 'rgba(255,174,56,.92)';
+        ctx.shadowColor = ctx.strokeStyle;
+        ctx.shadowBlur = 20;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, 54, 0, Math.PI * 2);
+        ctx.stroke();
+      }),
+      text: harmonySprite(132, 52, (ctx) => {
+        ctx.font = '700 16px "Palatino Linotype", "Book Antiqua", Georgia, serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = 3.2;
+        ctx.strokeStyle = 'rgba(92,34,6,.92)';
+        ctx.strokeText('Harmony!!', 0, 0);
+        ctx.shadowColor = 'rgba(255,154,34,.95)';
+        ctx.shadowBlur = 18;
+        ctx.fillStyle = '#ffe894';
+        ctx.fillText('Harmony!!', 0, 0);
+      }),
+    };
+  }
 
-      const easeOut = 1 - (1 - t) ** 3;
-      const fade = t < 0.25 ? 1 : 1 - (t - 0.25) / 0.75;
-
-      harmonyCtx.save();
-      harmonyCtx.translate(b.x, b.y);
-
-      // 1. 金琥珀至橘红暖色辉光烟雾
-      for (let i = 0; i < b.puffs.length; i += 1) {
-        const pf = b.puffs[i];
-        const px = Math.cos(pf.ang) * (pf.dist * (0.4 + easeOut * 1.4));
-        const py = Math.sin(pf.ang) * (pf.dist * (0.4 + easeOut * 1.4));
-        const pr = pf.rad * (0.7 + easeOut * 1.15);
-        const g = harmonyCtx.createRadialGradient(px, py, 0, px, py, pr);
-        const a = fade * 0.42;
-        if (pf.warmRed) {
-          g.addColorStop(0, `rgba(255, 198, 92, ${(a * 1.15).toFixed(3)})`);
-          g.addColorStop(0.55, `rgba(235, 92, 36, ${(a * 0.8).toFixed(3)})`);
-          g.addColorStop(1, 'rgba(220, 60, 20, 0)');
-        } else {
-          g.addColorStop(0, `rgba(255, 240, 175, ${(a * 1.2).toFixed(3)})`);
-          g.addColorStop(0.55, `rgba(255, 162, 46, ${(a * 0.75).toFixed(3)})`);
-          g.addColorStop(1, 'rgba(245, 120, 20, 0)');
-        }
-        harmonyCtx.fillStyle = g;
-        harmonyCtx.beginPath();
-        harmonyCtx.arc(px, py, pr, 0, Math.PI * 2);
-        harmonyCtx.fill();
-      }
-
-      // 2. 中心白金核心闪光 + 白色十字星芒
-      if (t < 0.48) {
-        const ft = 1 - t / 0.48;
-        const coreR = 26 * (0.5 + (1 - ft) * 0.6);
-        const cg = harmonyCtx.createRadialGradient(0, 0, 0, 0, 0, coreR);
-        cg.addColorStop(0, `rgba(255, 255, 255, ${(ft * 0.95).toFixed(3)})`);
-        cg.addColorStop(0.45, `rgba(255, 218, 120, ${(ft * 0.65).toFixed(3)})`);
-        cg.addColorStop(1, 'rgba(255, 150, 40, 0)');
-        harmonyCtx.fillStyle = cg;
-        harmonyCtx.beginPath();
-        harmonyCtx.arc(0, 0, coreR, 0, Math.PI * 2);
-        harmonyCtx.fill();
-
-        const arm = 22 * (0.4 + (1 - ft) * 0.9);
-        harmonyCtx.strokeStyle = `rgba(255, 252, 232, ${(ft * 0.92).toFixed(3)})`;
-        harmonyCtx.lineWidth = Math.max(0.6, 1.6 * ft);
-        harmonyCtx.beginPath();
-        harmonyCtx.moveTo(-arm, 0);
-        harmonyCtx.lineTo(arm, 0);
-        harmonyCtx.moveTo(0, -arm);
-        harmonyCtx.lineTo(0, arm);
-        harmonyCtx.stroke();
-      }
-
-      // 3. 暖金光晕白色扩散外环 + 琥珀内环
-      const ringR = 10 + easeOut * 44;
-      harmonyCtx.save();
-      harmonyCtx.shadowColor = 'rgba(255, 174, 56, 0.92)';
-      harmonyCtx.shadowBlur = 10;
-      harmonyCtx.strokeStyle = `rgba(255, 252, 240, ${(fade * 0.95).toFixed(3)})`;
-      harmonyCtx.lineWidth = Math.max(0.9, 2.5 * (1 - t * 0.65));
-      harmonyCtx.beginPath();
-      harmonyCtx.arc(0, 0, ringR, 0, Math.PI * 2);
-      harmonyCtx.stroke();
-      harmonyCtx.restore();
-
-      const ringR2 = 6 + easeOut * 30;
-      harmonyCtx.strokeStyle = `rgba(255, 198, 86, ${(fade * 0.65).toFixed(3)})`;
-      harmonyCtx.lineWidth = 1.2;
-      harmonyCtx.beginPath();
-      harmonyCtx.arc(0, 0, ringR2, 0, Math.PI * 2);
-      harmonyCtx.stroke();
-
-      // 4. 散射白金星尘微粒
-      for (let i = 0; i < b.sparks.length; i += 1) {
-        const sp = b.sparks[i];
-        const d = sp.dist + easeOut * sp.speed * 18;
-        const sx = Math.cos(sp.ang) * d;
-        const sy = Math.sin(sp.ang) * d;
-        const sr = sp.size * (1 - t * 0.5);
-        harmonyCtx.fillStyle = sp.gold
-          ? `rgba(255, 210, 96, ${(fade * 0.95).toFixed(3)})`
-          : `rgba(255, 255, 255, ${(fade * 0.95).toFixed(3)})`;
-        harmonyCtx.beginPath();
-        harmonyCtx.arc(sx, sy, Math.max(0.6, sr), 0, Math.PI * 2);
-        harmonyCtx.fill();
-      }
-
-      // 5. 暖金衬线 Harmony!! 浮字
-      if (b.showText) {
-        const ty = -14 - easeOut * 22;
-        const scale = t < 0.16
-          ? 0.78 + (t / 0.16) * 0.28
-          : 1.06 - ((t - 0.16) / 0.84) * 0.08;
-        harmonyCtx.save();
-        harmonyCtx.translate(0, ty);
-        harmonyCtx.scale(scale, scale);
-        harmonyCtx.font = '700 16px "Palatino Linotype", "Book Antiqua", Georgia, serif';
-        harmonyCtx.textAlign = 'center';
-        harmonyCtx.textBaseline = 'middle';
-        harmonyCtx.lineJoin = 'round';
-        harmonyCtx.lineWidth = 3.2;
-        harmonyCtx.strokeStyle = `rgba(92, 34, 6, ${(fade * 0.92).toFixed(3)})`;
-        harmonyCtx.strokeText('Harmony!!', 0, 0);
-        harmonyCtx.shadowColor = 'rgba(255, 154, 34, 0.95)';
-        harmonyCtx.shadowBlur = 9;
-        harmonyCtx.fillStyle = `rgba(255, 232, 148, ${fade.toFixed(3)})`;
-        harmonyCtx.fillText('Harmony!!', 0, 0);
-        harmonyCtx.restore();
-      }
-
-      harmonyCtx.restore();
+  function drawHarmonyBurst(b, t) {
+    const ctx = harmonyCtx;
+    const easeOut = 1 - (1 - t) ** 3;
+    const fade = Math.min(1, (1 - t) / 0.75);
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    ctx.globalAlpha = fade;
+    for (const puff of b.puffs) {
+      const r = puff.rad * (0.7 + easeOut * 1.15);
+      const d = puff.dist * (0.4 + easeOut * 1.4);
+      ctx.drawImage(puff.sprite, puff.dx * d - r, puff.dy * d - r, 2 * r, 2 * r);
     }
 
-    harmonyBursts = alive;
-    return harmonyBursts.length > 0;
+    if (t < 0.48) {
+      const ft = 1 - t / 0.48;
+      const r = 26 * (0.5 + (1 - ft) * 0.6);
+      ctx.globalAlpha = ft;
+      ctx.drawImage(harmonyArt.core, -r, -r, 2 * r, 2 * r);
+      const arm = 22 * (0.4 + (1 - ft) * 0.9);
+      ctx.strokeStyle = 'rgba(255,252,232,.92)';
+      ctx.lineWidth = Math.max(0.6, 1.6 * ft);
+      ctx.beginPath();
+      ctx.moveTo(-arm, 0);
+      ctx.lineTo(arm, 0);
+      ctx.moveTo(0, -arm);
+      ctx.lineTo(0, arm);
+      ctx.stroke();
+    }
+
+    const ring = 10 + easeOut * 44;
+    const halo = ring * 72 / 54;
+    ctx.globalAlpha = fade;
+    ctx.drawImage(harmonyArt.halo, -halo, -halo, 2 * halo, 2 * halo);
+    ctx.strokeStyle = 'rgba(255,252,240,.95)';
+    ctx.lineWidth = Math.max(0.9, 2.5 * (1 - t * 0.65));
+    ctx.beginPath();
+    ctx.arc(0, 0, ring, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,198,86,.65)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 6 + easeOut * 30, 0, Math.PI * 2);
+    ctx.stroke();
+
+    for (const sp of b.sparks) {
+      const d = sp.dist + easeOut * sp.speed * 18;
+      ctx.fillStyle = sp.gold ? 'rgba(255,210,96,.95)' : 'rgba(255,255,255,.95)';
+      ctx.beginPath();
+      ctx.arc(sp.dx * d, sp.dy * d, Math.max(0.6, sp.size * (1 - t * 0.5)), 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const scale = t < 0.16 ? 0.78 + (t / 0.16) * 0.28 : 1.06 - ((t - 0.16) / 0.84) * 0.08;
+    ctx.translate(0, -14 - easeOut * 22);
+    ctx.scale(scale, scale);
+    ctx.drawImage(harmonyArt.text, -66, -26, 132, 52);
+    ctx.restore();
+  }
+
+  function eraseHarmonyBurst(burst) {
+    // 最远的星尘距中心不足 90px，留出像素取整及边缘抗锯齿余量。
+    harmonyCtx.clearRect(burst.x - 96, burst.y - 96, 192, 192);
+  }
+
+  function drawHarmonyFrame(now) {
+    // 先擦除全部旧位置再绘制，避免相邻触点的清除区域互相覆盖。
+    for (const b of harmonyBursts) eraseHarmonyBurst(b);
+    let alive = 0;
+    for (const b of harmonyBursts) {
+      const t = Math.max(0, now - b.start) / b.duration;
+      if (t >= 1) continue;
+      harmonyBursts[alive++] = b;
+      drawHarmonyBurst(b, t);
+    }
+    harmonyBursts.length = alive;
+    return alive > 0;
   }
 
   function tickHarmony(now) {
@@ -1020,11 +1018,14 @@
     }
   }
 
-  function spawnHarmonyBurst(x, y, showText = true) {
-    if (!isMotionActive() || !harmonyCanvas || !harmonyCtx) return;
+  function spawnHarmonyBurst(x, y) {
+    if (!mounted || document.hidden || !harmonyCtx) return;
+    const scale = getMotionScale();
+    if (scale <= 0) return;
     ensureHarmonyCanvasSize();
-    while (harmonyBursts.length >= MAX_HARMONY_BURSTS) {
-      harmonyBursts.shift();
+    if (!harmonyArt) harmonyArt = buildHarmonyArt();
+    if (harmonyBursts.length >= MAX_HARMONY_BURSTS) {
+      eraseHarmonyBurst(harmonyBursts.shift());
     }
 
     const sparks = [];
@@ -1033,7 +1034,8 @@
       const ang = (i * Math.PI * 2) / sparkCount + (Math.random() - 0.5) * 0.35;
       const speed = 1.4 + Math.random() * 2.8;
       sparks.push({
-        ang,
+        dx: Math.cos(ang),
+        dy: Math.sin(ang),
         dist: 4 + Math.random() * 6,
         speed,
         size: 1.2 + Math.random() * 2.2,
@@ -1045,37 +1047,30 @@
     for (let i = 0; i < 6; i += 1) {
       const ang = (i * Math.PI * 2) / 6 + (Math.random() - 0.5) * 0.4;
       puffs.push({
-        ang,
+        dx: Math.cos(ang),
+        dy: Math.sin(ang),
         dist: 8 + Math.random() * 14,
         rad: 10 + Math.random() * 10,
-        warmRed: i % 2 === 0,
+        sprite: i % 2 === 0 ? harmonyArt.red : harmonyArt.gold,
       });
     }
 
-    const now = performance.now();
-    const scale = Math.max(0.25, getMotionScale());
-    harmonyBursts.push({
+    const burst = {
       x,
       y,
-      start: now,
-      duration: Math.round(HARMONY_BASE_DURATION_MS * scale),
-      showText,
+      start: performance.now(),
+      duration: Math.round(HARMONY_BASE_DURATION_MS * Math.max(0.25, scale)),
       sparks,
       puffs,
-    });
+    };
+    harmonyBursts.push(burst);
 
     showHarmonyPopover();
-    harmonyCanvas.dataset.lnHarmonyActive = 'true';
-    drawHarmonyFrame(now);
+    drawHarmonyBurst(burst, 0);
     if (harmonyRaf === null) {
+      harmonyCanvas.dataset.lnHarmonyActive = 'true';
       harmonyRaf = requestAnimationFrame(tickHarmony);
     }
-  }
-
-  function onDocumentClick(event) {
-    if (!mounted) return;
-    const point = currentContext.clickPoint(event);
-    if (point) spawnHarmonyBurst(point.x, point.y);
   }
 
   function onWindowResize() {
@@ -1243,7 +1238,6 @@
     appliedConnectionOverride = false;
     savedConnectedText = '';
 
-    document.removeEventListener('click', onDocumentClick, true);
     document.removeEventListener('visibilitychange', onVisibilityChange);
     window.removeEventListener('resize', onWindowResize);
     window.removeEventListener('olivos:theme-applied', onThemeApplied);
@@ -1262,6 +1256,7 @@
     atmosphere = null;
     harmonyCanvas = null;
     harmonyCtx = null;
+    harmonyArt = null;
     harmonyWidth = 0;
     harmonyHeight = 0;
     harmonyDpr = 1;
@@ -1271,6 +1266,7 @@
   }
 
   return {
+    press: spawnHarmonyBurst,
     mount(context) {
       if (mounted) unmount();
       if (!context?.body || isPluginIframeDocument()) return;
@@ -1293,6 +1289,10 @@
       }
       harmonyCtx = harmonyCanvas.getContext?.('2d') || null;
       context.body.append(harmonyCanvas);
+      if (harmonyCtx && isMotionActive()) {
+        ensureHarmonyCanvasSize();
+        harmonyArt = buildHarmonyArt();
+      }
 
       const sidebarBrand = document.querySelector('#sidebar .brand');
       if (sidebarBrand) {
@@ -1309,7 +1309,6 @@
       observeConnection();
       observeStatusCards();
 
-      document.addEventListener('click', onDocumentClick, { capture: true, passive: true });
       document.addEventListener('visibilitychange', onVisibilityChange);
       window.addEventListener('resize', onWindowResize);
       window.addEventListener('olivos:theme-applied', onThemeApplied);

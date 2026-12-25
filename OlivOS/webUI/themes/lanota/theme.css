@@ -121,6 +121,9 @@
 :root[data-theme-id='lanota'] .ln-atmo-ring {
   position: absolute;
   color: var(--ln-ink-rule);
+  background-color: currentColor;
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
   opacity: 0.125;
   pointer-events: none;
   will-change: transform;
