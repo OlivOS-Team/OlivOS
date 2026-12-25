@@ -154,6 +154,7 @@ V8 block 分支参考 **92.53%**（1401/1514）。报告识别并去除了 106 �
 | QQ 官方机器人 Markdown 排版 | `test_qqguildv2_markdown_blank_lines.py` | 空行补 U+200B 占位（引用/列表/围栏/分割线/标题不补，表格两侧补）、围栏闭合口径、无外层竖线的表格、幂等、日志预览与三条回退路径不残留占位 |
 | QQ 官方机器人入群申请 | `test_qqguildv2_join_request.py` | 入群申请标志解析与构造、审批接口参数校验、星号导入下私有工具函数的可见性 |
 | QQ 官方机器人群状态/公告与全量事件 | `test_qqguildv2_group_20261211.py` | 群基本信息 30 QPS 与群主回写、群公告全量分页与循环游标护栏、bot_state 管理员权限项与只读缓存、4 类群状态/角色事件与被动限额即时更新、全量事件外推（`platform_event`/`lifecycle`/`group_admin`）及 2026-11-27 撤回语义联动 |
+| QQ 官方机器人戳一戳与群事件迁移 | `test_adapter_business.py`、`test_qqguildv2_group_20261211.py` | 单聊、群 @ 和全量群消息统一投递 `poke`，双入口去重、戳自己与其他成员、原路回复、旧开关下线及接收范围变更的事件回复 |
 | 协议启动器 | `test_protocol_booters.py` | Windows 启动器日志路由、NapCat 配置生成，不运行外部程序 |
 | 外部程序启动器 | `test_libbooter_support.py` | 启动器分派、账号修复文件、旧 GBK 压缩包、假子进程与假服务器；仅 Windows 运行，不运行 NapCat/go-cqhttp |
 | 数据存储 | `test_user_database.py`, `test_legacy_config.py` | SQLite 持久化/隔离/并发/序列化，以及旧用户/群配置接口 |

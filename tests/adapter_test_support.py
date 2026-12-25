@@ -74,6 +74,7 @@ def prepare_sdk(name, bot, monkeypatch):
         monkeypatch.setattr(qq_common, 'sdkSelfInfo', {bot.hash: {'id': '10001', 'username': 'bot'}})
         for field in ('qqEventDedupeCache', 'sdkUserInfo', 'sdkSubSelfInfo', 'sdkRxMessageInfo', 'sdkMsgIdxInfo'):
             monkeypatch.setattr(qq_common, field, {})
+        monkeypatch.setattr(qq_common, 'sdkSubSelfOpenInfo', {bot.hash: 'bot-openid'})
         monkeypatch.setattr(qq_common, '_get_qq_group_self_open_id', lambda *args: '10001')
     return module, network
 
@@ -597,6 +598,17 @@ def make_sdk_notice_event(name, module, bot, capability, text='notice'):
         if data:
             payload['data'] = data
         return module.event(payload)
+    if name == 'qqGuildv2SDK' and capability == 'poke':
+        payload = module.PAYLOAD.rxPacket({
+            'op': 0, 't': 'GROUP_AT_MESSAGE_CREATE',
+            'd': {
+                'id': 'poke-8', 'group_openid': '7', 'message_type': 104,
+                'author': {'member_openid': '42'}, 'content': '小华戳了戳你',
+                'nudge': {'from': {'member_openid': '42'}, 'to': {'member_openid': 'bot-openid', 'is_you': True},
+                          'action': '戳一戳'},
+            },
+        })
+        return module.event(payload, bot)
     if name == 'xiaoheiheSDK' and capability in ('group_member_increase', 'group_member_decrease'):
         payload = module.PAYLOAD.rxPacket(
             {
@@ -795,7 +807,10 @@ ADAPTER_BUSINESS_CASES = {
     ),
     # QQ 频道新版：群消息、回复和群主动发送统一走 send_qq_msg。
     'qqGuildv2SDK': NS(
-        inbound={'group_message': inbound('group_message', group_id='7', user_id='42')},
+        inbound={
+            'group_message': inbound('group_message', group_id='7', user_id='42'),
+            'poke': inbound('poke', group_id='7', user_id='42', target_id='10001'),
+        },
         outbound={
             'reply_group': outbound('send_qq_msg'),
             'send_group': outbound('send_qq_msg'),

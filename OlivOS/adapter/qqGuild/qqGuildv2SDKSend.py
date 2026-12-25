@@ -172,14 +172,14 @@ def _track_qq_pool_permission_event(bot_hash, event_type, data):
         if isinstance(chat_id, str) and chat_id:
             _common._clear_qq_group_removed_state(bot_hash, chat_id, joined_at=stamp)
         return
-    if event_type in ('GROUP_MSG_RECEIVE', 'GROUP_MSG_REJECT', 'GROUP_DEL_ROBOT'):
+    if event_type == 'GROUP_DEL_ROBOT':
         chat_type, chat_id = 'qq_group', data.get('group_openid')
     elif event_type in ('C2C_MSG_RECEIVE', 'C2C_MSG_REJECT', 'FRIEND_DEL', 'FRIEND_ADD'):
         chat_type, chat_id = 'qq_private', data.get('openid', data.get('user_openid'))
     else:
         return
     stamp = _common._parse_qq_message_timestamp(data.get('timestamp'), default=0)
-    if chat_type == 'qq_group' and event_type == 'GROUP_DEL_ROBOT':
+    if chat_type == 'qq_group':
         del_stamp = stamp if stamp > 0 else int(_common.time.time())
         if isinstance(chat_id, str) and chat_id:
             # 与 _register_qq_passive_origin 共用 sdkQQGroupStateLock -> sdkMsgidinfoLock 锁序，保证清池与入池互斥。
@@ -190,17 +190,7 @@ def _track_qq_pool_permission_event(bot_hash, event_type, data):
         else:
             _common._record_qq_pool_permission(bot_hash, chat_type, chat_id, False, del_stamp)
         return
-    if chat_type == 'qq_group' and event_type in ('GROUP_MSG_RECEIVE', 'GROUP_MSG_REJECT'):
-        if isinstance(chat_id, str) and chat_id and stamp > 0:
-            _common._sync_qq_group_bot_state(
-                bot_hash,
-                chat_id,
-                allow_proactive_msg=(event_type == 'GROUP_MSG_RECEIVE'),
-                observed_at=stamp,
-                update_passive_limit=False,
-            )
-        return
-    if chat_type == 'qq_private' and event_type in ('FRIEND_ADD', 'FRIEND_DEL') and isinstance(chat_id, str) and stamp:
+    if event_type in ('FRIEND_ADD', 'FRIEND_DEL') and isinstance(chat_id, str) and stamp:
         key = (str(bot_hash), chat_id)
         with _common.sdkMsgidinfoLock:
             previous = _common._qq_friend_events.get(key, (0, True))

@@ -839,35 +839,19 @@ class shallow(API.Proc_templet):
             with gPluginAccountsLock:
                 disabled_accounts_snapshot = self.plugin_disabled_accounts
             is_menu_event = plugin_event.plugin_info.get('func_type') == 'menu'
+            platform = plugin_event.platform
+            # QQ V2 入站标记为 default；同时支持插件按实际账号模式订阅。
+            models = ('all', platform['model'])
+            if platform['sdk'] == 'qqGuildv2_link':
+                models += (plugin_event.bot_info.platform['model'],)
             for plugin_models_index_this in self.plugin_models_call_list:
-                flag_support_found_dict = {}
-                flag_support_found_dict['sdk'] = False
-                flag_support_found_dict['platform'] = False
-                flag_support_found_dict['model'] = False
-                flag_support_found_dict['flag'] = False
-                for plugin_model_support_this in self.plugin_models_dict[plugin_models_index_this]['support']:
-                    if plugin_event.platform['sdk'] == 'all':
-                        flag_support_found_dict['sdk'] = True
-                    elif plugin_model_support_this['sdk'] == 'all':
-                        flag_support_found_dict['sdk'] = True
-                    elif plugin_model_support_this['sdk'] == plugin_event.platform['sdk']:
-                        flag_support_found_dict['sdk'] = True
-                    if plugin_event.platform['platform'] == 'all':
-                        flag_support_found_dict['platform'] = True
-                    elif plugin_model_support_this['platform'] == 'all':
-                        flag_support_found_dict['platform'] = True
-                    elif plugin_model_support_this['platform'] == plugin_event.platform['platform']:
-                        flag_support_found_dict['platform'] = True
-                    if plugin_event.platform['model'] == 'all':
-                        flag_support_found_dict['model'] = True
-                    elif plugin_model_support_this['model'] == 'all':
-                        flag_support_found_dict['model'] = True
-                    elif plugin_model_support_this['model'] == plugin_event.platform['model']:
-                        flag_support_found_dict['model'] = True
-                    if flag_support_found_dict['sdk'] and flag_support_found_dict['platform'] and \
-                            flag_support_found_dict['model']:
-                        flag_support_found_dict['flag'] = True
-                if flag_support_found_dict['flag']:
+                # 同一条 support 必须同时满足三项条件，不能跨声明拼出一次匹配。
+                if any(
+                    (platform['sdk'] == 'all' or support['sdk'] in ('all', platform['sdk']))
+                    and (platform['platform'] == 'all' or support['platform'] in ('all', platform['platform']))
+                    and (platform['model'] == 'all' or support['model'] in models)
+                    for support in self.plugin_models_dict[plugin_models_index_this]['support']
+                ):
                     plugin_namespace_this = self.plugin_models_dict[plugin_models_index_this]['namespace']
                     if not is_menu_event:
                         disabled_accounts_this = disabled_accounts_snapshot.get(plugin_namespace_this)
