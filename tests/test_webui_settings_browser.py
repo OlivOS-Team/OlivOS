@@ -27,6 +27,7 @@ EXPECTED_IDS = (
     'metro',
     'golden-strawberry',
     'delicious-fruit',
+    'lanota',
 )
 
 
