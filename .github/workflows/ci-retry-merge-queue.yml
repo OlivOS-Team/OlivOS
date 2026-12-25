@@ -1,0 +1,32 @@
+name: CI Retry Merge Queue
+
+on:
+  merge_group:
+    types: [destroyed]
+
+permissions:
+  actions: write
+  checks: read
+  contents: read
+  pull-requests: read
+
+# 同一 merge group 的移出事件串行处理，避免与 workflow_run 重试重复入队。
+concurrency:
+  group: ci-retry-merge-queue-${{ github.event.merge_group.head_ref }}
+  cancel-in-progress: false
+
+jobs:
+  retry:
+    name: Retry merge queue removal
+    if: github.event.action == 'destroyed' && github.event.reason != 'merged'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Decide and re-enqueue
+        uses: OlivOS-Team/ci-retry@v1
+        with:
+          mode: merge_queue_removed
+          job-include-pattern: '^(lint / |test / Functional tests \(|build-(windows|linux|macos).* / build$)'
+          max-attempts: '10'
+          app-client-id: ${{ vars.CI_RETRY_APP_CLIENT_ID }}
+          app-private-key: ${{ secrets.CI_RETRY_APP_PRIVATE_KEY }}

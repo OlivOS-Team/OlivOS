@@ -225,8 +225,9 @@ job 匹配规则并调用共享 action `OlivOS-Team/ci-retry@v1`，判断本阶�
 取消或 runner 失联失败；源 run 完成后由独立的 `ci-retry.yml` 复核并重跑对应 job。`merge_group` 失败时
 额外通过 GraphQL `RemovedFromMergeQueueEvent.reason` 确认是 `failed_checks` 而非 `manual` 等人工移出，
 再使用 GitHub App token（`CI_RETRY_APP_CLIENT_ID` 变量与 `CI_RETRY_APP_PRIVATE_KEY` secret）重新加入
-合并队列。识别、分类、新鲜度、尝试次数、重跑与重新入队逻辑及其单测已迁至共享 action 仓库
-`OlivOS-Team/ci-retry`，本仓库仅保留 stage → job 正则映射。
+合并队列。`ci-retry-merge-queue.yml` 还会监听 `merge_group` 的 `destroyed` 事件，在 PR 晚于源 run 完成
+才被移出队列时补判并重新入队。识别、分类、新鲜度、尝试次数、重跑与重新入队逻辑及其单测已迁至共享 action
+仓库 `OlivOS-Team/ci-retry`，本仓库仅保留 stage → job 正则映射。
 
 测试矩阵：Python 3.11，Linux x64（含 Chrome）、Windows x64（含 Chrome）、Linux ARM64、Windows ARM64、
 macOS Intel/Apple Silicon。不表示已在每个旧 Python 构建版本上运行测试。
