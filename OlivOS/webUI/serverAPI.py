@@ -311,9 +311,23 @@ class server(OlivOS.API.Proc_templet):
         self.browser_tokens.move_to_end(key)
         return True
 
+    async def _close_sockets(self, sockets, *, code=1000, message=b'', timeout=2.0):
+        # 并发关闭并设置超时；超时取消时 aiohttp 会直接关闭底层 transport，避免串行阻塞停机。
+        targets = list(sockets)
+        if not targets:
+            return
+        await asyncio.gather(
+            *(asyncio.wait_for(socket.close(code=code, message=message), timeout=timeout)
+              for socket in targets),
+            return_exceptions=True,
+        )
+
     async def close_authenticated_sockets(self, sockets=None):
-        for socket in list(self.sockets if sockets is None else sockets):
-            await socket.close(code=1008, message=b'Login expired')
+        await self._close_sockets(
+            self.sockets if sockets is None else sockets,
+            code=1008,
+            message=b'Login expired',
+        )
 
     def reset_password(self, record):
         with self.lock:
@@ -726,15 +740,26 @@ class server(OlivOS.API.Proc_templet):
                 and packet.key.get('target', {}).get('fliter') == 'control_only'):
             self.consume(packet)
 
+    def _cancel_pending_accounts(self):
+        error = ({'error': L10NAPI.t('Timed out waiting for the account commit; refresh and verify the saved result')}, 503)  # noqa: E501
+        with self.lock:
+            for pending in self.pending.values():
+                if pending['result'] is None:
+                    pending['result'] = error
+                pending['done'].set()
+
     def submit_accounts(self, body):
         request_id = secrets.token_hex(16)
         pending = {'body': body, 'done': threading.Event(), 'result': None}
+        error = ({'error': L10NAPI.t('Timed out waiting for the account commit; refresh and verify the saved result')}, 503)  # noqa: E501
         with self.lock:
+            if self.stop_event.is_set():
+                return error
             self.pending[request_id] = pending
         try:
             self.send_control('webui_accounts', {'name': self.Proc_name, 'request_id': request_id})
             if not pending['done'].wait(15):
-                return {'error': L10NAPI.t('Timed out waiting for the account commit; refresh and verify the saved result')}, 503  # noqa: E501
+                return error
             return pending['result']
         finally:
             with self.lock:
@@ -744,7 +769,7 @@ class server(OlivOS.API.Proc_templet):
         """只由 boot 主循环调用，和 nativeGUI 的写操作串行。"""
         with self.lock:
             pending = self.pending.get(request_id)
-            if pending is None:
+            if pending is None or pending['done'].is_set():
                 return
             try:
                 current = pageAPI.load_accounts(self)
@@ -1010,6 +1035,7 @@ class server(OlivOS.API.Proc_templet):
                         self.plugin_fs_lock.release()
                 await asyncio.sleep(self.Proc_info.scan_interval)
         finally:
+            self._cancel_pending_accounts()
             self.qr_bind_manager.close()
             self.tk_bridge.stop()
             if self.local_manager is not None:
@@ -1017,8 +1043,7 @@ class server(OlivOS.API.Proc_templet):
                 await asyncio.to_thread(self.local_manager.worker.join, 4)
             if listener is not None and ACTIVE_LISTENERS.get(self.root) == listener:
                 ACTIVE_LISTENERS.pop(self.root, None)
-            for socket in list(self.sockets):
-                await socket.close()
+            await self._close_sockets(list(self.sockets))
             await runner.cleanup()
             with self.plugin_fs_lock:
                 self.plugin_stage.clear()
@@ -1065,6 +1090,7 @@ class server(OlivOS.API.Proc_templet):
 
     def on_terminate(self):
         self.stop_event.set()
+        self._cancel_pending_accounts()
         self.qr_bind_manager.close()
         self.tk_bridge.stop()
         if getattr(self, 'plugin_market', None) is not None:

@@ -9627,6 +9627,8 @@ def test_standalone_mode_uses_top_safe_area(navigation_host, tmp_path):
     last_error = None
     for attempt in range(3):
         session = ChromeSession(tmp_path / ('standalone-profile-%d' % attempt), app_url=url)
+        # 临时独立窗口未设置覆盖率上下文，关闭 Profiler 避免双实例额外开销。
+        session.coverage_enabled = False
         try:
             try:
                 driver = session.open()
@@ -10627,7 +10629,8 @@ def test_dashboard_uptime_advances_smoothly_between_status_refreshes(browser):
     """))
     # 状态每 3 秒刷新；显示只到秒，时分秒固定两位，任何一次校准都不能让文本回退或跨越超过一秒。
     driver.set_script_timeout(30)
-    result = driver.execute_async_script("""
+    try:
+        result = driver.execute_async_script("""
         const done = arguments[arguments.length - 1];
         const runtime = document.getElementById('runtime');
         const values = [];
@@ -10654,6 +10657,11 @@ def test_dashboard_uptime_advances_smoothly_between_status_refreshes(browser):
         }
         step();
     """)
+    finally:
+        try:
+            driver.set_script_timeout(120)
+        except Exception:
+            pass
     assert 'error' not in result, result.get('error')
     deltas = [later - earlier for earlier, later in zip(result['values'], result['values'][1:])]
     assert all(delta >= 0 for delta in deltas), deltas

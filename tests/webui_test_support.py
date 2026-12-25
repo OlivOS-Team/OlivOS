@@ -4,6 +4,8 @@ import base64
 import json
 import os
 import secrets
+import subprocess
+import time
 import warnings
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -74,6 +76,85 @@ class QQBindRemote:
 COVERAGE_COMMAND_TIMEOUT = 30
 WINDOW_PROBE_TIMEOUT = 10
 QUIT_TIMEOUT = 10
+COMMAND_TIMEOUT = 120
+SESSION_START_ATTEMPTS = 3
+SESSION_START_RETRY_DELAY = 1.0
+
+
+def stop_process_tree(process, *, terminate_timeout=3, kill_timeout=2):
+    """终止进程及其子进程树；对已退出进程保持幂等，避免孤儿进程残留。"""
+    import psutil
+
+    if process.poll() is not None:
+        return
+    try:
+        owner = psutil.Process(process.pid)
+        owned = owner.children(recursive=True) + [owner]
+    except psutil.NoSuchProcess:
+        return
+    for child in owned:
+        try:
+            child.terminate()
+        except psutil.NoSuchProcess:
+            pass
+    _, alive = psutil.wait_procs(owned, timeout=terminate_timeout)
+    for child in alive:
+        try:
+            child.kill()
+        except psutil.NoSuchProcess:
+            pass
+    if alive:
+        psutil.wait_procs(alive, timeout=kill_timeout)
+
+
+def _stop_driver_service(service):
+    """强停真实 ChromeDriver 进程树，绕过 Selenium 无超时的 /shutdown HTTP 请求。"""
+    process = getattr(service, 'process', None)
+    if process is None or not hasattr(process, 'pid'):
+        service.stop()
+        return
+    log_output = getattr(service, 'log_output', None)
+    if log_output not in {subprocess.PIPE, subprocess.DEVNULL, None}:
+        try:
+            if hasattr(log_output, 'close'):
+                log_output.close()
+            elif isinstance(log_output, int):
+                os.close(log_output)
+        except OSError:
+            pass
+    for stream_name in ('stdin', 'stdout', 'stderr'):
+        stream = getattr(process, stream_name, None)
+        if stream is not None:
+            try:
+                stream.close()
+            except OSError:
+                pass
+    stop_process_tree(process)
+
+
+def _disable_executor_read_retries(executor):
+    """关闭 urllib3 对 GET/DELETE ReadTimeoutError 的默认重试，避免超时被放大 4 倍。"""
+    client_config = getattr(executor, '_client_config', None)
+    builder = getattr(executor, '_get_connection_manager', None)
+    if client_config is None or not callable(builder):
+        return
+    try:
+        from urllib3.util.retry import Retry
+    except ImportError:
+        return
+    init_args = dict(getattr(client_config, 'init_args_for_pool_manager', None) or {})
+    pool_args = dict(init_args.get('init_args_for_pool_manager') or {})
+    pool_args['retries'] = Retry(total=0, read=False, redirect=5)
+    init_args['init_args_for_pool_manager'] = pool_args
+    client_config.init_args_for_pool_manager = init_args
+    if getattr(client_config, 'keep_alive', False):
+        old_conn = getattr(executor, '_conn', None)
+        executor._conn = builder()
+        if old_conn is not None and hasattr(old_conn, 'clear'):
+            try:
+                old_conn.clear()
+            except Exception:
+                pass
 
 
 class ChromeSession:
@@ -114,8 +195,26 @@ class ChromeSession:
         self.coverage_open = True
         return True
 
-    def _set_command_timeout(self, timeout):
-        executor = getattr(self.driver, 'command_executor', None)
+    @staticmethod
+    def _get_driver_timeout(driver):
+        executor = getattr(driver, 'command_executor', None)
+        client_config = getattr(executor, '_client_config', None)
+        if client_config is not None and hasattr(client_config, 'timeout'):
+            return client_config.timeout
+        return COMMAND_TIMEOUT
+
+    @staticmethod
+    def _set_driver_timeout(driver, timeout):
+        executor = getattr(driver, 'command_executor', None)
+        # Selenium 4 的 RemoteConnection.set_timeout 是 classmethod，会改写最近一次
+        # 创建的驱动的 _client_config；多 ChromeSession 并存时必须直接改当前实例。
+        client_config = getattr(executor, '_client_config', None)
+        if client_config is not None and hasattr(client_config, 'timeout'):
+            try:
+                client_config.timeout = timeout
+            except Exception:
+                return False
+            return True
         setter = getattr(executor, 'set_timeout', None)
         if not callable(setter):
             return None
@@ -127,23 +226,18 @@ class ChromeSession:
                 return False
         return True
 
+    def _set_command_timeout(self, timeout):
+        return self._set_driver_timeout(self.driver, timeout)
+
     def _quit_driver(self, driver):
-        executor = getattr(driver, 'command_executor', None)
-        setter = getattr(executor, 'set_timeout', None)
-        if callable(setter):
-            with warnings.catch_warnings():
-                warnings.simplefilter('ignore', DeprecationWarning)
-                try:
-                    setter(QUIT_TIMEOUT)
-                except Exception:
-                    pass
+        self._set_driver_timeout(driver, QUIT_TIMEOUT)
         try:
             driver.quit()
         except Exception as exc:
             service = getattr(driver, 'service', None)
             if service is not None:
                 try:
-                    service.stop()
+                    _stop_driver_service(service)
                     return
                 except Exception:
                     pass
@@ -153,7 +247,9 @@ class ChromeSession:
         if self.driver is None:
             return False
         restore = False
+        previous_timeout = COMMAND_TIMEOUT
         if bounded:
+            previous_timeout = self._get_driver_timeout(self.driver)
             applied = self._set_command_timeout(WINDOW_PROBE_TIMEOUT)
             if applied is False:
                 return False
@@ -167,12 +263,13 @@ class ChromeSession:
             return False
         finally:
             if restore:
-                self._set_command_timeout(120)
+                self._set_command_timeout(previous_timeout)
         return False
 
     def _take_cdp_coverage(self):
         if not self.coverage_open:
             return [], 0, self.coverage_start_error or 'Chrome DevTools 覆盖率未启动'
+        previous_timeout = self._get_driver_timeout(self.driver)
         applied = self._set_command_timeout(COVERAGE_COMMAND_TIMEOUT)
         if applied is False:
             self.coverage_errors.append('take: unable to bound coverage command')
@@ -185,7 +282,7 @@ class ChromeSession:
             return [], 0, str(exc)
         finally:
             if applied:
-                self._set_command_timeout(120)
+                self._set_command_timeout(previous_timeout)
         if not isinstance(data, dict):
             self.coverage_errors.append('take: malformed coverage response')
             return [], 0, 'take: malformed coverage response'
@@ -300,8 +397,15 @@ class ChromeSession:
             self.coverage_pending = (nodeid, self.coverage_outcome, message, [], ignored)
         return path
 
+    @staticmethod
+    def _is_transient_session_start_error(exc):
+        """只重试 renderer 断连类的会话启动瞬态错误，配置类错误仍立即失败。"""
+        message = (getattr(exc, 'msg', None) or str(exc) or '').lower()
+        return 'unable to connect to renderer' in message or 'from disconnected' in message
+
     def open(self):
         from selenium import webdriver
+        from selenium.common.exceptions import WebDriverException
         from selenium.webdriver.chrome.service import Service
 
         if self.driver is not None:
@@ -317,18 +421,33 @@ class ChromeSession:
         if os.environ.get('OLIVOS_CHROME_BINARY'):
             options.binary_location = os.environ['OLIVOS_CHROME_BINARY']
         path = os.environ.get('OLIVOS_CHROMEDRIVER')
-        self.driver = webdriver.Chrome(service=Service(executable_path=path) if path else None, options=options)
-        # ChromeDriver 在 Windows 偶发在导航/CDP/触控命令上无响应；给命令加超时，
-        # 让测试失败而不是把整个 CI job 挂到 30/60 分钟超时。
-        executor = getattr(self.driver, 'command_executor', None)
-        if executor is not None:
-            with warnings.catch_warnings():
-                warnings.simplefilter('ignore', DeprecationWarning)
-                executor.set_timeout(120)
-        for name in ('set_page_load_timeout', 'set_script_timeout'):
-            setter = getattr(self.driver, name, None)
-            if callable(setter):
-                setter(120)
+        # Windows CI 重开浏览器时偶发 renderer 尚未就绪（session not created ...
+        # unable to connect to renderer）；短暂等待后重试启动，避免单次偶发拖垮整个 job。
+        for attempt in range(SESSION_START_ATTEMPTS):
+            try:
+                self.driver = webdriver.Chrome(
+                    service=Service(executable_path=path) if path else None,
+                    options=options,
+                )
+                break
+            except WebDriverException as exc:
+                if attempt + 1 >= SESSION_START_ATTEMPTS or not self._is_transient_session_start_error(exc):
+                    raise
+                time.sleep(SESSION_START_RETRY_DELAY * (attempt + 1))
+        # ChromeDriver 在 Windows 偶发在导航/CDP/触控命令上无响应；给命令加超时并禁用
+        # urllib3 默认读超时重试，让测试快速失败而不是把整个 CI job 挂到超时。
+        try:
+            self._set_command_timeout(COMMAND_TIMEOUT)
+            executor = getattr(self.driver, 'command_executor', None)
+            if executor is not None:
+                _disable_executor_read_retries(executor)
+            for name in ('set_page_load_timeout', 'set_script_timeout'):
+                setter = getattr(self.driver, name, None)
+                if callable(setter):
+                    setter(COMMAND_TIMEOUT)
+        except Exception:
+            self.close(take_coverage=False)
+            raise
         self.start_coverage()
         return self.driver
 
@@ -348,9 +467,16 @@ class ChromeSession:
             return self.open()
         primary = handles[0]
         for handle in handles[1:]:
-            self.driver.switch_to.window(handle)
-            self.driver.close()
-        self.driver.switch_to.window(primary)
+            try:
+                self.driver.switch_to.window(handle)
+                self.driver.close()
+            except WebDriverException:
+                continue
+        try:
+            self.driver.switch_to.window(primary)
+        except WebDriverException:
+            self.close(take_coverage=False)
+            return self.open()
         self.start_coverage()
         return self.driver
 
