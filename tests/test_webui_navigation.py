@@ -736,8 +736,8 @@ def test_market_filter_active_hover_keeps_selected_colors_across_themes(browser)
         const page = document.querySelector('#page-scroll > .page:not([hidden])');
         const host = document.createElement('div');
         host.id = 'market-filter-hover-probes';
-        host.style.cssText = 'position:fixed;left:20px;top:40px;z-index:3000;'
-          + 'display:flex;flex-direction:column;gap:6px;background:#fff;padding:8px;width:180px;';
+        // 留在主内容区，避免固定到视口左上角后被侧栏标题截获悬停。
+        host.style.cssText = 'display:flex;flex-direction:column;gap:6px;padding:8px;width:180px;';
         for (const [id, cls, text] of [
           ['probe-filter-active', 'market-filter-row is-active', '可更新'],
           ['probe-filter-normal', 'market-filter-row', '已安装'],
@@ -757,7 +757,7 @@ def test_market_filter_active_hover_keeps_selected_colors_across_themes(browser)
         hoverProbe.id = 'probe-filter-hover-color';
         hoverProbe.style.backgroundColor = 'var(--hover)';
         host.append(selectedProbe, hoverProbe);
-        page.append(host);
+        page.prepend(host);
     ''')
     themes = (
         'classic', 'console', 'dashboard', 'dense-ai', 'dense-ai-plus', 'fluent',

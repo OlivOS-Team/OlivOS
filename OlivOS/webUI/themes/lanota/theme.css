@@ -856,7 +856,6 @@
 :root[data-theme-id='lanota'] #dashboard-restart {
   border-color: var(--ln-warn-border);
   background-color: color-mix(in srgb, var(--toast-warning) 15%, var(--panel));
-  color: var(--toast-warning);
   font-weight: 700;
 }
 
