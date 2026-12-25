@@ -81,6 +81,14 @@
   z-index: 20;
   width: 9px;
   border-right: 3px solid var(--ln-ink-rule);
+  background: linear-gradient(
+    90deg,
+    transparent 0 1px,
+    color-mix(in oklab, var(--ln-ink-rule) 68%, transparent) 1px 2.5px,
+    transparent 2.5px 5px,
+    color-mix(in oklab, var(--ln-ink-rule) 48%, transparent) 5px 6px,
+    transparent 6px
+  );
   box-shadow:
     inset -2px 0 0 var(--sidebar-bg),
     inset -3.5px 0 0 var(--ln-ink-rule),
@@ -99,10 +107,19 @@
   z-index: 12;
   width: 22px;
   background: var(--ln-gutter-shadow);
+  opacity: var(--ln-main-frame-opacity, 1);
+  transition: opacity calc(180ms * var(--motion-scale)) ease;
   pointer-events: none;
 }
 
-:root[data-theme-id='lanota'] #shell:has(#plugin-page:not([hidden]))::after,
+:root[data-theme-id='lanota'] #shell.sidebar-swiping > main::before {
+  transition: none;
+}
+
+:root[data-theme-id='lanota'] #shell[data-sidebar-open='true'] > main::before {
+  opacity: 0;
+}
+
 :root[data-theme-id='lanota'] #shell:has(#plugin-page:not([hidden])) > main::before {
   display: none;
 }
@@ -237,10 +254,8 @@
   }
 }
 
-@media (min-width: 801px) and (orientation: landscape) {
-  :root[data-theme-id='lanota'] aside {
-    position: relative;
-  }
+:root[data-theme-id='lanota'] aside {
+  position: relative;
 }
 
 :root[data-theme-id='lanota'] aside {
@@ -546,6 +561,20 @@
   opacity: 0.62;
   transform: scaleX(-1);
   pointer-events: none;
+}
+
+@media (max-width: 800px), (orientation: portrait) {
+  :root[data-theme-id='lanota'] #shell::after {
+    width: 11px;
+    opacity: 0.86;
+  }
+  :root[data-theme-id='lanota'] #shell > main > header::after,
+  :root[data-theme-id='lanota'] #shell > aside::after {
+    display: block;
+  }
+  :root[data-theme-id='lanota'] #shell:has(#plugin-page:not([hidden]))::after {
+    display: block;
+  }
 }
 
 :root[data-theme-id='lanota'] #page-title {
@@ -856,7 +885,6 @@
 :root[data-theme-id='lanota'] #dashboard-restart {
   border-color: var(--ln-warn-border);
   background-color: color-mix(in srgb, var(--toast-warning) 15%, var(--panel));
-  color: var(--toast-warning);
   font-weight: 700;
 }
 
@@ -1696,7 +1724,6 @@
 }
 
 @media (max-width: 800px), (orientation: portrait) {
-  :root[data-theme-id='lanota'] #shell::after,
   :root[data-theme-id='lanota'] #shell > main::before {
     display: none;
   }

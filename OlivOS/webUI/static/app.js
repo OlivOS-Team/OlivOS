@@ -1363,6 +1363,7 @@ function clearSidebarSwipe() {
     $('shell').classList.remove('sidebar-swiping');
     $('sidebar').style.removeProperty('transform');
     $('sidebar-backdrop').style.removeProperty('opacity');
+    document.querySelector('#shell > main')?.style.removeProperty('--ln-main-frame-opacity');
   }
   sidebarSwipe = null;
 }
@@ -1441,9 +1442,10 @@ function moveSidebarSwipe(event) {
     swipe.lastTime = event.timeStamp;
     swipe.peak = Math.max(swipe.peak, distance);
   }
-  // 仅移动抽屉与遮罩。把进度写在 shell 的继承变量上会使整个内容树每帧重算样式。
+  // 抽屉跟手时同步淡出主内容左侧书脊；只改伪元素使用的单个变量，不触发整页排版。
   const visible = Math.max(0, Math.min(swipe.width, swipe.start + dx));
   swipe.progress = visible / swipe.width;
+  document.querySelector('#shell > main')?.style.setProperty('--ln-main-frame-opacity', String(1 - swipe.progress));
   $('sidebar').style.transform = `translate3d(${visible - swipe.width}px, 0, 0)`;
   $('sidebar-backdrop').style.opacity = String(swipe.progress);
 }
