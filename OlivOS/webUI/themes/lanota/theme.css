@@ -107,7 +107,17 @@
   z-index: 12;
   width: 22px;
   background: var(--ln-gutter-shadow);
+  opacity: var(--ln-main-frame-opacity, 1);
+  transition: opacity calc(180ms * var(--motion-scale)) ease;
   pointer-events: none;
+}
+
+:root[data-theme-id='lanota'] #shell.sidebar-swiping > main::before {
+  transition: none;
+}
+
+:root[data-theme-id='lanota'] #shell[data-sidebar-open='true'] > main::before {
+  opacity: 0;
 }
 
 :root[data-theme-id='lanota'] #shell:has(#plugin-page:not([hidden])) > main::before {

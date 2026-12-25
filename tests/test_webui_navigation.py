@@ -15404,17 +15404,28 @@ def test_lanota_theme_light_dark_crystals_harmony_and_unmount(browser):
         assert mobile_frame['cornerDisplay'] == 'block', mobile_frame
         assert mobile_frame['rightDisplay'] == 'block' and mobile_frame['rightBorder'] == 'solid', mobile_frame
         assert mobile_frame['rightWidth'] >= 9 and mobile_frame['sidebarBorder'] == 'solid', mobile_frame
+        main_frame = driver.execute_script('''
+            const main = document.querySelector('#shell > main');
+            const pseudo = getComputedStyle(main, '::before');
+            return {opacity: Number(pseudo.opacity), transition: pseudo.transitionProperty};
+        ''')
+        assert main_frame['opacity'] >= 0.99 and 'opacity' in main_frame['transition'], main_frame
         browser.click('#sidebar-toggle')
         browser.wait.until(lambda _: driver.execute_script('''
             const shell = document.getElementById('shell');
             const sidebar = document.getElementById('sidebar');
+            const frame = getComputedStyle(shell.querySelector(':scope > main'), '::before');
             return shell.dataset.sidebarOpen === 'true'
               && sidebar.getBoundingClientRect().left >= -1
-              && getComputedStyle(sidebar, '::after').display === 'block';
+              && getComputedStyle(sidebar, '::after').display === 'block'
+              && Number(frame.opacity) <= 0.01;
         '''))
         browser.click('#sidebar-close')
-        browser.wait.until(lambda _: driver.execute_script(
-            "return document.getElementById('shell').dataset.sidebarOpen === 'false'"))
+        browser.wait.until(lambda _: driver.execute_script('''
+            const shell = document.getElementById('shell');
+            const frame = getComputedStyle(shell.querySelector(':scope > main'), '::before');
+            return shell.dataset.sidebarOpen === 'false' && Number(frame.opacity) >= 0.99;
+        '''))
         mobile_overflow = driver.execute_script(
             "return document.documentElement.scrollWidth - window.innerWidth")
         assert mobile_overflow <= 1, mobile_overflow
