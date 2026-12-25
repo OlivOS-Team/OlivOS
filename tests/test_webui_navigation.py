@@ -533,7 +533,7 @@ def test_market_mobile_layout_across_themes(browser, monkeypatch):
     themes = [
         'classic', 'console', 'dashboard', 'dense-ai', 'dense-ai-plus', 'fluent',
         'metro', 'olivos-avant-garde', 'olivos-neo-brutalism', 'olivos-tech',
-        'prts', 'tactical-terminal', 'golden-strawberry', 'delicious-fruit',
+        'prts', 'tactical-terminal', 'golden-strawberry', 'delicious-fruit', 'lanota',
     ]
     try:
         set_viewport(browser, 390, 844, mobile_device=True)
@@ -762,7 +762,7 @@ def test_market_filter_active_hover_keeps_selected_colors_across_themes(browser)
     themes = (
         'classic', 'console', 'dashboard', 'dense-ai', 'dense-ai-plus', 'fluent',
         'metro', 'olivos-avant-garde', 'olivos-neo-brutalism', 'olivos-tech',
-        'prts', 'tactical-terminal', 'golden-strawberry', 'delicious-fruit',
+        'prts', 'tactical-terminal', 'golden-strawberry', 'delicious-fruit', 'lanota',
     )
     try:
         for theme_id in themes:
@@ -1283,7 +1283,7 @@ def test_market_bundles_and_batch_dialog_layout_across_themes(browser, navigatio
     themes = [
         'classic', 'console', 'dashboard', 'dense-ai', 'dense-ai-plus', 'fluent',
         'metro', 'olivos-avant-garde', 'olivos-neo-brutalism', 'olivos-tech',
-        'prts', 'tactical-terminal', 'golden-strawberry', 'delicious-fruit',
+        'prts', 'tactical-terminal', 'golden-strawberry', 'delicious-fruit', 'lanota',
     ]
 
     def count_nodes(selector):
@@ -2243,7 +2243,7 @@ def test_notification_cards_and_toasts_use_inset_accent_bars(browser):
     for theme_id in (
         'classic', 'fluent', 'console', 'dashboard', 'olivos-tech',
         'olivos-neo-brutalism', 'olivos-avant-garde', 'dense-ai', 'dense-ai-plus',
-        'prts', 'metro', 'tactical-terminal', 'golden-strawberry', 'delicious-fruit',
+        'prts', 'metro', 'tactical-terminal', 'golden-strawberry', 'delicious-fruit', 'lanota',
     ):
         driver.execute_script(
             "OlivOSThemes.apply(arguments[0]); notify('侧条样式通知 ' + arguments[0])", theme_id)
@@ -2456,15 +2456,16 @@ def test_theme_page_switches_builtin_themes_and_modes(browser):
         'classic', 'olivos-avant-garde', 'fluent', 'olivos-tech',
         'olivos-neo-brutalism', 'dashboard', 'console', 'dense-ai', 'dense-ai-plus',
         'tactical-terminal', 'prts', 'metro', 'golden-strawberry', 'delicious-fruit',
+        'lanota',
     ]
     assert [card['name'] for card in cards] == [
         '经典', '青果先锋', 'Fluent', '青果科技', '青果新粗野派', '仪表', '终端', '浓郁智能', '真·浓郁智能',
-        '战术终端', 'PRTS 终端', 'Metro 磁贴', '金草莓', '美味水果',
+        '战术终端', 'PRTS 终端', 'Metro 磁贴', '金草莓', '美味水果', '调律诗篇',
     ]
     assert cards[0]['checked'] == 'true'
     assert [card['darkOnly'] for card in cards] == [
         'false', 'false', 'false', 'false', 'false', 'true', 'true', 'true', 'false', 'true', 'true',
-        'false', 'false', 'false',
+        'false', 'false', 'false', 'false',
     ]
 
     browser.click('#theme-list .theme-card[data-theme-id="console"]')
@@ -2565,7 +2566,7 @@ def test_theme_previews_are_not_repainted_by_active_theme(browser):
     assert baseline['tactical-terminal'][1] != 'none', baseline
     assert baseline['prts'][1] != 'none', baseline
 
-    for theme_id in ('tactical-terminal', 'prts', 'golden-strawberry', 'delicious-fruit'):
+    for theme_id in ('tactical-terminal', 'prts', 'golden-strawberry', 'delicious-fruit', 'lanota'):
         driver.execute_script("OlivOSThemes.apply(arguments[0])", theme_id)
         browser.wait.until(lambda _, target=theme_id: driver.execute_script(
             "return document.documentElement.dataset.themeId === arguments[0]", target))
@@ -2633,6 +2634,7 @@ def test_theme_descriptions_are_localized(browser):
         '内容先于装饰，磁贴就是界面',
         '只需呼吸。',
         '哎，我真的是服了，大明星主题啊。',
+        '人类在神圣的沉默当中学会历史',
     ]
     driver.execute_script("document.querySelector('#sidebar [data-language-toggle]').click()")
     browser.wait.until(lambda _: driver.execute_script(
@@ -2652,6 +2654,7 @@ def test_theme_descriptions_are_localized(browser):
         'Content before chrome. Tiles are the interface.',
         'Just breathe.',
         'Oh come on, seriously? A superstar theme?!',
+        'History is learned through sacred silence.',
     ])
     assert browser.text(
         '#theme-list .theme-card[data-theme-id="dense-ai-plus"] .theme-card-name') == 'Dense AI Plus'
@@ -2659,6 +2662,8 @@ def test_theme_descriptions_are_localized(browser):
         '#theme-list .theme-card[data-theme-id="golden-strawberry"] .theme-card-name') == 'Golden Strawberry'
     assert browser.text(
         '#theme-list .theme-card[data-theme-id="delicious-fruit"] .theme-card-name') == 'Delicious Fruit'
+    assert browser.text(
+        '#theme-list .theme-card[data-theme-id="lanota"] .theme-card-name') == 'Lanota'
 
 
 @pytest.mark.browser
@@ -3103,6 +3108,8 @@ def test_theme_previews_follow_current_scheme(browser):
     assert light['golden-strawberry']['background'] == 'rgb(250, 250, 250)', light
     assert light['delicious-fruit']['scheme'] == 'light', light
     assert light['delicious-fruit']['background'] == 'rgb(240, 240, 240)', light
+    assert light['lanota']['scheme'] == 'light', light
+    assert light['lanota']['background'] == 'rgb(228, 210, 176)', light
 
     driver.execute_script("OlivOSThemes.setMode('dark')")
     browser.wait.until(lambda _: driver.execute_script(
@@ -3124,6 +3131,8 @@ def test_theme_previews_follow_current_scheme(browser):
     assert dark['golden-strawberry']['background'] == 'rgb(10, 10, 10)', dark
     assert dark['delicious-fruit']['scheme'] == 'dark', dark
     assert dark['delicious-fruit']['background'] == 'rgb(41, 41, 41)', dark
+    assert dark['lanota']['scheme'] == 'dark', dark
+    assert dark['lanota']['background'] == 'rgb(21, 19, 28)', dark
 
 
 @pytest.mark.browser
@@ -3170,6 +3179,7 @@ def test_theme_previews_show_component_details(browser):
         'metro': '0px',
         'golden-strawberry': '8px',
         'delicious-fruit': '3px',
+        'lanota': '3px',
     }
     assert [preview['id'] for preview in previews] == list(radii), previews
     for preview in previews:
@@ -3208,6 +3218,7 @@ def test_theme_tokens_drive_shapes_and_fonts(browser):
         'metro': ('0px', '0px', 'Segoe UI'),
         'golden-strawberry': ('7px', '8px', 'Renogare'),
         'delicious-fruit': ('4px', '3px', 'Georgia'),
+        'lanota': ('3px', '3px', 'Palatino Linotype'),
     }
     for theme_id, (segmented, surface, font_marker) in expectations.items():
         browser.click(f'#theme-list .theme-card[data-theme-id="{theme_id}"]')
@@ -4567,7 +4578,7 @@ def test_switch_thumb_uses_same_corner_radius_as_track(browser):
     for theme_id in (
         'classic', 'fluent', 'console', 'dashboard', 'olivos-tech',
         'olivos-neo-brutalism', 'olivos-avant-garde', 'dense-ai', 'dense-ai-plus',
-        'tactical-terminal', 'metro', 'golden-strawberry', 'delicious-fruit',
+        'tactical-terminal', 'metro', 'golden-strawberry', 'delicious-fruit', 'lanota',
     ):
         driver.execute_script('OlivOSThemes.apply(arguments[0])', theme_id)
         browser.wait.until(lambda _, target=theme_id: driver.execute_script(
@@ -4710,6 +4721,7 @@ def test_theme_component_tokens_are_themed(browser):
         'metro': ('#ffffff', '#ffffff', '#0078d7', '#ffffff'),
         'golden-strawberry': ('#f4f4f5', '#f0f0f3', '#0369a1', '#ffffff'),
         'delicious-fruit': ('#dddddd', '#dcdce2', '#1064c4', '#ffffff'),
+        'lanota': ('#d9c39b', '#dfcca8', '#185e91', '#fbf6e9'),
     }
     for theme_id, (sidebar, segmented, chart, switch) in expectations.items():
         browser.click(f'#theme-list .theme-card[data-theme-id="{theme_id}"]')
@@ -4757,6 +4769,7 @@ def test_theme_navigation_indicator_uses_theme_tokens(browser):
         'prts': ('2px', '0px'),
         'golden-strawberry': ('0px', '0px'),
         'delicious-fruit': ('0px', '0px'),
+        'lanota': ('0px', '0px'),
     }
     for theme_id, (width, radius) in expectations.items():
         browser.click(f'#theme-list .theme-card[data-theme-id="{theme_id}"]')
@@ -5081,7 +5094,7 @@ def test_sidebar_surfaces_share_active_navigation_corner_radius(browser):
     for theme_id in (
         'classic', 'fluent', 'console', 'dashboard', 'olivos-tech',
         'olivos-neo-brutalism', 'olivos-avant-garde', 'dense-ai', 'dense-ai-plus',
-        'tactical-terminal', 'metro', 'golden-strawberry', 'delicious-fruit',
+        'tactical-terminal', 'metro', 'golden-strawberry', 'delicious-fruit', 'lanota',
     ):
         driver.execute_script('OlivOSThemes.apply(arguments[0])', theme_id)
         browser.wait.until(lambda _, target=theme_id: driver.execute_script(
@@ -5387,7 +5400,8 @@ def test_segmented_controls_share_sliding_indicator_across_themes(browser):
     assert_indicator('#theme-mode-switch')
     for theme_id in ('classic', 'console', 'dashboard', 'dense-ai', 'dense-ai-plus', 'fluent',
                      'metro', 'olivos-avant-garde', 'olivos-neo-brutalism', 'olivos-tech',
-                     'prts', 'tactical-terminal', 'golden-strawberry', 'delicious-fruit'):
+                     'prts', 'tactical-terminal', 'golden-strawberry', 'delicious-fruit',
+                     'lanota'):
         driver.execute_script("OlivOSThemes.apply(arguments[0])", theme_id)
         browser.wait.until(lambda _, theme_id=theme_id: driver.execute_script(
             "return document.documentElement.dataset.themeId === arguments[0]", theme_id))
@@ -14048,7 +14062,7 @@ def test_theme_components_cover_market_opk_metric_dialog_and_metro_states(browse
         'classic', 'olivos-avant-garde', 'fluent', 'olivos-tech',
         'olivos-neo-brutalism', 'dashboard', 'console', 'dense-ai',
         'dense-ai-plus', 'tactical-terminal', 'prts', 'metro',
-        'golden-strawberry', 'delicious-fruit',
+        'golden-strawberry', 'delicious-fruit', 'lanota',
     )
     try:
         for theme_id in themes:
@@ -14477,7 +14491,7 @@ def test_golden_strawberry_theme_light_dark_sprites_animations_and_unmount(brows
         assert polish['castChars'] == ['badeline', 'granny', 'madeline', 'theo'], polish
         assert polish['castPoseCount'] >= 16 and polish['castImgsReady'] is True, polish
 
-        # 验证 info 与 warn 在浅/深色模式下色相清晰分离（冷蓝 vs 暖橙黄）
+        # 验证 info 与 warn 在浅/深色模式下色相清晰分离（T22 紫 vs 暖橙黄）
         gs_info_warn_light = driver.execute_script("""
             const root = getComputedStyle(document.documentElement);
             return {
@@ -14486,7 +14500,7 @@ def test_golden_strawberry_theme_light_dark_sprites_animations_and_unmount(brows
               toastWarn: root.getPropertyValue('--toast-warning').trim(),
             };
         """)
-        assert gs_info_warn_light == {'info': '#0369a1', 'warn': '#c2410c', 'toastWarn': '#c2410c'}, gs_info_warn_light
+        assert gs_info_warn_light == {'info': '#8f2ce0', 'warn': '#c2410c', 'toastWarn': '#c2410c'}, gs_info_warn_light
 
         # 切到深色模式并验证动画帧推进（金草莓 + 在线卡彩虹草莓）与 #status-cards 刷新重挂
         driver.execute_script("OlivOSThemes.setMode('dark');")
@@ -14501,7 +14515,7 @@ def test_golden_strawberry_theme_light_dark_sprites_animations_and_unmount(brows
               toastWarn: root.getPropertyValue('--toast-warning').trim(),
             };
         """)
-        assert gs_info_warn_dark == {'info': '#38bdf8', 'warn': '#f59e0b', 'toastWarn': '#f59e0b'}, gs_info_warn_dark
+        assert gs_info_warn_dark == {'info': '#bd60ff', 'warn': '#f59e0b', 'toastWarn': '#f59e0b'}, gs_info_warn_dark
 
         initial_d = driver.execute_script(
             "return document.querySelector('.gs-header-berry .gs-berry-svg path')?.getAttribute('d') || ''")
@@ -14634,6 +14648,16 @@ def test_delicious_fruit_theme_light_dark_sprites_animations_and_unmount(browser
         assert df_conn['display'] in ('flex', 'inline-flex'), df_conn
         assert df_conn['align'] == 'center' and df_conn['justify'] == 'center', df_conn
 
+        df_info_warn_light = driver.execute_script("""
+            const root = getComputedStyle(document.documentElement);
+            return {
+              info: root.getPropertyValue('--df-info').trim(),
+              warn: root.getPropertyValue('--log-level-warn').trim(),
+              toastWarn: root.getPropertyValue('--toast-warning').trim(),
+            };
+        """)
+        assert df_info_warn_light == {'info': '#893a1a', 'warn': '#8a5a00', 'toastWarn': '#8a5a00'}, df_info_warn_light
+
         # 验证背景飘动层包含 1:1 Kid（多动作）、云、树、砖块、刺儿、SAVE 与红苹果，且不再残留旧像素火星层
         scene_info = driver.execute_script("""
             const motes = [...document.querySelectorAll('.df-atmosphere .df-atmo-mote')];
@@ -14715,7 +14739,7 @@ def test_delicious_fruit_theme_light_dark_sprites_animations_and_unmount(browser
               toastWarn: root.getPropertyValue('--toast-warning').trim(),
             };
         """)
-        assert df_info_warn_dark == {'info': '#5cc8ff', 'warn': '#ffd43b', 'toastWarn': '#ffd43b'}, df_info_warn_dark
+        assert df_info_warn_dark == {'info': '#e59d70', 'warn': '#ffd43b', 'toastWarn': '#ffd43b'}, df_info_warn_dark
 
         driver.execute_script("document.querySelector('.df-header-apple').click()")
         blood_state = driver.execute_script("""
@@ -14782,3 +14806,350 @@ def test_delicious_fruit_theme_light_dark_sprites_animations_and_unmount(browser
         driver.switch_to.default_content()
         driver.execute_cdp_cmd('Emulation.setEmulatedMedia', {'features': []})
         driver.execute_script("OlivOSI18N.setLanguage('zh-CN'); OlivOSThemes.apply('classic');")
+
+
+@pytest.mark.browser
+def test_lanota_theme_light_dark_crystals_harmony_and_unmount(browser):
+    driver = browser.driver
+    driver.execute_cdp_cmd('Emulation.setEmulatedMedia', {
+        'features': [{'name': 'prefers-reduced-motion', 'value': 'no-preference'}],
+    })
+    try:
+        driver.execute_script("OlivOSThemes.apply('lanota'); OlivOSThemes.setMode('light');")
+        browser.wait.until(lambda _: driver.execute_script(
+            "return document.documentElement.dataset.themeId === 'lanota'"
+            " && document.documentElement.dataset.theme === 'light'"))
+        browser.click('[data-page="dashboard"]')
+        browser.wait.until(lambda _: driver.execute_script(
+            "return state.page === 'dashboard'"
+            " && document.querySelectorAll('#status-cards .ln-card-crystal').length === 4"))
+        browser.wait.until(lambda _: driver.execute_script(
+            "return document.getElementById('connection')?.dataset.lnState === 'connected'"))
+
+        light = driver.execute_script("""
+            const atmo = document.querySelector('.ln-atmosphere');
+            const rings = [...document.querySelectorAll('.ln-atmosphere .ln-atmo-ring')];
+            const shards = [...document.querySelectorAll('.ln-atmosphere .ln-atmo-shard')];
+            const cards = [...document.querySelectorAll('#status-cards .card')];
+            const medallions = cards.map((card) => card.querySelector('.ln-card-crystal'));
+            const cardLabels = cards.map((card) => (
+              card.querySelector('span:not(.ln-card-crystal)')?.textContent?.trim() || ''
+            ));
+            const centerDeltas = medallions.map((med) => {
+              const svg = med?.querySelector('svg');
+              if (!med || !svg) return { dx: 99, dy: 99 };
+              const mr = med.getBoundingClientRect();
+              const sr = svg.getBoundingClientRect();
+              return {
+                dx: Math.abs((sr.left + sr.width / 2) - (mr.left + mr.width / 2)),
+                dy: Math.abs((sr.top + sr.height / 2) - (mr.top + mr.height / 2)),
+              };
+            });
+            const gradIds = [...document.querySelectorAll('#status-cards .ln-card-crystal linearGradient')]
+              .map((g) => g.getAttribute('id'));
+            const crest = document.querySelector('#sidebar .brand .ln-crest');
+            const crestSvg = crest?.querySelector('svg');
+            const crestDelta = crest && crestSvg ? (() => {
+              const cr = crest.getBoundingClientRect();
+              const sr = crestSvg.getBoundingClientRect();
+              return {
+                dx: Math.abs((sr.left + sr.width / 2) - (cr.left + cr.width / 2)),
+                dy: Math.abs((sr.top + sr.height / 2) - (cr.top + cr.height / 2)),
+              };
+            })() : { dx: 99, dy: 99 };
+            const conn = document.getElementById('connection');
+            const cs = getComputedStyle(conn);
+            const root = getComputedStyle(document.documentElement);
+            const statusText = document.getElementById('status-cards').textContent || '';
+            return {
+              bg: getComputedStyle(document.body).backgroundColor,
+              toggleDisabled: document.querySelector('#sidebar [data-theme-toggle]').disabled,
+              atmoPointer: atmo ? getComputedStyle(atmo).pointerEvents : '',
+              atmoOverflow: atmo ? getComputedStyle(atmo).overflow : '',
+              ringCount: rings.length,
+              shardCount: shards.length,
+              shardsHaveVars: shards.length >= 5 && shards.every((s) => (
+                Boolean(s.style.getPropertyValue('--ln-x'))
+                && Boolean(s.style.getPropertyValue('--ln-s'))
+                && Boolean(s.style.getPropertyValue('--ln-dur'))
+                && Boolean(s.style.getPropertyValue('--ln-delay'))
+                && Boolean(s.style.getPropertyValue('--ln-dx'))
+              )),
+              crystals: medallions.map((m) => m?.dataset.lnCrystal || ''),
+              centerDeltas,
+              uniqueGradCount: new Set(gradIds).size,
+              cardLabels,
+              hasMiddleDot: statusText.includes('·') || (conn.textContent || '').includes('·'),
+              hasDifficultyLabel: /whisper|acoustic|ultra|master/i.test(statusText),
+              hasSidebarCrest: Boolean(crest),
+              hasLoginCrest: Boolean(document.querySelector('#login .brand .ln-login-crest')),
+              crestDelta,
+              connText: conn.textContent.trim(),
+              connState: conn.dataset.lnState || '',
+              connCenter: ['flex', 'inline-flex'].includes(cs.display)
+                && cs.alignItems === 'center' && cs.justifyContent === 'center',
+              infoToken: root.getPropertyValue('--ln-info').trim(),
+              warnToken: root.getPropertyValue('--log-level-warn').trim(),
+              toastWarnToken: root.getPropertyValue('--toast-warning').trim(),
+              overflow: document.documentElement.scrollWidth - window.innerWidth,
+            };
+        """)
+        assert light['bg'] == 'rgb(228, 210, 176)', light
+        assert light['toggleDisabled'] is False, light
+        assert light['atmoPointer'] == 'none' and light['atmoOverflow'] == 'hidden', light
+        assert light['ringCount'] == 2 and light['shardCount'] >= 5 and light['shardsHaveVars'] is True, light
+        assert light['crystals'] == ['blue', 'purple', 'red', 'green'], light
+        assert all(d['dx'] <= 0.5 and d['dy'] <= 0.5 for d in light['centerDeltas']), light
+        assert light['uniqueGradCount'] == 4, light
+        assert light['cardLabels'] == ['版本', '账号', '启用', '在线'], light
+        assert light['hasMiddleDot'] is False and light['hasDifficultyLabel'] is False, light
+        assert light['hasSidebarCrest'] is True and light['hasLoginCrest'] is True, light
+        assert light['crestDelta']['dx'] <= 0.5 and light['crestDelta']['dy'] <= 0.5, light
+        assert light['connText'] == '调律中' and light['connState'] == 'connected', light
+        assert light['connCenter'] is True, light
+        assert light['infoToken'] == '#185e91', light
+        assert light['warnToken'] == '#823800' and light['toastWarnToken'] == '#823800', light
+        assert light['overflow'] <= 1, light
+
+        # 验证语言切换时 #connection 同步切换 调律中 <-> Tuning，非连接态保留原样文案
+        driver.execute_script("OlivOSI18N.setLanguage('en-US')")
+        browser.wait.until(lambda _: driver.execute_script(
+            "const c = document.getElementById('connection');"
+            "return c?.textContent?.trim() === 'Tuning' && c?.dataset.lnState === 'connected'"))
+        driver.execute_script("OlivOSI18N.setLanguage('zh-CN')")
+        browser.wait.until(lambda _: driver.execute_script(
+            "const c = document.getElementById('connection');"
+            "return c?.textContent?.trim() === '调律中' && c?.dataset.lnState === 'connected'"))
+
+        driver.execute_script("document.getElementById('connection').textContent = '连接断开，正在重连…'")
+        browser.wait.until(lambda _: driver.execute_script(
+            "const c = document.getElementById('connection');"
+            "return c?.dataset.lnState === 'offline' && c?.textContent?.trim() === '连接断开，正在重连…'"))
+        driver.execute_script("document.getElementById('connection').textContent = '已连接'")
+        browser.wait.until(lambda _: driver.execute_script(
+            "const c = document.getElementById('connection');"
+            "return c?.dataset.lnState === 'connected' && c?.textContent?.trim() === '调律中'"))
+
+        # 验证 #status-cards 刷新后同步重挂 4 枚音矿徽章
+        driver.execute_script("""
+            const host = document.getElementById('status-cards');
+            const clones = [...host.children].map((node) => {
+              const copy = node.cloneNode(true);
+              copy.querySelectorAll('.ln-card-crystal').forEach((badge) => badge.remove());
+              return copy;
+            });
+            host.replaceChildren(...clones);
+        """)
+        browser.wait.until(lambda _: driver.execute_script(
+            "return [...document.querySelectorAll('#status-cards .ln-card-crystal')]"
+            ".map((n) => n.dataset.lnCrystal).join(',') === 'blue,purple,red,green'"))
+
+        # 切换到深色模式并验证背景色与 INFO/WARN 区分
+        driver.execute_script("OlivOSThemes.setMode('dark');")
+        browser.wait.until(lambda _: driver.execute_script(
+            "return document.documentElement.dataset.theme === 'dark'"))
+        dark = driver.execute_script("""
+            const root = getComputedStyle(document.documentElement);
+            return {
+              bg: getComputedStyle(document.body).backgroundColor,
+              info: root.getPropertyValue('--ln-info').trim(),
+              warn: root.getPropertyValue('--log-level-warn').trim(),
+              toastWarn: root.getPropertyValue('--toast-warning').trim(),
+            };
+        """)
+        assert dark['bg'] == 'rgb(21, 19, 28)', dark
+        assert dark['info'] and dark['warn'] and dark['info'] != dark['warn'], dark
+        assert dark['info'] != dark['toastWarn'], dark
+
+        # 点击任意可用按钮与音矿均在 .ln-harmony-canvas 上绘制像素
+        driver.execute_script("document.querySelector('#navigation button[data-page=\"dashboard\"]').click()")
+        harmony_btn = driver.execute_script("""
+            const canvas = document.querySelector('.ln-harmony-canvas');
+            const ctx = canvas?.getContext('2d');
+            const rect = document.querySelector('#navigation button[data-page="dashboard"]').getBoundingClientRect();
+            const dpr = canvas.width / Math.max(1, window.innerWidth);
+            const sx = Math.max(0, Math.floor((rect.left + rect.width / 2 - 48) * dpr));
+            const sy = Math.max(0, Math.floor((rect.top + rect.height / 2 - 48) * dpr));
+            const sw = Math.min(canvas.width - sx, Math.ceil(96 * dpr));
+            const sh = Math.min(canvas.height - sy, Math.ceil(96 * dpr));
+            const data = ctx.getImageData(sx, sy, Math.max(1, sw), Math.max(1, sh)).data;
+            let painted = 0;
+            for (let i = 3; i < data.length; i += 4) {
+              if (data[i] > 16) painted += 1;
+            }
+            return {
+              active: canvas?.dataset.lnHarmonyActive === 'true',
+              painted,
+            };
+        """)
+        assert harmony_btn['active'] is True and harmony_btn['painted'] > 20, harmony_btn
+
+        driver.execute_script("document.querySelector('#status-cards .ln-card-crystal').click()")
+        harmony_crystal = driver.execute_script("""
+            const canvas = document.querySelector('.ln-harmony-canvas');
+            const ctx = canvas?.getContext('2d');
+            const rect = document.querySelector('#status-cards .ln-card-crystal').getBoundingClientRect();
+            const dpr = canvas.width / Math.max(1, window.innerWidth);
+            const sx = Math.max(0, Math.floor((rect.left + rect.width / 2 - 48) * dpr));
+            const sy = Math.max(0, Math.floor((rect.top + rect.height / 2 - 48) * dpr));
+            const sw = Math.min(canvas.width - sx, Math.ceil(96 * dpr));
+            const sh = Math.min(canvas.height - sy, Math.ceil(96 * dpr));
+            const data = ctx.getImageData(sx, sy, Math.max(1, sw), Math.max(1, sh)).data;
+            let painted = 0;
+            for (let i = 3; i < data.length; i += 4) {
+              if (data[i] > 16) painted += 1;
+            }
+            return {
+              active: canvas?.dataset.lnHarmonyActive === 'true',
+              painted,
+            };
+        """)
+        assert harmony_crystal['active'] is True and harmony_crystal['painted'] > 20, harmony_crystal
+
+        # 模态 <dialog> 打开时点击内部按钮：.ln-harmony-canvas 升入 Top Layer (:popover-open) 并绘制像素
+        modal_harmony = driver.execute_script("""
+            const dlg = document.createElement('dialog');
+            dlg.id = 'ln-modal-harmony-probe';
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.id = 'ln-modal-harmony-btn';
+            btn.textContent = 'Confirm';
+            dlg.append(btn);
+            document.body.append(dlg);
+            try {
+              dlg.showModal();
+              btn.click();
+              const canvas = document.querySelector('.ln-harmony-canvas');
+              const ctx = canvas?.getContext('2d');
+              const rect = btn.getBoundingClientRect();
+              const dpr = canvas.width / Math.max(1, window.innerWidth);
+              const sx = Math.max(0, Math.floor((rect.left + rect.width / 2 - 48) * dpr));
+              const sy = Math.max(0, Math.floor((rect.top + rect.height / 2 - 48) * dpr));
+              const sw = Math.min(canvas.width - sx, Math.ceil(96 * dpr));
+              const sh = Math.min(canvas.height - sy, Math.ceil(96 * dpr));
+              const data = ctx.getImageData(sx, sy, Math.max(1, sw), Math.max(1, sh)).data;
+              let painted = 0;
+              for (let i = 3; i < data.length; i += 4) {
+                if (data[i] > 16) painted += 1;
+              }
+              return {
+                popoverAttr: canvas?.getAttribute('popover') || '',
+                popoverOpen: Boolean(canvas?.matches?.(':popover-open')),
+                active: canvas?.dataset.lnHarmonyActive === 'true',
+                painted,
+              };
+            } finally {
+              if (dlg.open) dlg.close();
+              dlg.remove();
+            }
+        """)
+        assert modal_harmony['popoverAttr'] == 'manual', modal_harmony
+        assert modal_harmony['popoverOpen'] is True, modal_harmony
+        assert modal_harmony['active'] is True and modal_harmony['painted'] > 20, modal_harmony
+
+        # 日志页激活态筛选按钮与未激活态区分清晰，且可滚动 .panel.output 无 ::before border-image
+        browser.click('[data-page="logs"]')
+        browser.wait.until(lambda _: driver.execute_script("return state.page === 'logs'"))
+        logs_qa = driver.execute_script("""
+            const active = document.querySelector('#log-level-filter [data-log-level="2"]');
+            const inactive = document.querySelector('#log-level-filter [data-log-level="-1"]');
+            const as = getComputedStyle(active);
+            const is = getComputedStyle(inactive);
+            const outBefore = getComputedStyle(document.getElementById('log-output'), '::before');
+            return {
+              activePressed: active.getAttribute('aria-pressed'),
+              inactivePressed: inactive.getAttribute('aria-pressed'),
+              distinct: as.backgroundColor !== is.backgroundColor
+                || as.color !== is.color
+                || as.borderTopColor !== is.borderTopColor,
+              outBeforeContent: outBefore.content,
+              outBeforeBorderImg: outBefore.borderImageSource,
+            };
+        """)
+        assert logs_qa['activePressed'] == 'true' and logs_qa['inactivePressed'] == 'false', logs_qa
+        assert logs_qa['distinct'] is True, logs_qa
+        assert logs_qa['outBeforeContent'] == 'none' or logs_qa['outBeforeBorderImg'] == 'none', logs_qa
+        browser.click('[data-page="dashboard"]')
+        browser.wait.until(lambda _: driver.execute_script("return state.page === 'dashboard'"))
+
+        # 折叠侧栏底部 3 个图标按钮左右居中（L/R 差值 <= 1px）
+        browser.click('#sidebar-toggle')
+        browser.wait.until(lambda _: driver.execute_script(
+            "return document.getElementById('shell').dataset.sidebarCollapsed === 'true'"
+            " && Math.abs(document.getElementById('sidebar').getBoundingClientRect().width - 64) <= 1"))
+        collapsed_icons = driver.execute_script("""
+            const asideRect = document.getElementById('sidebar').getBoundingClientRect();
+            return [...document.querySelectorAll('#sidebar .sidebar-footer > .sidebar-action')].map((btn) => {
+              const svg = [...btn.querySelectorAll('svg')].find((el) => getComputedStyle(el).display !== 'none');
+              const sr = svg.getBoundingClientRect();
+              const leftGap = sr.left - asideRect.left;
+              const rightGap = asideRect.right - sr.right;
+              return Math.abs(leftGap - rightGap);
+            });
+        """)
+        assert len(collapsed_icons) == 3 and all(delta <= 1.0 for delta in collapsed_icons), collapsed_icons
+        browser.click('#sidebar-toggle')
+        browser.wait.until(lambda _: driver.execute_script(
+            "return document.getElementById('shell').dataset.sidebarCollapsed === 'false'"))
+
+        # reduced-motion 立即清空并禁用 Harmony 动画
+        driver.execute_cdp_cmd('Emulation.setEmulatedMedia', {
+            'features': [{'name': 'prefers-reduced-motion', 'value': 'reduce'}],
+        })
+        browser.wait.until(lambda _: driver.execute_script(
+            "return !document.querySelector('.ln-harmony-canvas')?.dataset.lnHarmonyActive"))
+        driver.execute_script("document.querySelector('#status-cards .ln-card-crystal').click()")
+        assert driver.execute_script(
+            "return !document.querySelector('.ln-harmony-canvas')?.dataset.lnHarmonyActive") is True
+        driver.execute_cdp_cmd('Emulation.setEmulatedMedia', {
+            'features': [{'name': 'prefers-reduced-motion', 'value': 'no-preference'}],
+        })
+
+        # 390px 移动端零横向溢出
+        set_viewport(browser, 390, 844, mobile_device=True)
+        mobile_overflow = driver.execute_script(
+            "return document.documentElement.scrollWidth - window.innerWidth")
+        assert mobile_overflow <= 1, mobile_overflow
+        set_viewport(browser, 1440, 900)
+
+        # 插件页 iframe 保持全宽，不注入额外装饰
+        browser.select()
+        driver.switch_to.default_content()
+        iframe_ok = driver.execute_script("""
+            const frame = document.querySelector('#plugin-frame-container iframe:not([hidden])');
+            const scroll = document.getElementById('page-scroll');
+            const fr = frame.getBoundingClientRect();
+            const sr = scroll.getBoundingClientRect();
+            const style = getComputedStyle(scroll);
+            return Math.abs((fr.left - sr.left) - parseFloat(style.paddingLeft)) <= 1
+              && Math.abs((sr.right - fr.right) - parseFloat(style.paddingRight)) <= 1;
+        """)
+        assert iframe_ok is True
+
+        # 切回经典主题：100% 干净卸载并恢复 #connection 原文
+        driver.execute_script("OlivOSThemes.apply('classic')")
+        browser.wait.until(lambda _: driver.execute_script(
+            "return document.documentElement.dataset.themeId === 'classic'"))
+        leftovers = driver.execute_script("""
+            const conn = document.getElementById('connection');
+            return {
+              nodes: document.querySelectorAll(
+                '.ln-atmosphere, .ln-atmo-ring, .ln-atmo-shard, .ln-harmony-canvas,'
+                + ' .ln-crest, .ln-login-crest, .ln-card-crystal'
+              ).length,
+              connState: conn?.dataset.lnState || '',
+              connText: conn?.textContent?.trim() || '',
+            };
+        """)
+        assert leftovers == {'nodes': 0, 'connState': '', 'connText': '已连接'}, leftovers
+    finally:
+        driver.switch_to.default_content()
+        driver.execute_cdp_cmd('Emulation.setEmulatedMedia', {'features': []})
+        set_viewport(browser, 1440, 900)
+        driver.execute_script("""
+            if (document.getElementById('shell')?.dataset.sidebarCollapsed === 'true') {
+              document.getElementById('sidebar-toggle')?.click();
+            }
+            OlivOSI18N.setLanguage('zh-CN');
+            OlivOSThemes.apply('classic');
+        """)
