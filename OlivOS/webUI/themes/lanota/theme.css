@@ -548,6 +548,13 @@
   pointer-events: none;
 }
 
+@media (max-width: 800px), (orientation: portrait) {
+  /* 窄屏顶栏不再保留脱离桌面书眉的右上角花，避免装饰孤零零地贴在视口边缘。 */
+  :root[data-theme-id='lanota'] #shell > main > header::after {
+    display: none;
+  }
+}
+
 :root[data-theme-id='lanota'] #page-title {
   color: var(--brand);
   font-family: var(--font-display);

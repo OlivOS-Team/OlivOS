@@ -15384,8 +15384,13 @@ def test_lanota_theme_light_dark_crystals_harmony_and_unmount(browser):
             'features': [{'name': 'prefers-reduced-motion', 'value': 'no-preference'}],
         })
 
-        # 390px 移动端零横向溢出
         set_viewport(browser, 390, 844, mobile_device=True)
+        # 移动顶栏隐藏桌面专用右上角角花，避免视口边缘出现孤立装饰。
+        mobile_corner = driver.execute_script('''
+            const style = getComputedStyle(document.querySelector('#shell > main > header'), '::after');
+            return {display: style.display, content: style.content};
+        ''')
+        assert mobile_corner['display'] == 'none' or mobile_corner['content'] == 'none', mobile_corner
         mobile_overflow = driver.execute_script(
             "return document.documentElement.scrollWidth - window.innerWidth")
         assert mobile_overflow <= 1, mobile_overflow
