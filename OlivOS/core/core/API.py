@@ -1032,6 +1032,14 @@ class Event(object):
         ):
             res_data = self.__send('group', self.data.group_id, tmp_message, flag_log=False)
             flag_type = 'group'
+        elif (
+            self.plugin_info['func_type'] == 'platform_event'
+            and self.platform['sdk'] == 'qqGuildv2_link'
+            and self.data.event_type == 'GROUP_BOT_RECV_SCOPE_CHANGE'
+            and self.data.group_id and self.data.extend.get('event_id')
+        ):
+            res_data = self.__send('group', self.data.group_id, tmp_message, flag_log=False)
+            flag_type = 'group'
         elif checkByListOrEqual(
                 self.plugin_info['func_type'],
                 [

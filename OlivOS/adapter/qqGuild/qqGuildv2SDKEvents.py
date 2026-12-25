@@ -520,11 +520,6 @@ def _set_qq_platform_event(target_event, event_type, event_data, extra_extend=No
         user_id = _clean_id(data_dict.get('bot_openid', None))
         operator_id = _clean_id(data_dict.get('op_member_openid', None))
         flag_from_qq = True
-    elif event_type in ('GROUP_MSG_RECEIVE', 'GROUP_MSG_REJECT'):
-        group_id = _clean_id(data_dict.get('group_openid', None))
-        operator_id = _clean_id(data_dict.get('op_member_openid', None))
-        user_id = operator_id
-        flag_from_qq = True
     elif event_type in ('C2C_MSG_RECEIVE', 'C2C_MSG_REJECT', 'FRIEND_DEL'):
         user_id = _first_id(data_dict.get('openid', None), data_dict.get('user_openid', None))
         flag_from_qq = True
@@ -711,6 +706,94 @@ def _handle_qq_friend_add(target_event, event_data, plugin_event_bot_hash):
         }
 
 
+def _record_qq_message(target_event, bot_hash, chat_type, chat_id, event_data, author, sender_id, self_ids):
+    # 戳一戳是通知，但仍使用原消息的 d.id、会话和被动回复额度。
+    origin = _common._register_qq_passive_origin(
+        bot_hash, chat_type, chat_id, event_data, author, sender_id, self_ids
+    )
+    if origin is not None:
+        target_event._qq_passive_source = ((bot_hash, event_data['id']), origin)
+    data = target_event.data
+    message_obj = getattr(data, 'message_sdk', None)
+    _common._register_qq_rx_message(
+        bot_hash, chat_type, chat_id, event_data.get('id'),
+        message_obj=message_obj,
+        content=event_data.get('content') if message_obj is None else None,
+        raw_content=event_data.get('content'),
+        sender_id=sender_id,
+        sender_name=data.sender['nickname'] if message_obj is not None else author.get('username'),
+        timestamp=event_data.get('timestamp'),
+        msg_idx=data.extend.get('qq_msg_idx'),
+        passive_origin=origin,
+    )
+
+
+def _handle_qq_poke(target_event, event_type, event_data, bot_hash):
+    nudge = event_data.get('nudge')
+    if not isinstance(nudge, dict):
+        return
+    direct = event_type == 'C2C_MESSAGE_CREATE'
+    group_id = None if direct else event_data.get('group_openid') or event_data.get('group_id')
+    if not direct and (not isinstance(group_id, str) or not group_id.strip()):
+        return
+    sender = nudge.get('from')
+    receiver = nudge.get('to')
+    if not isinstance(sender, dict) or not isinstance(receiver, dict):
+        return
+    id_key = 'user_openid' if direct else 'member_openid'
+    sender_id = sender.get(id_key) or sender.get('id')
+    target_id = receiver.get(id_key) or receiver.get('id')
+    if not all(isinstance(value, str) and value.strip() for value in (sender_id, target_id)):
+        return
+
+    # 插件用 target_id == self_id 判断戳自己。保留 qq_nudge 中未经转换的双方 OpenID。
+    self_id = target_event.base_info['self_id']
+    self_ids = {self_id}
+    user_id = sender_id
+    extend = _common._get_qq_message_event_extend(event_type, event_data, face_data=[])
+    extend.update({'flag_from_qq': True, 'flag_from_direct': direct, 'reply_msg_id': event_data.get('id')})
+    if bot_hash in _common.sdkSubSelfInfo:
+        extend['sub_self_id'] = str(_common.sdkSubSelfInfo[bot_hash])
+        self_ids.add(extend['sub_self_id'])
+    if direct:
+        # C2CNudgeUser 没有 is_you，单聊入站的接收方就是当前机器人。
+        target_id = self_id
+        chat_type, chat_id = 'qq_private', sender_id
+    else:
+        chat_type, chat_id = 'qq_group', group_id
+        extend.update({'group_id': group_id, 'host_group_id': None})
+        if receiver.get('is_you') is True or sender.get('is_you') is True:
+            self_openid = target_id if receiver.get('is_you') is True else sender_id
+            _common._record_qq_bot_self_open_id(bot_hash, self_openid, appid=self_id, group_openid=group_id)
+        else:
+            with _common.sdkSubSelfOpenInfoLock:
+                self_openid = _common.sdkSubSelfOpenInfo.get(bot_hash)
+        if self_openid:
+            extend['sub_self_open_id'] = self_openid
+            self_ids.add(self_openid)
+        # bot 也可能指群内其他机器人，不能用它代替 is_you。
+        if receiver.get('is_you', target_id in self_ids) is True:
+            target_id = self_id
+        if sender.get('is_you', sender_id in self_ids) is True:
+            user_id = self_id
+        union_group = event_data.get('union_group_openid')
+        group_fields = {'union_group_openid': union_group} if union_group else {}
+        _common.qqStore.touch_group(bot_hash, group_id, **group_fields)
+        _common._clear_qq_group_suspect_state(bot_hash, group_id)
+
+    target_event.active = True
+    target_event.plugin_info['func_type'] = 'poke'
+    target_event.data = target_event.poke(user_id, target_id, group_id=group_id)
+    target_event.data.message_id = event_data.get('id')
+    target_event.data.extend = extend
+    author = event_data.get('author')
+    if isinstance(author, dict):
+        sender = {**author, **sender}
+    _common._register_qq_user_info(bot_hash, sender, chat_type=chat_type, chat_id=chat_id)
+    _common._attach_qq_user_event_fields(target_event, sender, sender_id, event_data, flag_group=not direct)
+    _record_qq_message(target_event, bot_hash, chat_type, chat_id, event_data, sender, sender_id, self_ids)
+
+
 def _handle_qq_group_message(target_event, event_type, event_data, plugin_event_bot_hash):
     author = event_data.get('author', {})
     # 群 AT 事件会移除机器人自身的 @，但保留其后的前导空格。
@@ -844,25 +927,9 @@ def _handle_qq_group_message(target_event, event_type, event_data, plugin_event_
             target_event.data.extend['sub_self_open_id'] = sub_self_open_id
         if reference_message_id is not None:
             target_event.data.extend['qq_reference_message_id'] = str(reference_message_id)
-        passive_origin = _common._register_qq_passive_origin(
-            plugin_event_bot_hash, 'qq_group', group_openid, event_data, author, member_openid, tmp_self_ids
-        )
-        if passive_origin is not None:
-            target_event._qq_passive_source = ((plugin_event_bot_hash, event_data['id']), passive_origin)
-        _common._register_qq_rx_message(
-            plugin_event_bot_hash,
-            'qq_group',
-            group_openid,
-            event_data.get('id', None),
-            message_obj=message_obj,
-            raw_content=event_data.get('content', None),
-            sender_id=member_openid,
-            sender_name=target_event.data.sender['nickname'],
-            timestamp=event_data.get('timestamp', None),
-            msg_idx=_common._parse_qq_message_scene_ext(
-                event_data.get('message_scene', None)
-            ).get('msg_idx', None),
-            passive_origin=passive_origin
+        _record_qq_message(
+            target_event, plugin_event_bot_hash, 'qq_group', group_openid,
+            event_data, author, member_openid, tmp_self_ids,
         )
 
 
@@ -937,25 +1004,9 @@ def _handle_qq_private_message(target_event, event_type, event_data, plugin_even
             target_event.data.extend['sub_self_id'] = str(_common.sdkSubSelfInfo[plugin_event_bot_hash])
         if reference_message_id is not None:
             target_event.data.extend['qq_reference_message_id'] = str(reference_message_id)
-        passive_origin = _common._register_qq_passive_origin(
-            plugin_event_bot_hash, 'qq_private', user_openid, event_data, author, user_openid, tmp_self_ids
-        )
-        if passive_origin is not None:
-            target_event._qq_passive_source = ((plugin_event_bot_hash, event_data['id']), passive_origin)
-        _common._register_qq_rx_message(
-            plugin_event_bot_hash,
-            'qq_private',
-            user_openid,
-            event_data.get('id', None),
-            message_obj=message_obj,
-            raw_content=event_data.get('content', None),
-            sender_id=user_openid,
-            sender_name=target_event.data.sender['nickname'],
-            timestamp=event_data.get('timestamp', None),
-            msg_idx=_common._parse_qq_message_scene_ext(
-                event_data.get('message_scene', None)
-            ).get('msg_idx', None),
-            passive_origin=passive_origin
+        _record_qq_message(
+            target_event, plugin_event_bot_hash, 'qq_private', user_openid,
+            event_data, author, user_openid, tmp_self_ids,
         )
 
 
@@ -1265,6 +1316,8 @@ def get_Event_from_SDK(target_event):
     )
     payload_id = target_event.sdk_event.payload.data.id
     event_type = target_event.sdk_event.payload.data.t
+    if event_type not in _common.qqDispatchEventTypes:
+        return
     event_data = target_event.sdk_event.payload.data.d
     dedupe_keys = _common._get_qq_event_dedupe_keys(
         plugin_event_bot_hash,
@@ -1395,6 +1448,11 @@ def get_Event_from_SDK(target_event):
         _common._handle_qq_join_request(target_event, event_data, plugin_event_bot_hash)
     elif target_event.sdk_event.payload.data.t == 'FRIEND_ADD':
         _common._handle_qq_friend_add(target_event, event_data, plugin_event_bot_hash)
+    elif (
+        event_type in ('GROUP_AT_MESSAGE_CREATE', 'GROUP_MESSAGE_CREATE', 'C2C_MESSAGE_CREATE')
+        and _common._get_qq_message_type(event_data) == 104
+    ):
+        _handle_qq_poke(target_event, event_type, event_data, plugin_event_bot_hash)
     elif target_event.sdk_event.payload.data.t in [
         'GROUP_AT_MESSAGE_CREATE',
         'GROUP_MESSAGE_CREATE'
