@@ -1072,32 +1072,10 @@
     }
   }
 
-  function isDisabledControl(target) {
-    const control = target.closest('button, input, select, textarea, [aria-disabled="true"]');
-    if (!control) return false;
-    if ('disabled' in control && control.disabled) return true;
-    if (control.getAttribute('aria-disabled') === 'true') return true;
-    try {
-      if (control.matches(':disabled')) return true;
-    } catch {
-      // Ignore environments without :disabled selector support.
-    }
-    return false;
-  }
-
   function onDocumentClick(event) {
     if (!mounted) return;
-    const target = event.target instanceof Element ? event.target : null;
-    if (!target || isDisabledControl(target)) return;
-
-    let x = event.clientX;
-    let y = event.clientY;
-    if ((!x && !y) || !Number.isFinite(x) || !Number.isFinite(y)) {
-      const rect = target.getBoundingClientRect();
-      x = rect.left + rect.width / 2;
-      y = rect.top + rect.height / 2;
-    }
-    spawnHarmonyBurst(x, y, true);
+    const point = currentContext.clickPoint(event);
+    if (point) spawnHarmonyBurst(point.x, point.y);
   }
 
   function onWindowResize() {

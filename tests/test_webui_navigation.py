@@ -14849,6 +14849,54 @@ def test_delicious_fruit_theme_light_dark_sprites_animations_and_unmount(browser
 
 
 @pytest.mark.browser
+@pytest.mark.parametrize('theme, selector', [
+    ('lanota', '.ln-harmony-canvas'),
+    ('delicious-fruit', '.df-blood-canvas'),
+])
+def test_theme_click_effects_follow_visible_controls(browser, theme, selector):
+    driver = browser.driver
+    motion = {'name': 'prefers-reduced-motion', 'value': 'no-preference'}
+    driver.execute_cdp_cmd('Emulation.setEmulatedMedia', {'features': [motion]})
+    try:
+        browser.click('[data-page="settings"]')
+        browser.wait.until(lambda _: browser.find('#settings-webui-port').is_enabled())
+        driver.execute_script('OlivOSThemes.apply(arguments[0])', theme)
+        clicks = driver.execute_script('''
+            const canvas = document.querySelector(arguments[0]);
+            const file = document.getElementById('account-import-file');
+            file.addEventListener('click', e => e.preventDefault(), {once: true});
+            file.click();
+            const hidden = canvas.matches(':popover-open');
+            document.querySelector('.account-select-all-control span').click();
+            const disabled = canvas.matches(':popover-open');
+
+            const port = document.getElementById('settings-webui-port');
+            const label = port.labels[0];
+            label.click();
+            const ctx = canvas.getContext('2d');
+            function paintedAt(node) {
+              const rect = node.getBoundingClientRect();
+              const x = (rect.left + rect.width / 2) * canvas.width / innerWidth;
+              const y = (rect.top + rect.height / 2) * canvas.height / innerHeight;
+              return ctx.getImageData(x - 16, y - 16, 32, 32).data.some((v, i) => i % 4 === 3 && v > 0);
+            }
+            return {hidden, disabled, label: paintedAt(label), input: paintedAt(port)};
+        ''', selector)
+        assert clicks == {'hidden': False, 'disabled': False, 'label': False, 'input': True}, clicks
+
+        driver.execute_cdp_cmd('Emulation.setEmulatedMedia', {
+            'features': [motion, {'name': 'forced-colors', 'value': 'active'}],
+        })
+        assert driver.execute_script('''
+            document.getElementById('page-title').click();
+            return getComputedStyle(document.querySelector(arguments[0])).display;
+        ''', selector) == 'none'
+    finally:
+        driver.execute_cdp_cmd('Emulation.setEmulatedMedia', {'features': []})
+        driver.execute_script("OlivOSThemes.apply('classic')")
+
+
+@pytest.mark.browser
 def test_lanota_theme_light_dark_crystals_harmony_and_unmount(browser):
     driver = browser.driver
     driver.execute_cdp_cmd('Emulation.setEmulatedMedia', {
@@ -14980,6 +15028,16 @@ def test_lanota_theme_light_dark_crystals_harmony_and_unmount(browser):
         browser.wait.until(lambda _: driver.execute_script(
             "const c = document.getElementById('connection');"
             "return c?.textContent?.trim() === 'Tuning' && c?.dataset.lnState === 'connected'"))
+        set_viewport(browser, 801, 600)
+        assert driver.execute_script('''
+            return [...document.querySelectorAll('#status-cards .card')].every(card => {
+              const label = document.createRange();
+              label.selectNodeContents(card.firstElementChild);
+              const badge = card.querySelector('.ln-card-crystal').getBoundingClientRect();
+              return label.getBoundingClientRect().right <= badge.left;
+            });
+        ''')
+        set_viewport(browser, 1440, 900)
         driver.execute_script("OlivOSI18N.setLanguage('zh-CN')")
         browser.wait.until(lambda _: driver.execute_script(
             "const c = document.getElementById('connection');"

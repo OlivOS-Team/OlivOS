@@ -253,6 +253,21 @@
     return page?.id || null;
   }
 
+  function clickPoint(event) {
+    const target = event.target;
+    if (!(target instanceof Element) || target.closest(':disabled, [aria-disabled="true"]')) return null;
+    // label 会把激活操作转发给控件。只响应控件那一次，禁用控件则不会收到转发。
+    const control = target.closest('label')?.control;
+    if (control && !control.contains(target) && !target.closest('a[href], button')) return null;
+
+    const { clientX: x, clientY: y } = event;
+    if (Number.isFinite(x) && Number.isFinite(y) && (event.detail > 0 || x || y)) return { x, y };
+    // 键盘激活没有指针坐标；隐藏的文件选择器等没有可绘制的目标。
+    const rect = target.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+  }
+
   function behaviorContext(theme, page = currentPage()) {
     return {
       themeId: theme.id,
@@ -260,6 +275,7 @@
       language: language(),
       t,
       localize: localizedValue,
+      clickPoint,
       body: document.body,
       pageRoot: document.getElementById('page-scroll'),
       root: document,

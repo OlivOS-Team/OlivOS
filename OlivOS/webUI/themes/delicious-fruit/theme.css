@@ -1253,7 +1253,8 @@
 
 @media (forced-colors: active) {
   :root[data-theme-id='delicious-fruit'] .df-atmosphere,
-  :root[data-theme-id='delicious-fruit'] .df-blood-canvas {
+  :root[data-theme-id='delicious-fruit'] .df-blood-canvas,
+  :root[data-theme-id='delicious-fruit'] .df-blood-canvas[popover] {
     display: none;
   }
 }

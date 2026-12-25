@@ -525,19 +525,12 @@
     }
   }
 
-  function isDisabledControl(target) {
-    const control = target.closest('button, input, select, textarea, [aria-disabled="true"]');
-    if (!control) return false;
-    if ('disabled' in control && control.disabled) return true;
-    return control.getAttribute('aria-disabled') === 'true';
-  }
-
   function onDocumentClick(event) {
     if (!mounted) return;
-    const target = event.target instanceof Element ? event.target : null;
-    if (!target || isDisabledControl(target)) return;
+    const point = currentContext.clickPoint(event);
+    if (!point) return;
 
-    const apple = target.closest('.df-apple-badge');
+    const apple = event.target.closest('.df-apple-badge');
     if (apple) {
       triggerAppleTease(apple);
       const rect = apple.getBoundingClientRect();
@@ -551,14 +544,7 @@
       return;
     }
 
-    let x = event.clientX;
-    let y = event.clientY;
-    if ((!x && !y) || !Number.isFinite(x) || !Number.isFinite(y)) {
-      const rect = target.getBoundingClientRect();
-      x = rect.left + rect.width / 2;
-      y = rect.top + rect.height / 2;
-    }
-    spawnKidBlood(x, y, BLOOD_CLICK_STEPS, BLOOD_CLICK_PER_STEP, BLOOD_CLICK_RADIUS);
+    spawnKidBlood(point.x, point.y);
   }
 
   function decorateStatusCards() {
