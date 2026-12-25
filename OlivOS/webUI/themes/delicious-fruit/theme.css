@@ -202,6 +202,10 @@
   pointer-events: none;
 }
 
+:root[data-theme-id='delicious-fruit'] .df-blood-canvas:not([data-df-blood-active]) {
+  visibility: hidden;
+}
+
 :root[data-theme-id='delicious-fruit'] .df-blood-canvas[popover]::backdrop {
   display: none;
   background: transparent;
@@ -1219,6 +1223,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  :root[data-theme-id='delicious-fruit'] .df-atmosphere {
+    display: none;
+  }
+
   :root[data-theme-id='delicious-fruit'] .df-apple-badge,
   :root[data-theme-id='delicious-fruit'] .df-atmo-mote,
   :root[data-theme-id='delicious-fruit'] .df-atmo-ember,

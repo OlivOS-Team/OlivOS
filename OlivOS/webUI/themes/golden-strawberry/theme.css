@@ -6,10 +6,10 @@
 /* ===== 关键帧（合成层优先 transform / opacity） ===== */
 @keyframes gs-prism-flow {
   from {
-    background-position: 0% 50%;
+    transform: translate3d(0, 0, 0);
   }
   to {
-    background-position: 200% 50%;
+    transform: translate3d(-50%, 0, 0);
   }
 }
 
@@ -185,40 +185,22 @@
   user-select: none;
 }
 
-:root[data-theme-id='golden-strawberry'] .gs-atmosphere > span {
+:root[data-theme-id='golden-strawberry'] .gs-snow > span {
   position: absolute;
-  inset: -440px -90px -260px -90px;
-  pointer-events: none;
-  will-change: transform;
+  border-radius: 50%;
+  background-color: var(--gs-snow);
 }
 
 :root[data-theme-id='golden-strawberry'] .gs-snow-far {
-  background-image:
-    radial-gradient(4px 4px at 12% 18%, var(--gs-snow) 92%, transparent),
-    radial-gradient(6px 6px at 34% 52%, var(--gs-snow) 92%, transparent),
-    radial-gradient(3.5px 3.5px at 56% 24%, var(--gs-snow) 92%, transparent),
-    radial-gradient(5px 5px at 78% 68%, var(--gs-snow) 92%, transparent),
-    radial-gradient(4px 4px at 91% 38%, var(--gs-snow) 92%, transparent);
-  background-size: 380px 320px;
   opacity: 0.72;
 }
 
 :root[data-theme-id='golden-strawberry'] .gs-snow-near {
-  background-image:
-    radial-gradient(7px 7px at 20% 30%, var(--gs-snow) 90%, transparent),
-    radial-gradient(9px 9px at 62% 74%, var(--gs-snow) 88%, transparent),
-    radial-gradient(5.5px 5.5px at 84% 16%, var(--gs-snow) 92%, transparent);
-  background-size: 520px 420px;
   opacity: 0.56;
 }
 
 :root[data-theme-id='golden-strawberry'] .gs-stardust {
-  background-image:
-    radial-gradient(2.5px 2.5px at 18% 72%, var(--gs-stardust) 92%, transparent),
-    radial-gradient(3px 3px at 46% 36%, var(--gs-stardust) 92%, transparent),
-    radial-gradient(2px 2px at 73% 58%, var(--gs-stardust) 92%, transparent),
-    radial-gradient(3px 3px at 88% 82%, var(--gs-stardust) 92%, transparent);
-  background-size: 460px 220px;
+  background-color: var(--gs-stardust);
   opacity: 0.65;
 }
 
@@ -282,25 +264,34 @@
   clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%);
 }
 
-/* ===== 顶栏：2px Hard Clears 棱镜彩虹底线与轻盈磨砂 ===== */
+/* ===== 顶栏：2px Hard Clears 棱镜彩虹底线 ===== */
 :root[data-theme-id='golden-strawberry'] #shell > main > header {
   position: relative;
+  overflow-x: clip;
   border-bottom-color: transparent;
   background: color-mix(in srgb, var(--bg) 92%, transparent);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
 }
 
+:root[data-theme-id='golden-strawberry'] #shell > main > header::before,
 :root[data-theme-id='golden-strawberry'] #shell > main > header::after {
   content: '';
   position: absolute;
-  inset-inline: 0;
+  left: 0;
   bottom: -1px;
   height: 2px;
-  background: var(--gs-prism);
-  background-size: 200% 100%;
-  box-shadow: 0 1px 12px color-mix(in srgb, var(--gs-platinum) 26%, transparent);
   pointer-events: none;
+}
+
+:root[data-theme-id='golden-strawberry'] #shell > main > header::before {
+  width: 100%;
+  box-shadow: 0 1px 12px color-mix(in srgb, var(--gs-platinum) 26%, transparent);
+}
+
+/* 两份等宽棱镜条平移一个周期，避免每帧重绘渐变与辉光。 */
+:root[data-theme-id='golden-strawberry'] #shell > main > header::after {
+  width: 400%;
+  background: var(--gs-prism);
+  background-size: 50% 100%;
 }
 
 :root[data-theme-id='golden-strawberry'] #page-title {
@@ -1485,6 +1476,10 @@
 
 /* ===== 无障碍：减少动效与强制高对比度 ===== */
 @media (prefers-reduced-motion: reduce) {
+  :root[data-theme-id='golden-strawberry'] .gs-cast-layer {
+    display: none;
+  }
+
   :root[data-theme-id='golden-strawberry'] .theme-card,
   :root[data-theme-id='golden-strawberry'] #status-cards .card,
   :root[data-theme-id='golden-strawberry'] .settings-island-card,
@@ -1496,6 +1491,7 @@
 @media (forced-colors: active) {
   :root[data-theme-id='golden-strawberry'] .gs-atmosphere,
   :root[data-theme-id='golden-strawberry'] .gs-sparkle-layer,
+  :root[data-theme-id='golden-strawberry'] #shell > main > header::before,
   :root[data-theme-id='golden-strawberry'] #shell > main > header::after,
   :root[data-theme-id='golden-strawberry'] .gs-berry-badge::after,
   :root[data-theme-id='golden-strawberry'] .gs-berry-badge[data-gs-tier='rainbow']::before {

@@ -8845,6 +8845,49 @@ def test_desktop_sidebar_collapse_transitions_instead_of_jumping(browser):
 
 
 @pytest.mark.browser
+def test_sidebar_reversal_keeps_page_aligned_and_scrollable(browser):
+    driver = browser.driver
+    driver.execute_cdp_cmd('Emulation.setEmulatedMedia', {
+        'features': [{'name': 'prefers-reduced-motion', 'value': 'no-preference'}]})
+    try:
+        set_viewport(browser, 1280, 720)
+        browser.click('[data-page="themes"]')
+        browser.wait.until(lambda _: browser.find('#theme-list').is_displayed())
+        result = driver.execute_async_script('''
+            const done = arguments[0];
+            const rail = document.getElementById('sidebar');
+            const main = document.querySelector('#shell > main');
+            const toggle = document.getElementById('sidebar-toggle');
+            const start = rail.getBoundingClientRect().width;
+            toggle.click();
+            requestAnimationFrame(() => requestAnimationFrame(() => {
+              const before = rail.getBoundingClientRect().right;
+              toggle.click();
+              const after = rail.getBoundingClientRect().right;
+              const gap = Math.abs(main.getBoundingClientRect().left - after);
+              Promise.allSettled([...rail.getAnimations(), ...main.getAnimations()].map(a => a.finished))
+                .then(() => done({before, after, gap, start,
+                  end: rail.getBoundingClientRect().right,
+                  left: main.getBoundingClientRect().left,
+                  expanded: toggle.getAttribute('aria-expanded')}));
+            }));
+        ''')
+        assert abs(result['before'] - result['after']) < 1 and result['gap'] < 1, result
+        assert result['expanded'] == 'true' and result['end'] == result['left'] == result['start'], result
+        assert driver.execute_script('''
+            const scroll = document.getElementById('page-scroll');
+            scroll.scrollTop = scroll.scrollHeight;
+            const card = document.querySelector('#theme-list .theme-card:last-child');
+            const rect = card.getBoundingClientRect();
+            const hit = document.elementFromPoint(rect.left + 20, rect.bottom - 20);
+            return scroll.scrollTop > 0 && hit?.closest('button') === card;
+        ''')
+    finally:
+        driver.execute_cdp_cmd('Emulation.setEmulatedMedia', {'features': []})
+        set_viewport(browser, 1440, 900)
+
+
+@pytest.mark.browser
 def test_mobile_sidebar_drawer_opens_closes_and_returns_focus(browser):
     driver = browser.driver
     set_viewport(browser, 390, 844)
@@ -8995,8 +9038,7 @@ def test_desktop_sidebar_scrollbar_hides_when_collapsed(browser):
     driver = browser.driver
 
     def wait_sidebar_width(css_var):
-        # 折叠/展开是 #shell 上的 grid-template-columns 过渡，顶部按钮会随 <main>
-        # 横向移动；过渡未结束时按元素坐标点击可能落到旧位置，等宽度稳定再继续。
+        # 顶部按钮随主栏横向移动，过渡未结束时按元素坐标点击可能落到旧位置。
         browser.wait.until(lambda _: driver.execute_script(
             """
             const aside = document.getElementById('sidebar');

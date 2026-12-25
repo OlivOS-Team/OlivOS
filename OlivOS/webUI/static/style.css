@@ -555,7 +555,6 @@ p {
   grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   height: 100dvh;
-  transition: grid-template-columns calc(180ms * var(--motion-scale)) ease;
 }
 aside {
   background-color: var(--sidebar-bg); background-image: var(--panel-image, none);
@@ -1676,6 +1675,10 @@ nav h2 {
   display: none;
 }
 @media (min-width: 801px) and (orientation: landscape) {
+  /* 主栏按最终宽度排版一次，过渡期沿右边缘合成；仅窄侧栏内部参与逐帧排版。 */
+  #shell > main {
+    transform-origin: right center;
+  }
   /* 折叠与展开沿用移动端抽屉的 calc(180ms * var(--motion-scale)) 节奏：保持左对齐并通过 padding-inline 过渡到居中位置，
      避免离散切换 justify-content 导致图标先往外跳再回缩；文字与插件页面同步淡出并平滑收起。 */
   aside,
@@ -1727,7 +1730,7 @@ nav h2 {
     min-width: 0;
     overflow: hidden;
     white-space: nowrap;
-    transition: max-width calc(180ms * var(--motion-scale)) ease, opacity calc(140ms * var(--motion-scale)) ease;
+    transition: opacity calc(140ms * var(--motion-scale)) ease;
   }
   #plugin-navigation {
     display: grid;
@@ -1906,17 +1909,14 @@ main {
   scrollbar-width: none;
   scrollbar-color: var(--line) transparent;
 }
-#shell > main:has(#back-to-top:not([hidden])) {
-  --back-to-top-space: 64px;
-}
 #shell > main:has(#accounts-dirty-bar:not([hidden])) {
   --account-dock-space: 76px;
 }
 #shell > main:has(.floating-dock > :not([hidden])) #page-scroll {
-  padding-bottom: calc(
-    var(--page-padding-block) + var(--account-dock-space, 0px) +
-    var(--back-to-top-space, 0px) + env(safe-area-inset-bottom, 0px)
-  );
+  padding-bottom: calc(var(--page-padding-block) + var(--account-dock-space, 0px) + env(safe-area-inset-bottom, 0px));
+}
+#shell > main:has(#back-to-top:not([hidden])) #page-scroll {
+  padding-bottom: calc(var(--page-padding-block) + var(--account-dock-space, 0px) + 64px + env(safe-area-inset-bottom, 0px));
 }
 .floating-dock {
   position: absolute;
@@ -7288,7 +7288,7 @@ dialog a.button-link:focus-visible {
     border-bottom: 0;
     overflow: hidden;
     box-shadow: var(--shadow-dialog);
-    transform: translateX(-102%);
+    transform: translate3d(-102%, 0, 0);
     visibility: hidden;
     pointer-events: none;
     transition:
@@ -7307,7 +7307,7 @@ dialog a.button-link:focus-visible {
       calc(16px + env(safe-area-inset-bottom));
   }
   #shell[data-sidebar-open='true'] aside {
-    transform: translateX(0);
+    transform: translate3d(0, 0, 0);
     visibility: visible;
     pointer-events: auto;
     transition:
@@ -7339,12 +7339,6 @@ dialog a.button-link:focus-visible {
     visibility: visible;
     pointer-events: none;
     transition: none;
-  }
-  #shell.sidebar-swiping #sidebar {
-    transform: translateX(calc((var(--sidebar-swipe-progress) - 1) * 100%));
-  }
-  #shell.sidebar-swiping #sidebar-backdrop {
-    opacity: var(--sidebar-swipe-progress);
   }
   .sidebar-close {
     display: grid;
@@ -7760,6 +7754,8 @@ dialog a.button-link:focus-visible {
 }
 .theme-preview {
   position: relative;
+  contain: strict;
+  content-visibility: auto;
   display: grid;
   grid-template-columns: 30% minmax(0, 1fr);
   gap: 6px;
