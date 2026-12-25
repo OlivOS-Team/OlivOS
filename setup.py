@@ -29,7 +29,9 @@ setuptools.setup(
     url='https://github.com/OlivOS-Team/OlivOS',
     install_requires=[
         'Flask',
-        'Werkzeug==2.2.2',
+        "Flask==2.2.5; python_version >= '3.8'",
+        "Werkzeug==2.2.2; python_version < '3.14'",
+        "Werkzeug==2.3.8; python_version >= '3.14'",
         "gevent==25.5.1; python_version == '3.10'",
         "gevent; python_version != '3.10'",
         (
