@@ -13,9 +13,13 @@
   const BLOOD_COLOR = '#ff0000';
   const BLOOD_PIXEL = 2;
   const BLOOD_STEP_MS = 20;
-  const BLOOD_EMITTER_STEPS = 16;
-  const BLOOD_PER_STEP = 18;
-  const MAX_BLOOD_PARTICLES = 900;
+  const BLOOD_APPLE_STEPS = 7;
+  const BLOOD_APPLE_PER_STEP = 11;
+  const BLOOD_APPLE_RADIUS = 78;
+  const BLOOD_CLICK_STEPS = 5;
+  const BLOOD_CLICK_PER_STEP = 9;
+  const BLOOD_CLICK_RADIUS = 62;
+  const MAX_BLOOD_PARTICLES = 420;
 
   // 1:1 exact palette & horizontal pixel runs from delicious-fruit.com/images/cherry.gif (df_cherry.gif, 21x24, 2 frames)
   const PALETTE = [
@@ -338,6 +342,32 @@
     }
   }
 
+  function showBloodPopover() {
+    if (!bloodCanvas?.isConnected || typeof bloodCanvas.showPopover !== 'function') return;
+    try {
+      const open = bloodCanvas.matches(':popover-open');
+      if (open && document.querySelector('dialog:modal')) {
+        bloodCanvas.hidePopover();
+        bloodCanvas.showPopover();
+      } else if (!open) {
+        bloodCanvas.showPopover();
+      }
+    } catch {
+      // Ignore environments without Popover API support.
+    }
+  }
+
+  function hideBloodPopover() {
+    if (!bloodCanvas || typeof bloodCanvas.hidePopover !== 'function') return;
+    try {
+      if (bloodCanvas.matches(':popover-open')) {
+        bloodCanvas.hidePopover();
+      }
+    } catch {
+      // Ignore already-closed or detached popover.
+    }
+  }
+
   function clearBlood() {
     if (bloodRaf !== null) {
       cancelAnimationFrame(bloodRaf);
@@ -352,26 +382,30 @@
     }
     if (bloodCanvas) {
       delete bloodCanvas.dataset.dfBloodActive;
+      hideBloodPopover();
     }
   }
 
-  // 还原 YoYoYo_Engine objBlood: direction = irandom(35)*10, speed = random(6), gravity = 0.1 + random(0.2)
-  function emitBloodWave(x, y, count) {
+  // 还原 YoYoYo_Engine objBlood 36 向放射与重力抛物线，并限定在点击点周围小范围喷溅
+  function emitBloodWave(x, y, count, maxRadius = BLOOD_CLICK_RADIUS) {
     for (let i = 0; i < count; i += 1) {
       if (bloodParticles.length >= MAX_BLOOD_PARTICLES) {
         bloodParticles.shift();
       }
       const angle = Math.floor(Math.random() * 36) * (Math.PI / 18);
-      const speed = Math.random() * 6;
+      const speed = 0.65 + Math.random() * 2.55;
       bloodParticles.push({
+        ox: x,
+        oy: y,
         x,
         y,
         vx: Math.cos(angle) * speed,
         vy: -Math.sin(angle) * speed,
-        gravity: 0.1 + Math.random() * 0.2,
+        gravity: 0.11 + Math.random() * 0.14,
+        maxRadius,
         shape: Math.floor(Math.random() * 3),
         age: 0,
-        maxAge: 75 + Math.floor(Math.random() * 35),
+        maxAge: 24 + Math.floor(Math.random() * 14),
       });
     }
   }
@@ -379,7 +413,7 @@
   function stepBloodPhysics() {
     for (let i = bloodEmitters.length - 1; i >= 0; i -= 1) {
       const emitter = bloodEmitters[i];
-      emitBloodWave(emitter.x, emitter.y, emitter.perStep);
+      emitBloodWave(emitter.x, emitter.y, emitter.perStep, emitter.maxRadius);
       emitter.stepsLeft -= 1;
       if (emitter.stepsLeft <= 0) {
         bloodEmitters.splice(i, 1);
@@ -391,8 +425,11 @@
       p.x += p.vx;
       p.y += p.vy;
       p.age += 1;
+      const dx = p.x - p.ox;
+      const dy = p.y - p.oy;
       if (
         p.age >= p.maxAge
+        || (dx * dx + dy * dy) > p.maxRadius * p.maxRadius
         || p.x < -16
         || p.x > bloodWidth + 16
         || p.y > bloodHeight + 16
@@ -410,8 +447,16 @@
     const s = BLOOD_PIXEL;
     for (let i = 0; i < bloodParticles.length; i += 1) {
       const p = bloodParticles[i];
-      const fadeStart = p.maxAge * 0.75;
-      const alpha = p.age <= fadeStart ? 1 : Math.max(0, 1 - (p.age - fadeStart) / (p.maxAge - fadeStart));
+      const ageFadeStart = p.maxAge * 0.65;
+      const ageAlpha = p.age <= ageFadeStart
+        ? 1
+        : Math.max(0, 1 - (p.age - ageFadeStart) / (p.maxAge - ageFadeStart));
+      const dist = Math.hypot(p.x - p.ox, p.y - p.oy);
+      const distFadeStart = p.maxRadius * 0.68;
+      const distAlpha = dist <= distFadeStart
+        ? 1
+        : Math.max(0, 1 - (dist - distFadeStart) / (p.maxRadius - distFadeStart));
+      const alpha = Math.min(ageAlpha, distAlpha);
       if (alpha <= 0) continue;
       bloodCtx.globalAlpha = alpha;
       const px = Math.round(p.x);
@@ -449,14 +494,21 @@
     bloodRaf = requestAnimationFrame(tickBlood);
   }
 
-  function spawnKidBlood(x, y, steps = BLOOD_EMITTER_STEPS, perStep = BLOOD_PER_STEP) {
+  function spawnKidBlood(
+    x,
+    y,
+    steps = BLOOD_CLICK_STEPS,
+    perStep = BLOOD_CLICK_PER_STEP,
+    maxRadius = BLOOD_CLICK_RADIUS,
+  ) {
     if (!mounted || !bloodCanvas || !bloodCtx || !isMotionActive()) return;
     ensureBloodCanvasSize();
     if (steps > 1) {
-      bloodEmitters.push({ x, y, stepsLeft: steps - 1, perStep });
+      bloodEmitters.push({ x, y, stepsLeft: steps - 1, perStep, maxRadius });
     }
-    emitBloodWave(x, y, perStep);
+    emitBloodWave(x, y, perStep, maxRadius);
     stepBloodPhysics();
+    showBloodPopover();
     drawBloodFrame();
     bloodCanvas.dataset.dfBloodActive = 'true';
     if (bloodRaf === null) {
@@ -473,31 +525,40 @@
     }
   }
 
+  function isDisabledControl(target) {
+    const control = target.closest('button, input, select, textarea, [aria-disabled="true"]');
+    if (!control) return false;
+    if ('disabled' in control && control.disabled) return true;
+    return control.getAttribute('aria-disabled') === 'true';
+  }
+
   function onDocumentClick(event) {
     if (!mounted) return;
     const target = event.target instanceof Element ? event.target : null;
-    if (!target) return;
+    if (!target || isDisabledControl(target)) return;
 
     const apple = target.closest('.df-apple-badge');
     if (apple) {
       triggerAppleTease(apple);
       const rect = apple.getBoundingClientRect();
-      spawnKidBlood(rect.left + rect.width / 2, rect.top + rect.height / 2);
+      spawnKidBlood(
+        rect.left + rect.width / 2,
+        rect.top + rect.height / 2,
+        BLOOD_APPLE_STEPS,
+        BLOOD_APPLE_PER_STEP,
+        BLOOD_APPLE_RADIUS,
+      );
       return;
     }
 
-    const trigger = target.closest(
-      'button.primary, .button-link.primary, [data-reload-button], #dashboard-reload-plugins, #check-update',
-    );
-    if (!trigger || trigger.disabled) return;
     let x = event.clientX;
     let y = event.clientY;
-    if (!x && !y) {
-      const rect = trigger.getBoundingClientRect();
+    if ((!x && !y) || !Number.isFinite(x) || !Number.isFinite(y)) {
+      const rect = target.getBoundingClientRect();
       x = rect.left + rect.width / 2;
       y = rect.top + rect.height / 2;
     }
-    spawnKidBlood(x, y, 10, 12);
+    spawnKidBlood(x, y, BLOOD_CLICK_STEPS, BLOOD_CLICK_PER_STEP, BLOOD_CLICK_RADIUS);
   }
 
   function decorateStatusCards() {
@@ -582,7 +643,7 @@
     cardObserver = null;
     motionMedia?.removeEventListener?.('change', onMotionChange);
     motionMedia = null;
-    document.removeEventListener('click', onDocumentClick);
+    document.removeEventListener('click', onDocumentClick, true);
     window.removeEventListener('olivos:theme-applied', onThemeApplied);
     window.removeEventListener('resize', onWindowResize);
     atmosphere?.remove();
@@ -623,6 +684,9 @@
       bloodCanvas = document.createElement('canvas');
       bloodCanvas.className = 'df-blood-canvas';
       bloodCanvas.setAttribute('aria-hidden', 'true');
+      if (typeof bloodCanvas.showPopover === 'function') {
+        bloodCanvas.setAttribute('popover', 'manual');
+      }
       bloodCtx = bloodCanvas.getContext?.('2d') || null;
       context.body.append(bloodCanvas);
       window.addEventListener('resize', onWindowResize);
@@ -654,7 +718,7 @@
       footerLead = document.createElement('strong');
       pageFooter.append(footerLead);
 
-      document.addEventListener('click', onDocumentClick);
+      document.addEventListener('click', onDocumentClick, { capture: true, passive: true });
       window.addEventListener('olivos:theme-applied', onThemeApplied);
 
       observeStatusCards();

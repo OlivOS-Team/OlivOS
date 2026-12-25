@@ -188,6 +188,26 @@
   image-rendering: crisp-edges;
 }
 
+:root[data-theme-id='delicious-fruit'] .df-blood-canvas[popover] {
+  position: fixed;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+  pointer-events: none;
+}
+
+:root[data-theme-id='delicious-fruit'] .df-blood-canvas[popover]::backdrop {
+  display: none;
+  background: transparent;
+  pointer-events: none;
+}
+
 /* ===== 顶栏与侧栏：6px double 经典双实线与纸页层级 ===== */
 :root[data-theme-id='delicious-fruit'] #shell > main > header {
   background-color: var(--sidebar-bg);
