@@ -20,11 +20,12 @@ let overlayScrollbarAPI = null;
 // 统一动效辅助：始终尊重 prefers-reduced-motion 与主题 --motion-scale（如 console 主题为 0）。
 const motionTimers = new WeakMap();
 const motionCleanupHandlers = new WeakMap();
-const segmentedGroups = new Set();
+const segmentedGroups = new WeakSet();
+const resizedSegments = new Set();
 const segmentedSizes = new WeakMap();
 let segmentedResizeObserver = null;
 let segmentedFrame = 0;
-let initialStatusCardsRendered = false;
+let lastStatusCards = null;
 let pluginTabBootInitialized = false;
 let clearingNotifications = false;
 let lastMarketChipKeys = new Set();
@@ -212,11 +213,12 @@ function cancelMotion(node) {
 
 function restartMotionClass(node, className, durationMs = 220) {
   if (!node) return;
-  node.classList.remove(className);
+  const restarting = node.classList.contains(className);
+  if (restarting) node.classList.remove(className);
   const ms = motionMs(durationMs);
   if (ms === 0) return;
-  // 强制同步重排仅发生在单节点上，以保证连续触发时能重播关键帧。
-  void node.offsetWidth;
+  // 只有尚未结束的同名动效需要重排才能重新开始。
+  if (restarting) void node.offsetWidth;
   node.classList.add(className);
   const existing = motionTimers.get(node);
   if (existing) window.clearTimeout(existing);
@@ -238,8 +240,10 @@ function showWithMotion(node, { enterClass = 'is-entering', closingClass = 'is-c
   node.hidden = false;
   const ms = motionMs(durationMs);
   if (ms > 0) {
-    node.classList.remove(enterClass);
-    void node.offsetWidth;
+    if (node.classList.contains(enterClass)) {
+      node.classList.remove(enterClass);
+      void node.offsetWidth;
+    }
     node.classList.add(enterClass);
     const timer = window.setTimeout(() => {
       node.classList.remove(enterClass);
@@ -388,24 +392,27 @@ function syncSegmentedIndicator(group, { immediate = false } = {}) {
     if (typeof ResizeObserver !== 'undefined') {
       if (!segmentedResizeObserver) {
         segmentedResizeObserver = new ResizeObserver((entries) => {
-          let changed = false;
           for (const entry of entries) {
             const width = Math.round(entry.contentRect.width);
             const prev = segmentedSizes.get(entry.target);
             if (prev === width) continue;
             segmentedSizes.set(entry.target, width);
-            if (prev !== undefined) changed = true;
+            if (prev !== undefined && width > 0) resizedSegments.add(entry.target);
           }
-          if (!changed || segmentedFrame) return;
+          if (!resizedSegments.size || segmentedFrame) return;
           segmentedFrame = window.requestAnimationFrame(() => {
             segmentedFrame = 0;
-            for (const item of segmentedGroups) syncSegmentedIndicator(item, { immediate: true });
+            for (const item of resizedSegments) {
+              if (item.isConnected) syncSegmentedIndicator(item, { immediate: true });
+            }
+            resizedSegments.clear();
           });
         });
       }
       segmentedResizeObserver.observe(group);
     }
   }
+  if (group.closest?.('[hidden]')) return;
   const active = group.querySelector('button.active, button[aria-pressed="true"], button[aria-selected="true"]');
   const canMeasure = active && active.offsetWidth > 0 && group.offsetParent !== null;
   if (!canMeasure) {
@@ -700,7 +707,7 @@ const state = {
   seenEvents: new Set(),
   qr: null,
   timer: null,
-  uptimeFrame: null,
+  uptimeTimer: null,
   uptimeSnapshot: null,
   uptimeClock: null,
   statistics: null,
@@ -1051,12 +1058,13 @@ function notifyError(error) {
   notify(normalized.message || String(normalized), { kind: 'error' });
 }
 
-function renderThemes() {
+function renderThemes({ measure = true } = {}) {
   const list = $('theme-list');
   const modeHost = $('theme-mode-switch');
   if (!list || !modeHost || !window.OlivOSThemes) return;
   const current = window.OlivOSThemes.current();
-  $('theme-current').textContent = t('current_theme', { 0: current.name });
+  const title = t('current_theme', { 0: current.name });
+  if ($('theme-current').textContent !== title) $('theme-current').textContent = title;
 
   const forcedScheme = Boolean(current.darkOnly || current.lightOnly);
   modeHost.setAttribute('aria-disabled', String(forcedScheme));
@@ -1074,7 +1082,8 @@ function renderThemes() {
     let btn;
     if (canReuse) {
       btn = modeHost.children[index];
-      btn.textContent = t(label);
+      const text = t(label);
+      if (btn.textContent !== text) btn.textContent = text;
       btn.classList.toggle('active', displayMode === value);
       btn.setAttribute('aria-pressed', String(displayMode === value));
     } else {
@@ -1096,15 +1105,35 @@ function renderThemes() {
       btn.removeAttribute('title');
     }
   });
-  syncSegmentedIndicator(modeHost, { immediate: !canReuse });
 
-  list.replaceChildren();
-  for (const theme of window.OlivOSThemes.list()) {
+  const themes = window.OlivOSThemes.list();
+  const reuseCards = list.children.length === themes.length &&
+    themes.every((theme, index) => list.children[index].dataset.themeId === theme.id);
+  if (!reuseCards) list.replaceChildren();
+  for (const [index, theme] of themes.entries()) {
+    const scheme = theme.darkOnly ? 'dark' : theme.lightOnly ? 'light' : current.scheme;
+    const checked = theme.id === current.id;
+    if (reuseCards) {
+      // 保留预览、键盘焦点和滚动位置。主题注册表变化时才重建卡片。
+      const card = list.children[index];
+      const preview = card.querySelector('.theme-preview');
+      if (preview.dataset.previewScheme !== scheme) preview.dataset.previewScheme = scheme;
+      const name = card.querySelector('.theme-card-name');
+      const description = card.querySelector('.theme-card-desc');
+      if (name.textContent !== theme.name) name.textContent = theme.name;
+      if (description.textContent !== theme.description) description.textContent = theme.description;
+      if (card.getAttribute('aria-checked') !== String(checked)) {
+        card.setAttribute('aria-checked', String(checked));
+        if (checked) card.querySelector('.theme-card-head').append(rawElement('span', '✓', { class: 'theme-card-check' }));
+        else card.querySelector('.theme-card-check')?.remove();
+      }
+      continue;
+    }
     const card = element('button', null, {
       type: 'button',
       class: 'theme-card',
       role: 'radio',
-      'aria-checked': String(theme.id === current.id),
+      'aria-checked': String(checked),
       'data-theme-id': theme.id,
       'data-dark-only': String(Boolean(theme.darkOnly)),
       'data-light-only': String(Boolean(theme.lightOnly)),
@@ -1112,7 +1141,7 @@ function renderThemes() {
     const preview = element('span', null, {
       class: 'theme-preview',
       'data-theme-preview': theme.id,
-      'data-preview-scheme': theme.darkOnly ? 'dark' : theme.lightOnly ? 'light' : current.scheme,
+      'data-preview-scheme': scheme,
       'aria-hidden': 'true',
     });
     const previewSidebar = element('span', null, { class: 'theme-preview-sidebar' });
@@ -1146,7 +1175,7 @@ function renderThemes() {
     card.append(preview);
     const head = element('span', null, { class: 'theme-card-head' });
     head.append(rawElement('span', theme.name, { class: 'theme-card-name' }));
-    if (theme.id === current.id) {
+    if (checked) {
       head.append(rawElement('span', '✓', { class: 'theme-card-check' }));
     }
     card.append(head);
@@ -1154,6 +1183,7 @@ function renderThemes() {
     card.addEventListener('click', () => window.OlivOSThemes.apply(theme.id));
     list.append(card);
   }
+  if (measure) syncSegmentedIndicator(modeHost, { immediate: !canReuse });
 }
 
 async function api(path, options = {}, discardObsolete = null) {
@@ -1329,9 +1359,10 @@ const sidebarSwipeCloseControls =
 
 function clearSidebarSwipe() {
   if (sidebarSwipe && sidebarSwipe.progress !== null) {
-    const shell = $('shell');
-    shell.classList.remove('sidebar-swiping');
-    shell.style.removeProperty('--sidebar-swipe-progress');
+    document.removeEventListener('touchmove', preventSidebarSwipeScroll);
+    $('shell').classList.remove('sidebar-swiping');
+    $('sidebar').style.removeProperty('transform');
+    $('sidebar-backdrop').style.removeProperty('opacity');
   }
   sidebarSwipe = null;
 }
@@ -1391,7 +1422,9 @@ function moveSidebarSwipe(event) {
     }
     // 斜着起手时先等方向变清楚，不因第一帧恰好对角就放弃整个手势。
     if (!sidebarSwipeHasDirection(distance, dy)) return;
-    swipe.width = $('sidebar').getBoundingClientRect().width;
+    const rect = $('sidebar').getBoundingClientRect();
+    swipe.width = rect.width;
+    swipe.start = Math.max(0, Math.min(rect.width, rect.right));
     try {
       shell.setPointerCapture(event.pointerId);
     } catch {
@@ -1399,6 +1432,8 @@ function moveSidebarSwipe(event) {
     }
     armSuppressSidebarSwipeClick();
     hideSidebarScrollbar();
+    shell.classList.add('sidebar-swiping');
+    document.addEventListener('touchmove', preventSidebarSwipeScroll, { passive: false });
   }
   if (distance !== swipe.distance) {
     swipe.forward = distance > swipe.distance;
@@ -1406,9 +1441,11 @@ function moveSidebarSwipe(event) {
     swipe.lastTime = event.timeStamp;
     swipe.peak = Math.max(swipe.peak, distance);
   }
-  swipe.progress = Math.max(0, Math.min(1, Number(swipe.open) + dx / swipe.width));
-  shell.style.setProperty('--sidebar-swipe-progress', swipe.progress);
-  shell.classList.add('sidebar-swiping');
+  // 仅移动抽屉与遮罩。把进度写在 shell 的继承变量上会使整个内容树每帧重算样式。
+  const visible = Math.max(0, Math.min(swipe.width, swipe.start + dx));
+  swipe.progress = visible / swipe.width;
+  $('sidebar').style.transform = `translate3d(${visible - swipe.width}px, 0, 0)`;
+  $('sidebar-backdrop').style.opacity = String(swipe.progress);
 }
 
 function preventSidebarSwipeScroll(event) {
@@ -1511,12 +1548,48 @@ function setPluginPagesOpen(open, { restoreFocus = true } = {}) {
   }
 }
 
+let sidebarMotion = null;
+function stopSidebarMotion() {
+  if (!sidebarMotion) return;
+  sidebarMotion.rail.cancel();
+  sidebarMotion.content.cancel();
+  sidebarMotion = null;
+}
+
 function setSidebarCollapsed(collapsed, persist = true) {
   if (!collapsed) setPluginPagesOpen(false, { restoreFocus: false });
   if (collapsed) hideSidebarScrollbar();
+  const shell = $('shell');
+  const rail = $('sidebar');
+  const duration = collapsed !== state.sidebarCollapsed && !shell.hidden && !sidebarIsMobile() && rail.animate
+    ? motionMs(180) : 0;
+  // 反向点击从当前可见宽度接续，不跳回上次过渡的终点。
+  const from = duration ? rail.getBoundingClientRect().width : 0;
+  if (collapsed !== state.sidebarCollapsed) stopSidebarMotion();
   state.sidebarCollapsed = collapsed;
-  $('shell').dataset.sidebarCollapsed = String(collapsed);
-  if (!collapsed) requestAnimationFrame(refreshSidebarScrollbar);
+  shell.dataset.sidebarCollapsed = String(collapsed);
+  if (duration && from) {
+    const main = shell.querySelector('main');
+    const to = rail.offsetWidth;
+    const width = main.offsetWidth;
+    if (width && from !== to) {
+      // 主区域只排版最终宽度一次，过渡时右边缘不动，避免每帧重排长列表、图表和 iframe。
+      const timing = { duration, easing: 'ease' };
+      const motion = {
+        rail: rail.animate([{ width: `${from}px` }, { width: `${to}px` }], timing),
+        content: main.animate([
+          { transform: `scaleX(${(width + to - from) / width})` }, { transform: 'none' },
+        ], timing),
+      };
+      sidebarMotion = motion;
+      motion.rail.onfinish = () => {
+        if (sidebarMotion !== motion) return;
+        sidebarMotion = null;
+        if (!collapsed) refreshSidebarScrollbar();
+      };
+    }
+  }
+  if (!collapsed && !sidebarMotion) requestAnimationFrame(refreshSidebarScrollbar);
   if (persist) {
     try {
       localStorage.setItem(sidebarStorageKey, String(collapsed));
@@ -1556,6 +1629,7 @@ function setSidebarOpen(open, { restoreFocus = true } = {}) {
   if (!open) sidebarReturnFocus = null;
 }
 function syncSidebarMode() {
+  stopSidebarMotion();
   clearSidebarSwipe();
   if (!sidebarIsMobile()) setSidebarOpen(false, { restoreFocus: false });
   else setPluginPagesOpen(false, { restoreFocus: false });
@@ -1569,7 +1643,6 @@ function syncPerformanceNavMode() {
 function initializeSidebar() {
   document.addEventListener('pointerdown', startSidebarSwipe, { passive: true });
   document.addEventListener('pointermove', moveSidebarSwipe, { passive: true });
-  document.addEventListener('touchmove', preventSidebarSwipeScroll, { passive: false });
   document.addEventListener('pointerup', endSidebarSwipe, { passive: true });
   document.addEventListener('pointercancel', (event) => {
     if (sidebarSwipe?.id === event.pointerId) clearSidebarSwipe();
@@ -1584,6 +1657,8 @@ function initializeSidebar() {
     event.stopImmediatePropagation();
   }, true);
   window.addEventListener('resize', clearSidebarSwipe);
+  window.addEventListener('resize', stopSidebarMotion);
+  reducedMotionQuery.addEventListener?.('change', stopSidebarMotion);
   if (!CSS.supports('touch-action', 'pan-right pan-y pinch-zoom')) {
     // Safari 不支持方向限制。只取消容器左端已符合侧栏手势的右滑，保留原生滚动。
     $('shell').addEventListener('touchmove', (event) => {
@@ -1687,6 +1762,7 @@ function togglePerformanceNav() {
 function closeStream(name) {
   const entry = state.streams.get(name);
   if (entry) {
+    cancelOutputRender(name);
     entry.closed = true;
     clearTimeout(entry.timer);
     if (entry.socket) entry.socket.close();
@@ -1938,7 +2014,7 @@ function resetLogin(message = '', kind = 'error', { keepUpdate = false, keepActi
   $('loading').hidden = true;
   $('shell').hidden = true;
   showWithMotion($('login'), { durationMs: 220 });
-  initialStatusCardsRendered = false;
+  lastStatusCards = null;
   clearingNotifications = false;
   cancelMotion($('notification-list'));
   $('notification-list')?.classList.remove('is-clearing');
@@ -2114,17 +2190,13 @@ async function navigate(page) {
   if (page !== 'plugins') resetOpkBatchDragState();
   syncAccountsDirtyBar();
   syncSettingsDirtyBar();
-  document.querySelectorAll('.page').forEach((node) => {
-    node.hidden = node.id !== page;
-    if (node.id !== page) node.classList.remove('is-entering');
-  });
-  if (changed && prevPage) {
-    restartMotionClass($(page), 'is-entering', 220);
-    restartMotionClass($('page-title'), 'is-entering', 160);
+  if (page === 'themes') renderThemes({ measure: false });
+  for (const node of document.querySelectorAll('.page')) {
+    const hidden = node.id !== page;
+    if (node.hidden === hidden) continue;
+    node.hidden = hidden;
+    if (hidden) node.classList.remove('is-entering');
   }
-  if (changed) $('page-scroll').scrollTop = 0;
-  updateBackToTop();
-  syncAllSegmentedIndicators({ immediate: true });
   document
     .querySelectorAll('[data-page]')
     .forEach((node) => {
@@ -2135,6 +2207,13 @@ async function navigate(page) {
     });
   setPageTitle(t(titles[page] || 'plugin_pages'));
   window.dispatchEvent(new CustomEvent('olivos:page-changed', { detail: { page } }));
+  if (changed && prevPage) {
+    restartMotionClass($(page), 'is-entering', 220);
+    restartMotionClass($('page-title'), 'is-entering', 160);
+  }
+  if (changed) $('page-scroll').scrollTop = 0;
+  updateBackToTop();
+  if (changed) syncAllSegmentedIndicators({ immediate: true });
   if (page !== 'plugin-page') hideFrames();
   if (page !== 'logs') closeStream('logs');
   if (page !== 'terminals') closeStream('terminal');
@@ -2169,7 +2248,6 @@ async function navigate(page) {
     renderNotifications();
     markNotificationsRead();
   }
-  if (page === 'themes') renderThemes();
   if (page === 'settings') await openSettingsPage();
 }
 // 版本简称标识大版本，与版本号分两行显示；横向空间不够时简称按省略号截断，
@@ -4092,23 +4170,30 @@ function updateUptime(now = performance.now()) {
   const upper = clock.upper + elapsed;
   const rate = clock.valueMs < lower ? 1.08 : clock.valueMs > upper ? 0.92 : 1;
   clock.valueMs += delta * rate;
-  const text = uptimeText(clock.valueMs);
-  if ($('runtime').textContent !== text) $('runtime').textContent = text;
+  const seconds = Math.floor(clock.valueMs / 1000);
+  const language = locale();
+  if (clock.displayedSecond !== seconds || clock.language !== language) {
+    clock.displayedSecond = seconds;
+    clock.language = language;
+    $('runtime').textContent = uptimeText(clock.valueMs);
+  }
 }
 function startUptimeLoop() {
-  if (state.uptimeFrame !== null) return;
+  if (state.uptimeTimer !== null || document.hidden) return;
   const step = () => {
-    state.uptimeFrame = null;
-    if (!state.token || state.page !== 'dashboard') return;
-    updateUptime(performance.now());
-    state.uptimeFrame = requestAnimationFrame(step);
+    state.uptimeTimer = null;
+    if (!state.token || state.page !== 'dashboard' || document.hidden) return;
+    updateUptime();
+    // 只显示整数秒。按校时最快速率提前唤醒，而非每次屏幕刷新都重做本地化。
+    const remaining = 1000 - ((state.uptimeClock?.valueMs || 0) % 1000);
+    state.uptimeTimer = window.setTimeout(step, Math.max(16, remaining / 1.08));
   };
-  state.uptimeFrame = requestAnimationFrame(step);
+  step();
 }
 function stopUptimeLoop() {
-  if (state.uptimeFrame === null) return;
-  cancelAnimationFrame(state.uptimeFrame);
-  state.uptimeFrame = null;
+  if (state.uptimeTimer === null) return;
+  window.clearTimeout(state.uptimeTimer);
+  state.uptimeTimer = null;
 }
 let statusRequestId = 0;
 let accountNicknameVersion = 0;
@@ -4134,21 +4219,23 @@ async function refreshStatus() {
     state.frameCacheLimit = Math.max(1, status.plugin_page_cache);
     trimFrames();
   }
-  const cards = $('status-cards');
-  cards.replaceChildren();
-  cards.append(versionCard(status));
-  for (const [label, value] of [
-    ['accounts', status.accounts],
-    ['enabled_3', status.enabled],
-    ['online', status.online],
-  ]) {
-    const card = element('div', null, { class: 'panel card' });
-    card.append(element('span', label), rawElement('strong', value));
-    cards.append(card);
-  }
-  if (!initialStatusCardsRendered) {
-    initialStatusCardsRendered = true;
-    restartMotionClass(cards, 'is-entering', 220);
+  const values = [locale(), status.version, status.current_tag, status.svn, status.version_slogan,
+    status.accounts, status.enabled, status.online];
+  if (!lastStatusCards || values.some((value, i) => value !== lastStatusCards[i])) {
+    const cards = $('status-cards');
+    const nodes = [versionCard(status)];
+    for (const [label, value] of [
+      ['accounts', status.accounts],
+      ['enabled_3', status.enabled],
+      ['online', status.online],
+    ]) {
+      const card = element('div', null, { class: 'panel card' });
+      card.append(element('span', label), rawElement('strong', value));
+      nodes.push(card);
+    }
+    cards.replaceChildren(...nodes);
+    if (!lastStatusCards) restartMotionClass(cards, 'is-entering', 220);
+    lastStatusCards = values;
   }
   applyUptimeStatus(status, startedAt, receivedAt);
   updateUptime(receivedAt);
@@ -6233,20 +6320,93 @@ function appendBounded(target, items) {
   target.push(...items);
   if (target.length > state.limit) target.splice(0, target.length - state.limit);
 }
-function renderOutput(container, lines, follow, logMode = false, enterCount = 0) {
-  const scrollTop = container.scrollTop;
-  const prevMax = Math.max(0, container.scrollHeight - container.clientHeight);
-  const wasNearBottom = prevMax - scrollTop <= 48;
-  container.replaceChildren();
-  const startEnter = enterCount > 0 ? Math.max(0, lines.length - enterCount) : lines.length;
-  lines.forEach((line, index) => {
+
+// 收包时立即更新有界缓冲和游标，只合并绘制。断开、重开或同步切换视图后旧帧不再写入。
+function queueOutputRender(name, render) {
+  const entry = state.streams.get(name);
+  if (entry.outputFrame != null) return;
+  entry.outputFrame = window.requestAnimationFrame(() => {
+    entry.outputFrame = null;
+    if (entry.closed) return;
+    try {
+      render(true);
+    } catch (error) {
+      notifyError(error);
+    }
+  });
+}
+
+function cancelOutputRender(name) {
+  const entry = state.streams.get(name);
+  if (entry?.outputFrame == null) return;
+  window.cancelAnimationFrame(entry.outputFrame);
+  entry.outputFrame = null;
+}
+
+function renderOutput(container, lines, follow, appendRows, keep, enterCount, logMode = false) {
+  const removed = container.childElementCount - keep;
+  const canGlide = logMode && follow && enterCount > 0;
+  const restore = !follow && removed > 0;
+  let scrollTop = canGlide || restore ? container.scrollTop : 0;
+  const nearBottom = canGlide && container.scrollHeight - container.clientHeight - scrollTop <= 48;
+  if (nearBottom && keep && removed) {
+    // 满窗滚动时先扣除淘汰行的高度，否则等高行进出会让滑行动画失去位移。
+    const droppedHeight = container.children[removed].offsetTop - container.firstElementChild.offsetTop;
+    scrollTop = Math.max(0, scrollTop - droppedHeight);
+  }
+  const fragment = document.createDocumentFragment();
+  appendRows(fragment, lines, keep, enterCount, logMode);
+  if (keep) {
+    // 与重绘时相同，只有本批新增行保留入场样式，避免动画填充状态随历史累积。
+    const previous = logMode ? lastLogAnimMeta : lastTerminalAnimMeta;
+    let node = container.lastElementChild;
+    for (let i = 0; i < Math.min(keep, previous.enterCount); i += 1) {
+      node.classList.remove('is-entering');
+      node.style.animationDelay = '';
+      node = node.previousElementSibling;
+    }
+    for (let i = 0; i < removed; i += 1) container.firstElementChild.remove();
+    container.append(fragment);
+  } else {
+    container.replaceChildren(fragment);
+  }
+  if (!logMode) container.classList.toggle('output-bubbles', appendRows === appendTerminalBubbles);
+  if (nearBottom) {
+    const targetTop = Math.max(0, container.scrollHeight - container.clientHeight);
+    glideScrollToBottom(container, scrollTop, targetTop);
+  } else {
+    if (logMode) cancelScrollGlide(container);
+    if (follow) container.scrollTop = container.scrollHeight;
+    else if (restore) container.scrollTop = scrollTop;
+  }
+}
+
+let outputTimeLocale;
+let outputTimeFormatter;
+function outputTime(date) {
+  if (!Number.isFinite(date.getTime())) return date.toString();
+  const language = locale();
+  if (language !== outputTimeLocale) {
+    outputTimeFormatter = new Intl.DateTimeFormat(language, {
+      year: 'numeric', month: 'numeric', day: 'numeric',
+      hour: 'numeric', minute: 'numeric', second: 'numeric', hour12: false,
+    });
+    outputTimeLocale = language;
+  }
+  return outputTimeFormatter.format(date);
+}
+
+function appendTextRows(fragment, lines, start, enterCount, logMode) {
+  const startEnter = lines.length - enterCount;
+  for (let index = start; index < lines.length; index += 1) {
+    const line = lines[index];
     let text = line.text ?? '';
     if (logMode) {
       const formatted = state.logMessageMode === 'cq' ? line.cq_text : line.op_text;
       text = formatted ?? text;
       const timestamp =
         typeof line.time === 'number'
-          ? new Date(line.time * 1000).toLocaleString(locale(), { hour12: false })
+          ? outputTime(new Date(line.time * 1000))
           : line.time || '';
       text = `${timestamp ? `[${timestamp}] ` : ''}[${levels[line.level] || 'INFO'}] ${text}`;
     } else if (line.name) {
@@ -6258,19 +6418,7 @@ function renderOutput(container, lines, follow, logMode = false, enterCount = 0)
       class: `log-line ${logMode ? `level-${String(line.level).replace('-', 'n')}` : ''}${entering}`,
     });
     if (entering && enterCount > 1) node.style.animationDelay = `${(index - startEnter) * 16}ms`;
-    container.append(node);
-  });
-  if (!follow) {
-    if (logMode) cancelScrollGlide(container);
-    container.scrollTop = scrollTop;
-    return;
-  }
-  const targetTop = Math.max(0, container.scrollHeight - container.clientHeight);
-  if (logMode && enterCount > 0 && wasNearBottom && targetTop > scrollTop) {
-    glideScrollToBottom(container, scrollTop, targetTop);
-  } else {
-    if (logMode) cancelScrollGlide(container);
-    container.scrollTop = container.scrollHeight;
+    fragment.append(node);
   }
 }
 const LOG_ANSI_ESCAPE = /\[[0-?]*[ -/]*[@-~]/g;
@@ -6311,18 +6459,15 @@ function logLineTime(line) {
   const date = new Date(line.time * 1000);
   if (!Number.isFinite(date.getTime())) return {display: '', datetime: null};
   return {
-    display: date.toLocaleString(locale(), { hour12: false }),
+    display: outputTime(date),
     datetime: date.toISOString(),
   };
 }
 
-function renderLogCards(container, lines, follow, enterCount = 0) {
-  const scrollTop = container.scrollTop;
-  const prevMax = Math.max(0, container.scrollHeight - container.clientHeight);
-  const wasNearBottom = prevMax - scrollTop <= 48;
-  const fragment = document.createDocumentFragment();
-  const startEnter = enterCount > 0 ? Math.max(0, lines.length - enterCount) : lines.length;
-  lines.forEach((line, index) => {
+function appendLogCards(fragment, lines, start, enterCount) {
+  const startEnter = lines.length - enterCount;
+  for (let index = start; index < lines.length; index += 1) {
+    const line = lines[index];
     const level = levels[line.level] || 'INFO';
     const levelKey = String(line.level ?? 2);
     const time = logLineTime(line);
@@ -6352,19 +6497,6 @@ function renderLogCards(container, lines, follow, enterCount = 0) {
     }
     if (times.childElementCount) card.append(times);
     fragment.append(card);
-  });
-  container.replaceChildren(fragment);
-  if (!follow) {
-    cancelScrollGlide(container);
-    container.scrollTop = scrollTop;
-    return;
-  }
-  const targetTop = Math.max(0, container.scrollHeight - container.clientHeight);
-  if (enterCount > 0 && wasNearBottom && targetTop > scrollTop) {
-    glideScrollToBottom(container, scrollTop, targetTop);
-  } else {
-    cancelScrollGlide(container);
-    container.scrollTop = container.scrollHeight;
   }
 }
 
@@ -6410,14 +6542,25 @@ function setLogViewMode(mode) {
   updateLogViewControl();
   renderLogs();
 }
-function renderLogs() {
+function renderLogs(streaming = false) {
+  if (!streaming) cancelOutputRender('logs');
   const output = $('log-output');
-  const selected = selectedLogLevels();
-  const lines = state.logs.filter((line) => selected.includes(line.level));
+  const selected = streaming ? lastLogAnimMeta.selected : selectedLogLevels();
   const modeChanged = lastLogAnimMeta.initialized && (
     lastLogAnimMeta.viewMode !== state.logViewMode ||
     lastLogAnimMeta.format !== state.logMessageMode
   );
+  // 只有流式更新会在原数组上裁头、追加。用行对象标识重叠区，不能用可能重复的消息内容。
+  const tail = streaming && !modeChanged ? lastLogAnimMeta.tail : null;
+  let lines = state.logs;
+  let keep = tail ? lines.lastIndexOf(tail) + 1 : 0;
+  const checkFrom = lastLogAnimMeta.allVisible ? keep : 0;
+  for (let i = checkFrom; i < lines.length; i += 1) {
+    if (selected.includes(lines[i].level)) continue;
+    lines = lines.filter((line) => selected.includes(line.level));
+    keep = tail ? lines.lastIndexOf(tail) + 1 : 0;
+    break;
+  }
   // 仅对流式新增的末尾最多 6 条做轻量入场，避免低端机在全量重绘时整屏重播。
   let enterCount = 0;
   if (lastLogAnimMeta.initialized && !modeChanged && lastLogAnimMeta.tailSeq !== null && lines.length) {
@@ -6429,11 +6572,8 @@ function renderLogs() {
     if (added > 0 && added <= 6) enterCount = added;
   }
   const tailSeq = lines.length ? (lines[lines.length - 1].sequence ?? null) : null;
-  if (state.logViewMode === 'text') {
-    renderOutput(output, lines, controlPressed('log-scroll'), true, enterCount);
-  } else {
-    renderLogCards(output, lines, controlPressed('log-scroll'), enterCount);
-  }
+  const appendRows = state.logViewMode === 'text' ? appendTextRows : appendLogCards;
+  renderOutput(output, lines, controlPressed('log-scroll'), appendRows, keep, enterCount, true);
   if (modeChanged || (!lastLogAnimMeta.initialized && lines.length > 0)) {
     restartMotionClass(output, 'is-view-switching', 180);
   }
@@ -6441,9 +6581,15 @@ function renderLogs() {
     viewMode: state.logViewMode,
     format: state.logMessageMode,
     tailSeq,
+    tail: lines[lines.length - 1],
+    allVisible: lines === state.logs,
+    selected,
+    enterCount,
     initialized: lines.length > 0,
   };
-  $('log-count').textContent = t('lines', { 0: lines.length, 1: state.limit });
+  const count = $('log-count');
+  const label = t('lines', { 0: lines.length, 1: state.limit });
+  if (count.textContent !== label) count.textContent = label;
 }
 let logGeneration = 0;
 async function loadLogDisplay() {
@@ -6476,15 +6622,14 @@ async function openLogs() {
     if (!fresh.length) return;
     cursor = fresh[fresh.length - 1].sequence;
     appendBounded(state.logs, fresh);
-    renderLogs();
+    queueOutputRender('logs', renderLogs);
   });
 }
-function renderTerminalBubbles(container, lines, follow, enterCount = 0) {
-  const scrollTop = container.scrollTop;
-  const fragment = document.createDocumentFragment();
+function appendTerminalBubbles(fragment, lines, start, enterCount) {
   const selfId = ($('virtual-user')?.value || '').trim();
-  const startEnter = enterCount > 0 ? Math.max(0, lines.length - enterCount) : lines.length;
-  lines.forEach((line, index) => {
+  const startEnter = lines.length - enterCount;
+  for (let index = start; index < lines.length; index += 1) {
+    const line = lines[index];
     const bubble = rawElement('article', null, {
       class: index >= startEnter ? 'output-bubble is-entering' : 'output-bubble',
     });
@@ -6512,16 +6657,12 @@ function renderTerminalBubbles(container, lines, follow, enterCount = 0) {
     }
     bubble.append(rawElement('pre', prefixed?.body ?? text, {class: 'output-bubble-text'}));
     fragment.append(bubble);
-  });
-  container.replaceChildren(fragment);
-  container.classList.add('output-bubbles');
-  container.scrollTop = follow ? container.scrollHeight : scrollTop;
+  }
 }
-function renderOutputCards(container, lines, follow, enterCount = 0) {
-  const scrollTop = container.scrollTop;
-  const fragment = document.createDocumentFragment();
-  const startEnter = enterCount > 0 ? Math.max(0, lines.length - enterCount) : lines.length;
-  lines.forEach((line, index) => {
+function appendOutputCards(fragment, lines, start, enterCount) {
+  const startEnter = lines.length - enterCount;
+  for (let index = start; index < lines.length; index += 1) {
+    const line = lines[index];
     const card = rawElement('article', null, {
       class: index >= startEnter ? 'log-card output-card is-entering' : 'log-card output-card',
     });
@@ -6548,16 +6689,14 @@ function renderOutputCards(container, lines, follow, enterCount = 0) {
     }
     if (times.childElementCount) card.append(times);
     fragment.append(card);
-  });
-  container.replaceChildren(fragment);
-  container.classList.remove('output-bubbles');
-  container.scrollTop = follow ? container.scrollHeight : scrollTop;
+  }
 }
 function terminalLineSig(line) {
   if (!line) return '';
   return `${line.time ?? ''}|${line.user_id ?? ''}|${line.name ?? ''}|${String(line.text ?? '').slice(0, 64)}`;
 }
-function renderTerminalLogs() {
+function renderTerminalLogs(streaming = false) {
+  if (!streaming) cancelOutputRender('terminal');
   const output = $('terminal-output');
   const follow = controlPressed('terminal-scroll');
   const conversation = terminalUsesConversation();
@@ -6569,10 +6708,11 @@ function renderTerminalLogs() {
   const modeChanged = lastTerminalAnimMeta.initialized &&
     lastTerminalAnimMeta.key === termKey &&
     lastTerminalAnimMeta.viewMode !== state.terminalViewMode;
+  const keep = streaming && sameStream ? lines.lastIndexOf(lastTerminalAnimMeta.tail) + 1 : 0;
   let enterCount = 0;
   if (sameStream && lines.length > 0) {
-    if (lines.length > lastTerminalAnimMeta.lastLen) {
-      const added = lines.length - lastTerminalAnimMeta.lastLen;
+    if (keep || lines.length > lastTerminalAnimMeta.lastLen) {
+      const added = lines.length - (keep || lastTerminalAnimMeta.lastLen);
       if (added <= 6) enterCount = added;
     } else if (lastTerminalAnimMeta.lastSig && terminalLineSig(lines[lines.length - 1]) !== lastTerminalAnimMeta.lastSig) {
       for (let i = lines.length - 1; i >= Math.max(0, lines.length - 7); i -= 1) {
@@ -6584,14 +6724,10 @@ function renderTerminalLogs() {
       }
     }
   }
-  if (conversation && state.terminalViewMode === 'bubbles') {
-    renderTerminalBubbles(output, lines, follow, enterCount);
-  } else if (!conversation && state.terminalViewMode === 'cards') {
-    renderOutputCards(output, lines, follow, enterCount);
-  } else {
-    output.classList.remove('output-bubbles');
-    renderOutput(output, lines, follow, false, enterCount);
-  }
+  let appendRows = appendTextRows;
+  if (conversation && state.terminalViewMode === 'bubbles') appendRows = appendTerminalBubbles;
+  else if (!conversation && state.terminalViewMode === 'cards') appendRows = appendOutputCards;
+  renderOutput(output, lines, follow, appendRows, keep, enterCount);
   if (modeChanged || (!lastTerminalAnimMeta.initialized && lines.length > 0)) {
     restartMotionClass(output, 'is-view-switching', 180);
   }
@@ -6600,12 +6736,13 @@ function renderTerminalLogs() {
     viewMode: state.terminalViewMode,
     initialized: lines.length > 0,
     lastLen: lines.length,
+    tail: lines[lines.length - 1],
+    enterCount,
     lastSig: lines.length ? terminalLineSig(lines[lines.length - 1]) : '',
   };
-  $('terminal-count').textContent = t('lines', {
-    0: lines.length,
-    1: state.limit,
-  });
+  const count = $('terminal-count');
+  const label = t('lines', { 0: lines.length, 1: state.limit });
+  if (count.textContent !== label) count.textContent = label;
 }
 function updateTerminalViewControl() {
   const conversation = terminalUsesConversation();
@@ -6757,7 +6894,7 @@ function openTerminal(terminal) {
     (items, history) => {
       if (history) state.terminalLogs = [];
       appendBounded(state.terminalLogs, items);
-      renderTerminalLogs();
+      queueOutputRender('terminal', renderTerminalLogs);
     },
     (text) => {
       $('terminal-state').textContent = text;
@@ -15700,7 +15837,6 @@ function redrawLocalizedUi() {
   renderTerminals();
   updateNotificationBadge();
   if (state.page === 'notifications') renderNotifications();
-  if (state.page === 'themes') renderThemes();
   if (state.accounts.length || state.savedAccounts.length) renderAccounts();
   $('accounts-dirty').textContent = state.dirty ? t('unsaved_changes') : '';
   syncAccountsDirtyBar();
@@ -15736,6 +15872,7 @@ function redrawLocalizedUi() {
 }
 window.addEventListener('olivos:language-changed', redrawLocalizedUi);
 window.addEventListener('olivos:themes-changed', () => {
+  $('theme-list')?.replaceChildren();
   if (state.page === 'themes') renderThemes();
 });
 
@@ -16140,7 +16277,8 @@ window.addEventListener('olivos:theme-applied', (event) => {
   const nextThemeId = event.detail?.themeId || document.documentElement.dataset.themeId || '';
   const themeSwitched = nextThemeId !== lastAppliedThemeId;
   lastAppliedThemeId = nextThemeId;
-  if (state.page === 'themes') renderThemes();
+  if (state.page === 'themes') renderThemes({ measure: !themeSwitched });
+  if (sidebarMotion && motionScale() === 0) stopSidebarMotion();
   if (themeSwitched) {
     window.requestAnimationFrame(() => syncAllSegmentedIndicators({ immediate: true }));
   }
@@ -16330,6 +16468,7 @@ function updateBackToTop() {
   const scroller = $('page-scroll');
   if (!btn || !scroller) return;
   const visible = state.page !== 'plugin-page' && scroller.scrollTop > 200;
+  if (visible === !btn.hidden && !btn.classList.contains('is-closing')) return;
   if (visible) showWithMotion(btn, { durationMs: 200 });
   else hideWithMotion(btn, { durationMs: 140 });
 }
@@ -16577,7 +16716,7 @@ function initOverlayScrollbars() {
     return entry[axis];
   }
 
-  function positionEntry(entry) {
+  function positionEntry(entry, measured) {
     const target = entry.target;
     if (!target.isConnected) {
       window.clearTimeout(entry.timer);
@@ -16586,38 +16725,36 @@ function initOverlayScrollbars() {
       entries.delete(target);
       return false;
     }
-    const dims = dimensions(target);
+    const dims = measured || dimensions(target);
     const view = viewportBox(target);
     const visible = view.right > view.left && view.bottom > view.top;
     const vertical = dims.y && visible;
     const horizontal = dims.x && visible;
+    const thumbColor = getComputedStyle(target).getPropertyValue('--muted').trim();
+    const height = view.bottom - view.top;
+    const width = view.right - view.left;
+    const sizeY = vertical ? Math.max(24, height * target.clientHeight / target.scrollHeight) : 0;
+    const sizeX = horizontal ? Math.max(24, width * target.clientWidth / target.scrollWidth) : 0;
+    const y = vertical ? target.scrollTop / (target.scrollHeight - target.clientHeight) : 0;
+    const x = horizontal ? target.scrollLeft / (target.scrollWidth - target.clientWidth) : 0;
     const yThumb = thumbFor(entry, 'y');
     const xThumb = thumbFor(entry, 'x');
-    const thumbColor = getComputedStyle(target).getPropertyValue('--muted').trim();
     for (const thumb of [yThumb, xThumb]) {
       if (thumbColor) thumb.style.setProperty('--overlay-scrollbar-color', thumbColor);
       else thumb.style.removeProperty('--overlay-scrollbar-color');
     }
-    yThumb.hidden = !vertical;
-    xThumb.hidden = !horizontal;
+    if (yThumb.hidden === vertical) yThumb.hidden = !vertical;
+    if (xThumb.hidden === horizontal) xThumb.hidden = !horizontal;
     if (vertical) {
-      const track = view.bottom - view.top;
-      const size = Math.max(24, track * target.clientHeight / target.scrollHeight);
-      const maxScroll = target.scrollHeight - target.clientHeight;
-      const ratio = maxScroll > 0 ? target.scrollTop / maxScroll : 0;
       yThumb.style.left = `${view.right - 9}px`;
-      yThumb.style.top = `${view.top + ratio * (track - size)}px`;
+      yThumb.style.top = `${view.top + y * (height - sizeY)}px`;
       yThumb.style.width = '6px';
-      yThumb.style.height = `${size}px`;
+      yThumb.style.height = `${sizeY}px`;
     }
     if (horizontal) {
-      const track = view.right - view.left;
-      const size = Math.max(24, track * target.clientWidth / target.scrollWidth);
-      const maxScroll = target.scrollWidth - target.clientWidth;
-      const ratio = maxScroll > 0 ? target.scrollLeft / maxScroll : 0;
-      xThumb.style.left = `${view.left + ratio * (track - size)}px`;
+      xThumb.style.left = `${view.left + x * (width - sizeX)}px`;
       xThumb.style.top = `${view.bottom - 9}px`;
-      xThumb.style.width = `${size}px`;
+      xThumb.style.width = `${sizeX}px`;
       xThumb.style.height = '6px';
     }
     return vertical || horizontal;
@@ -16640,10 +16777,10 @@ function initOverlayScrollbars() {
       entry = { target };
       entries.set(target, entry);
     }
-    if (!positionEntry(entry)) return;
+    if (!positionEntry(entry, dims)) return;
     if (hover) entry.hovering = true;
-    if (entry.y) entry.y.dataset.visible = 'true';
-    if (entry.x) entry.x.dataset.visible = 'true';
+    if (entry.y.dataset.visible !== 'true') entry.y.dataset.visible = 'true';
+    if (entry.x.dataset.visible !== 'true') entry.x.dataset.visible = 'true';
     scheduleHide(entry);
   }
 
@@ -16669,6 +16806,7 @@ function initOverlayScrollbars() {
     if (!(target instanceof Element)) return false;
     const view = viewportBox(target);
     if (x < view.left || x > view.right || y < view.top || y > view.bottom) return false;
+    if (view.right - x > 48 && view.bottom - y > 48) return false;
     const dims = dimensions(target);
     return (dims.y && view.right - x <= 48) || (dims.x && view.bottom - y <= 48);
   }
@@ -16683,7 +16821,7 @@ function initOverlayScrollbars() {
     if (!hit || hit.closest('#overlay-scrollbars')) return;
     let near = null;
     for (let node = hit; node && node !== document.body; node = node.parentElement) {
-      if (nearScrollbar(node, pointerX, pointerY)) {
+      if (entries.has(node) && nearScrollbar(node, pointerX, pointerY)) {
         near = node;
         break;
       }
@@ -16738,6 +16876,7 @@ function initOverlayScrollbars() {
     if (event.target instanceof Element) show(event.target);
   }, true);
   document.addEventListener('pointermove', (event) => {
+    if (!entries.size || event.pointerType === 'touch' || sidebarSwipe || state.accountDragging) return;
     pointerX = event.clientX;
     pointerY = event.clientY;
     if (!pointerFrame) pointerFrame = window.requestAnimationFrame(handlePointerMove);
@@ -16748,7 +16887,7 @@ function initOverlayScrollbars() {
   function hideEntry(entry) {
     window.clearTimeout(entry.timer);
     entry.hovering = false;
-    for (const axis of ('x', 'y')) {
+    for (const axis of ['x', 'y']) {
       if (entry[axis]) entry[axis].dataset.dragging = 'false';
     }
     hideThumbs(entry);

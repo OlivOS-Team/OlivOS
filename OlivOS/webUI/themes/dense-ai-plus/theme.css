@@ -1,8 +1,8 @@
 /* theme: dense-ai-plus */
 
 :root[data-theme-id='dense-ai-plus'] body {
-isolation: isolate;
-  background-attachment: fixed;
+  isolation: isolate;
+  background-image: none;
 }
 
 :root[data-theme-id='dense-ai-plus'] .theme-atmosphere {
@@ -13,7 +13,9 @@ display: block;
   overflow: hidden;
   pointer-events: none;
   user-select: none;
-  background: radial-gradient(ellipse at 52% 40%, transparent 35%, var(--ai-vignette));
+  background: radial-gradient(ellipse at 52% 40%, transparent 35%, var(--ai-vignette)), var(--bg-image);
+  background-size: var(--bg-size);
+  transform: translateZ(0);
 }
 
 :root[data-theme-id='dense-ai-plus'] .theme-atmosphere span {
@@ -30,10 +32,15 @@ position: absolute;
   opacity: .045;
 }
 
-:root[data-theme-id='dense-ai-plus'] :is(aside, #shell > main > header) {
-background: var(--sidebar-bg);
-  -webkit-backdrop-filter: blur(28px) saturate(135%);
-  backdrop-filter: blur(28px) saturate(135%);
+:root[data-theme-id='dense-ai-plus'] aside,
+:root[data-theme-id='dense-ai-plus'] #shell > main > header {
+  background: var(--sidebar-bg);
+}
+
+@media (max-width: 800px), (orientation: portrait) {
+  :root[data-theme-id='dense-ai-plus'] #sidebar {
+    background: linear-gradient(var(--sidebar-bg), var(--sidebar-bg)), var(--bg);
+  }
 }
 
 :root[data-theme-id='dense-ai-plus'] :is(.sidebar-head, .sidebar-footer) {
@@ -141,9 +148,13 @@ content: '';
   border-color: var(--line);
   background-color: var(--panel);
   background-image: var(--panel-image);
+  box-shadow: var(--shadow-small);
+}
+
+/* 玻璃保留在主面板和浮层，避免滚动列表内的每张卡片单独模糊背后整层。 */
+:root[data-theme-id='dense-ai-plus'] :is(.panel, .toast) {
   -webkit-backdrop-filter: blur(20px);
   backdrop-filter: blur(20px);
-  box-shadow: var(--shadow-small);
 }
 
 :root[data-theme-id='dense-ai-plus'] .card {
@@ -297,7 +308,7 @@ gap: 18px;
 :root[data-theme-id='dense-ai-plus'] .theme-card {
 padding: 16px;
   gap: 14px;
-  transition: border-color .18s ease, box-shadow .18s ease;
+  transition: border-color var(--motion-fast) ease, box-shadow var(--motion-fast) ease;
 }
 
 :root[data-theme-id='dense-ai-plus'] .theme-card:hover:not(:disabled) {
@@ -335,7 +346,6 @@ background: var(--overlay);
   backdrop-filter: blur(10px);
 }
 
-:root[data-theme-id='dense-ai-plus'] #shell[data-sidebar-collapsed='true'] aside,
 :root[data-theme-id='dense-ai-plus'] dialog:has(.select-menu) {
 -webkit-backdrop-filter: none;
   backdrop-filter: none;
@@ -603,9 +613,7 @@ display: none;
 :root[data-theme-id='dense-ai-plus'] .floating-top-btn {
   border-color: var(--ai-edge);
   border-radius: var(--radius-pill);
-  background: var(--panel-image), var(--ai-glass);
-  -webkit-backdrop-filter: blur(24px) saturate(130%);
-  backdrop-filter: blur(24px) saturate(130%);
+  background: var(--panel-image), linear-gradient(var(--ai-glass), var(--ai-glass)), var(--bg);
   box-shadow: var(--shadow-dialog);
 }
 
@@ -756,8 +764,6 @@ display: none;
   border-radius: var(--radius-panel);
   background-color: var(--panel);
   background-image: var(--ai-tint), var(--panel-image);
-  -webkit-backdrop-filter: blur(20px);
-  backdrop-filter: blur(20px);
   box-shadow: var(--shadow-small);
 }
 
@@ -824,8 +830,6 @@ display: none;
   background-color: var(--panel);
   background-image: var(--panel-image);
   color: var(--text);
-  -webkit-backdrop-filter: blur(20px);
-  backdrop-filter: blur(20px);
   box-shadow: var(--shadow-small);
 }
 
