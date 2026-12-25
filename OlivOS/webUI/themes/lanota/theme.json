@@ -41,7 +41,6 @@
       "--nav-indicator-bg": "var(--accent)",
       "--nav-indicator-glow": "none",
       "--log-indicator-border": "var(--ln-border-strong)",
-      "--log-indicator-bg": "var(--log-level-color)",
       "--log-indicator-width": "3px",
       "--log-indicator-inset-block": "4px",
       "--log-indicator-radius": "1px",

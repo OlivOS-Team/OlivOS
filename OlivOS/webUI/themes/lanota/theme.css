@@ -121,30 +121,35 @@
 :root[data-theme-id='lanota'] .ln-atmo-ring {
   position: absolute;
   color: var(--ln-ink-rule);
-  opacity: 0.11;
+  opacity: 0.125;
   pointer-events: none;
   will-change: transform;
 }
 
 :root[data-theme-id='lanota'][data-theme='dark'] .ln-atmo-ring {
   color: var(--ln-brass);
-  opacity: 0.10;
+  opacity: 0.115;
+}
+
+:root[data-theme-id='lanota'][data-theme='light'] .ln-atmo-ring[data-ln-plate='purify'],
+:root[data-theme-id='lanota'][data-theme='dark'] .ln-atmo-ring[data-ln-plate='tune'] {
+  display: none;
 }
 
 :root[data-theme-id='lanota'] .ln-atmo-ring-tr {
-  top: -175px;
-  right: -135px;
-  width: 560px;
-  height: 560px;
+  top: -120px;
+  right: -100px;
+  width: 580px;
+  height: 580px;
 }
 
 :root[data-theme-id='lanota'] .ln-atmo-ring-bl {
-  bottom: -165px;
-  left: 110px;
-  width: 430px;
-  height: 430px;
+  bottom: -145px;
+  left: 125px;
+  width: 450px;
+  height: 450px;
   color: var(--accent);
-  opacity: 0.08;
+  opacity: 0.095;
 }
 
 :root[data-theme-id='lanota'] .ln-atmo-shard {
@@ -209,7 +214,32 @@
   pointer-events: none;
 }
 
-/* ===== 侧边栏：古籍厚纸装帧、左侧三道墨线与三色音矿纹章 ===== */
+/* ===== 侧边栏：古籍厚纸装帧、贯穿上下左侧三道墨线与三色音矿纹章 ===== */
+:root[data-theme-id='lanota'] {
+  --ln-topbar-height: 74px;
+  --ln-topbar-shadow:
+    0 6px 16px -2px rgba(38, 18, 6, 0.24),
+    0 2px 5px rgba(38, 18, 6, 0.15);
+}
+
+:root[data-theme-id='lanota'][data-theme='dark'] {
+  --ln-topbar-shadow:
+    0 8px 20px -2px rgba(0, 0, 0, 0.56),
+    0 2px 6px rgba(0, 0, 0, 0.38);
+}
+
+@media (max-height: 760px) {
+  :root[data-theme-id='lanota'] {
+    --ln-topbar-height: 68px;
+  }
+}
+
+@media (min-width: 801px) and (orientation: landscape) {
+  :root[data-theme-id='lanota'] aside {
+    position: relative;
+  }
+}
+
 :root[data-theme-id='lanota'] aside {
   background-color: var(--sidebar-bg);
   background-image: var(--ln-paper-frame-img);
@@ -217,24 +247,47 @@
   border-left: 3px solid var(--ln-ink-rule);
   border-right: 1.5px solid var(--ln-ink-rule);
   box-shadow:
-    inset 2px 0 0 var(--sidebar-bg),
-    inset 3.5px 0 0 var(--ln-ink-rule),
-    inset 6px 0 0 var(--sidebar-bg),
-    inset 7px 0 0 color-mix(in oklab, var(--ln-ink-rule) 58%, transparent),
     inset -4px 0 12px var(--ln-sidebar-fold),
     inset 0 0 24px var(--ln-sidebar-vignette);
 }
 
+/* 贯穿顶栏—导航—底栏整条侧边栏左侧的连续三道书脊竖线，不被 .sidebar-head / .sidebar-footer 遮断 */
+:root[data-theme-id='lanota'] aside::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 6;
+  width: 7px;
+  background: linear-gradient(
+    90deg,
+    transparent 0 2px,
+    var(--ln-ink-rule) 2px 3.5px,
+    transparent 3.5px 6px,
+    color-mix(in oklab, var(--ln-ink-rule) 58%, transparent) 6px 7px
+  );
+  pointer-events: none;
+}
+
 :root[data-theme-id='lanota'] .sidebar-head {
   position: relative;
+  z-index: 4;
+  box-sizing: border-box;
+  min-height: calc(var(--ln-topbar-height, 74px) + var(--safe-area-top, 0px));
+  padding-top: calc(10px + var(--safe-area-top, 0px));
+  padding-bottom: 10px;
   background-color: var(--sidebar-bg);
   background-image: var(--ln-paper-frame-img);
   background-size: 256px 256px;
   border-bottom: 1.5px solid var(--ln-ink-rule);
+  box-shadow:
+    inset 0 -3px 0 0 var(--sidebar-bg),
+    inset 0 -4.5px 0 0 color-mix(in oklab, var(--ln-ink-rule) 58%, transparent),
+    inset 0 0 22px var(--ln-sidebar-vignette),
+    var(--ln-topbar-shadow);
 }
 
 :root[data-theme-id='lanota'] #shell:not([data-sidebar-collapsed='true']) .sidebar-head {
-  padding-inline: 14px 10px;
+  padding-inline: 16px 10px;
 }
 
 :root[data-theme-id='lanota'] .sidebar-head::before {
@@ -250,23 +303,16 @@
   pointer-events: none;
 }
 
-:root[data-theme-id='lanota'] .sidebar-head::after {
-  content: '';
-  position: absolute;
-  right: 12px;
-  bottom: 3px;
-  left: 14px;
-  height: 1px;
-  background: color-mix(in oklab, var(--ln-ink-rule) 52%, transparent);
-  pointer-events: none;
-}
-
 :root[data-theme-id='lanota'] .sidebar-footer {
   position: relative;
   background-color: var(--sidebar-bg);
   background-image: var(--ln-paper-frame-img);
   background-size: 256px 256px;
   border-top: 1.5px solid var(--ln-ink-rule);
+}
+
+:root[data-theme-id='lanota'] #shell:not([data-sidebar-collapsed='true']) .sidebar-footer {
+  padding-left: 16px;
 }
 
 :root[data-theme-id='lanota'] .sidebar-footer::before {
@@ -364,6 +410,10 @@
     inset 0 0 16px var(--ln-sidebar-vignette);
 }
 
+:root[data-theme-id='lanota'] #shell[data-sidebar-collapsed='true'] aside::after {
+  display: none;
+}
+
 :root[data-theme-id='lanota'] #shell[data-sidebar-collapsed='true'] .sidebar-head {
   padding-inline: calc((var(--sidebar-collapsed-width) - 3px - 44px) / 2);
 }
@@ -458,8 +508,12 @@
     var(--ln-paper-card-inset);
 }
 
-/* ===== 顶栏：厚羊皮纸书眉、双细线底边、角花排线与调律中徽章 ===== */
+/* ===== 顶栏：厚羊皮纸书眉、与侧栏 0px 等高无缝对齐的双细线底边、角花排线与调律中徽章 ===== */
 :root[data-theme-id='lanota'] #shell > main > header {
+  box-sizing: border-box;
+  min-height: calc(var(--ln-topbar-height, 74px) + var(--safe-area-top, 0px));
+  padding-top: calc(10px + var(--safe-area-top, 0px));
+  padding-bottom: 10px;
   background-color: var(--sidebar-bg);
   background-image: var(--ln-paper-frame-img);
   background-size: 256px 256px;
@@ -468,7 +522,14 @@
     inset 0 -3px 0 0 var(--sidebar-bg),
     inset 0 -4.5px 0 0 color-mix(in oklab, var(--ln-ink-rule) 58%, transparent),
     inset 0 0 22px var(--ln-sidebar-vignette),
-    0 4px 12px rgba(36, 18, 6, 0.20);
+    var(--ln-topbar-shadow);
+}
+
+@media (min-width: 801px) and (orientation: landscape) {
+  :root[data-theme-id='lanota'] .sidebar-head,
+  :root[data-theme-id='lanota'] #shell > main > header {
+    height: calc(var(--ln-topbar-height, 74px) + var(--safe-area-top, 0px));
+  }
 }
 
 :root[data-theme-id='lanota'] #shell > main > header::after {
@@ -812,9 +873,7 @@
 :root[data-theme-id='lanota'] input:not([type='checkbox']):not([type='radio']),
 :root[data-theme-id='lanota'] select,
 :root[data-theme-id='lanota'] textarea {
-  border-color: var(--control-border);
   border-radius: var(--radius-control);
-  background-color: var(--control-bg);
   box-shadow: inset 0 1px 3px rgba(42, 22, 8, 0.14);
 }
 
@@ -1049,6 +1108,11 @@
   color: var(--ln-purple);
 }
 
+:root[data-theme-id='lanota'] .plugin-prio-cell.is-custom > span {
+  color: inherit;
+  opacity: 1;
+}
+
 :root[data-theme-id='lanota'] .account-plugins-account-item[aria-selected='true'] {
   border-color: var(--accent);
   background-color: var(--selected-bg);
@@ -1057,6 +1121,7 @@
 
 /* ===== 日志与通知：INFO 蔚蓝 vs WARN 辉金琥珀强冷暖对撞 ===== */
 :root[data-theme-id='lanota'] .log-card {
+  --log-indicator-bg: var(--log-level-color);
   border-color: var(--ln-border-strong);
   border-radius: var(--radius-control);
   background-color: var(--ln-panel-sub);
@@ -1080,6 +1145,10 @@
 :root[data-theme-id='lanota'] .log-card[data-level='5'] {
   border-color: var(--danger-border);
   background-color: color-mix(in srgb, var(--danger) 11%, var(--panel));
+}
+
+:root[data-theme-id='lanota'][data-theme='dark'] :is(.log-card[data-level='5'] .log-card-level, .level-5) {
+  color: var(--bg);
 }
 
 :root[data-theme-id='lanota'] .log-card-level {
@@ -1500,9 +1569,8 @@
 }
 
 :root[data-theme-id='lanota'] .settings-raw-editor {
-  border-color: var(--ln-border-strong);
+  --control-border: var(--ln-border-strong);
   border-radius: var(--radius-control);
-  background-color: var(--control-bg);
   color: var(--text);
   font-family: var(--font-mono-cn);
 }
@@ -1618,6 +1686,12 @@
 }
 
 /* ===== 响应式护栏（确保 390px / 320px 零横向溢出） ===== */
+@media (min-width: 801px) and (max-width: 899px) and (orientation: landscape) {
+  :root[data-theme-id='lanota'] #shell[data-sidebar-collapsed='false'] #status-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 800px), (orientation: portrait) {
   :root[data-theme-id='lanota'] #shell::after,
   :root[data-theme-id='lanota'] #shell > main::before {
@@ -1683,6 +1757,7 @@
   :root[data-theme-id='lanota'] .ln-atmosphere,
   :root[data-theme-id='lanota'] .ln-harmony-canvas,
   :root[data-theme-id='lanota'] .ln-harmony-canvas[popover],
+  :root[data-theme-id='lanota'] aside::after,
   :root[data-theme-id='lanota'] #shell::after,
   :root[data-theme-id='lanota'] #shell > main::before,
   :root[data-theme-id='lanota'] .panel:not(.output)::before,

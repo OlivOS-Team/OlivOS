@@ -14760,10 +14760,50 @@ def test_delicious_fruit_theme_light_dark_sprites_animations_and_unmount(browser
             }
             return {
               active: canvas?.dataset.dfBloodActive === 'true',
+              popoverAttr: canvas?.getAttribute('popover') || '',
               redPixels,
             };
         """)
         assert blood_state['active'] is True and blood_state['redPixels'] > 0, blood_state
+        assert blood_state['popoverAttr'] == 'manual', blood_state
+
+        # 验证任意非按钮位置点击也能触发小范围溅血（远离点击处 160px 外无红色血珠扩散）
+        click_blood = driver.execute_script("""
+            const canvas = document.querySelector('.df-blood-canvas');
+            const ctx = canvas?.getContext('2d');
+            const cx = Math.round(window.innerWidth * 0.52);
+            const cy = Math.round(window.innerHeight * 0.56);
+            const target = document.elementFromPoint(cx, cy) || document.getElementById('page-title');
+            target.dispatchEvent(new MouseEvent('click', {
+              bubbles: true,
+              cancelable: true,
+              clientX: cx,
+              clientY: cy,
+            }));
+            const dpr = canvas.width / Math.max(1, window.innerWidth);
+            const countRed = (x0, y0, size) => {
+              const sx = Math.max(0, Math.floor(x0 * dpr));
+              const sy = Math.max(0, Math.floor(y0 * dpr));
+              const sw = Math.min(canvas.width - sx, Math.ceil(size * dpr));
+              const sh = Math.min(canvas.height - sy, Math.ceil(size * dpr));
+              if (sw <= 0 || sh <= 0) return 0;
+              const img = ctx.getImageData(sx, sy, sw, sh).data;
+              let count = 0;
+              for (let i = 0; i < img.length; i += 4) {
+                if (img[i] === 255 && img[i + 1] === 0 && img[i + 2] === 0 && img[i + 3] > 0) {
+                  count += 1;
+                }
+              }
+              return count;
+            };
+            return {
+              active: canvas?.dataset.dfBloodActive === 'true',
+              nearRed: countRed(cx - 70, cy - 70, 140),
+              farRed: countRed(cx + 180, cy + 160, 80),
+            };
+        """)
+        assert click_blood['active'] is True and click_blood['nearRed'] > 0, click_blood
+        assert click_blood['farRed'] == 0, click_blood
 
         # 插件页 iframe 保持全宽，不注入底部横条
         browser.select()
@@ -14806,6 +14846,54 @@ def test_delicious_fruit_theme_light_dark_sprites_animations_and_unmount(browser
         driver.switch_to.default_content()
         driver.execute_cdp_cmd('Emulation.setEmulatedMedia', {'features': []})
         driver.execute_script("OlivOSI18N.setLanguage('zh-CN'); OlivOSThemes.apply('classic');")
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize('theme, selector', [
+    ('lanota', '.ln-harmony-canvas'),
+    ('delicious-fruit', '.df-blood-canvas'),
+])
+def test_theme_click_effects_follow_visible_controls(browser, theme, selector):
+    driver = browser.driver
+    motion = {'name': 'prefers-reduced-motion', 'value': 'no-preference'}
+    driver.execute_cdp_cmd('Emulation.setEmulatedMedia', {'features': [motion]})
+    try:
+        browser.click('[data-page="settings"]')
+        browser.wait.until(lambda _: browser.find('#settings-webui-port').is_enabled())
+        driver.execute_script('OlivOSThemes.apply(arguments[0])', theme)
+        clicks = driver.execute_script('''
+            const canvas = document.querySelector(arguments[0]);
+            const file = document.getElementById('account-import-file');
+            file.addEventListener('click', e => e.preventDefault(), {once: true});
+            file.click();
+            const hidden = canvas.matches(':popover-open');
+            document.querySelector('.account-select-all-control span').click();
+            const disabled = canvas.matches(':popover-open');
+
+            const port = document.getElementById('settings-webui-port');
+            const label = port.labels[0];
+            label.click();
+            const ctx = canvas.getContext('2d');
+            function paintedAt(node) {
+              const rect = node.getBoundingClientRect();
+              const x = (rect.left + rect.width / 2) * canvas.width / innerWidth;
+              const y = (rect.top + rect.height / 2) * canvas.height / innerHeight;
+              return ctx.getImageData(x - 16, y - 16, 32, 32).data.some((v, i) => i % 4 === 3 && v > 0);
+            }
+            return {hidden, disabled, label: paintedAt(label), input: paintedAt(port)};
+        ''', selector)
+        assert clicks == {'hidden': False, 'disabled': False, 'label': False, 'input': True}, clicks
+
+        driver.execute_cdp_cmd('Emulation.setEmulatedMedia', {
+            'features': [motion, {'name': 'forced-colors', 'value': 'active'}],
+        })
+        assert driver.execute_script('''
+            document.getElementById('page-title').click();
+            return getComputedStyle(document.querySelector(arguments[0])).display;
+        ''', selector) == 'none'
+    finally:
+        driver.execute_cdp_cmd('Emulation.setEmulatedMedia', {'features': []})
+        driver.execute_script("OlivOSThemes.apply('classic')")
 
 
 @pytest.mark.browser
@@ -14861,12 +14949,31 @@ def test_lanota_theme_light_dark_crystals_harmony_and_unmount(browser):
             const cs = getComputedStyle(conn);
             const root = getComputedStyle(document.documentElement);
             const statusText = document.getElementById('status-cards').textContent || '';
+            const sidebarHead = document.querySelector('.sidebar-head');
+            const mainHeader = document.querySelector('#shell > main > header');
+            const sidebarHeadRect = sidebarHead.getBoundingClientRect();
+            const mainHeaderRect = mainHeader.getBoundingClientRect();
+            const asideAfter = getComputedStyle(document.querySelector('aside'), '::after');
+            const visiblePlates = rings
+              .filter((ring) => getComputedStyle(ring).display !== 'none')
+              .map((ring) => ring.dataset.lnPlate);
+            const hiddenPlates = rings
+              .filter((ring) => getComputedStyle(ring).display === 'none')
+              .map((ring) => ring.dataset.lnPlate);
             return {
               bg: getComputedStyle(document.body).backgroundColor,
               toggleDisabled: document.querySelector('#sidebar [data-theme-toggle]').disabled,
               atmoPointer: atmo ? getComputedStyle(atmo).pointerEvents : '',
               atmoOverflow: atmo ? getComputedStyle(atmo).overflow : '',
               ringCount: rings.length,
+              visiblePlates,
+              hiddenPlates,
+              plateViewBoxes: [...new Set(rings.map((r) => r.getAttribute('viewBox')))],
+              minPlateElements: Math.min(...rings.map((r) => r.querySelectorAll('path, circle, line').length)),
+              topbarDelta: Math.abs(sidebarHeadRect.bottom - mainHeaderRect.bottom),
+              sidebarHeadShadow: getComputedStyle(sidebarHead).boxShadow,
+              mainHeaderShadow: getComputedStyle(mainHeader).boxShadow,
+              sidebarStripeVisible: asideAfter.content !== 'none' && asideAfter.display !== 'none',
               shardCount: shards.length,
               shardsHaveVars: shards.length >= 5 && shards.every((s) => (
                 Boolean(s.style.getPropertyValue('--ln-x'))
@@ -14897,7 +15004,12 @@ def test_lanota_theme_light_dark_crystals_harmony_and_unmount(browser):
         assert light['bg'] == 'rgb(228, 210, 176)', light
         assert light['toggleDisabled'] is False, light
         assert light['atmoPointer'] == 'none' and light['atmoOverflow'] == 'hidden', light
-        assert light['ringCount'] == 2 and light['shardCount'] >= 5 and light['shardsHaveVars'] is True, light
+        assert light['ringCount'] == 4 and light['shardCount'] >= 5 and light['shardsHaveVars'] is True, light
+        assert light['visiblePlates'] == ['tune', 'tune'] and light['hiddenPlates'] == ['purify', 'purify'], light
+        assert light['plateViewBoxes'] == ['0 0 600 600'] and light['minPlateElements'] >= 80, light
+        assert light['topbarDelta'] <= 0.5, light
+        assert 'rgba(' in light['sidebarHeadShadow'] and 'rgba(' in light['mainHeaderShadow'], light
+        assert light['sidebarStripeVisible'] is True, light
         assert light['crystals'] == ['blue', 'purple', 'red', 'green'], light
         assert all(d['dx'] <= 0.5 and d['dy'] <= 0.5 for d in light['centerDeltas']), light
         assert light['uniqueGradCount'] == 4, light
@@ -14916,6 +15028,16 @@ def test_lanota_theme_light_dark_crystals_harmony_and_unmount(browser):
         browser.wait.until(lambda _: driver.execute_script(
             "const c = document.getElementById('connection');"
             "return c?.textContent?.trim() === 'Tuning' && c?.dataset.lnState === 'connected'"))
+        set_viewport(browser, 801, 600)
+        assert driver.execute_script('''
+            return [...document.querySelectorAll('#status-cards .card')].every(card => {
+              const label = document.createRange();
+              label.selectNodeContents(card.firstElementChild);
+              const badge = card.querySelector('.ln-card-crystal').getBoundingClientRect();
+              return label.getBoundingClientRect().right <= badge.left;
+            });
+        ''')
+        set_viewport(browser, 1440, 900)
         driver.execute_script("OlivOSI18N.setLanguage('zh-CN')")
         browser.wait.until(lambda _: driver.execute_script(
             "const c = document.getElementById('connection');"
@@ -14950,16 +15072,55 @@ def test_lanota_theme_light_dark_crystals_harmony_and_unmount(browser):
             "return document.documentElement.dataset.theme === 'dark'"))
         dark = driver.execute_script("""
             const root = getComputedStyle(document.documentElement);
+            const rings = [...document.querySelectorAll('.ln-atmosphere .ln-atmo-ring')];
             return {
               bg: getComputedStyle(document.body).backgroundColor,
               info: root.getPropertyValue('--ln-info').trim(),
               warn: root.getPropertyValue('--log-level-warn').trim(),
               toastWarn: root.getPropertyValue('--toast-warning').trim(),
+              visiblePlates: rings
+                .filter((ring) => getComputedStyle(ring).display !== 'none')
+                .map((ring) => ring.dataset.lnPlate),
+              hiddenPlates: rings
+                .filter((ring) => getComputedStyle(ring).display === 'none')
+                .map((ring) => ring.dataset.lnPlate),
             };
         """)
         assert dark['bg'] == 'rgb(21, 19, 28)', dark
         assert dark['info'] and dark['warn'] and dark['info'] != dark['warn'], dark
         assert dark['info'] != dark['toastWarn'], dark
+        assert dark['visiblePlates'] == ['purify', 'purify'] and dark['hiddenPlates'] == ['tune', 'tune'], dark
+
+        # 点击任意非按钮区域（例如页面标题）也触发 Harmony!! 特效
+        harmony_any_click = driver.execute_script("""
+            const title = document.getElementById('page-title');
+            const rect = title.getBoundingClientRect();
+            const cx = Math.round(rect.left + rect.width / 2);
+            const cy = Math.round(rect.top + rect.height / 2);
+            title.dispatchEvent(new MouseEvent('click', {
+              bubbles: true,
+              cancelable: true,
+              clientX: cx,
+              clientY: cy,
+            }));
+            const canvas = document.querySelector('.ln-harmony-canvas');
+            const ctx = canvas?.getContext('2d');
+            const dpr = canvas.width / Math.max(1, window.innerWidth);
+            const sx = Math.max(0, Math.floor((cx - 48) * dpr));
+            const sy = Math.max(0, Math.floor((cy - 48) * dpr));
+            const sw = Math.min(canvas.width - sx, Math.ceil(96 * dpr));
+            const sh = Math.min(canvas.height - sy, Math.ceil(96 * dpr));
+            const data = ctx.getImageData(sx, sy, Math.max(1, sw), Math.max(1, sh)).data;
+            let painted = 0;
+            for (let i = 3; i < data.length; i += 4) {
+              if (data[i] > 16) painted += 1;
+            }
+            return {
+              active: canvas?.dataset.lnHarmonyActive === 'true',
+              painted,
+            };
+        """)
+        assert harmony_any_click['active'] is True and harmony_any_click['painted'] > 20, harmony_any_click
 
         # 点击任意可用按钮与音矿均在 .ln-harmony-canvas 上绘制像素
         driver.execute_script("document.querySelector('#navigation button[data-page=\"dashboard\"]').click()")
