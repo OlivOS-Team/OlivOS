@@ -5,7 +5,7 @@ inputs:
     description: 大步骤名称（lint、test、build 或 all）。
     required: true
   mode:
-    description: observe（门控内只输出判断）或 execute（源 run 完成后执行重试）。
+    description: observe（门控内只输出判断）、execute（源 run 完成后执行重试）或 merge_queue_removed（merge_group destroyed 后补判重入队）。
     required: false
     default: observe
   max-attempts:
