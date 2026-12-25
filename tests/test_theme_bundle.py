@@ -588,7 +588,9 @@ def test_golden_strawberry_and_delicious_fruit_static_contracts():
     assert ':is(#shell, #login, #loading)' in df_css
     assert 'kid_jump' in df_js and 'cloud_classic' in df_js
     assert 'tree_apple' in df_js and 'brick_grass' in df_js and 'spike_up' in df_js
-    for removed in ('df-page-footer', 'df-skin-tag', 'df-fx-toggle', 'df-spark-layer', 'df-spark'):
+    assert 'save_red' in df_js and 'save_green' in df_js
+    assert 'df-page-footer' in df_js and 'df-page-footer' in df_css
+    for removed in ('df-skin-tag', 'df-fx-toggle', 'df-spark-layer', 'df-spark'):
         assert removed not in df_js and removed not in df_css, removed
 
 

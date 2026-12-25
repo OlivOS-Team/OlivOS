@@ -14595,7 +14595,9 @@ def test_delicious_fruit_theme_light_dark_sprites_animations_and_unmount(browser
               toggleDisabled: document.querySelector('#sidebar [data-theme-toggle]').disabled,
               headerBorderStyle: header.borderBottomStyle,
               headerBorderWidth: header.borderBottomWidth,
-              removedChromeCount: document.querySelectorAll('.df-skin-tag, .df-fx-toggle, .df-page-footer').length,
+              removedChromeCount: document.querySelectorAll('.df-skin-tag, .df-fx-toggle').length,
+              footerText: document.querySelector('#dashboard .df-page-footer')?.textContent?.trim() || '',
+              footerChildren: document.querySelectorAll('#dashboard .df-page-footer > *').length,
               atmoPointer: atmo ? getComputedStyle(atmo).pointerEvents : '',
               atmoOverflow: atmo ? getComputedStyle(atmo).overflow : '',
               moteCount: document.querySelectorAll('.df-atmo-mote').length,
@@ -14611,6 +14613,7 @@ def test_delicious_fruit_theme_light_dark_sprites_animations_and_unmount(browser
         assert light['toggleDisabled'] is False, light
         assert light['headerBorderStyle'] == 'double' and light['headerBorderWidth'] == '6px', light
         assert light['removedChromeCount'] == 0, light
+        assert light['footerText'] == '美味水果' and light['footerChildren'] == 1, light
         assert light['atmoPointer'] == 'none' and light['atmoOverflow'] == 'hidden', light
         assert light['moteCount'] >= 5, light
         assert light['appleViewBox'] == '0 0 21 24' and light['appleCrisp'] == 'crispEdges', light
@@ -14631,19 +14634,22 @@ def test_delicious_fruit_theme_light_dark_sprites_animations_and_unmount(browser
         assert df_conn['display'] in ('flex', 'inline-flex'), df_conn
         assert df_conn['align'] == 'center' and df_conn['justify'] == 'center', df_conn
 
-        # 验证背景飘动层包含 1:1 Kid（多动作）、云、树、砖块、刺儿与红苹果，且不再残留旧像素火星层
+        # 验证背景飘动层包含 1:1 Kid（多动作）、云、树、砖块、刺儿、SAVE 与红苹果，且不再残留旧像素火星层
         scene_info = driver.execute_script("""
             const motes = [...document.querySelectorAll('.df-atmosphere .df-atmo-mote')];
             const kids = motes.filter((m) => m.dataset.dfKind === 'kid');
+            const saves = motes.filter((m) => m.dataset.dfKind === 'save');
             return {
               kinds: [...new Set(motes.map((m) => m.dataset.dfKind))].sort(),
               kidPoses: new Set(kids.map((m) => m.dataset.dfPose)).size,
+              savePoses: [...new Set(saves.map((m) => m.dataset.dfPose))].sort(),
               imgCount: motes.filter((m) => m.querySelector('img[src^="data:image/png;base64,"]')).length,
               hasSparkLayer: Boolean(document.querySelector('.df-spark-layer')),
             };
         """)
-        assert scene_info['kinds'] == ['apple', 'brick', 'cloud', 'kid', 'spike', 'tree'], scene_info
-        assert scene_info['kidPoses'] >= 5 and scene_info['imgCount'] >= 19, scene_info
+        assert scene_info['kinds'] == ['apple', 'brick', 'cloud', 'kid', 'save', 'spike', 'tree'], scene_info
+        assert scene_info['kidPoses'] >= 5 and scene_info['imgCount'] >= 22, scene_info
+        assert scene_info['savePoses'] == ['save_green', 'save_red'], scene_info
         assert scene_info['hasSparkLayer'] is False, scene_info
 
         # 验证切入设置页期间反代提示框不会被向下起始过渡抵消上浮动画
@@ -14675,16 +14681,19 @@ def test_delicious_fruit_theme_light_dark_sprites_animations_and_unmount(browser
             "return document.querySelector('#status-cards .card:nth-child(4) .df-rating-verdict')?.textContent || ''")
         assert online_zh in ('全线在线', '稳定在线', '待机观察'), online_zh
 
-        # 验证语言切换同步更新顶栏苹果 tooltip 与在线卡英文评语
+        # 验证语言切换同步更新顶栏苹果 tooltip、精简页脚文本与在线卡英文评语
         driver.execute_script("OlivOSI18N.setLanguage('en-US')")
         browser.wait.until(lambda _: driver.execute_script(
             "const el = document.querySelector('#status-cards .card:nth-child(4) .df-rating-verdict');"
             "const v = el?.textContent || '';"
+            "const ft = document.querySelector('#dashboard .df-page-footer')?.textContent?.trim() || '';"
             "return (document.querySelector('.df-header-apple')?.title || '').includes('Delicious Fruit')"
+            " && ft === 'Delicious Fruit'"
             " && ['Brilliant!', 'Good Run', 'Standby'].includes(v);"))
         driver.execute_script("OlivOSI18N.setLanguage('zh-CN')")
         browser.wait.until(lambda _: driver.execute_script(
-            "return (document.querySelector('.df-header-apple')?.title || '').includes('美味水果')"))
+            "return (document.querySelector('.df-header-apple')?.title || '').includes('美味水果')"
+            " && (document.querySelector('#dashboard .df-page-footer')?.textContent?.trim() || '') === '美味水果'"))
 
         # 1:1 苹果双帧动画自动切换（300ms 周期）
         browser.wait.until(lambda _: driver.execute_script(
@@ -14732,23 +14741,26 @@ def test_delicious_fruit_theme_light_dark_sprites_animations_and_unmount(browser
         """)
         assert blood_state['active'] is True and blood_state['redPixels'] > 0, blood_state
 
-        # 插件页 iframe 保持全宽，不混入多余装饰
+        # 插件页 iframe 保持全宽，不注入底部横条
         browser.select()
         driver.switch_to.default_content()
         plugin_check = driver.execute_script("""
             const frame = document.querySelector('#plugin-frame-container iframe:not([hidden])');
             const scroll = document.getElementById('page-scroll');
+            const footer = document.querySelector('.df-page-footer');
             const fr = frame.getBoundingClientRect();
             const sr = scroll.getBoundingClientRect();
             const style = getComputedStyle(scroll);
             return {
-              removedChromeCount: document.querySelectorAll('.df-skin-tag, .df-fx-toggle, .df-page-footer').length,
+              removedChromeCount: document.querySelectorAll('.df-skin-tag, .df-fx-toggle').length,
+              footerHiddenOnPlugin: Boolean(!footer || footer.hidden),
               leftOk: Math.abs((fr.left - sr.left) - parseFloat(style.paddingLeft)) <= 1,
               rightOk: Math.abs((sr.right - fr.right) - parseFloat(style.paddingRight)) <= 1,
             };
         """)
         assert plugin_check == {
             'removedChromeCount': 0,
+            'footerHiddenOnPlugin': True,
             'leftOk': True,
             'rightOk': True,
         }, plugin_check
