@@ -272,8 +272,13 @@
   }
 
   function onThemePress(event) {
+    // 真触控的非主指在部分浏览器上 button 为 -1；按 pointerType 判断，不能丢掉第四指。
+    if (event.type === 'pointerdown') {
+      if (event.pointerType !== 'touch' && event.pointerType !== 'pen' && event.button !== 0) return;
+    } else if (event.button !== 0) {
+      return;
+    }
     // 每根手指都产生 pointerdown，只有主指可能再合成 click。不要按时间去重或拦截原生手势。
-    if (event.button !== 0) return;
     if (event.type === 'click' && window.PointerEvent && (event.pointerType || event.detail > 0)) return;
     const point = clickPoint(event);
     if (point) activeBehavior.behavior.press(point.x, point.y, event.target);

@@ -14965,7 +14965,8 @@ def test_theme_rapid_presses_and_simultaneous_touches(browser, theme, selector):
             ]);
             let first;
             for (const [i, [x, y]] of points.entries()) {
-              const opts = {bubbles: true, clientX: x, clientY: y, pointerType: 'mouse', pointerId: 1};
+              const opts = {bubbles: true, clientX: x, clientY: y, pointerType: 'touch',
+                pointerId: i + 1, button: -1, buttons: 1};
               title.dispatchEvent(new PointerEvent('pointerdown', opts));
               if (!i) first = at(x, y);
               title.dispatchEvent(new PointerEvent('pointerup', opts));
@@ -14977,7 +14978,7 @@ def test_theme_rapid_presses_and_simultaneous_touches(browser, theme, selector):
         ''', selector)
         assert result == {'immediate': True, 'unchanged': True, 'painted': [True] * 10}, result
 
-        # 真实触控序列：尚未抬手、也没有 click 时，每个独立触点必须已出图。
+        # 真实触控序列：四个独立触点在尚未抬手、也没有 click 时都必须已出图。
         points = driver.execute_script('''
             const canvas = document.querySelector(arguments[0]);
             window.pressSamples = [];
@@ -14986,16 +14987,17 @@ def test_theme_rapid_presses_and_simultaneous_touches(browser, theme, selector):
               const pixels = canvas.getContext('2d').getImageData(
                 e.clientX * canvas.width / innerWidth - 10,
                 e.clientY * canvas.height / innerHeight - 10, 20, 20).data;
-              pressSamples.push([e.pointerId, pixels.some((v, i) => i % 4 === 3 && v > 0)]);
+              pressSamples.push([e.pointerId, e.button, pixels.some((v, i) => i % 4 === 3 && v > 0)]);
             };
             document.addEventListener('pointerdown', samplePress, true);
-            return [0.35, 0.55, 0.75].map((x, id) => ({id, x: innerWidth * x, y: innerHeight * .84}));
+            return [0.25, 0.42, 0.59, 0.76].map((x, id) => ({id, x: innerWidth * x, y: innerHeight * .84}));
         ''', selector)
         driver.execute_cdp_cmd('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': points})
         try:
             samples = browser.wait.until(lambda _: driver.execute_script(
-                'return pressSamples.length >= 3 && pressSamples'))
-            assert len({pointer for pointer, painted in samples if painted}) == 3, samples
+                'return pressSamples.length >= 4 && pressSamples'))
+            assert len({pointer for pointer, button, painted in samples if painted}) == 4, samples
+            assert all(button in (-1, 0) for pointer, button, painted in samples), samples
         finally:
             driver.execute_cdp_cmd('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
     finally:
@@ -15385,12 +15387,34 @@ def test_lanota_theme_light_dark_crystals_harmony_and_unmount(browser):
         })
 
         set_viewport(browser, 390, 844, mobile_device=True)
-        # 移动顶栏隐藏桌面专用右上角角花，避免视口边缘出现孤立装饰。
-        mobile_corner = driver.execute_script('''
-            const style = getComputedStyle(document.querySelector('#shell > main > header'), '::after');
-            return {display: style.display, content: style.content};
+        mobile_frame = driver.execute_script('''
+            const shell = document.getElementById('shell');
+            const header = shell.querySelector(':scope > main > header');
+            const sidebar = document.getElementById('sidebar');
+            const style = getComputedStyle(header, '::after');
+            const rightFrame = getComputedStyle(shell, '::after');
+            return {
+              cornerDisplay: style.display,
+              rightDisplay: rightFrame.display,
+              rightBorder: rightFrame.borderRightStyle,
+              rightWidth: parseFloat(rightFrame.width),
+              sidebarBorder: getComputedStyle(sidebar).borderLeftStyle,
+            };
         ''')
-        assert mobile_corner['display'] == 'none' or mobile_corner['content'] == 'none', mobile_corner
+        assert mobile_frame['cornerDisplay'] == 'block', mobile_frame
+        assert mobile_frame['rightDisplay'] == 'block' and mobile_frame['rightBorder'] == 'solid', mobile_frame
+        assert mobile_frame['rightWidth'] >= 9 and mobile_frame['sidebarBorder'] == 'solid', mobile_frame
+        browser.click('#sidebar-toggle')
+        browser.wait.until(lambda _: driver.execute_script('''
+            const shell = document.getElementById('shell');
+            const sidebar = document.getElementById('sidebar');
+            return shell.dataset.sidebarOpen === 'true'
+              && sidebar.getBoundingClientRect().left >= -1
+              && getComputedStyle(sidebar, '::after').display === 'block';
+        '''))
+        browser.click('#sidebar-close')
+        browser.wait.until(lambda _: driver.execute_script(
+            "return document.getElementById('shell').dataset.sidebarOpen === 'false'"))
         mobile_overflow = driver.execute_script(
             "return document.documentElement.scrollWidth - window.innerWidth")
         assert mobile_overflow <= 1, mobile_overflow
