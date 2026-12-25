@@ -13,6 +13,7 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 '''
 
 import json
+import queue
 import threading
 import time
 from collections import OrderedDict
@@ -488,16 +489,16 @@ def test_role_change_preserves_permissions_on_empty_snapshot_and_clears_on_demot
     ),
     ('RESUMED', '', 'lifecycle', {'action': 'resume'}),
     (
-        'GROUP_MSG_RECEIVE',
-        {'timestamp': 1796119332, 'group_openid': 'g1', 'op_member_openid': 'op1'},
+        'GROUP_BOT_RECV_SCOPE_CHANGE',
+        {'group_openid': 'g1', 'op_member_openid': 'op1', 'bot_openid': 'bot-open', 'recv_msg_setting': 'all'},
         'platform_event',
-        {'event_type': 'GROUP_MSG_RECEIVE', 'group_id': 'g1', 'operator_id': 'op1'},
+        {'event_type': 'GROUP_BOT_RECV_SCOPE_CHANGE', 'group_id': 'g1', 'operator_id': 'op1'},
     ),
     (
-        'GROUP_MSG_REJECT',
-        {'timestamp': 1796119333, 'group_openid': 'g1', 'op_member_openid': 'op1'},
+        'C2C_MSG_REJECT',
+        {'timestamp': 1796119333, 'openid': 'u1'},
         'platform_event',
-        {'event_type': 'GROUP_MSG_REJECT', 'group_id': 'g1', 'operator_id': 'op1'},
+        {'event_type': 'C2C_MSG_REJECT', 'user_id': 'u1'},
     ),
     (
         'C2C_MSG_RECEIVE',
@@ -588,16 +589,240 @@ def test_all_qqguildv2_events_push_externally_and_route_to_plugin(
         assert unhandled['data']['events'][-1]['event_type'] == event_type
 
 
-def test_group_and_c2c_msg_receive_platform_events_resolve_passive_event_id(qq_env, monkeypatch):
-    '''GROUP_MSG_RECEIVE 与 C2C_MSG_RECEIVE 推送为 platform_event 后仍支持被动 event_id 回复。'''
+@pytest.fixture(params=['websocket', 'webhook'])
+def deliver(qq_env, request, monkeypatch):
+    '''从协议入口到实际插件加载器，平台请求限于本地 Flask 客户端。'''
+    bot = qq_env.bot
+    packets = queue.Queue()
+    loader = OlivOS.pluginAPI.shallow(rx_queue=packets, bot_info_dict={bot.hash: bot})
+    loader.log = Mock()
+    monkeypatch.setattr(OlivOS.pluginAPI, 'gProc', loader)
+    received = []
+
+    def capture(name):
+        def callback(plugin_event, Proc):
+            received.append((name, plugin_event))
+        return callback
+
+    routes = ('poke', 'group_message', 'private_message', 'group_admin', 'platform_event')
+    callbacks = SimpleNamespace(**{name: capture(name) for name in routes})
+    loader.plugin_models_call_list.append('probe')
+    loader.plugin_models_dict['probe'] = {
+        'name': 'probe', 'namespace': 'probe', 'support': [bot.platform],
+        'model': SimpleNamespace(main=SimpleNamespace(Event=callbacks)),
+    }
+    if request.param == 'websocket':
+        server = OlivOS.qqGuildv2LinkServerAPI.server('probe-link', tx_queue=packets, bot_info_dict=bot)
+
+        def push(payload):
+            server.on_message(None, json.dumps(payload))
+    else:
+        server = OlivOS.qqGuildv2WebhookServerAPI.server(
+            'probe-webhook', 'probe', ['POST'], '127.0.0.1', 0, tx_queue=packets, bot_info_dict={bot.hash: bot},
+        )
+        client = server.app().test_client()
+        server.set_config()
+        monkeypatch.setattr(SDK, 'verify_qqGuildv2_webhook_signature', lambda *args: True)
+        workers = []
+
+        def track(**kwargs):
+            worker = threading.Thread(**kwargs)
+            workers.append(worker)
+            return worker
+
+        monkeypatch.setattr(
+            OlivOS.qqGuildv2WebhookServerAPI, 'threading', SimpleNamespace(Thread=track, Lock=threading.Lock)
+        )
+
+        def push(payload):
+            response = client.post('/OlivOSQQGuildv2Webhook/10001', json=payload)
+            assert response.status_code == 200 and response.get_json()['op'] == 12
+            for worker in workers:
+                worker.join(timeout=2)
+                assert not worker.is_alive()
+            workers.clear()
+
+    server.log = Mock()
+
+    def dispatch(event_type, data, payload_id='outer-id', support=None):
+        if support is not None:
+            loader.plugin_models_dict['probe']['support'] = support
+        received.clear()
+        push({'op': 0, 't': event_type, 'id': payload_id, 's': 5, 'd': data})
+        while not packets.empty():
+            loader.run_plugin(packets.get_nowait().sdk_event)
+        for name, event in received:
+            assert name == event.plugin_info['func_type']
+        return [event for _, event in received]
+
+    return dispatch
+
+
+@pytest.mark.parametrize('model', ['default', 'all', 'public'])
+def test_qq_plugin_matches_model_only_within_one_support_entry(deliver, model):
+    support = [
+        {'sdk': 'qqGuildv2_link', 'platform': 'qqGuild', 'model': 'private'},
+        {'sdk': 'qqGuild_link', 'platform': 'qqGuild', 'model': 'public'},
+    ]
+    assert deliver('C2C_MESSAGE_CREATE', _nudge(True), support=support) == []
+    support.append({'sdk': 'qqGuildv2_link', 'platform': 'qqGuild', 'model': model})
+    event, = deliver('C2C_MESSAGE_CREATE', dict(_nudge(True), id='next'), 'next-id', support=support)
+    assert event.plugin_info['func_type'] == 'poke'
+
+
+def _nudge(direct=False):
+    key = 'user_openid' if direct else 'member_openid'
+    sender = {key: 'user-open', 'username': '小华'}
+    receiver = {key: 'bot-open'}
+    data = {
+        'id': 'poke-message', 'timestamp': int(time.time()), 'message_type': 104,
+        'author': sender.copy(), 'content': '小华戳了戳你',
+        'nudge': {'from': sender, 'to': receiver, 'action': '戳一戳'},
+    }
+    if not direct:
+        data['group_openid'] = 'g-poke'
+        receiver.update(bot=True, is_you=True)
+    return data
+
+
+@pytest.mark.parametrize('event_type', ['C2C_MESSAGE_CREATE', 'GROUP_AT_MESSAGE_CREATE', 'GROUP_MESSAGE_CREATE'])
+def test_nudge_reaches_only_the_standard_poke_callback(deliver, event_type):
+    direct = event_type == 'C2C_MESSAGE_CREATE'
+    data = _nudge(direct)
+    event, = deliver(event_type, data)
+    assert event.plugin_info['func_type'] == 'poke'
+    assert isinstance(event.data, OlivOS.API.Event.poke)
+    assert event.data.user_id == 'user-open'
+    assert event.data.target_id == event.base_info['self_id'] == '10001'
+    assert event.data.group_id == (None if direct else 'g-poke')
+    assert event.data.extend['qq_nudge'] == data['nudge']
+    assert event.data.extend['qq_event_type'] == event_type
+    assert event.data.extend['qq_payload_id'] == 'outer-id'
+    assert event.data.extend['qq_raw_content'] == data['content']
+    common.req.request.assert_not_called()
+
+
+@pytest.mark.parametrize('event_type,fields,callback', [
+    ('GROUP_BOT_PROACTIVE_MSG_CHANGE', {'previous_allow_proactive_msg': True, 'allow_proactive_msg': False},
+     'platform_event'),
+    ('GROUP_BOT_RECV_SCOPE_CHANGE', {'previous_recv_msg_setting': 'all', 'recv_msg_setting': 'mention_and_context'},
+     'platform_event'),
+    ('GROUP_BOT_PERMISSION_CHANGE', {'changes': [
+        {'permission': 'remove_member', 'enabled': False}, {'permission': 'at_all_members', 'enabled': True},
+    ]}, 'platform_event'),
+    ('GROUP_MEMBER_ROLE_CHANGE', {'member_openid': 'bot-open', 'member_role': 'admin',
+                                  'previous_member_role': 'member'}, 'group_admin'),
+])
+def test_group_changes_reach_plugins_once(deliver, qq_env, event_type, fields, callback):
+    common.sdkSubSelfOpenInfo[qq_env.bot.hash] = 'bot-open'
+    data = {'timestamp': int(time.time()), 'group_openid': 'g1', 'op_member_openid': 'op1', **fields}
+    if callback == 'platform_event':
+        data['bot_openid'] = 'bot-open'
+    event, = deliver(event_type, data)
+    assert event.plugin_info['func_type'] == callback
+    assert event.data.group_id == 'g1' and event.data.operator_id == 'op1'
+    assert event.data.extend['qq_event_data'] == data
+    assert deliver(event_type, data) == []
+
+
+@pytest.mark.parametrize('old_event', ['GROUP_MSG_RECEIVE', 'GROUP_MSG_REJECT'])
+def test_retired_group_switch_cannot_override_proactive_state(deliver, qq_env, old_event):
+    now = int(time.time())
+    allowed = old_event == 'GROUP_MSG_REJECT'
+    common._sync_qq_group_bot_state(qq_env.bot.hash, 'g1', allow_proactive_msg=allowed, observed_at=now - 1)
+    data = {'group_openid': 'g1', 'op_member_openid': 'op1', 'timestamp': now}
+    assert deliver(old_event, data) == []
+    assert not qq_env.dispatch_event(old_event, data).active
+    assert store.get_group(qq_env.bot.hash, 'g1')['allow_proactive_msg'] == int(allowed)
+    assert common._qq_pool_permissions[(qq_env.bot.hash, 'qq_group', 'g1')][1] is allowed
+    data.update(bot_openid='bot-open', recv_msg_setting='only_mention', previous_recv_msg_setting='all')
+    event, = deliver('GROUP_BOT_RECV_SCOPE_CHANGE', data)
+    assert event.data.extend['recv_msg_setting'] == 'only_mention'
+    assert store.get_group(qq_env.bot.hash, 'g1')['allow_proactive_msg'] == int(allowed)
+
+
+@pytest.mark.parametrize('first,second', [
+    ('GROUP_MESSAGE_CREATE', 'GROUP_AT_MESSAGE_CREATE'),
+    ('GROUP_AT_MESSAGE_CREATE', 'GROUP_MESSAGE_CREATE'),
+])
+def test_same_poke_in_both_group_feeds_is_delivered_once(deliver, first, second):
+    data = _nudge()
+    event, = deliver(first, data)
+    assert event.plugin_info['func_type'] == 'poke'
+    assert deliver(second, data, 'other-delivery') == []
+    data['id'] = 'second-poke'
+    another, = deliver(first, data, 'second-delivery')
+    assert another.data.message_id == 'second-poke'
+
+
+@pytest.mark.parametrize('is_bot', [True, False])
+def test_group_poke_preserves_other_targets(qq_env, is_bot):
+    data = _nudge()
+    data['nudge']['to'] = {'member_openid': 'someone-else', 'bot': is_bot, 'is_you': False}
+    data.pop('content')
+    ev = qq_env.dispatch_event('GROUP_MESSAGE_CREATE', data)
+    assert ev.plugin_info['func_type'] == 'poke'
+    assert ev.data.target_id == 'someone-else'
+    assert qq_env.bot.hash not in common.sdkSubSelfOpenInfo
+
+
+def test_bot_poke_uses_openid_for_qq_lookups_and_account_id_for_plugins(qq_env):
+    data = _nudge()
+    sender = {'member_openid': 'bot-open', 'username': '机器人', 'is_you': True, 'bot': True}
+    data.update(author=sender.copy(), content='你戳了戳小华')
+    data['nudge'].update({'from': sender, 'to': {'member_openid': 'user-open'}})
+    ev = qq_env.dispatch_event('GROUP_MESSAGE_CREATE', data)
+    assert (ev.data.user_id, ev.data.target_id) == ('10001', 'user-open')
+    assert ev.data.extend['avatar'].endswith('/10001/bot-open/0')
+    assert SDK.event_action.get_msg(ev, data['id'])['data']['sender']['user_id'] == 'bot-open'
+    assert store.get_member(qq_env.bot.hash, 'g-poke', '10001') is None
+
+
+@pytest.mark.parametrize('direct', [True, False])
+def test_poke_reply_uses_original_message_not_outer_event(qq_env, monkeypatch, direct):
+    common._sync_qq_group_bot_state(qq_env.bot.hash, 'g-poke', member_role='member')
+    event_type = 'C2C_MESSAGE_CREATE' if direct else 'GROUP_MESSAGE_CREATE'
+    older = _nudge(direct)
+    older.update(id='older-id', timestamp=older['timestamp'] - 60)
+    qq_env.dispatch_event(event_type, older, 'older-outer-id')
+    event = qq_env.dispatch_event(event_type, _nudge(direct))
+    calls = _mock_http(monkeypatch, [(200, {'id': 'sent'})])
+    assert event.reply('收到了')['active']
+    path = 'users/user-open' if direct else 'groups/g-poke'
+    assert calls[0][1].endswith('/v2/' + path + '/messages')
+    body = json.loads(calls[0][2]['data'])
+    assert body['msg_id'] == 'poke-message' and 'event_id' not in body
+
+
+@pytest.mark.parametrize('nudge', [None, {}, {'from': {}, 'to': {}}, {'from': 'invalid', 'to': {}}])
+def test_malformed_nudge_does_not_turn_into_chat_or_hide_next_text(qq_env, nudge):
+    data = _nudge(direct=True)
+    data['nudge'] = nudge
+    assert not qq_env.dispatch_event('C2C_MESSAGE_CREATE', data).active
+    data.update(id='text', message_type=0)
+    data.pop('nudge')
+    text = qq_env.dispatch_event('C2C_MESSAGE_CREATE', data, 'next')
+    assert text.plugin_info['func_type'] == 'private_message'
+    assert text.data.message_sdk.get('olivos_string') == '小华戳了戳你'
+
+
+def test_recv_scope_and_c2c_receive_resolve_passive_event_id(qq_env, monkeypatch):
+    '''接收范围变更使用外层事件 ID 回复，单聊开关不受群事件迁移影响。'''
 
     monkeypatch.setattr(common, '_get_qq_group_self_open_id', lambda *args: 'bot-open')
     g_ev = qq_env.dispatch_event(
-        'GROUP_MSG_RECEIVE',
-        {'timestamp': 1796119332, 'group_openid': 'g-recv', 'op_member_openid': 'op1'},
+        'GROUP_BOT_RECV_SCOPE_CHANGE',
+        {'timestamp': 1796119332, 'group_openid': 'g-recv', 'op_member_openid': 'op1',
+         'bot_openid': 'bot-open', 'previous_recv_msg_setting': 'only_mention', 'recv_msg_setting': 'all'},
         payload_id='group-recv-evt-id',
     )
     assert SDK.event_action._resolve_qq_passive_ids(g_ev, 'qq_group', 'g-recv') == (None, 'group-recv-evt-id')
+    assert SDK.event_action._resolve_qq_passive_ids(g_ev, 'qq_group', 'other') == (None, None)
+    calls = _mock_http(monkeypatch, [(200, {'id': 'sent'})])
+    assert g_ev.reply('已切换')['active']
+    assert calls[0][1].endswith('/v2/groups/g-recv/messages')
+    body = json.loads(calls[0][2]['data'])
+    assert body['event_id'] == 'group-recv-evt-id' and 'msg_id' not in body
 
     c_ev = qq_env.dispatch_event(
         'C2C_MSG_RECEIVE',
@@ -627,6 +852,7 @@ def test_membership_events_persist_union_group_openid(qq_env, monkeypatch):
         'union_group_openid': 'ug-2',
     }, payload_id='evt-u2')
     assert add_mem.active and add_mem.data.extend['union_group_openid'] == 'ug-2'
+    assert SDK.event_action._resolve_qq_passive_ids(add_mem, 'qq_group', 'g-union') == (None, None)
     assert store.get_group(qq_env.bot.hash, 'g-union')['union_group_openid'] == 'ug-2'
 
 
