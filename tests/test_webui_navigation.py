@@ -9798,6 +9798,10 @@ def test_prts_plugin_page_keeps_iframe_full_width(browser):
             const scrollRect = scroll.getBoundingClientRect();
             return {
               footerInPage: Boolean(page.querySelector('.prts-page-footer')),
+              alertStripHidden: (() => {
+                const strip = document.querySelector('.prts-alert-strip');
+                return Boolean(strip) && getComputedStyle(strip).display === 'none';
+              })(),
               left: frameRect.left - scrollRect.left,
               right: scrollRect.right - frameRect.right,
               paddingLeft: parseFloat(style.paddingLeft),
@@ -9805,10 +9809,50 @@ def test_prts_plugin_page_keeps_iframe_full_width(browser):
             };
         """)
         assert values['footerInPage'] is False, values
+        assert values['alertStripHidden'] is True, values
         assert abs(values['left'] - values['paddingLeft']) <= 1, values
         assert abs(values['right'] - values['paddingRight']) <= 1, values
     finally:
         driver.switch_to.default_content()
+        driver.execute_script("OlivOSThemes.apply('classic')")
+
+
+@pytest.mark.browser
+def test_prts_alert_strip_only_shows_on_dashboard(browser):
+    """PRTS 系统状态条只在仪表盘出现，切换到其它页面时隐藏。"""
+    driver = browser.driver
+    set_viewport(browser, 1440, 900)
+
+    def alert_visible():
+        return driver.execute_script("""
+            const strip = document.querySelector('.prts-alert-strip');
+            return Boolean(strip) && !strip.hidden
+              && getComputedStyle(strip).display !== 'none';
+        """)
+
+    browser.click('[data-page="dashboard"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.page') == 'dashboard')
+    driver.execute_script("OlivOSThemes.apply('prts')")
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.documentElement.dataset.themeId === 'prts'"))
+    try:
+        browser.wait.until(lambda _: alert_visible())
+        assert driver.execute_script(
+            "return document.querySelector('.prts-alert-message').textContent") == (
+            'SYSTEM ONLINE · DOCTOR AUTHORIZATION VERIFIED · AWAITING COMMAND')
+        for page in (
+            'accounts', 'logs', 'notifications', 'performance',
+            'themes', 'terminals', 'plugins', 'settings',
+        ):
+            browser.click(f'[data-page="{page}"]')
+            browser.wait.until(lambda _, target=page: driver.execute_script(
+                'return state.page === arguments[0]', target))
+            browser.wait.until(lambda _: alert_visible() is False)
+        browser.click('[data-page="dashboard"]')
+        browser.wait.until(lambda _: driver.execute_script('return state.page') == 'dashboard')
+        browser.wait.until(lambda _: alert_visible() is True)
+    finally:
+        browser.click('[data-page="dashboard"]')
         driver.execute_script("OlivOSThemes.apply('classic')")
 
 
