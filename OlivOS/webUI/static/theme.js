@@ -256,16 +256,27 @@
   function clickPoint(event) {
     const target = event.target;
     if (!(target instanceof Element) || target.closest(':disabled, [aria-disabled="true"]')) return null;
-    // label 会把激活操作转发给控件。只响应控件那一次，禁用控件则不会收到转发。
+    // 按压在标签原位反馈；键盘、脚本激活则等 label 转发给控件，避免重复。
     const control = target.closest('label')?.control;
-    if (control && !control.contains(target) && !target.closest('a[href], button')) return null;
+    if (control && !control.contains(target) && !target.closest('a[href], button')) {
+      if (event.type === 'click' || control.matches(':disabled, [aria-disabled="true"]')) return null;
+    }
 
     const { clientX: x, clientY: y } = event;
+    if (event.type === 'pointerdown') return { x, y };
     if (Number.isFinite(x) && Number.isFinite(y) && (event.detail > 0 || x || y)) return { x, y };
     // 键盘激活没有指针坐标；隐藏的文件选择器等没有可绘制的目标。
     const rect = target.getBoundingClientRect();
     if (!rect.width || !rect.height) return null;
     return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+  }
+
+  function onThemePress(event) {
+    // 每根手指都产生 pointerdown，只有主指可能再合成 click。不要按时间去重或拦截原生手势。
+    if (event.button !== 0) return;
+    if (event.type === 'click' && window.PointerEvent && (event.pointerType || event.detail > 0)) return;
+    const point = clickPoint(event);
+    if (point) activeBehavior.behavior.press(point.x, point.y, event.target);
   }
 
   function behaviorContext(theme, page = currentPage()) {
@@ -275,7 +286,6 @@
       language: language(),
       t,
       localize: localizedValue,
-      clickPoint,
       body: document.body,
       pageRoot: document.getElementById('page-scroll'),
       root: document,
@@ -291,6 +301,10 @@
     if (!activeBehavior) return;
     const current = activeBehavior;
     activeBehavior = null;
+    if (current.behavior.press) {
+      document.removeEventListener('pointerdown', onThemePress, true);
+      document.removeEventListener('click', onThemePress, true);
+    }
     try {
       if (typeof current.behavior.unmount === 'function') current.behavior.unmount();
       else if (typeof current.cleanup === 'function') current.cleanup();
@@ -307,6 +321,11 @@
     try {
       const cleanup = behavior.mount(behaviorContext(theme));
       activeBehavior = { themeId: theme.id, behavior, cleanup };
+      if (typeof behavior.press === 'function') {
+        const options = { capture: true, passive: true };
+        document.addEventListener('pointerdown', onThemePress, options);
+        document.addEventListener('click', onThemePress, options);
+      }
     } catch (error) {
       console.warn('theme behavior mount failed:', theme.id, error);
     }

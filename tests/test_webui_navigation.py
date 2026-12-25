@@ -14897,6 +14897,77 @@ def test_theme_click_effects_follow_visible_controls(browser, theme, selector):
 
 
 @pytest.mark.browser
+@pytest.mark.parametrize('theme, selector', [
+    ('lanota', '.ln-harmony-canvas'),
+    ('delicious-fruit', '.df-blood-canvas'),
+])
+def test_theme_rapid_presses_and_simultaneous_touches(browser, theme, selector):
+    driver = browser.driver
+    driver.execute_cdp_cmd('Emulation.setEmulatedMedia', {
+        'features': [{'name': 'prefers-reduced-motion', 'value': 'no-preference'}],
+    })
+    driver.execute_cdp_cmd('Emulation.setTouchEmulationEnabled', {'enabled': True, 'maxTouchPoints': 5})
+    try:
+        driver.execute_script('OlivOSThemes.apply(arguments[0])', theme)
+        result = driver.execute_script('''
+            const canvas = document.querySelector(arguments[0]);
+            const ctx = canvas.getContext('2d');
+            const at = (x, y) => ctx.getImageData(
+              Math.round(x * canvas.width / innerWidth) - 12,
+              Math.round(y * canvas.height / innerHeight) - 12, 24, 24).data;
+            const painted = pixels => pixels.some((v, i) => i % 4 === 3 && v > 0);
+            const title = document.getElementById('page-title');
+            const points = Array.from({length: 10}, (_, i) => [
+              Math.round(innerWidth * (0.25 + (i % 5) * 0.16)),
+              Math.round(innerHeight * (i < 5 ? 0.32 : 0.58)),
+            ]);
+            let first;
+            for (const [i, [x, y]] of points.entries()) {
+              const opts = {bubbles: true, clientX: x, clientY: y, pointerType: 'mouse', pointerId: 1};
+              title.dispatchEvent(new PointerEvent('pointerdown', opts));
+              if (!i) first = at(x, y);
+              title.dispatchEvent(new PointerEvent('pointerup', opts));
+              title.dispatchEvent(new PointerEvent('click', {...opts, detail: i + 1}));
+            }
+            const after = at(...points[0]);
+            return {immediate: painted(first), unchanged: first.every((v, i) => v === after[i]),
+                    painted: points.map(p => painted(at(...p)))};
+        ''', selector)
+        assert result == {'immediate': True, 'unchanged': True, 'painted': [True] * 10}, result
+
+        # 真实触控序列：尚未抬手、也没有 click 时，每个独立触点必须已出图。
+        points = driver.execute_script('''
+            const canvas = document.querySelector(arguments[0]);
+            window.pressSamples = [];
+            window.samplePress = e => {
+              if (e.pointerType !== 'touch') return;
+              const pixels = canvas.getContext('2d').getImageData(
+                e.clientX * canvas.width / innerWidth - 10,
+                e.clientY * canvas.height / innerHeight - 10, 20, 20).data;
+              pressSamples.push([e.pointerId, pixels.some((v, i) => i % 4 === 3 && v > 0)]);
+            };
+            document.addEventListener('pointerdown', samplePress, true);
+            return [0.35, 0.55, 0.75].map((x, id) => ({id, x: innerWidth * x, y: innerHeight * .84}));
+        ''', selector)
+        driver.execute_cdp_cmd('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': points})
+        try:
+            samples = browser.wait.until(lambda _: driver.execute_script(
+                'return pressSamples.length >= 3 && pressSamples'))
+            assert len({pointer for pointer, painted in samples if painted}) == 3, samples
+        finally:
+            driver.execute_cdp_cmd('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
+    finally:
+        driver.execute_script('''
+            document.removeEventListener('pointerdown', window.samplePress, true);
+            delete window.samplePress;
+            delete window.pressSamples;
+            OlivOSThemes.apply('classic');
+        ''')
+        driver.execute_cdp_cmd('Emulation.setTouchEmulationEnabled', {'enabled': False})
+        driver.execute_cdp_cmd('Emulation.setEmulatedMedia', {'features': []})
+
+
+@pytest.mark.browser
 def test_lanota_theme_light_dark_crystals_harmony_and_unmount(browser):
     driver = browser.driver
     driver.execute_cdp_cmd('Emulation.setEmulatedMedia', {
@@ -14917,6 +14988,11 @@ def test_lanota_theme_light_dark_crystals_harmony_and_unmount(browser):
         light = driver.execute_script("""
             const atmo = document.querySelector('.ln-atmosphere');
             const rings = [...document.querySelectorAll('.ln-atmosphere .ln-atmo-ring')];
+            const plates = rings.map(ring => {
+              const url = getComputedStyle(ring).maskImage.split('"')[1];
+              const source = decodeURIComponent(url.slice(url.indexOf(',') + 1));
+              return new DOMParser().parseFromString(source, 'image/svg+xml').documentElement;
+            });
             const shards = [...document.querySelectorAll('.ln-atmosphere .ln-atmo-shard')];
             const cards = [...document.querySelectorAll('#status-cards .card')];
             const medallions = cards.map((card) => card.querySelector('.ln-card-crystal'));
@@ -14968,8 +15044,8 @@ def test_lanota_theme_light_dark_crystals_harmony_and_unmount(browser):
               ringCount: rings.length,
               visiblePlates,
               hiddenPlates,
-              plateViewBoxes: [...new Set(rings.map((r) => r.getAttribute('viewBox')))],
-              minPlateElements: Math.min(...rings.map((r) => r.querySelectorAll('path, circle, line').length)),
+              plateViewBoxes: [...new Set(plates.map((r) => r.getAttribute('viewBox')))],
+              minPlateElements: Math.min(...plates.map((r) => r.querySelectorAll('path, circle, line').length)),
               topbarDelta: Math.abs(sidebarHeadRect.bottom - mainHeaderRect.bottom),
               sidebarHeadShadow: getComputedStyle(sidebarHead).boxShadow,
               mainHeaderShadow: getComputedStyle(mainHeader).boxShadow,

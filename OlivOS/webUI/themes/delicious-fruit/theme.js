@@ -388,37 +388,33 @@
 
   // 还原 YoYoYo_Engine objBlood 36 向放射与重力抛物线，并限定在点击点周围小范围喷溅
   function emitBloodWave(x, y, count, maxRadius = BLOOD_CLICK_RADIUS) {
+    const overflow = bloodParticles.length + count - MAX_BLOOD_PARTICLES;
+    if (overflow > 0) bloodParticles.splice(0, overflow);
+    const first = bloodParticles.length;
     for (let i = 0; i < count; i += 1) {
-      if (bloodParticles.length >= MAX_BLOOD_PARTICLES) {
-        bloodParticles.shift();
-      }
       const angle = Math.floor(Math.random() * 36) * (Math.PI / 18);
       const speed = 0.65 + Math.random() * 2.55;
+      const gravity = 0.11 + Math.random() * 0.14;
+      const vx = Math.cos(angle) * speed;
+      const vy = -Math.sin(angle) * speed + gravity;
       bloodParticles.push({
         ox: x,
         oy: y,
-        x,
-        y,
-        vx: Math.cos(angle) * speed,
-        vy: -Math.sin(angle) * speed,
-        gravity: 0.11 + Math.random() * 0.14,
+        x: x + vx,
+        y: y + vy,
+        vx,
+        vy,
+        gravity,
         maxRadius,
         shape: Math.floor(Math.random() * 3),
-        age: 0,
+        age: 1,
         maxAge: 24 + Math.floor(Math.random() * 14),
       });
     }
+    return first;
   }
 
   function stepBloodPhysics() {
-    for (let i = bloodEmitters.length - 1; i >= 0; i -= 1) {
-      const emitter = bloodEmitters[i];
-      emitBloodWave(emitter.x, emitter.y, emitter.perStep, emitter.maxRadius);
-      emitter.stepsLeft -= 1;
-      if (emitter.stepsLeft <= 0) {
-        bloodEmitters.splice(i, 1);
-      }
-    }
     for (let i = bloodParticles.length - 1; i >= 0; i -= 1) {
       const p = bloodParticles[i];
       p.vy += p.gravity;
@@ -437,15 +433,21 @@
         bloodParticles.splice(i, 1);
       }
     }
+    for (let i = bloodEmitters.length - 1; i >= 0; i -= 1) {
+      const emitter = bloodEmitters[i];
+      emitBloodWave(emitter.x, emitter.y, emitter.perStep, emitter.maxRadius);
+      emitter.stepsLeft -= 1;
+      if (emitter.stepsLeft <= 0) {
+        bloodEmitters.splice(i, 1);
+      }
+    }
   }
 
   // 1:1 复刻 sprBlood_0 (2x1), sprBlood_1 (1x1), sprBlood_2 (3px L 血滴), 纯 #ff0000
-  function drawBloodFrame() {
-    if (!bloodCtx) return;
-    bloodCtx.clearRect(0, 0, bloodWidth, bloodHeight);
+  function drawBloodFrame(first = 0) {
     bloodCtx.fillStyle = BLOOD_COLOR;
     const s = BLOOD_PIXEL;
-    for (let i = 0; i < bloodParticles.length; i += 1) {
+    for (let i = first; i < bloodParticles.length; i += 1) {
       const p = bloodParticles[i];
       const ageFadeStart = p.maxAge * 0.65;
       const ageAlpha = p.age <= ageFadeStart
@@ -482,6 +484,10 @@
     const delta = Math.min(60, Math.max(0, timestamp - bloodLastTime));
     bloodLastTime = timestamp;
     bloodAccum += delta;
+    if (bloodAccum < BLOOD_STEP_MS) {
+      bloodRaf = requestAnimationFrame(tickBlood);
+      return;
+    }
     while (bloodAccum >= BLOOD_STEP_MS) {
       stepBloodPhysics();
       bloodAccum -= BLOOD_STEP_MS;
@@ -490,6 +496,7 @@
       clearBlood();
       return;
     }
+    bloodCtx.clearRect(0, 0, bloodWidth, bloodHeight);
     drawBloodFrame();
     bloodRaf = requestAnimationFrame(tickBlood);
   }
@@ -501,17 +508,18 @@
     perStep = BLOOD_CLICK_PER_STEP,
     maxRadius = BLOOD_CLICK_RADIUS,
   ) {
-    if (!mounted || !bloodCanvas || !bloodCtx || !isMotionActive()) return;
+    if (!mounted || document.hidden || !bloodCtx || !isMotionActive()) return;
     ensureBloodCanvasSize();
     if (steps > 1) {
+      if (bloodEmitters.length >= Math.ceil(MAX_BLOOD_PARTICLES / BLOOD_CLICK_PER_STEP)) bloodEmitters.shift();
       bloodEmitters.push({ x, y, stepsLeft: steps - 1, perStep, maxRadius });
     }
-    emitBloodWave(x, y, perStep, maxRadius);
-    stepBloodPhysics();
+    // 按下只画这一波；旧粒子的物理时钟只由动画帧推进，连点不会加速消耗寿命。
+    const first = emitBloodWave(x, y, perStep, maxRadius);
     showBloodPopover();
-    drawBloodFrame();
-    bloodCanvas.dataset.dfBloodActive = 'true';
+    drawBloodFrame(first);
     if (bloodRaf === null) {
+      bloodCanvas.dataset.dfBloodActive = 'true';
       bloodLastTime = 0;
       bloodAccum = 0;
       bloodRaf = requestAnimationFrame(tickBlood);
@@ -525,12 +533,8 @@
     }
   }
 
-  function onDocumentClick(event) {
-    if (!mounted) return;
-    const point = currentContext.clickPoint(event);
-    if (!point) return;
-
-    const apple = event.target.closest('.df-apple-badge');
+  function onPress(x, y, target) {
+    const apple = target.closest('.df-apple-badge');
     if (apple) {
       triggerAppleTease(apple);
       const rect = apple.getBoundingClientRect();
@@ -544,7 +548,11 @@
       return;
     }
 
-    spawnKidBlood(point.x, point.y);
+    spawnKidBlood(x, y);
+  }
+
+  function onVisibilityChange() {
+    if (document.hidden) clearBlood();
   }
 
   function decorateStatusCards() {
@@ -629,7 +637,7 @@
     cardObserver = null;
     motionMedia?.removeEventListener?.('change', onMotionChange);
     motionMedia = null;
-    document.removeEventListener('click', onDocumentClick, true);
+    document.removeEventListener('visibilitychange', onVisibilityChange);
     window.removeEventListener('olivos:theme-applied', onThemeApplied);
     window.removeEventListener('resize', onWindowResize);
     atmosphere?.remove();
@@ -657,6 +665,7 @@
   }
 
   return {
+    press: onPress,
     mount(context) {
       if (mounted) cleanup();
       mounted = true;
@@ -675,6 +684,7 @@
       }
       bloodCtx = bloodCanvas.getContext?.('2d') || null;
       context.body.append(bloodCanvas);
+      if (bloodCtx && isMotionActive()) ensureBloodCanvasSize();
       window.addEventListener('resize', onWindowResize);
 
       const sidebarBrand = document.querySelector('#sidebar .brand');
@@ -704,7 +714,7 @@
       footerLead = document.createElement('strong');
       pageFooter.append(footerLead);
 
-      document.addEventListener('click', onDocumentClick, { capture: true, passive: true });
+      document.addEventListener('visibilitychange', onVisibilityChange);
       window.addEventListener('olivos:theme-applied', onThemeApplied);
 
       observeStatusCards();
