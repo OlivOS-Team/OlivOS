@@ -3845,17 +3845,17 @@ def test_dense_ai_theme_dialog_uses_gaussian_blur(browser):
     assert values['dialogBlur'] in ('none', ''), values
     assert values['background'] == 'rgba(13, 16, 32, 0.78)', values
     assert values['color'] == 'rgb(245, 247, 255)', values
-    browser.click('#account-preset')
+    browser.click('#account-type-level-1')
     browser.wait.until(lambda _: browser.find('.select-menu').is_displayed())
     browser.wait.until(lambda _: driver.execute_script("""
         const menu = document.querySelector('.select-menu');
-        const select = document.getElementById('account-preset').getBoundingClientRect();
+        const select = document.getElementById('account-type-level-1').getBoundingClientRect();
         const rect = menu.getBoundingClientRect();
         return menu.getAnimations().every((animation) => animation.playState === 'finished') &&
           Math.abs(rect.left - select.left) <= 2;
     """))
     menu = driver.execute_script("""
-        const select = document.getElementById('account-preset').getBoundingClientRect();
+        const select = document.getElementById('account-type-level-1').getBoundingClientRect();
         const menu = document.querySelector('.select-menu').getBoundingClientRect();
         return {
           left: menu.left - select.left,
@@ -4142,14 +4142,14 @@ def test_dense_ai_plus_dialog_blurs_backdrop_without_displacing_select(browser, 
     """)
     blur = re.search(r'blur\(([0-9.]+)px\)', backdrop)
     assert blur and float(blur.group(1)) > 0, backdrop
-    browser.click('#account-preset')
+    browser.click('#account-type-level-1')
     browser.wait.until(lambda _: browser.find('.select-menu').is_displayed())
     browser.wait.until(lambda _: driver.execute_script("""
         return document.querySelector('.select-menu').getAnimations()
           .every((animation) => animation.playState === 'finished');
     """))
     menu = driver.execute_script("""
-        const select = document.getElementById('account-preset').getBoundingClientRect();
+        const select = document.getElementById('account-type-level-1').getBoundingClientRect();
         const menu = document.querySelector('.select-menu').getBoundingClientRect();
         return {left: menu.left - select.left, top: menu.top - select.bottom,
           bottom: menu.bottom - innerHeight, width: menu.width - select.width};
@@ -6439,6 +6439,8 @@ def test_account_dialog_custom_select_is_not_covered_by_modal(browser):
     browser.click('#add-account')
     browser.wait.until(lambda _: driver.execute_script(
         'return document.getElementById("account-dialog").open'))
+    choose_account_preset(browser, '自定义')
+    browser.wait.until(lambda _: browser.find('#account-sdk').is_displayed())
     select = browser.find('#account-sdk')
     select.click()
     browser.wait.until(lambda _: browser.find('.select-menu').is_displayed())
@@ -6481,7 +6483,8 @@ def test_account_dialog_touch_select_opens_only_on_tap(browser, qr_device, from_
     browser.click('[data-page="accounts"]')
     browser.wait.until(lambda _: browser.find('#accounts').is_displayed())
     browser.click('#add-account')
-    browser.click('#account-form details > summary')
+    choose_account_preset(browser, '自定义')
+    browser.wait.until(lambda _: browser.find('#account-server-type').is_displayed())
     select = '#account-server-type'
 
     def activation_point(recenter=False):
@@ -6612,11 +6615,27 @@ def qr_device(browser, request):
             driver.execute_cdp_cmd('Emulation.setTouchEmulationEnabled', {'enabled': False})
 
 
-def choose_account_preset(browser, title):
+def choose_account_option(browser, select, label):
     from selenium.webdriver.common.by import By
-    browser.click('#account-preset')
-    browser.driver.find_element(By.XPATH, f'//*[@role="option"][normalize-space(.)="{title}"]').click()
-    assert browser.attribute('#account-preset', 'value') == title
+    browser.click(select)
+    browser.driver.find_element(By.XPATH, f'//*[@role="option"][normalize-space(.)="{label}"]').click()
+
+
+def choose_account_preset(browser, title):
+    if title == '自定义':
+        choose_account_option(browser, '#account-type-level-1', '自定义')
+        assert browser.attribute('#account-type-level-1', 'value') == 'custom'
+        assert browser.driver.execute_script('return state.accountTypeCustom === true')
+        return
+    parts = title.split('/')
+    for index, part in enumerate(parts):
+        choose_account_option(browser, f'#account-type-level-{index + 1}', part)
+    next_level = f'#account-type-level-{len(parts) + 1}'
+    if browser.driver.find_elements('css selector', next_level):
+        choose_account_option(browser, next_level, '-')
+    assert [browser.attribute(f'#account-type-level-{index + 1}', 'value')
+            for index in range(len(parts))] == parts
+    assert browser.driver.execute_script('return presetFor(state.draft)?.title') == title
 
 
 def quick_account_qr(browser):
@@ -7196,7 +7215,9 @@ def test_qr_quick_account_saves_then_updates_only_confirmed_secret(browser, acco
     # 同一 AppID 可以已有非默认预设；快捷入口只应修改它的密钥。
     browser.click('#account-rows .actions button:nth-child(2)')
     choose_account_preset(browser, 'QQ官方/私域/V2')
+    choose_account_preset(browser, '自定义')
     browser.click('#account-debug')
+    choose_account_preset(browser, 'QQ官方/私域/V2')
     browser.click('#account-form button[type="submit"]')
     browser.click('#account-rows [role="switch"]')
     remote.app_secret += '-rotated'
@@ -7229,7 +7250,9 @@ def test_account_qr_editor_stages_until_manual_save(browser, account_qr, preset,
     browser.click('#add-account')
     choose_account_preset(browser, preset)
     browser.type_text('#account-form [data-field="id"]', '1234')
+    choose_account_preset(browser, '自定义')
     browser.click('#account-debug')
+    choose_account_preset(browser, preset)
     browser.click('#account-qr-fill')
     qr_blob(browser)
     assert browser.attribute('#qr-link', 'href').startswith('https://q.qq.com/qqbot/openclaw/connect.html?')
@@ -7355,6 +7378,178 @@ def test_account_options_disclosure_uses_shared_button_style(browser):
         "return document.querySelector('#account-form details.options-disclosure').open"))
     assert driver.execute_script(
         "return document.getElementById('account-extends').checkVisibility()")
+
+
+@pytest.mark.browser
+def test_account_type_cascading_selects_resolve_each_segment(browser):
+    driver = browser.driver
+    browser.click('[data-page="accounts"]')
+    browser.wait.until(lambda _: browser.find('#accounts').is_displayed())
+    browser.click('#add-account')
+    browser.wait.until(lambda _: browser.find('#account-dialog').is_displayed())
+
+    def level_values():
+        return driver.execute_script(
+            "return [...document.querySelectorAll('#account-type-levels select')]"
+            ".map((select) => select.value)")
+
+    assert level_values() == ['QQ', 'NapCat', '默认']
+    root_labels = driver.execute_script(
+        "return [...document.querySelectorAll('#account-type-level-1 option')]"
+        ".map((option) => option.textContent)")
+    assert 'QQ官方' in root_labels and root_labels[-1] == '自定义'
+
+    choose_account_preset(browser, 'QQ官方/公域/V2')
+    assert level_values() == ['QQ官方', '公域', 'V2', '__current__']
+    assert driver.execute_script('''return {
+        sdk: state.draft.sdk_type, platform: state.draft.platform_type, model: state.draft.model_type,
+        auto: state.draft.server.auto, type: state.draft.server.type,
+        hidden: document.getElementById('account-manual-fields').hidden,
+    }''') == {
+        'sdk': 'qqGuildv2_link', 'platform': 'qqGuild', 'model': 'public',
+        'auto': True, 'type': 'websocket', 'hidden': True,
+    }
+
+    choose_account_preset(browser, 'QQ官方/公域/V2/纯频道/Webhook')
+    assert level_values() == ['QQ官方', '公域', 'V2', '纯频道', 'Webhook']
+    assert driver.execute_script('''return {
+        model: state.draft.model_type, type: state.draft.server.type,
+    }''') == {'model': 'public_guild_only', 'type': 'post'}
+
+    choose_account_option(browser, '#account-type-level-5', '-')
+    assert level_values() == ['QQ官方', '公域', 'V2', '纯频道', '__current__']
+    assert driver.execute_script('''return {
+        model: state.draft.model_type, type: state.draft.server.type,
+    }''') == {'model': 'public_guild_only', 'type': 'websocket'}
+    choose_account_option(browser, '#account-type-level-4', '-')
+    assert level_values() == ['QQ官方', '公域', 'V2', '__current__']
+    assert driver.execute_script('''return {
+        model: state.draft.model_type, type: state.draft.server.type,
+    }''') == {'model': 'public', 'type': 'websocket'}
+
+    choose_account_preset(browser, 'KOOK')
+    assert level_values() == ['KOOK', '__current__']
+    choose_account_option(browser, '#account-type-level-2', '消息兼容')
+    assert level_values() == ['KOOK', '消息兼容']
+    assert driver.execute_script('return state.draft.model_type') == 'text'
+
+    choose_account_preset(browser, '自定义')
+    assert level_values() == ['custom']
+    assert driver.execute_script('''return {
+        custom: state.accountTypeCustom,
+        sdk: state.draft.sdk_type,
+        model: state.draft.model_type,
+    }''') == {'custom': True, 'sdk': 'kaiheila_link', 'model': 'text'}
+
+
+@pytest.mark.browser
+def test_account_manual_configuration_fields_show_only_for_custom(browser):
+    driver = browser.driver
+    browser.click('[data-page="accounts"]')
+    browser.wait.until(lambda _: browser.find('#accounts').is_displayed())
+    browser.click('#add-account')
+    browser.wait.until(lambda _: browser.find('#account-dialog').is_displayed())
+    field_ids = [
+        'account-sdk', 'account-platform', 'account-model',
+        'account-server-type', 'account-auto', 'account-debug',
+    ]
+
+    def manual_state():
+        return driver.execute_script('''
+            const details = document.querySelector('#account-form details.options-disclosure');
+            const manual = document.getElementById('account-manual-fields');
+            const ids = arguments[0];
+            return {
+              summary: details.querySelector('summary').textContent.trim(),
+              open: details.open,
+              hidden: manual.hidden,
+              inDetails: details.contains(manual),
+              allInManual: ids.every((id) => manual.contains(document.getElementById(id))),
+              visible: ids.filter((id) => document.getElementById(id).checkVisibility()),
+            };
+        ''', field_ids)
+
+    assert manual_state() == {
+        'summary': '手动配置', 'open': False, 'hidden': True,
+        'inDetails': True, 'allInManual': True, 'visible': [],
+    }
+    choose_account_preset(browser, '自定义')
+    assert manual_state() == {
+        'summary': '手动配置', 'open': True, 'hidden': False,
+        'inDetails': True, 'allInManual': True, 'visible': field_ids,
+    }
+    choose_account_preset(browser, 'QQ官方/公域/V2')
+    after_preset = manual_state()
+    assert after_preset['hidden'] is True and after_preset['visible'] == []
+
+
+@pytest.mark.browser
+def test_account_field_grid_stretches_lone_last_field(browser):
+    driver = browser.driver
+    browser.click('[data-page="accounts"]')
+    browser.wait.until(lambda _: browser.find('#accounts').is_displayed())
+    browser.click('#add-account')
+    browser.wait.until(lambda _: browser.find('#account-dialog').is_displayed())
+
+    def metrics(selector):
+        return driver.execute_script('''
+            const grid = document.querySelector(arguments[0]);
+            const items = [...grid.children];
+            const bounds = grid.getBoundingClientRect();
+            return {
+              count: items.length,
+              left: bounds.left,
+              width: bounds.width,
+              items: items.map((item) => {
+                const rect = item.getBoundingClientRect();
+                return {left: rect.left, width: rect.width};
+              }),
+            };
+        ''', selector)
+
+    single = metrics('#account-fields')
+    assert single['count'] == 1
+    assert abs(single['items'][0]['left'] - single['left']) <= 1
+    assert abs(single['items'][0]['width'] - single['width']) <= 1
+
+    choose_account_preset(browser, 'onebotV11/正向WS')
+    odd = metrics('#account-fields')
+    assert odd['count'] == 3
+    assert abs(odd['items'][0]['width'] - odd['items'][1]['width']) <= 1
+    assert abs(odd['items'][-1]['left'] - odd['left']) <= 1
+    assert abs(odd['items'][-1]['width'] - odd['width']) <= 1
+
+
+@pytest.mark.browser
+def test_account_editor_reopens_custom_account_with_manual_fields(browser):
+    driver = browser.driver
+    browser.click('[data-page="accounts"]')
+    browser.wait.until(lambda _: browser.find('#accounts').is_displayed())
+    browser.click('#add-account')
+    browser.wait.until(lambda _: browser.find('#account-dialog').is_displayed())
+    choose_account_preset(browser, '自定义')
+    choose_account_option(browser, '#account-model', '默认')
+    for field, value in [
+        ('id', '51088'), ('server.host', 'http://127.0.0.1'),
+        ('server.port', '5700'), ('server.access_token', 'fixture-token-51088'),
+    ]:
+        browser.type_text(f'#account-form [data-field="{field}"]', value)
+    browser.click('#account-form button[type="submit"]')
+    browser.wait.until(lambda _: not browser.find('#account-dialog').is_displayed())
+    browser.click('#save-accounts')
+    browser.wait.until(lambda _: not browser.text('#accounts-dirty'))
+
+    browser.click('#account-rows .actions button:nth-child(2)')
+    browser.wait.until(lambda _: browser.find('#account-dialog').is_displayed())
+    assert driver.execute_script('''return {
+        custom: state.accountTypeCustom,
+        levels: [...document.querySelectorAll('#account-type-levels select')].map((select) => select.value),
+        open: document.querySelector('#account-form details.options-disclosure').open,
+        hidden: document.getElementById('account-manual-fields').hidden,
+        debug: document.getElementById('account-debug').checkVisibility(),
+    }''') == {
+        'custom': True, 'levels': ['custom'], 'open': True, 'hidden': False, 'debug': True,
+    }
 
 
 @pytest.mark.browser

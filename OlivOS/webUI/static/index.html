@@ -1931,13 +1931,10 @@
           <button type="button" data-close="account-dialog" aria-label="关闭" data-i18n-aria-label="close">×</button>
         </div>
         <div class="form-grid">
-          <label class="wide"><span data-i18n="account_type">账号类型</span><select id="account-preset"></select></label>
-          <label>SDK<select id="account-sdk"></select></label>
-          <label><span data-i18n="platform">平台</span><select id="account-platform"></select></label>
-          <label><span data-i18n="model">型号</span><select id="account-model"></select></label>
-          <label><span data-i18n="connection_type">连接类型</span><select id="account-server-type"></select></label>
-          <label class="check"><input id="account-auto" type="checkbox" /><span data-i18n="auto_configure_server">自动配置服务器</span></label>
-          <label class="check"><input id="account-debug" type="checkbox" /><span data-i18n="debug_mode">调试模式</span></label>
+          <div class="wide account-type-field" role="group" aria-labelledby="account-type-label">
+            <span id="account-type-label" class="field-label" data-i18n="account_type">账号类型</span>
+            <div id="account-type-levels" class="account-type-levels"></div>
+          </div>
         </div>
         <p id="account-note"></p>
         <div id="account-qr-bind-bar" hidden>
@@ -1964,7 +1961,15 @@
           <button type="button" id="qsign-add" data-i18n="add_signature_server">添加签名服务器</button>
         </section>
         <details class="options-disclosure">
-          <summary data-i18n="service_fields_and_extended_configuration">服务字段与扩展配置</summary>
+          <summary data-i18n="manual_configuration">手动配置</summary>
+          <div id="account-manual-fields" class="form-grid" hidden>
+            <label>SDK<select id="account-sdk"></select></label>
+            <label><span data-i18n="platform">平台</span><select id="account-platform"></select></label>
+            <label><span data-i18n="model">型号</span><select id="account-model"></select></label>
+            <label><span data-i18n="connection_type">连接类型</span><select id="account-server-type"></select></label>
+            <label class="check"><input id="account-auto" type="checkbox" /><span data-i18n="auto_configure_server">自动配置服务器</span></label>
+            <label class="check"><input id="account-debug" type="checkbox" /><span data-i18n="debug_mode">调试模式</span></label>
+          </div>
           <div id="account-extra-fields" class="form-grid"></div>
           <label>
             <span data-i18n="extends_json_object">extends（JSON 对象）</span>
