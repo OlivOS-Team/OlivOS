@@ -313,26 +313,18 @@
 }
 
 :root[data-theme-id='lanota'] .sidebar-footer {
-  position: relative;
   background-color: var(--sidebar-bg);
   background-image: var(--ln-paper-frame-img);
   background-size: 256px 256px;
   border-top: 1.5px solid var(--ln-ink-rule);
+  box-shadow:
+    inset 0 3px 0 0 var(--sidebar-bg),
+    inset 0 4.5px 0 0 color-mix(in oklab, var(--ln-ink-rule) 58%, transparent),
+    inset 0 0 22px var(--ln-sidebar-vignette);
 }
 
 :root[data-theme-id='lanota'] #shell:not([data-sidebar-collapsed='true']) .sidebar-footer {
   padding-left: 16px;
-}
-
-:root[data-theme-id='lanota'] .sidebar-footer::before {
-  content: '';
-  position: absolute;
-  top: 3px;
-  right: 12px;
-  left: 14px;
-  height: 1px;
-  background: color-mix(in oklab, var(--ln-ink-rule) 52%, transparent);
-  pointer-events: none;
 }
 
 :root[data-theme-id='lanota'] aside .brand {

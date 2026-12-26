@@ -14744,7 +14744,13 @@ def test_delicious_fruit_theme_light_dark_sprites_animations_and_unmount(browser
         """)
         assert df_info_warn_light == {'info': '#893a1a', 'warn': '#8a5a00', 'toastWarn': '#8a5a00'}, df_info_warn_light
 
-        # 验证背景飘动层包含 1:1 Kid（多动作）、云、树、砖块、刺儿、SAVE 与红苹果，且不再残留旧像素火星层
+        # 背景图块解码后，藤蔓和水面保持原生像素尺寸，不受其他精灵缩放影响。
+        browser.wait.until(lambda _: driver.execute_script("""
+            const tiles = document.querySelectorAll(
+              '.df-atmosphere :is([data-df-kind="vine"], [data-df-kind="water"]) img');
+            return tiles.length > 0 && [...tiles].every(img => img.complete && img.naturalWidth > 0
+              && img.clientWidth === img.naturalWidth && img.clientHeight === img.naturalHeight);
+        """))
         scene_info = driver.execute_script("""
             const motes = [...document.querySelectorAll('.df-atmosphere .df-atmo-mote')];
             const kids = motes.filter((m) => m.dataset.dfKind === 'kid');
@@ -14757,7 +14763,9 @@ def test_delicious_fruit_theme_light_dark_sprites_animations_and_unmount(browser
               hasSparkLayer: Boolean(document.querySelector('.df-spark-layer')),
             };
         """)
-        assert scene_info['kinds'] == ['apple', 'brick', 'cloud', 'kid', 'save', 'spike', 'tree'], scene_info
+        assert scene_info['kinds'] == [
+            'apple', 'brick', 'cloud', 'kid', 'save', 'spike', 'tree', 'vine', 'water',
+        ], scene_info
         assert scene_info['kidPoses'] >= 5 and scene_info['imgCount'] >= 22, scene_info
         assert scene_info['savePoses'] == ['save_green', 'save_red'], scene_info
         assert scene_info['hasSparkLayer'] is False, scene_info
