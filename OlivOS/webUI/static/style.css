@@ -6020,6 +6020,23 @@ details[open]:not(.terminal-options):not(.process-branch):not(.settings-advanced
   gap: 14px;
   margin-bottom: 16px;
 }
+.account-type-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.account-type-levels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.account-type-level {
+  flex: 1 1 120px;
+  min-width: 0;
+}
+#account-form .form-grid > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
 .wide {
   grid-column: 1 / -1;
 }
