@@ -9033,23 +9033,28 @@ def test_mobile_sidebar_scrollbar_hides_when_swiped_closed(browser):
     """)
 
 
+def wait_for_desktop_sidebar(browser, *, collapsed):
+    # 状态标记在动画开始前就已更新；按钮随主栏移动，等两栏都到位再按坐标点击。
+    browser.wait.until(lambda driver: driver.execute_script('''
+        const collapsed = arguments[0];
+        const shell = document.getElementById('shell');
+        const sidebar = document.getElementById('sidebar');
+        const main = shell.querySelector('main');
+        const width = collapsed ? '--sidebar-collapsed-width' : '--sidebar-width';
+        const target = parseFloat(getComputedStyle(sidebar).getPropertyValue(width));
+        return shell.dataset.sidebarCollapsed === String(collapsed)
+          && Math.abs(sidebar.getBoundingClientRect().width - target) < 1
+          && Math.abs(main.getBoundingClientRect().left - sidebar.getBoundingClientRect().right) < 1
+          && [sidebar, main].every(el => el.getAnimations().every(a => a.playState === 'finished'));
+    ''', collapsed))
+
+
 @pytest.mark.browser
 def test_desktop_sidebar_scrollbar_hides_when_collapsed(browser):
     driver = browser.driver
-
-    def wait_sidebar_width(css_var):
-        # 顶部按钮随主栏横向移动，过渡未结束时按元素坐标点击可能落到旧位置。
-        browser.wait.until(lambda _: driver.execute_script(
-            """
-            const aside = document.getElementById('sidebar');
-            const target = parseFloat(
-              getComputedStyle(aside).getPropertyValue(arguments[0]));
-            return Math.abs(aside.getBoundingClientRect().width - target) < 1;
-            """, css_var))
-
     set_viewport(browser, 1280, 700)
     driver.execute_script('setSidebarCollapsed(false, false)')
-    wait_sidebar_width('--sidebar-width')
+    wait_for_desktop_sidebar(browser, collapsed=False)
     driver.execute_script("""
         const scroll = document.querySelector('#sidebar .sidebar-scroll');
         const filler = document.createElement('div');
@@ -9072,13 +9077,11 @@ def test_desktop_sidebar_scrollbar_hides_when_collapsed(browser):
         "return document.getElementById('shell').dataset.sidebarCollapsed === 'true'"))
     assert driver.execute_script(
         "return window.__sidebarScrollThumb?.hidden === true")
-    wait_sidebar_width('--sidebar-collapsed-width')
+    wait_for_desktop_sidebar(browser, collapsed=True)
     browser.click('#sidebar-toggle')
-    browser.wait.until(lambda _: driver.execute_script(
-        "return document.getElementById('shell').dataset.sidebarCollapsed === 'false'"))
+    wait_for_desktop_sidebar(browser, collapsed=False)
     # 展开动画期间定位滚动条会把滑块留在中间位置；等宽度稳定后再滚动，
     # 让 scroll 监听按最终布局重新定位滑块。
-    wait_sidebar_width('--sidebar-width')
     driver.execute_script("""
         const scroll = document.querySelector('#sidebar .sidebar-scroll');
         scroll.scrollTop = 0;
@@ -14744,22 +14747,66 @@ def test_delicious_fruit_theme_light_dark_sprites_animations_and_unmount(browser
         """)
         assert df_info_warn_light == {'info': '#893a1a', 'warn': '#8a5a00', 'toastWarn': '#8a5a00'}, df_info_warn_light
 
-        # 验证背景飘动层包含 1:1 Kid（多动作）、云、树、砖块、刺儿、SAVE 与红苹果，且不再残留旧像素火星层
+        # 贴墙藤蔓和三色水都使用单格图块，背景动画不应拉伸它们。
+        browser.wait.until(lambda _: driver.execute_script("""
+            const tiles = document.querySelectorAll(
+              '.df-atmosphere :is([data-df-kind="vine"], [data-df-kind="water"]) img');
+            return tiles.length > 0 && [...tiles].every(img => img.complete
+              && img.naturalWidth === 32 && img.naturalHeight === 32
+              && img.clientWidth === img.naturalWidth && img.clientHeight === img.naturalHeight);
+        """))
         scene_info = driver.execute_script("""
             const motes = [...document.querySelectorAll('.df-atmosphere .df-atmo-mote')];
             const kids = motes.filter((m) => m.dataset.dfKind === 'kid');
             const saves = motes.filter((m) => m.dataset.dfKind === 'save');
+            const vines = motes.filter(m => m.dataset.dfKind === 'vine');
+            const water = motes.filter(m => m.dataset.dfKind === 'water');
+            const swatch = document.createElement('canvas');
+            swatch.width = water.length;
+            swatch.height = 1;
+            const ctx = swatch.getContext('2d');
+            water.forEach((m, i) => ctx.drawImage(m.querySelector('img'), i, 0, 1, 1));
+            const rgba = ctx.getImageData(0, 0, water.length, 1).data;
+            // 直接测量原图的非透明范围，避免两种朝向复用同一张图或被二次翻转。
+            swatch.width = swatch.height = 32;
+            const vineBounds = Object.fromEntries(vines.map(m => {
+              const img = m.querySelector('img');
+              ctx.clearRect(0, 0, 32, 32);
+              ctx.drawImage(img, 0, 0);
+              const pixels = ctx.getImageData(0, 0, 32, 32).data;
+              let left = 32, right = -1;
+              for (let i = 3; i < pixels.length; i += 4) {
+                if (!pixels[i]) continue;
+                const x = Math.floor(i / 4) % 32;
+                left = Math.min(left, x);
+                right = Math.max(right, x);
+              }
+              return [m.dataset.dfPose, [left, right, getComputedStyle(img).transform]];
+            }));
             return {
               kinds: [...new Set(motes.map((m) => m.dataset.dfKind))].sort(),
               kidPoses: new Set(kids.map((m) => m.dataset.dfPose)).size,
               savePoses: [...new Set(saves.map((m) => m.dataset.dfPose))].sort(),
+              vineBounds,
+              waterColors: Object.fromEntries(water.map((m, i) => [
+                m.dataset.dfPose, Array.from(rgba.subarray(i * 4, i * 4 + 4)),
+              ])),
               imgCount: motes.filter((m) => m.querySelector('img[src^="data:image/png;base64,"]')).length,
               hasSparkLayer: Boolean(document.querySelector('.df-spark-layer')),
             };
         """)
-        assert scene_info['kinds'] == ['apple', 'brick', 'cloud', 'kid', 'save', 'spike', 'tree'], scene_info
+        assert scene_info['kinds'] == [
+            'apple', 'brick', 'cloud', 'kid', 'save', 'spike', 'tree', 'vine', 'water',
+        ], scene_info
         assert scene_info['kidPoses'] >= 5 and scene_info['imgCount'] >= 22, scene_info
         assert scene_info['savePoses'] == ['save_green', 'save_red'], scene_info
+        assert scene_info['vineBounds'] == {
+            'walljump_l': [18, 31, 'none'], 'walljump_r': [0, 13, 'none'],
+        }, scene_info
+        # Canvas 预乘透明度再还原时，RGB 通道可能有 1 级舍入误差。
+        assert scene_info['waterColors']['water'] == pytest.approx([64, 64, 255, 185], abs=1)
+        assert scene_info['waterColors']['water2'] == pytest.approx([63, 153, 255, 185], abs=1)
+        assert scene_info['waterColors']['water3'] == pytest.approx([128, 128, 128, 185], abs=1)
         assert scene_info['hasSparkLayer'] is False, scene_info
 
         # 验证切入设置页期间反代提示框不会被向下起始过渡抵消上浮动画
@@ -15286,12 +15333,13 @@ def test_lanota_theme_light_dark_crystals_harmony_and_unmount(browser):
         """)
         assert harmony_any_click['active'] is True and harmony_any_click['painted'] > 20, harmony_any_click
 
-        # 点击任意可用按钮与音矿均在 .ln-harmony-canvas 上绘制像素
-        driver.execute_script("document.querySelector('#navigation button[data-page=\"dashboard\"]').click()")
-        harmony_btn = driver.execute_script("""
+        # 点击和像素采样放在同一个浏览器任务，避免两次 WebDriver 调用之间特效已结束。
+        harmony_probe = """
+            const target = document.querySelector(arguments[0]);
+            target.click();
             const canvas = document.querySelector('.ln-harmony-canvas');
             const ctx = canvas?.getContext('2d');
-            const rect = document.querySelector('#navigation button[data-page="dashboard"]').getBoundingClientRect();
+            const rect = target.getBoundingClientRect();
             const dpr = canvas.width / Math.max(1, window.innerWidth);
             const sx = Math.max(0, Math.floor((rect.left + rect.width / 2 - 48) * dpr));
             const sy = Math.max(0, Math.floor((rect.top + rect.height / 2 - 48) * dpr));
@@ -15306,29 +15354,11 @@ def test_lanota_theme_light_dark_crystals_harmony_and_unmount(browser):
               active: canvas?.dataset.lnHarmonyActive === 'true',
               painted,
             };
-        """)
+        """
+        harmony_btn = driver.execute_script(harmony_probe, '#navigation button[data-page="dashboard"]')
         assert harmony_btn['active'] is True and harmony_btn['painted'] > 20, harmony_btn
 
-        driver.execute_script("document.querySelector('#status-cards .ln-card-crystal').click()")
-        harmony_crystal = driver.execute_script("""
-            const canvas = document.querySelector('.ln-harmony-canvas');
-            const ctx = canvas?.getContext('2d');
-            const rect = document.querySelector('#status-cards .ln-card-crystal').getBoundingClientRect();
-            const dpr = canvas.width / Math.max(1, window.innerWidth);
-            const sx = Math.max(0, Math.floor((rect.left + rect.width / 2 - 48) * dpr));
-            const sy = Math.max(0, Math.floor((rect.top + rect.height / 2 - 48) * dpr));
-            const sw = Math.min(canvas.width - sx, Math.ceil(96 * dpr));
-            const sh = Math.min(canvas.height - sy, Math.ceil(96 * dpr));
-            const data = ctx.getImageData(sx, sy, Math.max(1, sw), Math.max(1, sh)).data;
-            let painted = 0;
-            for (let i = 3; i < data.length; i += 4) {
-              if (data[i] > 16) painted += 1;
-            }
-            return {
-              active: canvas?.dataset.lnHarmonyActive === 'true',
-              painted,
-            };
-        """)
+        harmony_crystal = driver.execute_script(harmony_probe, '#status-cards .ln-card-crystal')
         assert harmony_crystal['active'] is True and harmony_crystal['painted'] > 20, harmony_crystal
 
         # 模态 <dialog> 打开时点击内部按钮：.ln-harmony-canvas 升入 Top Layer (:popover-open) 并绘制像素
@@ -15399,9 +15429,7 @@ def test_lanota_theme_light_dark_crystals_harmony_and_unmount(browser):
 
         # 折叠侧栏底部 3 个图标按钮左右居中（L/R 差值 <= 1px）
         browser.click('#sidebar-toggle')
-        browser.wait.until(lambda _: driver.execute_script(
-            "return document.getElementById('shell').dataset.sidebarCollapsed === 'true'"
-            " && Math.abs(document.getElementById('sidebar').getBoundingClientRect().width - 64) <= 1"))
+        wait_for_desktop_sidebar(browser, collapsed=True)
         collapsed_icons = driver.execute_script("""
             const asideRect = document.getElementById('sidebar').getBoundingClientRect();
             return [...document.querySelectorAll('#sidebar .sidebar-footer > .sidebar-action')].map((btn) => {
@@ -15414,8 +15442,7 @@ def test_lanota_theme_light_dark_crystals_harmony_and_unmount(browser):
         """)
         assert len(collapsed_icons) == 3 and all(delta <= 1.0 for delta in collapsed_icons), collapsed_icons
         browser.click('#sidebar-toggle')
-        browser.wait.until(lambda _: driver.execute_script(
-            "return document.getElementById('shell').dataset.sidebarCollapsed === 'false'"))
+        wait_for_desktop_sidebar(browser, collapsed=False)
 
         # reduced-motion 立即清空并禁用 Harmony 动画
         driver.execute_cdp_cmd('Emulation.setEmulatedMedia', {
@@ -15441,6 +15468,7 @@ def test_lanota_theme_light_dark_crystals_harmony_and_unmount(browser):
                 const right = getComputedStyle(shell, '::after');
                 const sidebar = document.getElementById('sidebar');
                 const backdrop = getComputedStyle(document.getElementById('sidebar-backdrop'));
+                const drawer = getComputedStyle(sidebar);
                 return {
                   top: main.getBoundingClientRect().top,
                   bottomGap: innerHeight - document.getElementById('page-scroll').getBoundingClientRect().bottom,
@@ -15450,7 +15478,13 @@ def test_lanota_theme_light_dark_crystals_harmony_and_unmount(browser):
                     && parseFloat(right.width) >= 9,
                   fade: left.transitionProperty === 'opacity' && parseFloat(left.transitionDuration) > 0,
                   opacity: Number(left.opacity),
-                  underBackdrop: Number(right.zIndex) < Number(backdrop.zIndex),
+                  underBackdrop: Math.max(Number(left.zIndex), Number(right.zIndex)) < Number(backdrop.zIndex)
+                    && Number(backdrop.zIndex) < Number(drawer.zIndex),
+                  sameInk: left.borderLeftColor === right.borderRightColor
+                    && drawer.borderLeftColor === right.borderRightColor
+                    && left.borderLeftWidth === right.borderRightWidth
+                    && drawer.borderLeftWidth === right.borderRightWidth
+                    && Number(right.opacity) === 1 && right.boxShadow === 'none',
                   cornersClear: [edge, main, main.querySelector('header'), sidebar.querySelector('.sidebar-footer')]
                     .every(node => getComputedStyle(node, '::after').content === 'none')
                     && getComputedStyle(edge, '::before').content === 'none'
@@ -15462,6 +15496,7 @@ def test_lanota_theme_light_dark_crystals_harmony_and_unmount(browser):
         assert closed['top'] == 0 and closed['left'] and closed['right'], closed
         assert closed['cornersClear'] and abs(closed['bottomGap']) <= 1, closed
         assert closed['fade'] and closed['opacity'] == 1, closed
+        assert closed['sameInk'] and closed['underBackdrop'], closed
         browser.click('#sidebar-toggle')
         browser.wait.until(lambda _: driver.execute_script('''
             const shell = document.getElementById('shell');
@@ -15476,6 +15511,7 @@ def test_lanota_theme_light_dark_crystals_harmony_and_unmount(browser):
         '''))
         opened = mobile_frame()
         assert opened['cornersClear'] and opened['right'] and opened['underBackdrop'], opened
+        assert opened['sameInk'], opened
         browser.click('#sidebar-close')
         browser.wait.until(lambda _: driver.execute_script('''
             const shell = document.getElementById('shell');
@@ -15491,15 +15527,11 @@ def test_lanota_theme_light_dark_crystals_harmony_and_unmount(browser):
         assert driver.execute_script(
             "return getComputedStyle(document.getElementById('sidebar-frame')).display") == 'none'
         browser.click('#sidebar-toggle')
-        browser.wait.until(lambda _: driver.execute_script('''
-            const shell = document.getElementById('shell');
-            const sidebar = document.getElementById('sidebar');
-            return shell.dataset.sidebarCollapsed === 'true'
-              && getComputedStyle(sidebar, '::after').display === 'block';
-        '''))
+        wait_for_desktop_sidebar(browser, collapsed=True)
+        assert driver.execute_script(
+            "return getComputedStyle(document.getElementById('sidebar'), '::after').display") == 'block'
         browser.click('#sidebar-toggle')
-        browser.wait.until(lambda _: driver.execute_script(
-            "return document.getElementById('shell').dataset.sidebarCollapsed === 'false'"))
+        wait_for_desktop_sidebar(browser, collapsed=False)
 
         # 插件页 iframe 保持全宽，不注入额外装饰
         browser.select()
