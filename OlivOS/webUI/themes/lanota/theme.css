@@ -441,7 +441,7 @@
 }
 
 :root[data-theme-id='lanota'] #shell[data-sidebar-collapsed='true'] aside::after {
-  display: none;
+  display: block;
 }
 
 :root[data-theme-id='lanota'] #shell[data-sidebar-collapsed='true'] .sidebar-head {
@@ -1732,6 +1732,11 @@
 @media (min-width: 801px) and (max-width: 899px) and (orientation: landscape) {
   :root[data-theme-id='lanota'] #shell[data-sidebar-collapsed='false'] #status-cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 801px) and (orientation: landscape) {
+  :root[data-theme-id='lanota'] #shell > main::before {
+    display: none;
   }
 }
 

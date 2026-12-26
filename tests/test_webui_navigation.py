@@ -15434,6 +15434,24 @@ def test_lanota_theme_light_dark_crystals_harmony_and_unmount(browser):
             "return document.documentElement.scrollWidth - window.innerWidth")
         assert mobile_overflow <= 1, mobile_overflow
         set_viewport(browser, 1440, 900)
+        desktop_frame = driver.execute_script('''
+            const shell = document.getElementById('shell');
+            const mainFrame = getComputedStyle(shell.querySelector(':scope > main'), '::before');
+            return {mainDisplay: mainFrame.display,
+              sidebarCollapsed: shell.dataset.sidebarCollapsed === 'true',
+              sidebarFrame: getComputedStyle(document.getElementById('sidebar'), '::after').display};
+        ''')
+        assert desktop_frame['mainDisplay'] == 'none', desktop_frame
+        browser.click('#sidebar-toggle')
+        browser.wait.until(lambda _: driver.execute_script('''
+            const shell = document.getElementById('shell');
+            const sidebar = document.getElementById('sidebar');
+            return shell.dataset.sidebarCollapsed === 'true'
+              && getComputedStyle(sidebar, '::after').display === 'block';
+        '''))
+        browser.click('#sidebar-toggle')
+        browser.wait.until(lambda _: driver.execute_script(
+            "return document.getElementById('shell').dataset.sidebarCollapsed === 'false'"))
 
         # 插件页 iframe 保持全宽，不注入额外装饰
         browser.select()
