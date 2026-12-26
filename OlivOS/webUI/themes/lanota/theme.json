@@ -130,7 +130,7 @@
       "--ln-conn-text": "#a6f2cf",
       "--ln-conn-inner": "rgba(242, 204, 126, 0.42)",
       "--ln-sidebar-vignette": "rgba(90, 54, 22, 0.20)",
-      "--ln-sidebar-fold": "rgba(42, 20, 8, 0.16)"
+      "--ln-sidebar-fold": "rgba(42, 20, 8, 0.30)"
     },
     "dark": {
       "--bg": "#15131c",
@@ -213,7 +213,7 @@
       "--ln-conn-text": "#66e6ab",
       "--ln-conn-inner": "rgba(242, 204, 126, 0.40)",
       "--ln-sidebar-vignette": "rgba(0, 0, 0, 0.42)",
-      "--ln-sidebar-fold": "rgba(0, 0, 0, 0.46)"
+      "--ln-sidebar-fold": "rgba(0, 0, 0, 0.54)"
     }
   },
   "preview": {

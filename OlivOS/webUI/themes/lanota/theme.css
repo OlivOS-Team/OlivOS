@@ -269,8 +269,8 @@
   border-left: 3px solid var(--ln-ink-rule);
   border-right: 1.5px solid var(--ln-ink-rule);
   box-shadow:
-    inset -4px 0 12px var(--ln-sidebar-fold),
-    inset 0 0 24px var(--ln-sidebar-vignette);
+    5px 0 12px var(--ln-sidebar-fold),
+    inset 12px 0 24px -12px var(--ln-sidebar-vignette);
 }
 
 /* 贯穿顶栏—导航—底栏整条侧边栏左侧的连续三道书脊竖线，不被 .sidebar-head / .sidebar-footer 遮断 */
@@ -304,7 +304,7 @@
   box-shadow:
     inset 0 -3px 0 0 var(--sidebar-bg),
     inset 0 -4.5px 0 0 color-mix(in oklab, var(--ln-ink-rule) 58%, transparent),
-    inset 0 0 22px var(--ln-sidebar-vignette),
+    inset 12px 0 24px -12px var(--ln-sidebar-vignette),
     var(--ln-topbar-shadow);
 }
 
@@ -320,7 +320,7 @@
   box-shadow:
     inset 0 3px 0 0 var(--sidebar-bg),
     inset 0 4.5px 0 0 color-mix(in oklab, var(--ln-ink-rule) 58%, transparent),
-    inset 0 0 22px var(--ln-sidebar-vignette);
+    inset 12px 0 24px -12px var(--ln-sidebar-vignette);
 }
 
 :root[data-theme-id='lanota'] #shell:not([data-sidebar-collapsed='true']) .sidebar-footer {
@@ -407,8 +407,8 @@
 :root[data-theme-id='lanota'] #shell[data-sidebar-collapsed='true'] aside {
   border-left-width: 2px;
   box-shadow:
-    inset -3px 0 8px var(--ln-sidebar-fold),
-    inset 0 0 16px var(--ln-sidebar-vignette);
+    4px 0 8px var(--ln-sidebar-fold),
+    inset 8px 0 16px -8px var(--ln-sidebar-vignette);
 }
 
 :root[data-theme-id='lanota'] #shell[data-sidebar-collapsed='true'] .sidebar-head {
@@ -418,6 +418,8 @@
 @media (min-width: 801px) and (orientation: landscape) {
   :root[data-theme-id='lanota'] aside {
     position: relative;
+    /* 侧栏在正文上方，分界线的投影落在右页，移动抽屉沿用宿主层级。 */
+    z-index: 1;
   }
 
   :root[data-theme-id='lanota'] #shell[data-sidebar-collapsed='true'] .ln-crest {
