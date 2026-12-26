@@ -1363,7 +1363,7 @@ function clearSidebarSwipe() {
     $('shell').classList.remove('sidebar-swiping');
     $('sidebar').style.removeProperty('transform');
     $('sidebar-backdrop').style.removeProperty('opacity');
-    document.querySelector('#shell > main')?.style.removeProperty('--ln-main-frame-opacity');
+    sidebarSwipe.frame?.style.removeProperty('opacity');
   }
   sidebarSwipe = null;
 }
@@ -1426,6 +1426,7 @@ function moveSidebarSwipe(event) {
     const rect = $('sidebar').getBoundingClientRect();
     swipe.width = rect.width;
     swipe.start = Math.max(0, Math.min(rect.width, rect.right));
+    swipe.frame = $('sidebar-frame');
     try {
       shell.setPointerCapture(event.pointerId);
     } catch {
@@ -1442,10 +1443,10 @@ function moveSidebarSwipe(event) {
     swipe.lastTime = event.timeStamp;
     swipe.peak = Math.max(swipe.peak, distance);
   }
-  // 抽屉跟手时同步淡出主内容左侧书脊；只改伪元素使用的单个变量，不触发整页排版。
+  // 装帧与遮罩反向渐变，不在主内容树上逐帧更新继承属性。
   const visible = Math.max(0, Math.min(swipe.width, swipe.start + dx));
   swipe.progress = visible / swipe.width;
-  document.querySelector('#shell > main')?.style.setProperty('--ln-main-frame-opacity', String(1 - swipe.progress));
+  if (swipe.frame) swipe.frame.style.opacity = String(1 - swipe.progress);
   $('sidebar').style.transform = `translate3d(${visible - swipe.width}px, 0, 0)`;
   $('sidebar-backdrop').style.opacity = String(swipe.progress);
 }
