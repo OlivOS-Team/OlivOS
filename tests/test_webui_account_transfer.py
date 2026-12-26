@@ -114,6 +114,25 @@ def test_preview_accepts_shapes_and_normalizes_accounts(client, shape, wrapped):
     }
 
 
+def test_preview_extracts_telegram_bot_id_from_token(client):
+    row = import_row(
+        '', password='', sdk_type='telegram_poll', platform_type='telegram',
+        server={'auto': True, 'type': 'post', 'access_token': '123456789:fixture-secret'},
+    )
+    response = client.post(PREVIEW, json=row)
+    assert response.status_code == 200
+    item, = response.json['items']
+    assert item['valid'] is True and item['error'] is None
+    assert item['key'] == OlivOS.API.getBotHash(123456789, 'telegram_poll', 'telegram')
+    assert item['account'] == {
+        'id': '123456789', 'password': 'NONEED',
+        'sdk_type': 'telegram_poll', 'platform_type': 'telegram', 'model_type': 'default',
+        'server': {'auto': True, 'type': 'post', 'host': 'https://api.telegram.org', 'port': 443,
+                   'access_token': '123456789:fixture-secret'},
+        'extends': {}, 'enable': True, 'debug': False,
+    }
+
+
 @pytest.mark.parametrize('index', [-2, {'malformed': 'index'}, pageAPI.MASK], ids=['negative', 'object', 'masked'])
 def test_preview_strips_external_hash_and_qsign_source_index(client, index):
     servers = [{'addr': 'http://localhost:5678', 'key': 'sample-qsign-key'}]
