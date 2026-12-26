@@ -13493,9 +13493,13 @@ def test_short_viewport_plugin_frame_keeps_minimum_readable_height(browser):
 def test_short_viewport_dialog_fits_viewport_and_scrolls(browser):
     driver = browser.driver
     set_viewport(browser, 1280, 260)
+    # 账号字段与类型下拉在打开新增对话框时才渲染；直接 showModal 内容不足一屏，无法验证滚动。
+    browser.click('[data-page="accounts"]')
+    browser.wait.until(lambda _: browser.find('#accounts').is_displayed())
+    browser.click('#add-account')
+    browser.wait.until(lambda _: browser.find('#account-dialog').is_displayed())
     dialog_metrics = driver.execute_script('''
         const dialog = document.getElementById('account-dialog');
-        dialog.showModal();
         const rect = dialog.getBoundingClientRect();
         const result = {
           fitsViewport: rect.top >= -0.5 && rect.bottom <= innerHeight + 0.5 && rect.height <= innerHeight,
