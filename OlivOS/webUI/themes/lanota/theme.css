@@ -105,8 +105,20 @@
   bottom: 0;
   left: 0;
   z-index: 12;
-  width: 22px;
-  background: var(--ln-gutter-shadow);
+  width: 12px;
+  border-left: 3px solid var(--ln-ink-rule);
+  background:
+    linear-gradient(
+      90deg,
+      transparent 0 3px,
+      var(--ln-ink-rule) 3px 4px,
+      transparent 4px 6px,
+      color-mix(in oklab, var(--ln-ink-rule) 82%, transparent) 6px 7px,
+      transparent 7px 9px,
+      color-mix(in oklab, var(--ln-ink-rule) 58%, transparent) 9px 10px,
+      transparent 10px
+    ),
+    var(--ln-gutter-shadow);
   opacity: var(--ln-main-frame-opacity, 1);
   transition: opacity calc(180ms * var(--motion-scale)) ease;
   pointer-events: none;

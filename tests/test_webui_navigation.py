@@ -15407,10 +15407,13 @@ def test_lanota_theme_light_dark_crystals_harmony_and_unmount(browser):
         main_frame = driver.execute_script('''
             const main = document.querySelector('#shell > main');
             const pseudo = getComputedStyle(main, '::before');
-            return {display: pseudo.display, opacity: Number(pseudo.opacity), transition: pseudo.transitionProperty};
+            return {display: pseudo.display, opacity: Number(pseudo.opacity),
+              transition: pseudo.transitionProperty, borderLeft: pseudo.borderLeftStyle,
+              width: parseFloat(pseudo.width)};
         ''')
         assert main_frame['display'] == 'block', main_frame
         assert main_frame['opacity'] >= 0.99 and 'opacity' in main_frame['transition'], main_frame
+        assert main_frame['borderLeft'] == 'solid' and main_frame['width'] >= 12, main_frame
         browser.click('#sidebar-toggle')
         browser.wait.until(lambda _: driver.execute_script('''
             const shell = document.getElementById('shell');
