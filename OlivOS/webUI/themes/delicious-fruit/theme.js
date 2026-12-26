@@ -210,9 +210,10 @@
 
   // 原创贴墙藤蔓沿用 YoYoYo 的单格尺寸，左右两向各占靠墙的 14px。
   BG_SCENE.vine = { w: 32, h: 32, src: 'iVBORw0KGgoAAAANSUhEUgAAACAAAAAgBAMAAACBVGfHAAAAMFBMVEUAAAAGKBARVyYiiDZFtTB62Cii9kvk/3lWORiVZDW4jEPmuVwAAAAAAAAAAAAAAADODsT2AAAAAXRSTlMAQObYZgAAAQ5JREFUeNpjZIADxpA315skGBECIvpnGYXkkASE/31QUvrLhBD4955JSfY8kgoGBlYeholMyAI8LhzIXEbBJKFZTCwIAVH/uxwM/AgtjAn33+eXOzLDBcT4v39X+SuBEODm+/DolPk5hAAX2//PDN8eIAz99//+RwGl/wiHCf37wMAoEISwVZCBgUEwRBBh7XsGBkaX94woThd9924BM7LbPZ8/uo+i4v19I0YUFfwqsvuRw4NR5A/DRBZkLX9YULiMYmGCKOEhZveOk4EfyQwxvffPfiCFB6PX928xfyWQ3PH/w+PJckjhwciBFh4M799/FFD6j6Ti/wdGjk+WTEhGMAozxO5D9pxIAgNnIQA4Yk4nHRswHgAAAABJRU5ErkJggg==' };
-  // objWater 和 objWater2 均使用同一块半透明蓝色方格，区别是是否刷新二段跳。
+  // JTool 规格的半透明水格：深蓝、浅蓝沿用默认色，第三种用中性灰区分。
   BG_SCENE.water = { w: 32, h: 32, src: 'iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAALklEQVR42u3OMQEAAAQAMCRTWzpieLYEy+6deFTxTEBAQEBAQEBAQEBAQEBA4ADWqgJ4ze7bXwAAAABJRU5ErkJggg==' };
-  BG_SCENE.water2 = BG_SCENE.water;
+  BG_SCENE.water2 = { w: 32, h: 32, src: 'iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAMElEQVR42u3OQQEAQAQAMK6YnKJId2L4bAmW1X/i0ItjAgICAgICAgICAgICAgICC2FTAtAyay1yAAAAAElFTkSuQmCC' };
+  BG_SCENE.water3 = { w: 32, h: 32, src: 'iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAALklEQVR42u3OQQEAAAQEMCS/WtqJ4bMlWCfZejT1TEBAQEBAQEBAQEBAQEBA4ADnhwJ5obu2JgAAAABJRU5ErkJggg==' };
 
   const BG_SCENE_SCHEDULE = [
     // Clouds drifting across upper/mid sky
@@ -240,6 +241,7 @@
     { kind: 'vine', pose: 'vine', mode: 'up', left: '47%', dur: 38, delay: -10, flip: true, scale: 1, alpha: 0.42 },
     { kind: 'water', pose: 'water', mode: 'up', left: 'calc(100% - 32px)', dur: 34, delay: -10, scale: 1, alpha: 0.40 },
     { kind: 'water', pose: 'water2', mode: 'l', top: 'calc(100% - 32px)', dur: 39, delay: -14, scale: 1, alpha: 0.40 },
+    { kind: 'water', pose: 'water3', mode: 'l', top: 'calc(100% - 32px)', dur: 39, delay: -22, scale: 1, alpha: 0.40 },
     // Classic IWBTG killer spikes (up / down / left / right)!
     { kind: 'spike', pose: 'spike_up', mode: 'up', left: '31%', dur: 25, delay: -7, dx: 10, rot: 0, scale: 1.15, alpha: 0.40 },
     { kind: 'spike', pose: 'spike_down', mode: 'up', left: '62%', dur: 27, delay: -16, dx: -12, rot: 0, scale: 1.15, alpha: 0.38 },

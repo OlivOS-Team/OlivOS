@@ -14744,7 +14744,7 @@ def test_delicious_fruit_theme_light_dark_sprites_animations_and_unmount(browser
         """)
         assert df_info_warn_light == {'info': '#893a1a', 'warn': '#8a5a00', 'toastWarn': '#8a5a00'}, df_info_warn_light
 
-        # 贴墙藤蔓和两种水都使用单格图块，背景动画不应拉伸它们。
+        # 贴墙藤蔓和三色水都使用单格图块，背景动画不应拉伸它们。
         browser.wait.until(lambda _: driver.execute_script("""
             const tiles = document.querySelectorAll(
               '.df-atmosphere :is([data-df-kind="vine"], [data-df-kind="water"]) img');
@@ -14758,6 +14758,12 @@ def test_delicious_fruit_theme_light_dark_sprites_animations_and_unmount(browser
             const saves = motes.filter((m) => m.dataset.dfKind === 'save');
             const vines = motes.filter(m => m.dataset.dfKind === 'vine');
             const water = motes.filter(m => m.dataset.dfKind === 'water');
+            const swatch = document.createElement('canvas');
+            swatch.width = water.length;
+            swatch.height = 1;
+            const ctx = swatch.getContext('2d');
+            water.forEach((m, i) => ctx.drawImage(m.querySelector('img'), i, 0, 1, 1));
+            const rgba = ctx.getImageData(0, 0, water.length, 1).data;
             return {
               kinds: [...new Set(motes.map((m) => m.dataset.dfKind))].sort(),
               kidPoses: new Set(kids.map((m) => m.dataset.dfPose)).size,
@@ -14766,8 +14772,9 @@ def test_delicious_fruit_theme_light_dark_sprites_animations_and_unmount(browser
                 const transform = getComputedStyle(m.querySelector('img')).transform;
                 return transform === 'none' ? 1 : new DOMMatrixReadOnly(transform).a;
               }))].sort(),
-              waterTypes: [...new Set(water.map(m => m.dataset.dfPose))].sort(),
-              sharedWaterTile: new Set(water.map(m => m.querySelector('img').src)).size === 1,
+              waterColors: Object.fromEntries(water.map((m, i) => [
+                m.dataset.dfPose, Array.from(rgba.subarray(i * 4, i * 4 + 4)),
+              ])),
               imgCount: motes.filter((m) => m.querySelector('img[src^="data:image/png;base64,"]')).length,
               hasSparkLayer: Boolean(document.querySelector('.df-spark-layer')),
             };
@@ -14778,7 +14785,10 @@ def test_delicious_fruit_theme_light_dark_sprites_animations_and_unmount(browser
         assert scene_info['kidPoses'] >= 5 and scene_info['imgCount'] >= 22, scene_info
         assert scene_info['savePoses'] == ['save_green', 'save_red'], scene_info
         assert scene_info['vineFacing'] == [-1, 1], scene_info
-        assert scene_info['waterTypes'] == ['water', 'water2'] and scene_info['sharedWaterTile'], scene_info
+        # Canvas 预乘透明度再还原时，RGB 通道可能有 1 级舍入误差。
+        assert scene_info['waterColors']['water'] == pytest.approx([64, 64, 255, 185], abs=1)
+        assert scene_info['waterColors']['water2'] == pytest.approx([63, 153, 255, 185], abs=1)
+        assert scene_info['waterColors']['water3'] == pytest.approx([128, 128, 128, 185], abs=1)
         assert scene_info['hasSparkLayer'] is False, scene_info
 
         # 验证切入设置页期间反代提示框不会被向下起始过渡抵消上浮动画
