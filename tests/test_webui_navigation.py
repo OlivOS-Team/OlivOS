@@ -15387,61 +15387,78 @@ def test_lanota_theme_light_dark_crystals_harmony_and_unmount(browser):
         })
 
         set_viewport(browser, 390, 844, mobile_device=True)
-        mobile_frame = driver.execute_script('''
-            const shell = document.getElementById('shell');
-            const header = shell.querySelector(':scope > main > header');
-            const sidebar = document.getElementById('sidebar');
-            const style = getComputedStyle(header, '::after');
-            const rightFrame = getComputedStyle(shell, '::after');
-            return {
-              cornerDisplay: style.display,
-              rightDisplay: rightFrame.display,
-              rightBorder: rightFrame.borderRightStyle,
-              rightWidth: parseFloat(rightFrame.width),
-              sidebarBorder: getComputedStyle(sidebar).borderLeftStyle,
-            };
-        ''')
-        assert mobile_frame['cornerDisplay'] == 'block', mobile_frame
-        assert mobile_frame['rightDisplay'] == 'block' and mobile_frame['rightBorder'] == 'solid', mobile_frame
-        assert mobile_frame['rightWidth'] >= 9 and mobile_frame['sidebarBorder'] == 'solid', mobile_frame
-        main_frame = driver.execute_script('''
-            const main = document.querySelector('#shell > main');
-            const pseudo = getComputedStyle(main, '::before');
-            return {display: pseudo.display, opacity: Number(pseudo.opacity),
-              transition: pseudo.transitionProperty, borderLeft: pseudo.borderLeftStyle,
-              width: parseFloat(pseudo.width)};
-        ''')
-        assert main_frame['display'] == 'block', main_frame
-        assert main_frame['opacity'] >= 0.99 and 'opacity' in main_frame['transition'], main_frame
-        assert main_frame['borderLeft'] == 'solid' and main_frame['width'] >= 12, main_frame
+
+        def mobile_frame():
+            return driver.execute_script('''
+                const shell = document.getElementById('shell');
+                const main = shell.querySelector(':scope > main');
+                const edge = document.getElementById('sidebar-frame');
+                const left = getComputedStyle(edge);
+                const right = getComputedStyle(shell, '::after');
+                const sidebar = document.getElementById('sidebar');
+                const corner = (node, pseudo) => {
+                  const style = getComputedStyle(node, pseudo);
+                  if (style.content === 'none' || style.display === 'none' || Number(style.opacity) === 0
+                      || style.backgroundImage === 'none' || style.pointerEvents !== 'none') return null;
+                  const matrix = style.transform === 'none' ? new DOMMatrix() : new DOMMatrix(style.transform);
+                  return [matrix.a, matrix.d];
+                };
+                return {
+                  top: main.getBoundingClientRect().top,
+                  bottomClear: document.getElementById('page-scroll').getBoundingClientRect().bottom
+                    <= innerHeight - parseFloat(getComputedStyle(edge, '::after').height),
+                  left: left.display === 'block' && left.borderLeftStyle === 'solid'
+                    && parseFloat(left.width) >= 12,
+                  right: right.display === 'block' && right.borderRightStyle === 'solid'
+                    && parseFloat(right.width) >= 9,
+                  fade: left.transitionProperty === 'opacity' && parseFloat(left.transitionDuration) > 0,
+                  opacity: Number(left.opacity),
+                  leftCorners: [corner(edge, '::before'), corner(edge, '::after')],
+                  rightCorners: [corner(main.querySelector('header'), '::after'), corner(main, '::after')],
+                  drawerCorners: [corner(sidebar.querySelector('.sidebar-head'), '::before'),
+                                  corner(sidebar.querySelector('.sidebar-footer'), '::after')],
+                };
+            ''')
+
+        closed = mobile_frame()
+        assert closed['top'] == 0 and closed['left'] and closed['right'], closed
+        assert closed['bottomClear'], closed
+        assert closed['fade'] and closed['opacity'] == 1, closed
+        assert closed['leftCorners'] == [[1, 1], [1, -1]], closed
+        assert closed['rightCorners'] == [[-1, 1], [-1, -1]], closed
         browser.click('#sidebar-toggle')
         browser.wait.until(lambda _: driver.execute_script('''
             const shell = document.getElementById('shell');
             const sidebar = document.getElementById('sidebar');
-            const frame = getComputedStyle(shell.querySelector(':scope > main'), '::before');
+            const frame = getComputedStyle(document.getElementById('sidebar-frame'));
             return shell.dataset.sidebarOpen === 'true'
               && sidebar.getBoundingClientRect().left >= -1
               && getComputedStyle(sidebar, '::after').display === 'block'
-              && Number(frame.opacity) <= 0.01;
+              && getComputedStyle(sidebar).borderLeftStyle === 'solid'
+              && Number(frame.opacity) === 0;
         '''))
+        opened = mobile_frame()
+        assert opened['drawerCorners'] == closed['leftCorners'], opened
+        assert opened['right'] and opened['rightCorners'] == closed['rightCorners'], opened
         browser.click('#sidebar-close')
         browser.wait.until(lambda _: driver.execute_script('''
             const shell = document.getElementById('shell');
-            const frame = getComputedStyle(shell.querySelector(':scope > main'), '::before');
-            return shell.dataset.sidebarOpen === 'false' && Number(frame.opacity) >= 0.99;
+            const frame = getComputedStyle(document.getElementById('sidebar-frame'));
+            return shell.dataset.sidebarOpen === 'false' && Number(frame.opacity) === 1;
         '''))
+        assert mobile_frame() == closed
         mobile_overflow = driver.execute_script(
             "return document.documentElement.scrollWidth - window.innerWidth")
         assert mobile_overflow <= 1, mobile_overflow
         set_viewport(browser, 1440, 900)
         desktop_frame = driver.execute_script('''
             const shell = document.getElementById('shell');
-            const mainFrame = getComputedStyle(shell.querySelector(':scope > main'), '::before');
-            return {mainDisplay: mainFrame.display,
-              sidebarCollapsed: shell.dataset.sidebarCollapsed === 'true',
-              sidebarFrame: getComputedStyle(document.getElementById('sidebar'), '::after').display};
+            const main = shell.querySelector(':scope > main');
+            return {mainDisplay: getComputedStyle(document.getElementById('sidebar-frame')).display,
+              bottomRight: getComputedStyle(main, '::after').display,
+              drawerBottom: getComputedStyle(shell.querySelector('.sidebar-footer'), '::after').display};
         ''')
-        assert desktop_frame['mainDisplay'] == 'none', desktop_frame
+        assert desktop_frame == {'mainDisplay': 'none', 'bottomRight': 'none', 'drawerBottom': 'none'}, desktop_frame
         browser.click('#sidebar-toggle')
         browser.wait.until(lambda _: driver.execute_script('''
             const shell = document.getElementById('shell');
@@ -15475,7 +15492,7 @@ def test_lanota_theme_light_dark_crystals_harmony_and_unmount(browser):
             const conn = document.getElementById('connection');
             return {
               nodes: document.querySelectorAll(
-                '.ln-atmosphere, .ln-atmo-ring, .ln-atmo-shard, .ln-harmony-canvas,'
+                '#sidebar-frame, .ln-atmosphere, .ln-atmo-ring, .ln-atmo-shard, .ln-harmony-canvas,'
                 + ' .ln-crest, .ln-login-crest, .ln-card-crystal'
               ).length,
               connState: conn?.dataset.lnState || '',

@@ -1250,7 +1250,7 @@
     sidebarCrest?.remove();
     loginCrest?.remove();
     document.querySelectorAll(
-      '.ln-card-crystal, .ln-crest, .ln-login-crest, .ln-atmosphere, .ln-harmony-canvas',
+      '.ln-card-crystal, .ln-crest, .ln-login-crest, .ln-atmosphere, .ln-harmony-canvas, #sidebar-frame',
     ).forEach((node) => node.remove());
 
     atmosphere = null;
@@ -1280,6 +1280,12 @@
 
       atmosphere = buildAtmosphere();
       context.body.prepend(atmosphere);
+
+      // 左边线和上下角花作为一个整体淡出，独立于滑动中的抽屉。
+      const frame = document.createElement('div');
+      frame.id = 'sidebar-frame';
+      frame.setAttribute('aria-hidden', 'true');
+      document.getElementById('shell')?.append(frame);
 
       harmonyCanvas = document.createElement('canvas');
       harmonyCanvas.className = 'ln-harmony-canvas';
