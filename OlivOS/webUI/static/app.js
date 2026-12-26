@@ -694,6 +694,7 @@ const state = {
   showPath: false,
   editing: null,
   draft: null,
+  accountTypeCustom: false,
   streams: new Map(),
   frames: new Map(),
   frameOrder: [],
@@ -5891,6 +5892,124 @@ function presetFor(row) {
       p.server.type === row.server.type,
   );
 }
+function accountTypeSegments(preset) {
+  const raw = String(preset.title || '').split('/');
+  const localized = String(preset.label || preset.title || '').split('/');
+  const labels = localized.length === raw.length ? localized : raw;
+  return raw.map((value, index) => ({ value, label: labels[index] || value }));
+}
+function accountTypeTree() {
+  const roots = [];
+  const children = new Map();
+  for (const preset of state.schema.presets) {
+    const segments = accountTypeSegments(preset);
+    segments.forEach((segment, depth) => {
+      const prefix = segments.slice(0, depth).map((item) => item.value).join('/');
+      const items = depth === 0 ? roots : (children.get(prefix) || []);
+      if (depth > 0) children.set(prefix, items);
+      if (!items.some((item) => item.value === segment.value)) items.push(segment);
+    });
+  }
+  return { roots, children };
+}
+function presetForTitle(title) {
+  return state.schema.presets.find((preset) => preset.title === title);
+}
+function resolveAccountTypePath(parts, tree) {
+  const values = [...parts];
+  while (values.length) {
+    const title = values.join('/');
+    const preset = presetForTitle(title);
+    if (preset) return preset;
+    const options = tree.children.get(title);
+    if (!options || !options.length) return null;
+    values.push(options[0].value);
+  }
+  return null;
+}
+function renderAccountTypeLevels() {
+  const container = $('account-type-levels');
+  if (!container) return;
+  const tree = accountTypeTree();
+  const customLabel = state.schema.custom_label || t('custom');
+  const rootOptions = [...tree.roots, { value: 'custom', label: customLabel }];
+  const levels = [];
+  const preset = state.accountTypeCustom ? null : presetFor(state.draft);
+  const path = preset ? preset.title.split('/') : [];
+  if (!path.length) {
+    levels.push({ options: rootOptions, value: 'custom' });
+  } else {
+    levels.push({ options: rootOptions, value: path[0] });
+    for (let depth = 1; depth <= path.length; depth += 1) {
+      const prefix = path.slice(0, depth).join('/');
+      const children = tree.children.get(prefix);
+      if (!children || !children.length) break;
+      const base = Boolean(presetForTitle(prefix));
+      levels.push({
+        options: base
+          ? [{ value: '__current__', label: t('keep_current') }, ...children]
+          : children,
+        value: depth < path.length ? path[depth] : '__current__',
+      });
+    }
+  }
+  container.replaceChildren();
+  levels.forEach((level, index) => {
+    const wrapper = element('div', null, { class: 'account-type-level' });
+    const select = element('select', null, {
+      id: `account-type-level-${index + 1}`,
+      'aria-label': `${t('account_type')} ${index + 1}`,
+    });
+    options(select, level.options, level.value);
+    wrapper.append(select);
+    container.append(wrapper);
+    enhanceSelect(select);
+    select.addEventListener('change', () => {
+      try {
+        changeAccountTypeLevel(index + 1, select);
+      } catch (error) {
+        notifyError(error);
+      }
+    });
+  });
+}
+function changeAccountTypeLevel(level, select) {
+  collectFields();
+  const container = $('account-type-levels');
+  if (level === 1 && select.value === 'custom') {
+    state.accountTypeCustom = true;
+    const details = $('account-form').querySelector('details.options-disclosure');
+    if (details) details.open = true;
+    renderAccountTypeLevels();
+    renderAccountFields();
+    return;
+  }
+  const parts = [];
+  for (let index = 1; index < level; index += 1) {
+    const node = $(`account-type-level-${index}`);
+    if (node) parts.push(node.value);
+  }
+  if (select.value !== '__current__') parts.push(select.value);
+  const preset = resolveAccountTypePath(parts, accountTypeTree());
+  if (preset) {
+    state.accountTypeCustom = false;
+    Object.assign(state.draft, {
+      sdk_type: preset.sdk_type,
+      platform_type: preset.platform_type,
+      model_type: preset.model_type,
+    });
+    Object.assign(state.draft.server, preset.server);
+  } else {
+    state.accountTypeCustom = true;
+  }
+  syncHierarchy();
+  $('account-auto').checked = state.draft.server.auto;
+  $('account-server-type').value = state.draft.server.type;
+  renderAccountTypeLevels();
+  renderAccountFields();
+  const target = $(`account-type-level-${Math.min(level, container.children.length)}`);
+  if (target) target.focus({ preventScroll: true });
+}
 let activeSplitMenu = null;
 
 function closeSplitMenu(restoreFocus = false, { immediate = false } = {}) {
@@ -5959,18 +6078,16 @@ function editAccount(index) {
   $('account-title').textContent = t(index === null ? 'new_account' : 'edit_account');
   $('account-error').textContent = '';
   $('account-status').textContent = '';
-  options(
-    $('account-preset'),
-    [
-      ...state.schema.presets.map((p) => ({ value: p.title, label: p.label || p.title })),
-      { value: 'custom', label: state.schema.custom_label || 'custom' },
-    ],
-    presetFor(row)?.title || 'custom',
-  );
+  state.accountTypeCustom = !presetFor(row);
   options($('account-server-type'), state.schema.server_types, row.server.type);
   $('account-auto').checked = row.server.auto;
   $('account-debug').checked = row.debug;
+  if (state.accountTypeCustom) {
+    const details = $('account-form').querySelector('details.options-disclosure');
+    if (details) details.open = true;
+  }
   syncHierarchy();
+  renderAccountTypeLevels();
   renderAccountFields();
   openDialogSmooth($('account-dialog'));
 }
@@ -6077,8 +6194,9 @@ function addSecretToggle(input) {
 
 addSecretToggle($('token'));
 function renderAccountFields() {
-  const preset = state.schema.presets.find((p) => p.title === $('account-preset').value);
+  const preset = state.accountTypeCustom ? null : presetFor(state.draft);
   const fields = preset?.fields || state.schema.fields;
+  $('account-manual-fields').hidden = !state.accountTypeCustom;
   $('account-fields').replaceChildren();
   $('account-extra-fields').replaceChildren();
   fields.forEach((field) => fieldInput(field, $('account-fields')));
@@ -16149,26 +16267,6 @@ bind('refresh-accounts', () => {
 bind('save-accounts', () => saveAccounts());
 bind('accounts-apply-bar', () => saveAccounts());
 bind('accounts-discard', discardAccountChanges);
-bind(
-  'account-preset',
-  () => {
-    collectFields();
-    const preset = state.schema.presets.find((p) => p.title === $('account-preset').value);
-    if (preset) {
-      Object.assign(state.draft, {
-        sdk_type: preset.sdk_type,
-        platform_type: preset.platform_type,
-        model_type: preset.model_type,
-      });
-      Object.assign(state.draft.server, preset.server);
-    }
-    syncHierarchy();
-    $('account-auto').checked = state.draft.server.auto;
-    $('account-server-type').value = state.draft.server.type;
-    renderAccountFields();
-  },
-  'change',
-);
 for (const [id, key] of [
   ['account-sdk', 'sdk_type'],
   ['account-platform', 'platform_type'],
@@ -16183,8 +16281,9 @@ for (const [id, key] of [
       if (key === 'sdk_type') state.draft.platform_type = Object.keys(h[state.draft.sdk_type])[0];
       if (key !== 'model_type')
         state.draft.model_type = h[state.draft.sdk_type][state.draft.platform_type][0];
-      $('account-preset').value = 'custom';
+      state.accountTypeCustom = true;
       syncHierarchy();
+      renderAccountTypeLevels();
       renderAccountFields();
     },
     'change',
@@ -16194,7 +16293,8 @@ for (const id of ['account-auto', 'account-server-type'])
     id,
     () => {
       collectFields();
-      $('account-preset').value = presetFor(state.draft)?.title || 'custom';
+      state.accountTypeCustom = !presetFor(state.draft);
+      renderAccountTypeLevels();
       renderAccountFields();
     },
     'change',
