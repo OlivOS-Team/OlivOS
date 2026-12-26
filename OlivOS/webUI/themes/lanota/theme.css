@@ -1724,10 +1724,6 @@
 }
 
 @media (max-width: 800px), (orientation: portrait) {
-  :root[data-theme-id='lanota'] #shell > main::before {
-    display: none;
-  }
-
   :root[data-theme-id='lanota'] aside {
     border-left-width: 2px;
   }
