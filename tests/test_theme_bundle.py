@@ -28,6 +28,7 @@ EXPECTED_IDS = [
     'metro',
     'golden-strawberry',
     'delicious-fruit',
+    'lanota',
 ]
 
 
@@ -178,13 +179,14 @@ def test_theme_market_adaptation_contract_across_all_themes():
         assert any('market-card-title-btn' in selector
                    and declarations.get('font-family') == 'var(--font-display)'
                    for selectors, declarations in rules for selector in selectors), theme_id
-        if theme_id in ('classic', 'fluent', 'dashboard', 'metro', 'golden-strawberry', 'delicious-fruit'):
+        if theme_id in ('classic', 'fluent', 'dashboard', 'metro',
+                        'golden-strawberry', 'delicious-fruit', 'lanota'):
             assert '.opk-file-card.is-selected' in text, theme_id
         if theme_id in ('fluent', 'dashboard', 'olivos-tech', 'olivos-neo-brutalism', 'console', 'metro',
-                        'golden-strawberry', 'delicious-fruit'):
+                        'golden-strawberry', 'delicious-fruit', 'lanota'):
             assert '.metric-card' in text, theme_id
         if theme_id in ('fluent', 'olivos-tech', 'olivos-neo-brutalism', 'dashboard', 'console', 'olivos-avant-garde',
-                        'golden-strawberry', 'delicious-fruit'):
+                        'golden-strawberry', 'delicious-fruit', 'lanota'):
             assert 'dialog' in text, theme_id
     metro_tokens = json.loads((THEMES / 'metro' / 'theme.json').read_text(encoding='utf-8'))['tokens']['shared']
     assert metro_tokens['--nav-active-bg'] != 'transparent'
@@ -541,6 +543,24 @@ def test_golden_strawberry_and_delicious_fruit_static_contracts():
             'preview_dark_bg': '#292929',
             'js_markers': ("'delicious-fruit'", 'crispEdges', 'unmount', 'df-atmosphere', 'df-header-apple'),
         },
+        'lanota': {
+            'order': 150,
+            'name': {'zh-CN': '调律诗篇', 'en-US': 'Lanota'},
+            'description': {
+                'zh-CN': '人类在神圣的沉默当中学会历史',
+                'en-US': 'History is learned through sacred silence.',
+            },
+            'preview_light_bg': '#e4d2b0',
+            'preview_dark_bg': '#15131c',
+            'js_markers': (
+                "'lanota'",
+                'unmount',
+                'ln-atmosphere',
+                'ln-harmony-canvas',
+                'ln-card-crystal',
+                'Harmony!!',
+            ),
+        },
     }
     for theme_id, spec in expected.items():
         manifest = json.loads((THEMES / theme_id / 'theme.json').read_text(encoding='utf-8'))
@@ -588,8 +608,32 @@ def test_golden_strawberry_and_delicious_fruit_static_contracts():
     assert ':is(#shell, #login, #loading)' in df_css
     assert 'kid_jump' in df_js and 'cloud_classic' in df_js
     assert 'tree_apple' in df_js and 'brick_grass' in df_js and 'spike_up' in df_js
-    for removed in ('df-page-footer', 'df-skin-tag', 'df-fx-toggle', 'df-spark-layer', 'df-spark'):
+    assert 'save_red' in df_js and 'save_green' in df_js
+    assert 'df-page-footer' in df_js and 'df-page-footer' in df_css
+    for removed in ('df-skin-tag', 'df-fx-toggle', 'df-spark-layer', 'df-spark'):
         assert removed not in df_js and removed not in df_css, removed
+
+    ln_manifest = json.loads((THEMES / 'lanota' / 'theme.json').read_text(encoding='utf-8'))
+    ln_css = (THEMES / 'lanota' / 'theme.css').read_text(encoding='utf-8')
+    ln_js = (THEMES / 'lanota' / 'theme.js').read_text(encoding='utf-8')
+    assert ln_manifest['tokens']['shared']['--nav-indicator-width'] == '0'
+    assert ln_manifest['tokens']['shared']['--nav-indicator-radius'] == '0'
+    assert ln_manifest['tokens']['shared']['--nav-indicator-glow'] == 'none'
+    assert ln_manifest['tokens']['light']['--brand'] == '#600400'
+    assert ln_manifest['tokens']['light']['--ln-info'] == '#185e91'
+    assert ln_manifest['tokens']['light']['--log-level-warn'] == '#823800'
+    assert ln_manifest['tokens']['light']['--toast-warning'] == '#823800'
+    assert ln_manifest['tokens']['dark']['--ln-info'] == '#58c0f2'
+    assert ln_manifest['tokens']['dark']['--log-level-warn'] == '#f6bd4c'
+    assert '#page-scroll' not in ln_css
+    assert ':is(#shell, #login, #loading)' in ln_css
+    assert 'border-image-source' in ln_css
+    assert '.panel:not(.output)::before' in ln_css
+    assert '.ln-harmony-canvas[popover]' in ln_css
+    assert '·' not in json.dumps(ln_manifest, ensure_ascii=False)
+    for forbidden_label in ('WHISPER', 'ACOUSTIC', 'ULTRA', 'MASTER'):
+        assert forbidden_label not in json.dumps(ln_manifest, ensure_ascii=False)
+        assert forbidden_label not in ln_js
 
 
 _CONDITIONAL_AT_RULES = {'media', 'supports', 'container', 'layer', 'scope'}

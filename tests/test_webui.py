@@ -93,10 +93,12 @@ def test_theme_bundle_assets_are_served_from_sources(client):
         assert 'theme:dense-ai' in body
         assert 'theme:golden-strawberry' in body
         assert 'theme:delicious-fruit' in body
+        assert 'theme:lanota' in body
     behavior_body = behaviors.get_data(as_text=True)
     assert 'window.OlivOSThemeBehaviors' in behavior_body
     assert 'theme:golden-strawberry' in behavior_body
     assert 'theme:delicious-fruit' in behavior_body
+    assert 'theme:lanota' in behavior_body
 
 
 def test_api_errors_follow_request_language(host):

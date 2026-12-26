@@ -52,15 +52,18 @@
   let connectionSource = null;
   let connectionObserver = null;
   let cardObserver = null;
-  let rafId = null;
-  let animEpoch = 0;
+  let berryObserver = null;
+  let spriteTimer = null;
+  let spriteScale = 1;
+  let animEpoch = null;
 
   let reducedMotionQuery = null;
   let onReducedMotionChange = null;
   let onVisibilityChange = null;
   let onDocumentClick = null;
 
-  const berries = new Set();
+  const berries = new Map();
+  const cardBerries = [];
   const pendingTimers = new Set();
   const activeAnimations = new Set();
   let revealNodes = [];
@@ -79,16 +82,17 @@
   }
 
   function shouldAnimate() {
-    return mounted && !isMotionReduced() && !document.hidden && motionScale() > 0;
+    return mounted && !isMotionReduced() && !document.hidden && spriteScale > 0;
   }
 
   function applySpriteFrame(instance, frameIndex) {
     if (instance.currentFrame === frameIndex) return;
     const spec = SPRITES[instance.kind];
     const paths = spec.frames[frameIndex] || spec.frames[0];
+    const previous = spec.frames[instance.currentFrame];
     for (let i = 0; i < instance.paths.length; i += 1) {
       const d = paths[i] || '';
-      if (instance.paths[i].getAttribute('d') !== d) {
+      if (previous[i] !== d) {
         instance.paths[i].setAttribute('d', d);
       }
     }
@@ -96,9 +100,10 @@
   }
 
   function pruneDisconnectedBerries() {
-    for (const instance of berries) {
-      if (!instance.wrap.isConnected) {
-        berries.delete(instance);
+    for (const wrap of berries.keys()) {
+      if (!wrap.isConnected) {
+        berryObserver?.unobserve(wrap);
+        berries.delete(wrap);
       }
     }
   }
@@ -141,64 +146,91 @@
 
     const instance = {
       kind,
-      wrap,
+      visible: !berryObserver,
       paths,
       phase: options.phase || 0,
       currentFrame: 0,
     };
-    berries.add(instance);
+    berries.set(wrap, instance);
+    berryObserver?.observe(wrap);
     return wrap;
   }
 
   function resetBerriesToIdle() {
-    for (const instance of berries) {
-      if (!instance.wrap.isConnected) {
-        berries.delete(instance);
-        continue;
-      }
+    for (const instance of berries.values()) {
       applySpriteFrame(instance, 0);
     }
   }
 
   function stopSpriteLoop() {
-    if (rafId !== null) {
-      cancelAnimationFrame(rafId);
-      rafId = null;
+    if (spriteTimer !== null) {
+      window.clearTimeout(spriteTimer);
+      spriteTimer = null;
     }
   }
 
-  function tickSprites(timestamp) {
-    if (!shouldAnimate()) {
-      rafId = null;
-      resetBerriesToIdle();
-      return;
-    }
-    if (!animEpoch) animEpoch = timestamp;
-    const scale = Math.max(0.2, motionScale());
-    const elapsed = (timestamp - animEpoch) / scale;
-
-    for (const instance of berries) {
-      if (!instance.wrap.isConnected) {
-        berries.delete(instance);
-        continue;
-      }
+  // 从同一时间原点推算精灵帧，只唤醒到下一张可见的 80 / 100ms 帧。
+  function tickSprites() {
+    spriteTimer = null;
+    const now = performance.now();
+    if (animEpoch === null) animEpoch = now;
+    const scale = Math.max(0.2, spriteScale);
+    const elapsed = (now - animEpoch) / scale;
+    let next = Infinity;
+    for (const instance of berries.values()) {
+      if (!instance.visible) continue;
       const spec = SPRITES[instance.kind];
-      const step = (Math.floor(elapsed / spec.ms) + instance.phase) % spec.loop.length;
+      const frame = Math.floor(elapsed / spec.ms);
+      const step = (frame + instance.phase) % spec.loop.length;
       applySpriteFrame(instance, spec.loop[step]);
+      next = Math.min(next, (frame + 1) * spec.ms);
     }
-    rafId = requestAnimationFrame(tickSprites);
+    if (next !== Infinity) {
+      spriteTimer = window.setTimeout(tickSprites, Math.ceil(animEpoch + next * scale - performance.now()));
+    }
   }
 
   function syncSpriteLoop() {
+    spriteScale = motionScale();
     if (shouldAnimate()) {
-      if (rafId === null) {
-        animEpoch = 0;
-        rafId = requestAnimationFrame(tickSprites);
-      }
+      if (spriteTimer === null) tickSprites();
     } else {
       stopSpriteLoop();
+      animEpoch = null;
       resetBerriesToIdle();
     }
+  }
+
+  // 只合成实际可见的小雪粒，避免三个大于视口的透明纹理每帧混合。
+  const snowPatterns = [
+    ['gs-snow-far', 380, 320, -48, 320, [[12, 18, 4], [34, 52, 6], [56, 24, 3.5], [78, 68, 5], [91, 38, 4]]],
+    ['gs-snow-near', 520, 420, -76, 420, [[20, 30, 7], [62, 74, 9], [84, 16, 5.5]]],
+    ['gs-stardust', 460, 220, 52, -220, [[18, 72, 2.5], [46, 36, 3], [73, 58, 2], [88, 82, 3]]],
+  ];
+
+  function placeSnow() {
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    // 高分辨率屏幕增大平铺间距，限制独立合成层数量。
+    const spacing = Math.max(1, Math.sqrt(width * height / 1600000));
+    const snow = document.createDocumentFragment();
+    for (const [name, tileW, tileH, dx, dy, dots] of snowPatterns) {
+      for (const [px, py, radius] of dots) {
+        for (let x = px / 100 * tileW * spacing - 90; x < width - Math.min(dx, 0) + radius; x += tileW * spacing) {
+          if (x + Math.max(dx, 0) + radius < 0) continue;
+          for (let y = py / 100 * tileH - 440; y < height - Math.min(dy, 0) + radius; y += tileH * spacing) {
+            if (y + Math.max(dy, 0) + radius < 0) continue;
+            const dot = document.createElement('span');
+            dot.className = name;
+            dot.style.left = `${x - radius}px`;
+            dot.style.top = `${y - radius}px`;
+            dot.style.width = dot.style.height = `${radius * 2}px`;
+            snow.append(dot);
+          }
+        }
+      }
+    }
+    atmosphere.firstElementChild.replaceChildren(snow);
   }
 
   function buildCastLayer() {
@@ -254,7 +286,8 @@
 
   function syncConnectionState() {
     if (!connectionSource) return;
-    connectionSource.dataset.gsState = detectConnectionState();
+    const state = detectConnectionState();
+    if (connectionSource.dataset.gsState !== state) connectionSource.dataset.gsState = state;
   }
 
   function observeConnection() {
@@ -270,20 +303,24 @@
   }
 
   function decorateStatusCards() {
-    pruneDisconnectedBerries();
     const cards = document.querySelectorAll('#status-cards .card');
     cards.forEach((card, index) => {
-      if (card.querySelector('.gs-card-berry')) return;
-      const spec = CARD_TIERS[index % CARD_TIERS.length];
-      const badge = createBerry(spec.sprite, {
-        size: spec.size,
-        tier: spec.tier,
-        phase: spec.phase,
-        bob: true,
-        extraClass: 'gs-card-berry',
-      });
-      card.append(badge);
+      // 状态刷新会替换整张卡片，沿用原有精灵及其已解析的 SVG 路径。
+      if (!cardBerries[index]) {
+        const spec = CARD_TIERS[index % CARD_TIERS.length];
+        cardBerries[index] = createBerry(spec.sprite, {
+          size: spec.size,
+          tier: spec.tier,
+          phase: spec.phase,
+          bob: true,
+          extraClass: 'gs-card-berry',
+        });
+      }
+      const badge = cardBerries[index];
+      if (badge.parentNode !== card) card.append(badge);
     });
+    cardBerries.length = cards.length;
+    pruneDisconnectedBerries();
   }
 
   function observeStatusCards() {
@@ -293,7 +330,6 @@
       if (mounted) decorateStatusCards();
     });
     cardObserver.observe(host, { childList: true });
-    decorateStatusCards();
   }
 
   function clearRevealState() {
@@ -325,7 +361,7 @@
       node.style.setProperty('--gs-stagger', String(index));
       node.classList.add('gs-reveal');
     });
-    const duration = Math.round(680 * Math.max(0.25, motionScale()));
+    const duration = Math.round(680 * Math.max(0.25, spriteScale));
     revealTimer = window.setTimeout(() => {
       pendingTimers.delete(revealTimer);
       revealTimer = null;
@@ -338,7 +374,7 @@
     if (!sparkleLayer || !shouldAnimate()) return;
     if (typeof Element.prototype.animate !== 'function') return;
     const count = 8;
-    const scale = Math.max(0.25, motionScale());
+    const scale = Math.max(0.25, spriteScale);
     const duration = Math.round(460 * scale);
     for (let i = 0; i < count; i += 1) {
       const dot = document.createElement('span');
@@ -420,6 +456,8 @@
 
     cardObserver?.disconnect();
     cardObserver = null;
+    berryObserver?.disconnect();
+    berryObserver = null;
     connectionObserver?.disconnect();
     connectionObserver = null;
 
@@ -437,6 +475,7 @@
     reducedMotionQuery = null;
     onReducedMotionChange = null;
 
+    window.removeEventListener('resize', placeSnow);
     atmosphere?.remove();
     sparkleLayer?.remove();
     headerBerry?.remove();
@@ -449,6 +488,7 @@
     }
 
     berries.clear();
+    cardBerries.length = 0;
     atmosphere = null;
     sparkleLayer = null;
     headerBerry = null;
@@ -456,7 +496,7 @@
     loginBerry = null;
     connectionSource = null;
     lastPage = null;
-    animEpoch = 0;
+    animEpoch = null;
   }
 
   return {
@@ -467,18 +507,27 @@
       atmosphere = document.createElement('div');
       atmosphere.className = 'gs-atmosphere';
       atmosphere.setAttribute('aria-hidden', 'true');
-      for (const layerName of ['gs-snow-far', 'gs-snow-near', 'gs-stardust']) {
-        const layer = document.createElement('span');
-        layer.className = layerName;
-        atmosphere.append(layer);
-      }
-      atmosphere.append(buildCastLayer());
+      const snow = document.createElement('div');
+      snow.className = 'gs-snow';
+      atmosphere.append(snow, buildCastLayer());
+      placeSnow();
+      window.addEventListener('resize', placeSnow);
       context.body.prepend(atmosphere);
 
       sparkleLayer = document.createElement('div');
       sparkleLayer.className = 'gs-sparkle-layer';
       sparkleLayer.setAttribute('aria-hidden', 'true');
       context.body.append(sparkleLayer);
+
+      if (window.IntersectionObserver) {
+        berryObserver = new IntersectionObserver((entries) => {
+          for (const entry of entries) {
+            const instance = berries.get(entry.target);
+            if (instance) instance.visible = entry.isIntersecting;
+          }
+          if (spriteTimer === null && shouldAnimate()) tickSprites();
+        });
+      }
 
       const pageTitle = document.getElementById('page-title');
       const pageHeading = pageTitle?.closest('.page-heading');

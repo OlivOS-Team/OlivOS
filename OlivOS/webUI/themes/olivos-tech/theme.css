@@ -1,5 +1,21 @@
 /* theme: olivos-tech */
 
+:root[data-theme-id='olivos-tech'] body {
+  isolation: isolate;
+  background-image: none;
+}
+
+:root[data-theme-id='olivos-tech'] body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: var(--bg-image);
+  background-size: var(--bg-size);
+  transform: translateZ(0);
+}
+
 :root[data-theme-id='olivos-tech'] nav h2 {
   font-size: 11px;
   letter-spacing: 0.14em;

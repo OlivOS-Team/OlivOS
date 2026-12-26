@@ -188,6 +188,30 @@
   image-rendering: crisp-edges;
 }
 
+:root[data-theme-id='delicious-fruit'] .df-blood-canvas[popover] {
+  position: fixed;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+  pointer-events: none;
+}
+
+:root[data-theme-id='delicious-fruit'] .df-blood-canvas:not([data-df-blood-active]) {
+  visibility: hidden;
+}
+
+:root[data-theme-id='delicious-fruit'] .df-blood-canvas[popover]::backdrop {
+  display: none;
+  background: transparent;
+  pointer-events: none;
+}
+
 /* ===== 顶栏与侧栏：6px double 经典双实线与纸页层级 ===== */
 :root[data-theme-id='delicious-fruit'] #shell > main > header {
   background-color: var(--sidebar-bg);
@@ -1148,6 +1172,26 @@
   color: var(--df-tag-text);
 }
 
+/* ===== 底部横条（由 theme.js 挂载，仅保留左侧主题名，不注入插件 iframe 页） ===== */
+:root[data-theme-id='delicious-fruit'] .df-page-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  margin-top: 22px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-top: 6px double var(--df-double-rule);
+  border-radius: var(--radius-surface);
+  background: var(--sidebar-bg);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+:root[data-theme-id='delicious-fruit'] .df-page-footer strong {
+  color: var(--brand);
+  font-family: var(--font-display);
+}
+
 /* ===== 动效：严格遵循 prefers-reduced-motion ===== */
 @media (prefers-reduced-motion: no-preference) {
   :root[data-theme-id='delicious-fruit'] .df-apple-badge {
@@ -1179,6 +1223,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  :root[data-theme-id='delicious-fruit'] .df-atmosphere {
+    display: none;
+  }
+
   :root[data-theme-id='delicious-fruit'] .df-apple-badge,
   :root[data-theme-id='delicious-fruit'] .df-atmo-mote,
   :root[data-theme-id='delicious-fruit'] .df-atmo-ember,
@@ -1204,9 +1252,17 @@
   }
 }
 
+@media (max-width: 600px) {
+  :root[data-theme-id='delicious-fruit'] .df-page-footer {
+    padding: 8px 10px;
+    font-size: 11px;
+  }
+}
+
 @media (forced-colors: active) {
   :root[data-theme-id='delicious-fruit'] .df-atmosphere,
-  :root[data-theme-id='delicious-fruit'] .df-blood-canvas {
+  :root[data-theme-id='delicious-fruit'] .df-blood-canvas,
+  :root[data-theme-id='delicious-fruit'] .df-blood-canvas[popover] {
     display: none;
   }
 }
