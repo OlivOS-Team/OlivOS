@@ -15470,6 +15470,7 @@ def test_lanota_theme_light_dark_crystals_harmony_and_unmount(browser):
                 const right = getComputedStyle(shell, '::after');
                 const sidebar = document.getElementById('sidebar');
                 const backdrop = getComputedStyle(document.getElementById('sidebar-backdrop'));
+                const drawer = getComputedStyle(sidebar);
                 return {
                   top: main.getBoundingClientRect().top,
                   bottomGap: innerHeight - document.getElementById('page-scroll').getBoundingClientRect().bottom,
@@ -15479,7 +15480,13 @@ def test_lanota_theme_light_dark_crystals_harmony_and_unmount(browser):
                     && parseFloat(right.width) >= 9,
                   fade: left.transitionProperty === 'opacity' && parseFloat(left.transitionDuration) > 0,
                   opacity: Number(left.opacity),
-                  underBackdrop: Number(right.zIndex) < Number(backdrop.zIndex),
+                  underBackdrop: Math.max(Number(left.zIndex), Number(right.zIndex)) < Number(backdrop.zIndex)
+                    && Number(backdrop.zIndex) < Number(drawer.zIndex),
+                  sameInk: left.borderLeftColor === right.borderRightColor
+                    && drawer.borderLeftColor === right.borderRightColor
+                    && left.borderLeftWidth === right.borderRightWidth
+                    && drawer.borderLeftWidth === right.borderRightWidth
+                    && Number(right.opacity) === 1 && right.boxShadow === 'none',
                   cornersClear: [edge, main, main.querySelector('header'), sidebar.querySelector('.sidebar-footer')]
                     .every(node => getComputedStyle(node, '::after').content === 'none')
                     && getComputedStyle(edge, '::before').content === 'none'
@@ -15491,6 +15498,7 @@ def test_lanota_theme_light_dark_crystals_harmony_and_unmount(browser):
         assert closed['top'] == 0 and closed['left'] and closed['right'], closed
         assert closed['cornersClear'] and abs(closed['bottomGap']) <= 1, closed
         assert closed['fade'] and closed['opacity'] == 1, closed
+        assert closed['sameInk'] and closed['underBackdrop'], closed
         browser.click('#sidebar-toggle')
         browser.wait.until(lambda _: driver.execute_script('''
             const shell = document.getElementById('shell');
@@ -15505,6 +15513,7 @@ def test_lanota_theme_light_dark_crystals_harmony_and_unmount(browser):
         '''))
         opened = mobile_frame()
         assert opened['cornersClear'] and opened['right'] and opened['underBackdrop'], opened
+        assert opened['sameInk'], opened
         browser.click('#sidebar-close')
         browser.wait.until(lambda _: driver.execute_script('''
             const shell = document.getElementById('shell');

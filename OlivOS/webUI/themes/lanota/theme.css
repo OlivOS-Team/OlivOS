@@ -70,6 +70,25 @@
   z-index: 1;
 }
 
+/* 外框用实线，内侧两道细线按同一间距镜像。底纹不同，墨色不能依赖透底混合。 */
+:root[data-theme-id='lanota'] #shell {
+  --ln-spine-width: 3px;
+}
+
+:root[data-theme-id='lanota'] #shell::after,
+:root[data-theme-id='lanota'] #sidebar-frame,
+:root[data-theme-id='lanota'] aside::after {
+  background: linear-gradient(
+    var(--ln-spine-direction, 90deg),
+    transparent 0 2px,
+    var(--ln-ink-rule) 2px 3px,
+    transparent 3px 6px,
+    var(--ln-spine-fine) 6px 7px,
+    transparent 7px
+  );
+  pointer-events: none;
+}
+
 :root[data-theme-id='lanota'] #shell::after {
   content: '';
   position: fixed;
@@ -77,47 +96,19 @@
   right: 0;
   bottom: 0;
   z-index: 20;
-  width: 9px;
-  border-right: 3px solid var(--ln-ink-rule);
-  background: linear-gradient(
-    90deg,
-    transparent 0 1px,
-    color-mix(in oklab, var(--ln-ink-rule) 68%, transparent) 1px 2.5px,
-    transparent 2.5px 5px,
-    color-mix(in oklab, var(--ln-ink-rule) 48%, transparent) 5px 6px,
-    transparent 6px
-  );
-  box-shadow:
-    inset -2px 0 0 var(--sidebar-bg),
-    inset -3.5px 0 0 var(--ln-ink-rule),
-    inset -6px 0 0 var(--sidebar-bg),
-    inset -7px 0 0 color-mix(in oklab, var(--ln-ink-rule) 62%, transparent);
-  opacity: 0.72;
-  pointer-events: none;
+  width: 12px;
+  border-right: var(--ln-spine-width) solid var(--ln-ink-rule);
+  --ln-spine-direction: 270deg;
 }
 
 :root[data-theme-id='lanota'] #sidebar-frame {
   display: none;
   position: absolute;
   inset: 0 auto 0 0;
-  /* 左侧书脊位于抽屉之上，跟随拖动进度独立淡出。 */
-  z-index: 13;
+  z-index: 10;
   width: 12px;
-  border-left: 3px solid var(--ln-ink-rule);
-  background:
-    linear-gradient(
-      90deg,
-      transparent 0 3px,
-      var(--ln-ink-rule) 3px 4px,
-      transparent 4px 6px,
-      color-mix(in oklab, var(--ln-ink-rule) 82%, transparent) 6px 7px,
-      transparent 7px 9px,
-      color-mix(in oklab, var(--ln-ink-rule) 58%, transparent) 9px 10px,
-      transparent 10px
-    ),
-    var(--ln-gutter-shadow);
+  border-left: var(--ln-spine-width) solid var(--ln-ink-rule);
   transition: opacity calc(180ms * var(--motion-scale)) ease;
-  pointer-events: none;
 }
 
 :root[data-theme-id='lanota'] #shell.sidebar-swiping > #sidebar-frame {
@@ -266,7 +257,7 @@
   background-color: var(--sidebar-bg);
   background-image: var(--ln-paper-frame-img);
   background-size: 256px 256px;
-  border-left: 3px solid var(--ln-ink-rule);
+  border-left: var(--ln-spine-width) solid var(--ln-ink-rule);
   border-right: 1.5px solid var(--ln-ink-rule);
   box-shadow:
     5px 0 12px var(--ln-sidebar-fold),
@@ -280,14 +271,6 @@
   inset: 0 auto 0 0;
   z-index: 6;
   width: 7px;
-  background: linear-gradient(
-    90deg,
-    transparent 0 2px,
-    var(--ln-ink-rule) 2px 3.5px,
-    transparent 3.5px 6px,
-    color-mix(in oklab, var(--ln-ink-rule) 58%, transparent) 6px 7px
-  );
-  pointer-events: none;
 }
 
 :root[data-theme-id='lanota'] .sidebar-head {
@@ -404,8 +387,11 @@
   height: 28px;
 }
 
+:root[data-theme-id='lanota'] #shell[data-sidebar-collapsed='true'] {
+  --ln-spine-width: 2px;
+}
+
 :root[data-theme-id='lanota'] #shell[data-sidebar-collapsed='true'] aside {
-  border-left-width: 2px;
   box-shadow:
     4px 0 8px var(--ln-sidebar-fold),
     inset 8px 0 16px -8px var(--ln-sidebar-vignette);
@@ -535,15 +521,17 @@
 }
 
 @media (max-width: 800px), (orientation: portrait) {
+  :root[data-theme-id='lanota'] #shell {
+    --ln-spine-width: 2px;
+  }
+
   :root[data-theme-id='lanota'] #sidebar-frame {
     display: block;
   }
 
   :root[data-theme-id='lanota'] #shell::after {
-    /* 与主页面一起受抽屉遮罩覆盖，开合和拖动共用遮罩的渐变。 */
+    /* 两侧主页面装帧都在遮罩与抽屉下方；抽屉自己的书脊不受遮罩影响。 */
     z-index: 10;
-    width: 11px;
-    opacity: 0.86;
   }
 }
 
@@ -1690,12 +1678,6 @@
 @media (min-width: 801px) and (max-width: 899px) and (orientation: landscape) {
   :root[data-theme-id='lanota'] #shell[data-sidebar-collapsed='false'] #status-cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 800px), (orientation: portrait) {
-  :root[data-theme-id='lanota'] aside {
-    border-left-width: 2px;
   }
 }
 
