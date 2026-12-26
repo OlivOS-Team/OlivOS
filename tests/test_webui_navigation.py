@@ -14764,14 +14764,27 @@ def test_delicious_fruit_theme_light_dark_sprites_animations_and_unmount(browser
             const ctx = swatch.getContext('2d');
             water.forEach((m, i) => ctx.drawImage(m.querySelector('img'), i, 0, 1, 1));
             const rgba = ctx.getImageData(0, 0, water.length, 1).data;
+            // 直接测量原图的非透明范围，避免两种朝向复用同一张图或被二次翻转。
+            swatch.width = swatch.height = 32;
+            const vineBounds = Object.fromEntries(vines.map(m => {
+              const img = m.querySelector('img');
+              ctx.clearRect(0, 0, 32, 32);
+              ctx.drawImage(img, 0, 0);
+              const pixels = ctx.getImageData(0, 0, 32, 32).data;
+              let left = 32, right = -1;
+              for (let i = 3; i < pixels.length; i += 4) {
+                if (!pixels[i]) continue;
+                const x = Math.floor(i / 4) % 32;
+                left = Math.min(left, x);
+                right = Math.max(right, x);
+              }
+              return [m.dataset.dfPose, [left, right, getComputedStyle(img).transform]];
+            }));
             return {
               kinds: [...new Set(motes.map((m) => m.dataset.dfKind))].sort(),
               kidPoses: new Set(kids.map((m) => m.dataset.dfPose)).size,
               savePoses: [...new Set(saves.map((m) => m.dataset.dfPose))].sort(),
-              vineFacing: [...new Set(vines.map(m => {
-                const transform = getComputedStyle(m.querySelector('img')).transform;
-                return transform === 'none' ? 1 : new DOMMatrixReadOnly(transform).a;
-              }))].sort(),
+              vineBounds,
               waterColors: Object.fromEntries(water.map((m, i) => [
                 m.dataset.dfPose, Array.from(rgba.subarray(i * 4, i * 4 + 4)),
               ])),
@@ -14784,7 +14797,9 @@ def test_delicious_fruit_theme_light_dark_sprites_animations_and_unmount(browser
         ], scene_info
         assert scene_info['kidPoses'] >= 5 and scene_info['imgCount'] >= 22, scene_info
         assert scene_info['savePoses'] == ['save_green', 'save_red'], scene_info
-        assert scene_info['vineFacing'] == [-1, 1], scene_info
+        assert scene_info['vineBounds'] == {
+            'walljump_l': [18, 31, 'none'], 'walljump_r': [0, 13, 'none'],
+        }, scene_info
         # Canvas 预乘透明度再还原时，RGB 通道可能有 1 级舍入误差。
         assert scene_info['waterColors']['water'] == pytest.approx([64, 64, 255, 185], abs=1)
         assert scene_info['waterColors']['water2'] == pytest.approx([63, 153, 255, 185], abs=1)
