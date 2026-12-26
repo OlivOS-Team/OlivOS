@@ -217,7 +217,7 @@ jobs:
             debug: false
           
           - name: OlivOS-Win64-cpy-3-7-5-release
-            enable: true
+            enable: false
             runs-on: windows-latest
             python-version: '3.7.5'
             arch: amd64
@@ -227,7 +227,7 @@ jobs:
             debug: false
           
           - name: OlivOS-Win64-cpy-3-7-5-debug
-            enable: true
+            enable: false
             runs-on: windows-latest
             python-version: '3.7.5'
             arch: amd64
@@ -237,7 +237,7 @@ jobs:
             debug: true
           
           - name: OlivOS-Win32-cpy-3-7-5-release
-            enable: true
+            enable: false
             runs-on: windows-latest
             python-version: '3.7.5'
             arch: '386'
@@ -247,7 +247,7 @@ jobs:
             debug: false
           
           - name: OlivOS-Win32-cpy-3-7-5-debug
-            enable: true
+            enable: false
             runs-on: windows-latest
             python-version: '3.7.5'
             arch: '386'
@@ -257,7 +257,7 @@ jobs:
             debug: true
           
           - name: OlivOS-Win32-cpy-3-7-5-pack
-            enable: true
+            enable: false
             runs-on: windows-latest
             python-version: '3.7.5'
             arch: '386'

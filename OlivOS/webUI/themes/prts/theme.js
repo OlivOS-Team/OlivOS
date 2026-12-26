@@ -90,6 +90,11 @@
     if (clockLabel) clockLabel.textContent = clockText();
   }
 
+  function placeAlert(page) {
+    if (!alertStrip) return;
+    alertStrip.hidden = page !== 'dashboard';
+  }
+
   function placeFooter(page) {
     if (!pageFooter) return;
     const visible = page && footerPages.has(page);
@@ -114,6 +119,7 @@
       const right = pageFooter.querySelector('.prts-footer-right');
       if (right) right.textContent = `SECTOR ${code} · ${dateText()}`;
     }
+    placeAlert(context.page);
     placeFooter(context.page);
     refreshStatus(context);
   }

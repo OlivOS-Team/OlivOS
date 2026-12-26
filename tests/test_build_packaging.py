@@ -221,6 +221,8 @@ def test_dependency_markers_cover_legacy_and_modern_pythons():
     py37_win = _active_dependency_specs(dependencies, _dependency_environment(
         '3.7', python_full_version='3.7.5', sys_platform='win32', platform_machine='AMD64'))
     assert '==2.0.2' in py37_win['flask']
+    assert '==2.2.5' not in py37_win['flask']
+    assert py37_win['werkzeug'] == ['==2.2.2']
     assert '==21.12.0' in py37_win['gevent']
     assert '==3.4.8' in py37_win['cryptography']
     assert py37_win['pillow'] == ['==9.3.0']
@@ -234,19 +236,33 @@ def test_dependency_markers_cover_legacy_and_modern_pythons():
     assert py310['setuptools'] == ['<82']
     assert py310['cryptography'] == ['']
     assert '==2.0.2' not in py310['flask']
+    assert '==2.2.5' in py310['flask']
+    assert py310['werkzeug'] == ['==2.2.2']
     assert 'pywin32' not in py310
 
     py311 = _active_dependency_specs(dependencies, _dependency_environment('3.11'))
     assert py311['pillow'] == ['==9.3.0']
     assert py311['gevent'] == ['']
     assert py311['setuptools'] == ['<82']
+    assert '==2.2.5' in py311['flask']
+    assert py311['werkzeug'] == ['==2.2.2']
     assert 'pywin32' not in py311
+
+    py313 = _active_dependency_specs(dependencies, _dependency_environment('3.13'))
+    assert '==2.2.5' in py313['flask']
+    assert py313['werkzeug'] == ['==2.2.2']
+
+    py314 = _active_dependency_specs(dependencies, _dependency_environment('3.14'))
+    assert '==2.2.5' in py314['flask']
+    assert py314['werkzeug'] == ['==2.3.8']
 
     py315 = _active_dependency_specs(dependencies, _dependency_environment('3.15'))
     assert py315['pillow'] == ['>=12.3.0']
     assert py315['gevent'] == ['']
     assert py315['setuptools'] == ['']
     assert '==21.12.0' not in py315['gevent']
+    assert '==2.2.5' in py315['flask']
+    assert py315['werkzeug'] == ['==2.3.8']
 
     pypy_win = _active_dependency_specs(dependencies, _dependency_environment(
         '3.11', sys_platform='win32', platform_machine='AMD64', implementation='PyPy'))
