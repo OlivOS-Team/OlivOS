@@ -1636,6 +1636,27 @@ def test_native_default_id_generation_is_preserved():
     assert fields['id'] == int(hashlib.md5(token.encode()).hexdigest(), 16)
 
 
+def test_native_telegram_id_uses_token_prefix():
+    fields = OlivOS.accountAPI.normalizeAccountFields({
+        'id': '', 'password': '', 'server_auto': 'True', 'server_type': 'post', 'host': '',
+        'port': '', 'access_token': '123456789:fixture-secret', 'platform_sdk': 'telegram_poll',
+        'platform_platform': 'telegram', 'platform_model': 'default',
+    })
+    assert (fields['id'], fields['password'], fields['host'], fields['port']) == (
+        '123456789', 'NONEED', 'https://api.telegram.org', '443')
+
+
+def test_native_telegram_id_falls_back_to_md5_without_numeric_prefix():
+    token = 'fixture-telegram-token'
+    fields = OlivOS.accountAPI.normalizeAccountFields({
+        'id': '', 'password': '', 'server_auto': 'True', 'server_type': 'post', 'host': '',
+        'port': '', 'access_token': token, 'platform_sdk': 'telegram_poll',
+        'platform_platform': 'telegram', 'platform_model': 'default',
+    })
+    import hashlib
+    assert fields['id'] == int(hashlib.md5(token.encode()).hexdigest(), 16)
+
+
 def test_logs_filter_tail_and_bounded_replay(client, host):
     path = host.root / 'logfile/OlivOS_logfile_unity.log'
     path.parent.mkdir()

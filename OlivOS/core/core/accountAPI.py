@@ -465,8 +465,7 @@ def normalizeAccountFields(fields):
         and tmp_platform_sdk == 'telegram_poll'
     ):
         if tmp_id == '':
-            if len(tmp_access_token.split('.')) > 0:
-                tmp_id = tmp_access_token.split('.')[0]
+            tmp_id = tmp_access_token.split(':')[0]
             if len(tmp_id) <= 0 or not tmp_id.isdigit():
                 tmp_id = int(hashlib.md5(str(tmp_access_token).encode('utf-8')).hexdigest(), 16)
         if tmp_password == '':
