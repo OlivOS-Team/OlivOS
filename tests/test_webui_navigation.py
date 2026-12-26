@@ -15396,36 +15396,28 @@ def test_lanota_theme_light_dark_crystals_harmony_and_unmount(browser):
                 const left = getComputedStyle(edge);
                 const right = getComputedStyle(shell, '::after');
                 const sidebar = document.getElementById('sidebar');
-                const corner = (node, pseudo) => {
-                  const style = getComputedStyle(node, pseudo);
-                  if (style.content === 'none' || style.display === 'none' || Number(style.opacity) === 0
-                      || style.backgroundImage === 'none' || style.pointerEvents !== 'none') return null;
-                  const matrix = style.transform === 'none' ? new DOMMatrix() : new DOMMatrix(style.transform);
-                  return [matrix.a, matrix.d];
-                };
+                const backdrop = getComputedStyle(document.getElementById('sidebar-backdrop'));
                 return {
                   top: main.getBoundingClientRect().top,
-                  bottomClear: document.getElementById('page-scroll').getBoundingClientRect().bottom
-                    <= innerHeight - parseFloat(getComputedStyle(edge, '::after').height),
+                  bottomGap: innerHeight - document.getElementById('page-scroll').getBoundingClientRect().bottom,
                   left: left.display === 'block' && left.borderLeftStyle === 'solid'
                     && parseFloat(left.width) >= 12,
                   right: right.display === 'block' && right.borderRightStyle === 'solid'
                     && parseFloat(right.width) >= 9,
                   fade: left.transitionProperty === 'opacity' && parseFloat(left.transitionDuration) > 0,
                   opacity: Number(left.opacity),
-                  leftCorners: [corner(edge, '::before'), corner(edge, '::after')],
-                  rightCorners: [corner(main.querySelector('header'), '::after'), corner(main, '::after')],
-                  drawerCorners: [corner(sidebar.querySelector('.sidebar-head'), '::before'),
-                                  corner(sidebar.querySelector('.sidebar-footer'), '::after')],
+                  underBackdrop: Number(right.zIndex) < Number(backdrop.zIndex),
+                  cornersClear: [edge, main, main.querySelector('header'), sidebar.querySelector('.sidebar-footer')]
+                    .every(node => getComputedStyle(node, '::after').content === 'none')
+                    && getComputedStyle(edge, '::before').content === 'none'
+                    && getComputedStyle(sidebar.querySelector('.sidebar-head'), '::before').content === 'none',
                 };
             ''')
 
         closed = mobile_frame()
         assert closed['top'] == 0 and closed['left'] and closed['right'], closed
-        assert closed['bottomClear'], closed
+        assert closed['cornersClear'] and abs(closed['bottomGap']) <= 1, closed
         assert closed['fade'] and closed['opacity'] == 1, closed
-        assert closed['leftCorners'] == [[1, 1], [1, -1]], closed
-        assert closed['rightCorners'] == [[-1, 1], [-1, -1]], closed
         browser.click('#sidebar-toggle')
         browser.wait.until(lambda _: driver.execute_script('''
             const shell = document.getElementById('shell');
@@ -15435,30 +15427,25 @@ def test_lanota_theme_light_dark_crystals_harmony_and_unmount(browser):
               && sidebar.getBoundingClientRect().left >= -1
               && getComputedStyle(sidebar, '::after').display === 'block'
               && getComputedStyle(sidebar).borderLeftStyle === 'solid'
+              && Number(getComputedStyle(document.getElementById('sidebar-backdrop')).opacity) === 1
               && Number(frame.opacity) === 0;
         '''))
         opened = mobile_frame()
-        assert opened['drawerCorners'] == closed['leftCorners'], opened
-        assert opened['right'] and opened['rightCorners'] == closed['rightCorners'], opened
+        assert opened['cornersClear'] and opened['right'] and opened['underBackdrop'], opened
         browser.click('#sidebar-close')
         browser.wait.until(lambda _: driver.execute_script('''
             const shell = document.getElementById('shell');
             const frame = getComputedStyle(document.getElementById('sidebar-frame'));
-            return shell.dataset.sidebarOpen === 'false' && Number(frame.opacity) === 1;
+            return shell.dataset.sidebarOpen === 'false' && Number(frame.opacity) === 1
+              && Number(getComputedStyle(document.getElementById('sidebar-backdrop')).opacity) === 0;
         '''))
         assert mobile_frame() == closed
         mobile_overflow = driver.execute_script(
             "return document.documentElement.scrollWidth - window.innerWidth")
         assert mobile_overflow <= 1, mobile_overflow
         set_viewport(browser, 1440, 900)
-        desktop_frame = driver.execute_script('''
-            const shell = document.getElementById('shell');
-            const main = shell.querySelector(':scope > main');
-            return {mainDisplay: getComputedStyle(document.getElementById('sidebar-frame')).display,
-              bottomRight: getComputedStyle(main, '::after').display,
-              drawerBottom: getComputedStyle(shell.querySelector('.sidebar-footer'), '::after').display};
-        ''')
-        assert desktop_frame == {'mainDisplay': 'none', 'bottomRight': 'none', 'drawerBottom': 'none'}, desktop_frame
+        assert driver.execute_script(
+            "return getComputedStyle(document.getElementById('sidebar-frame')).display") == 'none'
         browser.click('#sidebar-toggle')
         browser.wait.until(lambda _: driver.execute_script('''
             const shell = document.getElementById('shell');

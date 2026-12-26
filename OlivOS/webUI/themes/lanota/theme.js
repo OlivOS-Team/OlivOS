@@ -1281,7 +1281,7 @@
       atmosphere = buildAtmosphere();
       context.body.prepend(atmosphere);
 
-      // 左边线和上下角花作为一个整体淡出，独立于滑动中的抽屉。
+      // 主页面的左侧书脊独立于滑动中的抽屉。
       const frame = document.createElement('div');
       frame.id = 'sidebar-frame';
       frame.setAttribute('aria-hidden', 'true');
