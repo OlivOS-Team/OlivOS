@@ -94,7 +94,7 @@ def _connect(path, default_path):
     db.row_factory = sqlite3.Row
     try:
         db.execute('PRAGMA auto_vacuum=INCREMENTAL')
-        db.execute('PRAGMA journal_mode=WAL')
+        db.execute('PRAGMA journal_mode=WAL').fetchall()
         db.executescript('''
             CREATE TABLE IF NOT EXISTS groups(
                 bot_hash TEXT NOT NULL, group_openid TEXT NOT NULL,
