@@ -266,9 +266,17 @@ def test_dependency_markers_cover_legacy_and_modern_pythons():
 
     pypy_win = _active_dependency_specs(dependencies, _dependency_environment(
         '3.11', sys_platform='win32', platform_machine='AMD64', implementation='PyPy'))
-    assert pypy_win['pillow'] == ['>=11.2.1']
+    assert pypy_win['pillow'] == ['>=11.2.1', '==12.3.0']
+    assert pypy_win['gevent'] == ['', '==26.9.0']
+    assert pypy_win['psutil'] == ['', '==7.2.2']
+    assert pypy_win['cryptography'] == ['', '==50.0.1']
+    assert pypy_win['brotli'] == ['', '==1.2.1']
     assert pypy_win['pywin32-ctypes'] == ['']
     assert 'pywin32' not in pypy_win
+    assert 'pyjson5' not in pypy_win
+    assert 'pywebview' not in pypy_win
+    assert 'grpcio' not in pypy_win
+    assert 'grpcio-tools' not in pypy_win
 
     arm64_py37 = _active_dependency_specs(dependencies, _dependency_environment(
         '3.7', python_full_version='3.7.5', sys_platform='win32', platform_machine='ARM64'))
@@ -286,6 +294,32 @@ def test_dependency_markers_cover_legacy_and_modern_pythons():
     assert arm64_py311['cryptography'] == ['==46.0.0']
 
 
+@pytest.mark.parametrize('python_version', ['3.7', '3.10', '3.11', '3.12', '3.13', '3.14', '3.15'])
+def test_pypy_dependency_pins_do_not_apply_to_cpython(python_version):
+    from setuptools.config.pyprojecttoml import read_configuration
+
+    project = read_configuration(str(ROOT / 'pyproject.toml'), expand=False)['project']
+    full_version = '3.7.5' if python_version == '3.7' else '%s.0' % python_version
+    environment = _dependency_environment(python_version, python_full_version=full_version)
+    active = _active_dependency_specs(project['dependencies'], environment)
+
+    assert '==26.9.0' not in active.get('gevent', [])
+    assert '==12.3.0' not in active.get('pillow', [])
+    assert '==7.2.2' not in active.get('psutil', [])
+    assert '==50.0.1' not in active.get('cryptography', [])
+    assert '==1.2.1' not in active.get('brotli', [])
+    for name in ('pyjson5', 'pywebview', 'grpcio', 'grpcio-tools'):
+        assert name in active
+
+    extend = _active_dependency_specs(
+        project['optional-dependencies']['extend'], environment)
+    assert set(extend) == {'lxml', 'pyyaml', 'openpyxl', 'js2py', 'httpx', 'prompt-toolkit', 'regex', 'rich', 'openai'}
+    assert '==6.2.1' not in extend.get('lxml', [])
+    assert '==0.27.2' not in extend.get('httpx', [])
+    assert '==2026.12.28' not in extend.get('regex', [])
+    assert '==1.39.0' not in extend.get('openai', [])
+
+
 def test_optional_dependency_markers_match_python_support():
     from setuptools.config.pyprojecttoml import read_configuration
 
@@ -299,6 +333,16 @@ def test_optional_dependency_markers_match_python_support():
     assert 'openai' not in openai_370
     openai_375 = _active_dependency_specs(extras['extend'], _dependency_environment('3.7', python_full_version='3.7.5'))
     assert any('>=0.28.1' in spec for spec in openai_375['openai'])
+
+    pypy_extend = _active_dependency_specs(extras['extend'], _dependency_environment(
+        '3.11', sys_platform='win32', platform_machine='AMD64', implementation='PyPy'))
+    assert set(pypy_extend) == {
+        'lxml', 'pyyaml', 'openpyxl', 'js2py', 'httpx', 'prompt-toolkit', 'regex', 'rich', 'openai',
+    }
+    assert pypy_extend['lxml'] == ['', '==6.2.1']
+    assert pypy_extend['httpx'] == ['', '==0.27.2']
+    assert pypy_extend['regex'] == ['', '==2026.12.28']
+    assert any('==1.39.0' in spec for spec in pypy_extend['openai'])
 
     build_py37 = _active_dependency_specs(extras['build'], _dependency_environment('3.7', python_full_version='3.7.5'))
     assert build_py37['pyinstaller'] == ['==5.6.2']

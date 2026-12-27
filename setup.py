@@ -58,11 +58,14 @@ setuptools.setup(
         'aiohttp',
         'qrcode',
         'brotli',
-        'pyjson5',
-        'pywebview>=4.0.2',
+        "pyjson5; platform_python_implementation != 'PyPy'",
+        "pywebview>=4.0.2; platform_python_implementation != 'PyPy'",
         'filetype',
-        "grpcio; sys_platform != 'win32' or platform_machine != 'ARM64'",
-        "grpcio-tools; sys_platform != 'win32' or platform_machine != 'ARM64'",
+        "grpcio; (sys_platform != 'win32' or platform_machine != 'ARM64') and platform_python_implementation != 'PyPy'",
+        (
+            "grpcio-tools; (sys_platform != 'win32' or platform_machine != 'ARM64') "
+            "and platform_python_implementation != 'PyPy'"
+        ),
         'protobuf',
         'APScheduler==3.10.4',
         "setuptools<82; python_version < '3.12'",
@@ -70,6 +73,12 @@ setuptools.setup(
         'pytz>=2024.1',
         'tzlocal>=4.3.1,<6',
         'tzdata',
+        # PyPy 运行时依赖选版（仅 platform_python_implementation == 'PyPy' 生效）
+        "gevent==26.9.0; platform_python_implementation == 'PyPy' and python_version >= '3.11'",
+        "Pillow==12.3.0; platform_python_implementation == 'PyPy' and python_version >= '3.10'",
+        "psutil==7.2.2; platform_python_implementation == 'PyPy'",
+        "cryptography==50.0.1; platform_python_implementation == 'PyPy' and python_version >= '3.9'",
+        "brotli==1.2.1; platform_python_implementation == 'PyPy'",
         "Flask==2.0.2; python_version == '3.7'",
         "gevent==21.12.0; python_version == '3.7'",
         "psutil==5.9.0; python_version == '3.7'",
