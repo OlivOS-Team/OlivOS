@@ -291,3 +291,39 @@ def test_webui_manifest_uses_accept_language_and_defaults_english(tmp_path):
     assert zh.status_code == 200
     assert json.loads(zh.get_data(as_text=True))['lang'] == 'zh-CN'
     assert json.loads(zh.get_data(as_text=True))['description'] == 'OlivOS 青果核心交互栈 WebUI'
+
+
+def test_theme_bundle_api_works_without_olivos_package(tmp_path):
+    script = (
+        'import sys\n'
+        'from pathlib import Path\n'
+        f'sys.path.insert(0, {str(ROOT / "OlivOS/webUI")!r})\n'
+        'import themeBundleAPI\n'
+        'assert "OlivOS" not in sys.modules\n'
+        f'themeBundleAPI.SOURCE = Path({str(tmp_path)!r})\n'
+        'sub = themeBundleAPI.SOURCE / "broken"\n'
+        'sub.mkdir()\n'
+        'try:\n'
+        '    themeBundleAPI.load_themes()\n'
+        'except ValueError as exc:\n'
+        '    assert "theme.json missing:" in str(exc) and "broken" in str(exc), str(exc)\n'
+        'else:\n'
+        '    raise AssertionError("expected ValueError")\n'
+        'assert "OlivOS" not in sys.modules\n'
+    )
+    result = subprocess.run(
+        [sys.executable, '-I', '-c', script],
+        cwd=tmp_path, capture_output=True, text=True, timeout=30,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+    # 进程内已加载 OlivOS 时仍应使用真实 L10NAPI 翻译
+    from OlivOS.webUI import themeBundleAPI
+    L10NAPI.set_language('zh-CN')
+    original_source = themeBundleAPI.SOURCE
+    try:
+        themeBundleAPI.SOURCE = tmp_path / 'nonexistent'
+        with pytest.raises(ValueError, match='缺少主题源码目录'):
+            themeBundleAPI.load_themes()
+    finally:
+        themeBundleAPI.SOURCE = original_source
