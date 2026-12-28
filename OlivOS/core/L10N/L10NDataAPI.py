@@ -100,6 +100,8 @@ dictL10NSTR = {
         'accountAPI_0013': 'duplicate account ID under the same SDK and platform; the first entry is retained',
         'accountAPI_0014': 'Account config [{0}] contains errors; save was skipped to preserve the original file. Please fix it before saving. Startup will continue.',  # noqa: E501
         'pluginAPI_0001': 'OlivOS plugin shallow [{0}] is running',
+        # 停用原因：全仓零引用
+        # 'pluginAPI_0002': 'OlivOS plugin shallow [{0}] will restart',
         'pluginAPI_0003': 'OlivOS plugin shallow [{0}] call restart',
         'pluginAPI_0004': 'OlivOS plugin shallow [{0}] call check update',
         'pluginAPI_0005': 'Account [{0}] not found, please check your account config',
@@ -107,6 +109,11 @@ dictL10NSTR = {
         'pluginAPI_0007': 'event [{0}] call blocked by plugin [{1}]',
         'pluginAPI_0008': 'OlivOS plugin [{0}] call [{1}] failed: {2}\n{3}',
         'pluginAPI_0009': 'OlivOS plugin [{0}] call [{1}] done',
+        # 停用原因：全仓零引用（含旧拼写 skiped）
+        # 'pluginAPI_0010': 'OlivOS plugin [{0}] is skiped by OlivOS plugin shallow [{1}]: {2}\n{3}',
+        # 停用原因：全仓零引用
+        # 'pluginAPI_0011': 'OlivOS plugin [{0}] is support for old OlivOS version {1}',
+        # 'pluginAPI_0012': 'is support for old OlivOS version {0}',
         'pluginAPI_0013': 'OlivOS plugin [{0}] is skipped by OlivOS plugin shallow [{1}]: {2}',
         'pluginAPI_0014': 'OlivOS plugin [{0}] is loaded by OlivOS plugin shallow [{1}]',
         'pluginAPI_0015': 'Total count [{0}] OlivOS plugin is loaded by OlivOS plugin shallow [{1}]',
@@ -120,11 +127,15 @@ dictL10NSTR = {
         'onebotV12LinkServerAPI_0005': 'OlivOS onebotV12 link server [{0}] websocket link start',
         'onebotV12LinkServerAPI_0006': 'OlivOS onebotV12 link server [{0}] websocket link lost',
         'onebotV11HostServerAPI_0001': 'OlivOS onebotV11 host server [{0}] is running on [{1}]',
+        # 停用原因：全仓零引用
+        # 'onebotV11HostServerAPI_0002': 'OlivOS onebotV11 host server [{0}] websocket link will retry in {1}s',
         'onebotV11HostServerAPI_0003': 'OlivOS onebotV11 host server [{0}] websocket link error: \n{1}',
         'onebotV11HostServerAPI_0004': 'OlivOS onebotV11 host server [{0}] websocket link close',
         'onebotV11HostServerAPI_0005': 'OlivOS onebotV11 host server [{0}] websocket link start',
         'onebotV11HostServerAPI_0006': 'OlivOS onebotV11 host server [{0}] websocket link lost',
         'onebotV11HostServerAPI_0007': 'OlivOS onebotV11 host server [{0}] websocket link port [{1}] is in use',
+        # 停用原因：全仓零引用（已被 onebotV11HostServerAPI_0009 取代）
+        # 'onebotV11HostServerAPI_0008': 'OlivOS onebotV11 host server [{0}] unauthorized token: [{1}]',
         'onebotV11LinkServerAPI_0001': 'OlivOS onebotV11 link server [{0}] websocket link will retry in {1}s',
         'onebotV11LinkServerAPI_0002': 'OlivOS onebotV11 link server [{0}] websocket link error: \n{1}',
         'onebotV11LinkServerAPI_0003': 'OlivOS onebotV11 link server [{0}] websocket link close',
@@ -136,11 +147,15 @@ dictL10NSTR = {
         'milkyAutoServerAPI_0004': 'OlivOS milky auto server [{0}] websocket link will retry in {1}s',
         'milkyAutoServerAPI_0005': 'OlivOS milky auto server [{0}] websocket link error: \n{1}',
         'hackChatLinkServerAPI_0001': 'OlivOS hackChat link server [{0}] is running on [{1}]',
+        # 停用原因：全仓零引用（已统一使用 adapterLink_* 通用连接模板）
+        # 'hackChatLinkServerAPI_0002': 'OlivOS hackChat link server [{0}] websocket link will retry in {1}s',
         'hackChatLinkServerAPI_0003': 'OlivOS hackChat link server [{0}] websocket link error',
         'hackChatLinkServerAPI_0004': 'OlivOS hackChat link server [{0}] websocket link close',
         'hackChatLinkServerAPI_0005': 'OlivOS hackChat link server [{0}] websocket link start',
         'hackChatLinkServerAPI_0006': 'OlivOS hackChat link server [{0}] websocket link lost',
         'OPQBotLinkServerAPI_0001': 'OlivOS OPQBot link server [{0}] is running on [{1}]',
+        # 停用原因：全仓零引用（已统一使用 adapterLink_* 通用连接模板）
+        # 'OPQBotLinkServerAPI_0002': 'OlivOS OPQBot link server [{0}] websocket link will retry in {1}s',
         'OPQBotLinkServerAPI_0003': 'OlivOS OPQBot link server [{0}] websocket link error',
         'OPQBotLinkServerAPI_0004': 'OlivOS OPQBot link server [{0}] websocket link close',
         'OPQBotLinkServerAPI_0005': 'OlivOS OPQBot link server [{0}] websocket link start',
@@ -150,12 +165,23 @@ dictL10NSTR = {
         'updateAPI_0003': 'check {0} lib patch [{1}] md5: [{2}]',
         'updateAPI_0004': 'download new {0} lib ...',
         'updateAPI_0005': 'download new {0} lib FAILED! md5 check FAILED!',
+        # 停用原因：全仓零引用（旧版自更新日志文案）
+        # 'updateAPI_0006': 'check {0} lib patch api FAILED! try later please!',
         'updateAPI_0007': 'download {0} lib patch FAILED! try later please!',
         'updateAPI_0008': 'update {0} lib patch [{1}] -> [{2}]',
         'updateAPI_0009': 'update {0} lib patch done!',
         'updateAPI_0010': '{0} lib already latest!',
         'updateAPI_0011': '{0} lib update FORCESKIP!',
         'updateAPI_0012': 'download new {0} lib done',
+        # 停用原因：全仓零引用（旧版自更新日志文案）
+        # 'updateAPI_0013': 'check OlivOS update ......',
+        # 'updateAPI_0014': 'OlivOS already latest.',
+        # 'updateAPI_0015': 'check OlivOS update api error, skip update replace.',
+        # 'updateAPI_0016': 'check OlivOS update file hit, will run update replace.',
+        # 'updateAPI_0017': 'check OlivOS update file not hit, skip update replace.',
+        # 'updateAPI_0018': 'OlivOS running in src mode, skip update replace.',
+        # 'updateAPI_0019': 'OlivOS update found.',
+        # 'updateAPI_0020': 'OlivOS update found, please try update.',
         'updateAPI_0021': 'Unable to read update settings; check conf/update.json',
         'updateAPI_0022': 'Unable to save the update channel; check permissions on conf/update.json',
         'updateAPI_0023': 'Unable to prepare the update. Check for updates again.',
@@ -200,18 +226,32 @@ dictL10NSTR = {
         'libNapCatEXEModelAPI_0002': 'OlivOS libNapCatEXEModel server [{0}] will run under visible mode',
         'libNapCatEXEModelAPI_0003': 'OlivOS libNapCatEXEModel server [{0}] will retry in 10s...',
         'libNapCatEXEModelAPI_0004': 'OlivOS libNapCatEXEModel failed: {0}\n{1}',
+        # 停用原因：全仓零引用
+        # 'libNapCatEXEModelAPI_0005': 'OlivOS libNapCatEXEModel server [{0}] is running',
+        # 停用原因：全仓零引用（原英文 exited 错译为 '已经存在'）
+        # 'libNapCatEXEModelAPI_0006': 'OlivOS libNapCatEXEModel server [{0}] exited',
         'flaskServerAPI_0001': 'OlivOS flask server [{0}] is running on port [{1}]',
         'flaskServerAPI_0002': 'OlivOS flask server [{0}] is running on [{1}]',
         'libCWCBEXEModelAPI_0001': 'OlivOS libCWCBEXEModel server [{0}] cannot find target lib',
         'libCWCBEXEModelAPI_0002': 'OlivOS libCWCBEXEModel server [{0}] will run under visible mode',
         'libCWCBEXEModelAPI_0003': 'OlivOS libCWCBEXEModel server [{0}] will retry in 10s...',
         'libCWCBEXEModelAPI_0004': 'OlivOS libCWCBEXEModel failed: {0}\n{1}',
+        # 停用原因：全仓零引用
+        # 'libCWCBEXEModelAPI_0005': 'OlivOS libCWCBEXEModel server [{0}] is running',
+        # 停用原因：全仓零引用（原英文 exited 错译为 '已经存在'）
+        # 'libCWCBEXEModelAPI_0006': 'OlivOS libCWCBEXEModel server [{0}] exited',
+        # 停用原因：全仓零引用（含旧拼写 can`t found）
+        # 'libAstralQsignEXEModelAPI_0001': 'OlivOS libAstralQsignEXEModel server [{0}] can`t found target lib',
         'libAstralQsignEXEModelAPI_0002': 'OlivOS libAstralQsignEXEModel server [{0}] will run under visible mode',
         'libAstralQsignEXEModelAPI_0003': 'OlivOS libAstralQsignEXEModel server [{0}] will retry in 10s...',
         'libAstralQsignEXEModelAPI_0004': 'OlivOS libAstralQsignEXEModel failed: {0}\n{1}',
         'libAstralQsignEXEModelAPI_0005': 'OlivOS libAstralQsignEXEModel server [{0}] is running',
+        # 停用原因：全仓零引用（原英文 exited 错译为 '已经存在'）
+        # 'libAstralQsignEXEModelAPI_0006': 'OlivOS libAstralQsignEXEModel server [{0}] exited',
         'bootAPI_0001': 'OlivOS model [{0}] will init',
         'bootAPI_0002': 'OlivOS model [{0}] init',
+        # 停用原因：全仓零引用
+        # 'bootAPI_0003': 'OlivOS model [{0}] will try init',
         'bootAPI_0004': 'OlivOS model [{0}] type init',
         'bootAPI_0005': 'OlivOS model [{0}] stopped',
         'bootAPI_0006': 'OlivOS model [{0}] will stop',
@@ -349,6 +389,9 @@ dictL10NSTR = {
         'scheduleAPI_0006': 'Unable to resolve the host scheduling timezone; choose a valid IANA timezone and reload the plugin',  # noqa: E501
         'opkAPI_0001': 'app.json contains a UTF-8 BOM; save it as UTF-8 without BOM',
         'coreTkBridgeAPI_0001': 'Invalid Tk compatibility description; check ',
+        # 停用原因：已被 pluginFileAPI_0046~0058 完整带占位符词条取代，全仓零引用
+        # 'pluginFileAPI_0001': 'Only reclaim server-generated UUID staging directories; do not recursively delete external content.',  # noqa: E501
+        # 'pluginFileAPI_0002': 'Recheck every directory level; do not use links or newly added source directories for writes/deletes.',  # noqa: E501
         'pluginFileAPI_0003': 'Disk plugin files changed; refresh the directory and review pending changes again',
         'pluginFileAPI_0004': 'The staged file was modified or removed; upload it again',
         'pluginFileAPI_0005': 'The upload target must be an existing category directory, not a source plugin directory or link',  # noqa: E501
@@ -365,17 +408,37 @@ dictL10NSTR = {
         'pluginFileAPI_0016': 'Confirm that plugins containing binaries or scripts may be installed',
         'pluginFileAPI_0017': 'Delete targets must be .opk paths relative to plugin/app',
         'pluginFileAPI_0018': 'Only existing .opk files may be deleted; source plugins, directories and links are not allowed',  # noqa: E501
+        # 停用原因：已被 pluginFileAPI_0046~0058 完整带占位符词条取代，全仓零引用
+        # 'pluginFileAPI_0019': 'Other upload operations will also delete this file: ',
         'pluginFileAPI_0020': 'Pending changes contain errors',
         'pluginFileAPI_0021': 'The operation completed but the latest directory snapshot could not be read; refresh the directory',  # noqa: E501
         'pluginFileAPI_0022': 'The plugin upload staging directory is unavailable: neither it nor its parent may be a link',  # noqa: E501
         'pluginFileAPI_0023': 'app.json must be a regular file, not a link',
         'pluginFileAPI_0024': 'Choose the final directory to keep; same-name OPKs elsewhere will be deleted',
+        # 停用原因：已被 pluginFileAPI_0046~0058 完整带占位符词条取代，全仓零引用
+        # 'pluginFileAPI_0025': 'WebUI installed OPK [',
+        # 'pluginFileAPI_0026': ' conflicts with existing plugin ',
+        # 'pluginFileAPI_0027': ' case-insensitively; namespace and filename must match the existing plugin exactly',
+        # 'pluginFileAPI_0028': 'A source plugin with the same namespace already exists: ',
+        # 'pluginFileAPI_0029': 'The target is occupied by another plugin, directory or link: ',
+        # 'pluginFileAPI_0030': 'WebUI deleted OPK [',
+        # 'pluginFileAPI_0031': 'Unable to clean the submitted OPK staging [',
         'pluginFileAPI_0032': 'Only .opk files are supported; .zip is not accepted',
         'pluginFileAPI_0033': 'The uploaded .opk filename is invalid; rename it first',
         'pluginFileAPI_0034': 'Invalid upload source',
         'pluginFileAPI_0035': 'The uploaded file exceeds the per-file or total staging limit',
+        # 停用原因：已被 pluginFileAPI_0046~0058 完整带占位符词条取代，全仓零引用
+        # 'pluginFileAPI_0036': 'The target is occupied by an OPK with a different namespace: ',
         'pluginFileAPI_0037': 'market_meta must be a valid JSON object',
         'pluginFileAPI_0038': 'The upload staging does not exist or expired',
+        # 停用原因：已被 pluginFileAPI_0046~0058 完整带占位符词条取代，全仓零引用
+        # 'pluginFileAPI_0039': 'Too many staged uploads (limit ',
+        # 'pluginFileAPI_0040': '); submit or clear the draft first',
+        # 'pluginFileAPI_0041': 'Upload item ',
+        # 'pluginFileAPI_0042': ' is missing upload_id',
+        # 'pluginFileAPI_0043': 'Duplicate upload in the same batch: ',
+        # 'pluginFileAPI_0044': 'Case-insensitive conflict in the same upload batch: ',
+        # 'pluginFileAPI_0045': ' contains sensitive files: ',
         'pluginFileAPI_0046': 'Other upload operations will also delete this file: {0}',
         'pluginFileAPI_0047': 'WebUI installed OPK [{0}]: {1}',
         'pluginFileAPI_0048': 'WebUI deleted OPK [{0}]: {1}',
@@ -416,6 +479,8 @@ dictL10NSTR = {
         'serverAPI_0020': 'Terminal input is invalid or the account is disabled',
         'serverAPI_0021': 'The WebUI port must be between 0 and 65535',
         'serverAPI_0022': 'WebUI is bound to a non-loopback address; the password and data use plaintext HTTP; use only on a trusted network',  # noqa: E501
+        # 停用原因：全仓零引用（原为拼接前缀，已被 serverAPI_0032 取代）
+        # 'serverAPI_0023': 'Failed to start WebUI: ',
         'serverAPI_0024': 'Unable to read the instance config; the password was not reset. Check conf/basic.json and conf/config.json',  # noqa: E501
         'serverAPI_0025': 'Timed out waiting for the account commit; refresh and verify the saved result',
         'serverAPI_0026': 'The account was changed by another window; refresh and retry',
@@ -425,6 +490,10 @@ dictL10NSTR = {
         'serverAPI_0031': 'WebUI started: http://{0}:{1}; auth file: {2}',
         'serverAPI_0032': 'WebUI startup failed: {0}',
         'pageAPI_0044': 'The environment running OlivOS has no desktop session; cannot open the file manager',
+        # 停用原因：已被 pageAPI_0057~0058 完整带占位符词条取代，全仓零引用
+        # 'pageAPI_0045': 'Unable to invoke the system file manager: ',
+        # 'pageAPI_0046': 'The system file manager returned ',
+        # 'pageAPI_0047': '; there may be no available desktop environment',
         'pageAPI_0048': 'The account hash must be a string',
         'pageAPI_0049': 'The original account does not exist; refresh and retry',
         'pageAPI_0050': 'The SDK, platform and model combination is invalid',
@@ -522,10 +591,14 @@ dictL10NSTR = {
         'nativeWinUIAPI_0076': 'Priority must be a non-negative integer.',
         'nativeWinUIAPI_0077': 'Enter an integer priority.',
         'nativeWinUIAPI_0078': 'Plugin information not found',
+        # 停用原因：全仓零引用（原英文 'No plugins' 错译为 '无插件菜单'）
+        # 'nativeWinUIAPI_0079': 'No plugins',
         'nativeWinUIAPI_0080': 'Change priority...',
         'nativeWinUIAPI_0081': 'Move to top',
         'nativeWinUIAPI_0082': 'Move to bottom',
         'nativeWinUIAPI_0083': 'Plugin priority',
+        # 停用原因：已合并：中文与 pageAPI_0031 完全相同，调用点已统一到 pageAPI_0031
+        # 'nativeWinUIAPI_0084': 'Plugin priority file format error; repair conf/plugin_priority.json first',
         'nativeWinUIAPI_0085': 'A plugin already uses priority 0; cannot move further up.',
         'nativeWinUIAPI_0086': 'The lower the priority number, the earlier it runs; priority only affects event dispatch order, not plugin load order.',  # noqa: E501
         'nativeWinUIAPI_0087': 'Plugin default priority: {0}; click "Restore default" to remove this override.',
@@ -536,6 +609,10 @@ dictL10NSTR = {
         'nativeWinUIAPI_0092': 'After changing, current sessions expire immediately; if forgotten, reset from tray or terminal.',  # noqa: E501
         'nativeWinUIAPI_0093': 'New password',
         'nativeWinUIAPI_0094': 'Confirm password',
+        # 停用原因：已合并：中文与 authAPI_0002 完全相同，调用点已统一到 authAPI_0002
+        # 'nativeWinUIAPI_0095': 'Passwords do not match.',
+        # 停用原因：已合并：中文与 authAPI_0004 完全相同，调用点已统一到 authAPI_0004
+        # 'nativeWinUIAPI_0096': 'Password must be at least %d characters.',
         'nativeWinUIAPI_0097': '{0} more characters needed (at least {1}).',
         'nativeWinUIAPI_0098': 'Password is visible; be aware of your surroundings.',
         'nativeWinUIAPI_0099': 'Password hidden.',
@@ -641,6 +718,8 @@ dictL10NSTR = {
         'qqGuildv2SDKCommon_0015': 'Part merge',
         'qqGuildv2SDKCommon_0016': 'Message send failed (error code {0}); passive reply quota exhausted, stop retrying',
         'qqGuildv2SDKCommon_0017': 'Message send failed (error code {0}), retry succeeded on attempt {1}',
+        # 停用原因：全仓零引用（旧 %s 模板）
+        # 'qqGuildv2SDKCommon_0018': 'Message send failed (error code %s)',
         'qqGuildv2SDKCommon_0019': 'success',
         'qqGuildv2SDKCommon_0020': 'still failing',
         'qqGuildv2SDKCommon_0021': 'converted to plain text',
@@ -651,6 +730,8 @@ dictL10NSTR = {
         'qqGuildv2SDKCommon_0026': '; {0} bytes exceeded the send limit and were not sent',
         'qqGuildv2SDKCommon_0027': 'Button passive send HTTP={0} code={1} {2}',
         'qqGuildv2SDKCommon_0028': 'QQ active message reached local send limit',
+        # 停用原因：全仓零引用（旧 %s 模板）
+        # 'qqGuildv2SDKCommon_0029': 'Rich media upload [%s] failed: %s',
         'qqGuildv2SDKCommon_0030': 'Temporary image cleanup failed: image_id={0}, still failed after retry (HTTP {1})',
         'qqGuildv2SDKCommon_0031': 'Temporary image cleanup failed: {0}',
         'qqGuildv2SDKCommon_0032': 'Get user basic info returned 40011033 (minor mode); treated as missing data',
@@ -822,6 +903,8 @@ dictL10NSTR = {
         'pluginMarketAPI_0062': 'Market server returned an invalid redirect',
         'pluginMarketAPI_0063': 'Market response exceeded the size limit',
         'pluginMarketAPI_0064': 'Template mirror must contain a URL placeholder',
+        # 停用原因：全仓零引用（已改为不带 HTTP 的详情失败文案）
+        # 'pluginMarketAPI_0065': 'Failed to fetch plugin detail: HTTP {0}',
         'pluginMarketAPI_0066': 'Release tag {0} for plugin {1} was not found in the market source',
         'pluginMarketAPI_0067': 'Market install items must be a list of 1 to 32 entries',
         'pluginMarketAPI_0068': 'Plugin market downloader is shutting down',
@@ -835,6 +918,8 @@ dictL10NSTR = {
         'pluginMarketAPI_0076': 'Bundle {0} was not found in the market catalog',
         'pluginMarketAPI_0077': 'Bundle {0} was not found in the selected market source',
         'pluginMarketAPI_0078': 'Bundle {0} does not declare a valid detail_url',
+        # 停用原因：全仓零引用（已改为不带 HTTP 的详情失败文案）
+        # 'pluginMarketAPI_0079': 'Failed to fetch bundle detail: HTTP {0}',
         'pluginMarketAPI_0080': 'Failed to fetch bundle detail: {0}',
         'pluginMarketAPI_0081': 'frontend_network must be an object',
         'pluginMarketAPI_0082': 'frontend_network.timeout_seconds must be between 1 and 300',
@@ -1211,120 +1296,6 @@ dictL10NSTR = {
         'qqGuildv2Store_0006': 'invalid member timestamp',
         'qqGuildv2Store_0007': 'member field out of range',
         'qqGuildv2Store_0008': 'non-finite member field',
-        # ------------------------------------------------------------------
-        # 以下为历史上已停用/合并的词条（注释保留以便追溯，不参与运行时查表）
-        # ------------------------------------------------------------------
-        # [已合并的重复词条（调用点已统一到既有规范词条）]
-        # 停用原因：中文与 pageAPI_0031 完全相同，调用点已统一到 pageAPI_0031
-        # 'nativeWinUIAPI_0084': 'Plugin priority file format error; repair conf/plugin_priority.json first',
-        # 停用原因：中文与 authAPI_0002 完全相同，调用点已统一到 authAPI_0002
-        # 'nativeWinUIAPI_0095': 'Passwords do not match.',
-        # 停用原因：中文与 authAPI_0004 完全相同，调用点已统一到 authAPI_0004
-        # 'nativeWinUIAPI_0096': 'Password must be at least %d characters.',
-        # [已被完整占位符词条取代的旧拼接碎片（全仓及测试零引用）]
-        # 停用原因：已被 pageAPI_0057~0058 完整带占位符词条取代，全仓零引用
-        # 'pageAPI_0045': 'Unable to invoke the system file manager: ',
-        # 停用原因：已被 pageAPI_0057~0058 完整带占位符词条取代，全仓零引用
-        # 'pageAPI_0046': 'The system file manager returned ',
-        # 停用原因：已被 pageAPI_0057~0058 完整带占位符词条取代，全仓零引用
-        # 'pageAPI_0047': '; there may be no available desktop environment',
-        # 停用原因：已被 pluginFileAPI_0046~0058 完整带占位符词条取代，全仓零引用
-        # 'pluginFileAPI_0001': 'Only reclaim server-generated UUID staging directories; do not recursively delete external content.',  # noqa: E501
-        # 停用原因：已被 pluginFileAPI_0046~0058 完整带占位符词条取代，全仓零引用
-        # 'pluginFileAPI_0002': 'Recheck every directory level; do not use links or newly added source directories for writes/deletes.',  # noqa: E501
-        # 停用原因：已被 pluginFileAPI_0046~0058 完整带占位符词条取代，全仓零引用
-        # 'pluginFileAPI_0019': 'Other upload operations will also delete this file: ',
-        # 停用原因：已被 pluginFileAPI_0046~0058 完整带占位符词条取代，全仓零引用
-        # 'pluginFileAPI_0025': 'WebUI installed OPK [',
-        # 停用原因：已被 pluginFileAPI_0046~0058 完整带占位符词条取代，全仓零引用
-        # 'pluginFileAPI_0026': ' conflicts with existing plugin ',
-        # 停用原因：已被 pluginFileAPI_0046~0058 完整带占位符词条取代，全仓零引用
-        # 'pluginFileAPI_0027': ' case-insensitively; namespace and filename must match the existing plugin exactly',
-        # 停用原因：已被 pluginFileAPI_0046~0058 完整带占位符词条取代，全仓零引用
-        # 'pluginFileAPI_0028': 'A source plugin with the same namespace already exists: ',
-        # 停用原因：已被 pluginFileAPI_0046~0058 完整带占位符词条取代，全仓零引用
-        # 'pluginFileAPI_0029': 'The target is occupied by another plugin, directory or link: ',
-        # 停用原因：已被 pluginFileAPI_0046~0058 完整带占位符词条取代，全仓零引用
-        # 'pluginFileAPI_0030': 'WebUI deleted OPK [',
-        # 停用原因：已被 pluginFileAPI_0046~0058 完整带占位符词条取代，全仓零引用
-        # 'pluginFileAPI_0031': 'Unable to clean the submitted OPK staging [',
-        # 停用原因：已被 pluginFileAPI_0046~0058 完整带占位符词条取代，全仓零引用
-        # 'pluginFileAPI_0036': 'The target is occupied by an OPK with a different namespace: ',
-        # 停用原因：已被 pluginFileAPI_0046~0058 完整带占位符词条取代，全仓零引用
-        # 'pluginFileAPI_0039': 'Too many staged uploads (limit ',
-        # 停用原因：已被 pluginFileAPI_0046~0058 完整带占位符词条取代，全仓零引用
-        # 'pluginFileAPI_0040': '); submit or clear the draft first',
-        # 停用原因：已被 pluginFileAPI_0046~0058 完整带占位符词条取代，全仓零引用
-        # 'pluginFileAPI_0041': 'Upload item ',
-        # 停用原因：已被 pluginFileAPI_0046~0058 完整带占位符词条取代，全仓零引用
-        # 'pluginFileAPI_0042': ' is missing upload_id',
-        # 停用原因：已被 pluginFileAPI_0046~0058 完整带占位符词条取代，全仓零引用
-        # 'pluginFileAPI_0043': 'Duplicate upload in the same batch: ',
-        # 停用原因：已被 pluginFileAPI_0046~0058 完整带占位符词条取代，全仓零引用
-        # 'pluginFileAPI_0044': 'Case-insensitive conflict in the same upload batch: ',
-        # 停用原因：已被 pluginFileAPI_0046~0058 完整带占位符词条取代，全仓零引用
-        # 'pluginFileAPI_0045': ' contains sensitive files: ',
-        # [历史遗留日志/报错文案（全仓及测试零引用；部分原译文有错译或拼写问题）]
-        # 停用原因：全仓零引用（已统一使用 adapterLink_* 通用连接模板）
-        # 'OPQBotLinkServerAPI_0002': 'OlivOS OPQBot link server [{0}] websocket link will retry in {1}s',
-        # 停用原因：全仓零引用
-        # 'bootAPI_0003': 'OlivOS model [{0}] will try init',
-        # 停用原因：全仓零引用（已统一使用 adapterLink_* 通用连接模板）
-        # 'hackChatLinkServerAPI_0002': 'OlivOS hackChat link server [{0}] websocket link will retry in {1}s',
-        # 停用原因：全仓零引用（含旧拼写 can`t found）
-        # 'libAstralQsignEXEModelAPI_0001': 'OlivOS libAstralQsignEXEModel server [{0}] can`t found target lib',
-        # 停用原因：全仓零引用（原英文 exited 错译为 '已经存在'）
-        # 'libAstralQsignEXEModelAPI_0006': 'OlivOS libAstralQsignEXEModel server [{0}] exited',
-        # 停用原因：全仓零引用
-        # 'libCWCBEXEModelAPI_0005': 'OlivOS libCWCBEXEModel server [{0}] is running',
-        # 停用原因：全仓零引用（原英文 exited 错译为 '已经存在'）
-        # 'libCWCBEXEModelAPI_0006': 'OlivOS libCWCBEXEModel server [{0}] exited',
-        # 停用原因：全仓零引用
-        # 'libNapCatEXEModelAPI_0005': 'OlivOS libNapCatEXEModel server [{0}] is running',
-        # 停用原因：全仓零引用（原英文 exited 错译为 '已经存在'）
-        # 'libNapCatEXEModelAPI_0006': 'OlivOS libNapCatEXEModel server [{0}] exited',
-        # 停用原因：全仓零引用（原英文 'No plugins' 错译为 '无插件菜单'）
-        # 'nativeWinUIAPI_0079': 'No plugins',
-        # 停用原因：全仓零引用
-        # 'onebotV11HostServerAPI_0002': 'OlivOS onebotV11 host server [{0}] websocket link will retry in {1}s',
-        # 停用原因：全仓零引用（已被 onebotV11HostServerAPI_0009 取代）
-        # 'onebotV11HostServerAPI_0008': 'OlivOS onebotV11 host server [{0}] unauthorized token: [{1}]',
-        # 停用原因：全仓零引用
-        # 'pluginAPI_0002': 'OlivOS plugin shallow [{0}] will restart',
-        # 停用原因：全仓零引用（含旧拼写 skiped）
-        # 'pluginAPI_0010': 'OlivOS plugin [{0}] is skiped by OlivOS plugin shallow [{1}]: {2}\n{3}',
-        # 停用原因：全仓零引用
-        # 'pluginAPI_0011': 'OlivOS plugin [{0}] is support for old OlivOS version {1}',
-        # 停用原因：全仓零引用
-        # 'pluginAPI_0012': 'is support for old OlivOS version {0}',
-        # 停用原因：全仓零引用（已改为不带 HTTP 的详情失败文案）
-        # 'pluginMarketAPI_0065': 'Failed to fetch plugin detail: HTTP {0}',
-        # 停用原因：全仓零引用（已改为不带 HTTP 的详情失败文案）
-        # 'pluginMarketAPI_0079': 'Failed to fetch bundle detail: HTTP {0}',
-        # 停用原因：全仓零引用（旧 %s 模板）
-        # 'qqGuildv2SDKCommon_0018': 'Message send failed (error code %s)',
-        # 停用原因：全仓零引用（旧 %s 模板）
-        # 'qqGuildv2SDKCommon_0029': 'Rich media upload [%s] failed: %s',
-        # 停用原因：全仓零引用（原为拼接前缀，已被 serverAPI_0032 取代）
-        # 'serverAPI_0023': 'Failed to start WebUI: ',
-        # 停用原因：全仓零引用（旧版自更新日志文案）
-        # 'updateAPI_0006': 'check {0} lib patch api FAILED! try later please!',
-        # 停用原因：全仓零引用（旧版自更新日志文案）
-        # 'updateAPI_0013': 'check OlivOS update ......',
-        # 停用原因：全仓零引用（旧版自更新日志文案）
-        # 'updateAPI_0014': 'OlivOS already latest.',
-        # 停用原因：全仓零引用（旧版自更新日志文案）
-        # 'updateAPI_0015': 'check OlivOS update api error, skip update replace.',
-        # 停用原因：全仓零引用（旧版自更新日志文案）
-        # 'updateAPI_0016': 'check OlivOS update file hit, will run update replace.',
-        # 停用原因：全仓零引用（旧版自更新日志文案）
-        # 'updateAPI_0017': 'check OlivOS update file not hit, skip update replace.',
-        # 停用原因：全仓零引用（旧版自更新日志文案）
-        # 'updateAPI_0018': 'OlivOS running in src mode, skip update replace.',
-        # 停用原因：全仓零引用（旧版自更新日志文案）
-        # 'updateAPI_0019': 'OlivOS update found.',
-        # 停用原因：全仓零引用（旧版自更新日志文案）
-        # 'updateAPI_0020': 'OlivOS update found, please try update.',
     },
     'zh-CN': {
         'bootLifecycleAPI_0001': '通过重启启动器运行（可执行构建默认启用）',
@@ -1356,6 +1327,8 @@ dictL10NSTR = {
         'accountAPI_0013': '同一 SDK 和平台下的账号 ID 重复，保留首个条目',
         'accountAPI_0014': '账号配置文件 [{0}] 存在错误，本次未保存以保留原文件。请先修复配置；程序将继续启动。',
         'pluginAPI_0001': 'OlivOS 插件组件 [{0}] 正在运作',
+        # 停用原因：全仓零引用
+        # 'pluginAPI_0002': 'OlivOS 插件组件 [{0}] 即将重载',
         'pluginAPI_0003': 'OlivOS 插件组件 [{0}] 发起重载',
         'pluginAPI_0004': 'OlivOS 插件组件 [{0}] 发起更新检查',
         'pluginAPI_0005': '账号 [{0}] 未找到, 请检查你的账号配置',
@@ -1363,6 +1336,11 @@ dictL10NSTR = {
         'pluginAPI_0007': '事件 [{0}] 被插件 [{1}] 拦截，将终止后续插件处理',
         'pluginAPI_0008': 'OlivOS 插件 [{0}] 调用 [{1}] 失败: {2}\n{3}',
         'pluginAPI_0009': 'OlivOS 插件 [{0}] 调用 [{1}] 完成',
+        # 停用原因：全仓零引用（含旧拼写 skiped）
+        # 'pluginAPI_0010': 'OlivOS 插件 [{0}] 被 OlivOS 插件组件 [{1}] 跳过: {2}\n{3}',
+        # 停用原因：全仓零引用
+        # 'pluginAPI_0011': 'OlivOS 插件 [{0}] 专为旧版 OlivOS 版本 {1} 设计',
+        # 'pluginAPI_0012': '专为旧版 OlivOS 版本 {0} 设计',
         'pluginAPI_0013': 'OlivOS 插件 [{0}] 被 OlivOS 插件组件 [{1}] 跳过: {2}',
         'pluginAPI_0014': 'OlivOS 插件 [{0}] 被 OlivOS 插件组件 [{1}] 加载',
         'pluginAPI_0015': '共 [{0}] 个 OlivOS 插件被 OlivOS 插件组件 [{1}] 加载',
@@ -1376,11 +1354,15 @@ dictL10NSTR = {
         'onebotV12LinkServerAPI_0005': 'OlivOS onebotV12 连接服务组件 [{0}] WebSocket 连接已启动',
         'onebotV12LinkServerAPI_0006': 'OlivOS onebotV12 连接服务组件 [{0}] WebSocket 连接已断开',
         'onebotV11HostServerAPI_0001': 'OlivOS onebotV11 主机服务组件 [{0}] 正在运作，采用 WS 服务器 [{1}]',
+        # 停用原因：全仓零引用
+        # 'onebotV11HostServerAPI_0002': 'OlivOS onebotV11 主机服务组件 [{0}] WebSocket 连接 将在{1}秒内重试',
         'onebotV11HostServerAPI_0003': 'OlivOS onebotV11 主机服务组件 [{0}] WebSocket 连接发生错误: \n{1}',
         'onebotV11HostServerAPI_0004': 'OlivOS onebotV11 主机服务组件 [{0}] WebSocket 连接已关闭',
         'onebotV11HostServerAPI_0005': 'OlivOS onebotV11 主机服务组件 [{0}] WebSocket 连接已启动',
         'onebotV11HostServerAPI_0006': 'OlivOS onebotV11 主机服务组件 [{0}] WebSocket 连接已断开',
         'onebotV11HostServerAPI_0007': 'OlivOS onebotV11 主机服务组件 [{0}] WebSocket 连接端口 [{1}] 已被占用',
+        # 停用原因：全仓零引用（已被 onebotV11HostServerAPI_0009 取代）
+        # 'onebotV11HostServerAPI_0008': 'OlivOS onebotV11 主机服务组件 [{0}] 收到未授权访问令牌: [{1}]',
         'onebotV11LinkServerAPI_0001': 'OlivOS onebotV11 连接服务组件 [{0}] WebSocket 连接将在 {1} 秒后重试',
         'onebotV11LinkServerAPI_0002': 'OlivOS onebotV11 连接服务组件 [{0}] WebSocket 连接发生错误: \n{1}',
         'onebotV11LinkServerAPI_0003': 'OlivOS onebotV11 连接服务组件 [{0}] WebSocket 连接已关闭',
@@ -1392,11 +1374,15 @@ dictL10NSTR = {
         'milkyAutoServerAPI_0004': 'OlivOS Milky 自动连接服务组件 [{0}] WebSocket 连接将在 {1} 秒后重试',
         'milkyAutoServerAPI_0005': 'OlivOS Milky 自动连接服务组件 [{0}] WebSocket 连接发生错误: \n{1}',
         'hackChatLinkServerAPI_0001': 'OlivOS hackChat 连接服务组件 [{0}] 正在运作, 采用 WS 服务器 [{1}]',
+        # 停用原因：全仓零引用（已统一使用 adapterLink_* 通用连接模板）
+        # 'hackChatLinkServerAPI_0002': 'OlivOS hackChat 连接服务组件 [{0}] WebSocket 连接 将在{1}秒内重试',
         'hackChatLinkServerAPI_0003': 'OlivOS hackChat 连接服务组件 [{0}] WebSocket 连接发生错误',
         'hackChatLinkServerAPI_0004': 'OlivOS hackChat 连接服务组件 [{0}] WebSocket 连接已关闭',
         'hackChatLinkServerAPI_0005': 'OlivOS hackChat 连接服务组件 [{0}] WebSocket 连接已启动',
         'hackChatLinkServerAPI_0006': 'OlivOS hackChat 连接服务组件 [{0}] WebSocket 连接已断开',
         'OPQBotLinkServerAPI_0001': 'OlivOS OPQBot 连接服务组件 [{0}] 正在运作, 采用 WS 服务器 [{1}]',
+        # 停用原因：全仓零引用（已统一使用 adapterLink_* 通用连接模板）
+        # 'OPQBotLinkServerAPI_0002': 'OlivOS OPQBot 连接服务组件 [{0}] WebSocket 连接 将在{1}秒内重试',
         'OPQBotLinkServerAPI_0003': 'OlivOS OPQBot 连接服务组件 [{0}] WebSocket 连接发生错误',
         'OPQBotLinkServerAPI_0004': 'OlivOS OPQBot 连接服务组件 [{0}] WebSocket 连接已关闭',
         'OPQBotLinkServerAPI_0005': 'OlivOS OPQBot 连接服务组件 [{0}] WebSocket 连接已启动',
@@ -1406,12 +1392,23 @@ dictL10NSTR = {
         'updateAPI_0003': '检查 {0} 依赖库补丁 [{1}] MD5文件摘要: [{2}]',
         'updateAPI_0004': '下载新的 {0} 依赖库 ...',
         'updateAPI_0005': '下载新的 {0} 依赖库 失败! MD5文件摘要检查失败!',
+        # 停用原因：全仓零引用（旧版自更新日志文案）
+        # 'updateAPI_0006': '访问 {0} 依赖库补丁网络接口 失败! 请稍后再试!',
         'updateAPI_0007': '下载 {0} 依赖库补丁 失败! 请稍后再试!',
         'updateAPI_0008': '更新 {0} 依赖库补丁 [{1}] -> [{2}]',
         'updateAPI_0009': '更新 {0} 依赖库补丁 完成!',
         'updateAPI_0010': '{0} 依赖库 已是最新!',
         'updateAPI_0011': '{0} 依赖库更新 强制跳过(FORCESKIP)!',
         'updateAPI_0012': '下载新的 {0} 依赖库 完成',
+        # 停用原因：全仓零引用（旧版自更新日志文案）
+        # 'updateAPI_0013': '检查 OlivOS 更新 ......',
+        # 'updateAPI_0014': 'OlivOS 已是最新。',
+        # 'updateAPI_0015': '检查 OlivOS 更新接口失败, 跳过更新',
+        # 'updateAPI_0016': '检查 OlivOS 更新文件命中, 即将更新',
+        # 'updateAPI_0017': '检查 OlivOS 更新文件未命中, 跳过更新',
+        # 'updateAPI_0018': '检测到 OlivOS 在源码模式下运行, 跳过更新',
+        # 'updateAPI_0019': '发现 OlivOS 版本更新',
+        # 'updateAPI_0020': '发现 OlivOS 版本更新，请尝试进行一键更新',
         'updateAPI_0021': '无法读取更新设置；请检查 conf/update.json',
         'updateAPI_0022': '无法保存更新通道；请检查 conf/update.json 的写入权限',
         'updateAPI_0023': '无法准备更新，请重新检查更新。',
@@ -1456,18 +1453,32 @@ dictL10NSTR = {
         'libNapCatEXEModelAPI_0002': 'OlivOS NapCat 进程托管服务组件 [{0}] 将在前台模式下运行',
         'libNapCatEXEModelAPI_0003': 'OlivOS NapCat 进程托管服务组件 [{0}] 将在 10 秒后重试...',
         'libNapCatEXEModelAPI_0004': 'OlivOS NapCat 进程托管服务组件 错误: {0}\n{1}',
+        # 停用原因：全仓零引用
+        # 'libNapCatEXEModelAPI_0005': 'OlivOS NapCat进程托管服务组件 [{0}] 正在运作',
+        # 停用原因：全仓零引用（原英文 exited 错译为 '已经存在'）
+        # 'libNapCatEXEModelAPI_0006': 'OlivOS NapCat进程托管服务组件 [{0}] 已经存在',
         'flaskServerAPI_0001': 'OlivOS onebotV11 flask POST服务组件 [{0}] 正在运作于端口 [{1}]',
         'flaskServerAPI_0002': 'OlivOS onebotV11 flask POST服务组件 [{0}] 的参考上报地址为 [{1}]',
         'libCWCBEXEModelAPI_0001': 'OlivOS ComWeChatBotClient 进程托管服务组件 [{0}] 无法找到库文件',
         'libCWCBEXEModelAPI_0002': 'OlivOS ComWeChatBotClient 进程托管服务组件 [{0}] 将在前台模式下运行',
         'libCWCBEXEModelAPI_0003': 'OlivOS ComWeChatBotClient 进程托管服务组件 [{0}] 将在 10 秒后重试...',
         'libCWCBEXEModelAPI_0004': 'OlivOS ComWeChatBotClient 进程托管服务组件 错误: {0}\n{1}',
+        # 停用原因：全仓零引用
+        # 'libCWCBEXEModelAPI_0005': 'OlivOS ComWeChatBotClient进程托管服务组件 [{0}] 正在运作',
+        # 停用原因：全仓零引用（原英文 exited 错译为 '已经存在'）
+        # 'libCWCBEXEModelAPI_0006': 'OlivOS ComWeChatBotClient进程托管服务组件 [{0}] 已经存在',
+        # 停用原因：全仓零引用（含旧拼写 can`t found）
+        # 'libAstralQsignEXEModelAPI_0001': 'OlivOS libAstralQsignEXEModelAPI进程托管服务组件 [{0}] 无法找到库文件',
         'libAstralQsignEXEModelAPI_0002': 'OlivOS AstralQsign 进程托管服务组件 [{0}] 将在前台模式下运行',
         'libAstralQsignEXEModelAPI_0003': 'OlivOS AstralQsign 进程托管服务组件 [{0}] 将在 10 秒后重试...',
         'libAstralQsignEXEModelAPI_0004': 'OlivOS AstralQsign 进程托管服务组件 错误: {0}\n{1}',
         'libAstralQsignEXEModelAPI_0005': 'OlivOS AstralQsign 进程托管服务组件 [{0}] 正在运作',
+        # 停用原因：全仓零引用（原英文 exited 错译为 '已经存在'）
+        # 'libAstralQsignEXEModelAPI_0006': 'OlivOS libAstralQsignEXEModelAPI进程托管服务组件 [{0}] 已经存在',
         'bootAPI_0001': 'OlivOS 组件 [{0}] 即将初始化',
         'bootAPI_0002': 'OlivOS 组件 [{0}] 初始化',
+        # 停用原因：全仓零引用
+        # 'bootAPI_0003': 'OlivOS 组件 [{0}] 即将尝试初始化',
         'bootAPI_0004': 'OlivOS 组件 [{0}] 类型 即将初始化',
         'bootAPI_0005': 'OlivOS 组件 [{0}] 已被停止',
         'bootAPI_0006': 'OlivOS 组件 [{0}] 即将停止',
@@ -1605,6 +1616,9 @@ dictL10NSTR = {
         'scheduleAPI_0006': '无法解析宿主调度时区，请选择有效的 IANA 时区并重载插件',
         'opkAPI_0001': 'app.json 含 UTF-8 BOM，请保存为无 BOM 的 UTF-8 编码',
         'coreTkBridgeAPI_0001': 'Tk 兼容描述无效，请检查 ',
+        # 停用原因：已被 pluginFileAPI_0046~0058 完整带占位符词条取代，全仓零引用
+        # 'pluginFileAPI_0001': '仅回收服务器生成的 UUID 暂存目录；不递归删除外部放入的内容。',
+        # 'pluginFileAPI_0002': '复查每一级目录，禁止将链接或新增的源码目录用于写入/删除。',
         'pluginFileAPI_0003': '磁盘插件文件已变更，请刷新目录并重新检查待执行变更',
         'pluginFileAPI_0004': '暂存文件已被修改或移除，请重新上传',
         'pluginFileAPI_0005': '上传目标必须是现有分类目录，不能选择源码插件目录或链接',
@@ -1621,17 +1635,37 @@ dictL10NSTR = {
         'pluginFileAPI_0016': '请确认允许安装含二进制文件或脚本的插件',
         'pluginFileAPI_0017': '待删除项必须是相对于 plugin/app 的 .opk 文件路径',
         'pluginFileAPI_0018': '只允许删除真实存在的 .opk 文件，不能删除源码插件、目录或链接',
+        # 停用原因：已被 pluginFileAPI_0046~0058 完整带占位符词条取代，全仓零引用
+        # 'pluginFileAPI_0019': '其他上传操作也会删除此文件：',
         'pluginFileAPI_0020': '待执行变更存在错误',
         'pluginFileAPI_0021': '操作已执行，但无法读取最新目录快照，请刷新目录',
         'pluginFileAPI_0022': '插件上传暂存目录不可用：目录或其上级不能是链接',
         'pluginFileAPI_0023': 'app.json 必须为普通文件，不能是链接',
         'pluginFileAPI_0024': '请选择最终保留目录；其他位置的同名 OPK 将被删除',
+        # 停用原因：已被 pluginFileAPI_0046~0058 完整带占位符词条取代，全仓零引用
+        # 'pluginFileAPI_0025': 'WebUI 已安装 OPK [',
+        # 'pluginFileAPI_0026': ' 与现有插件 ',
+        # 'pluginFileAPI_0027': '）大小写冲突；namespace 和文件名必须与现有插件大小写完全一致',
+        # 'pluginFileAPI_0028': '已存在同 namespace 的源码插件：',
+        # 'pluginFileAPI_0029': '目标文件已被其他插件、目录或链接占用：',
+        # 'pluginFileAPI_0030': 'WebUI 已删除 OPK [',
+        # 'pluginFileAPI_0031': '无法清理已提交的 OPK 暂存 [',
         'pluginFileAPI_0032': '仅支持 .opk 文件，不接受 .zip',
         'pluginFileAPI_0033': '上传的 .opk 文件名无效，请先重命名',
         'pluginFileAPI_0034': '上传来源无效',
         'pluginFileAPI_0035': '上传文件超过单文件或暂存总空间上限',
+        # 停用原因：已被 pluginFileAPI_0046~0058 完整带占位符词条取代，全仓零引用
+        # 'pluginFileAPI_0036': '目标位置已被不同 namespace 的 OPK 占用：',
         'pluginFileAPI_0037': 'market_meta 必须是合法的 JSON 对象',
         'pluginFileAPI_0038': '上传暂存不存在或已过期',
+        # 停用原因：已被 pluginFileAPI_0046~0058 完整带占位符词条取代，全仓零引用
+        # 'pluginFileAPI_0039': '同时暂存的上传文件过多（上限 ',
+        # 'pluginFileAPI_0040': ' 个），请先提交或清空草稿',
+        # 'pluginFileAPI_0041': '第 ',
+        # 'pluginFileAPI_0042': ' 个上传项目缺少 upload_id',
+        # 'pluginFileAPI_0043': '同批次不能重复上传 ',
+        # 'pluginFileAPI_0044': '同批次上传存在大小写冲突：',
+        # 'pluginFileAPI_0045': ' 含敏感文件：',
         'pluginFileAPI_0046': '其他上传操作也会删除此文件：{0}',
         'pluginFileAPI_0047': 'WebUI 已安装 OPK [{0}]：{1}',
         'pluginFileAPI_0048': 'WebUI 已删除 OPK [{0}]：{1}',
@@ -1672,6 +1706,8 @@ dictL10NSTR = {
         'serverAPI_0020': '终端输入无效或账号已停用',
         'serverAPI_0021': 'WebUI 端口必须在 0–65535 之间',
         'serverAPI_0022': 'WebUI 绑定在非回环地址，登录密码与数据以明文 HTTP 传输，请只在可信网络使用',
+        # 停用原因：全仓零引用（原为拼接前缀，已被 serverAPI_0032 取代）
+        # 'serverAPI_0023': 'WebUI 启动失败：',
         'serverAPI_0024': '无法读取实例配置，未重置密码；请检查 conf/basic.json 和 conf/config.json',
         'serverAPI_0025': '账号提交等待超时，请刷新核对保存结果',
         'serverAPI_0026': '账号已被其他窗口修改，请刷新后重试',
@@ -1681,6 +1717,10 @@ dictL10NSTR = {
         'serverAPI_0031': 'WebUI 已启动：http://{0}:{1}；认证文件：{2}',
         'serverAPI_0032': 'WebUI 启动失败：{0}',
         'pageAPI_0044': '运行 OlivOS 的环境没有可用的桌面会话，无法打开文件管理器',
+        # 停用原因：已被 pageAPI_0057~0058 完整带占位符词条取代，全仓零引用
+        # 'pageAPI_0045': '无法调用系统文件管理器：',
+        # 'pageAPI_0046': '系统文件管理器返回 ',
+        # 'pageAPI_0047': '，可能没有可用的桌面环境',
         'pageAPI_0048': '账号 hash 必须为字符串',
         'pageAPI_0049': '原账号不存在，请刷新后重试',
         'pageAPI_0050': 'SDK、平台与型号组合无效',
@@ -1778,10 +1818,14 @@ dictL10NSTR = {
         'nativeWinUIAPI_0076': '优先级必须是非负整数。',
         'nativeWinUIAPI_0077': '请输入整数优先级。',
         'nativeWinUIAPI_0078': '未找到插件信息',
+        # 停用原因：全仓零引用（原英文 'No plugins' 错译为 '无插件菜单'）
+        # 'nativeWinUIAPI_0079': '无插件菜单',
         'nativeWinUIAPI_0080': '修改优先级...',
         'nativeWinUIAPI_0081': '置顶',
         'nativeWinUIAPI_0082': '置底',
         'nativeWinUIAPI_0083': '插件优先级',
+        # 停用原因：已合并：中文与 pageAPI_0031 完全相同，调用点已统一到 pageAPI_0031
+        # 'nativeWinUIAPI_0084': '插件优先级文件格式错误，请先修复 conf/plugin_priority.json',
         'nativeWinUIAPI_0085': '已有插件使用优先级 0，无法再靠前。',
         'nativeWinUIAPI_0086': '优先级数字越小越优先；优先级只影响事件分发顺序，不会改变插件加载顺序。',
         'nativeWinUIAPI_0087': '插件默认优先级：{0}；点击“恢复默认”可删除本条覆盖。',
@@ -1792,6 +1836,10 @@ dictL10NSTR = {
         'nativeWinUIAPI_0092': '修改后现有登录立即失效；忘记密码可从托盘或终端重置。',
         'nativeWinUIAPI_0093': '新密码',
         'nativeWinUIAPI_0094': '确认密码',
+        # 停用原因：已合并：中文与 authAPI_0002 完全相同，调用点已统一到 authAPI_0002
+        # 'nativeWinUIAPI_0095': '两次输入的密码不一致。',
+        # 停用原因：已合并：中文与 authAPI_0004 完全相同，调用点已统一到 authAPI_0004
+        # 'nativeWinUIAPI_0096': '密码至少需要 %d 个字符。',
         'nativeWinUIAPI_0097': '还需要 {0} 个字符（至少 {1} 个）。',
         'nativeWinUIAPI_0098': '密码已显示，注意周围环境。',
         'nativeWinUIAPI_0099': '密码已隐藏。',
@@ -1897,6 +1945,8 @@ dictL10NSTR = {
         'qqGuildv2SDKCommon_0015': '分片合并',
         'qqGuildv2SDKCommon_0016': '消息发送失败 (错误码 {0})，被动回复额度不足，停止重试',
         'qqGuildv2SDKCommon_0017': '消息发送失败 (错误码 {0})，第 {1} 次重试后成功',
+        # 停用原因：全仓零引用（旧 %s 模板）
+        # 'qqGuildv2SDKCommon_0018': '消息发送失败 (错误码 %s)',
         'qqGuildv2SDKCommon_0019': '成功',
         'qqGuildv2SDKCommon_0020': '仍有失败',
         'qqGuildv2SDKCommon_0021': '转纯文本',
@@ -1907,6 +1957,8 @@ dictL10NSTR = {
         'qqGuildv2SDKCommon_0026': '，超出可发送上限 {0} 字节未发出',
         'qqGuildv2SDKCommon_0027': '按钮被动发信 HTTP={0} code={1} {2}',
         'qqGuildv2SDKCommon_0028': 'QQ 主动消息达到本地发送限额',
+        # 停用原因：全仓零引用（旧 %s 模板）
+        # 'qqGuildv2SDKCommon_0029': '富媒体上传 [%s] 失败: %s',
         'qqGuildv2SDKCommon_0030': '临时图片清理失败: image_id={0}，重试后仍失败 (HTTP {1})',
         'qqGuildv2SDKCommon_0031': '临时图片清理失败: {0}',
         'qqGuildv2SDKCommon_0032': '获取用户基本信息返回 40011033(未成年人模式),已按缺少资料处理',
@@ -2078,6 +2130,8 @@ dictL10NSTR = {
         'pluginMarketAPI_0062': '市场服务器返回了无效的重定向响应',
         'pluginMarketAPI_0063': '市场响应体超出大小限制',
         'pluginMarketAPI_0064': '模板镜像地址必须包含 URL 占位符',
+        # 停用原因：全仓零引用（已改为不带 HTTP 的详情失败文案）
+        # 'pluginMarketAPI_0065': '获取插件详情失败：HTTP {0}',
         'pluginMarketAPI_0066': '所选市场源中未找到插件 {1} 的版本标签 {0}',
         'pluginMarketAPI_0067': '单次市场安装条目数量必须在 1 到 32 之间',
         'pluginMarketAPI_0068': '插件市场下载服务正在关闭',
@@ -2091,6 +2145,8 @@ dictL10NSTR = {
         'pluginMarketAPI_0076': '插件市场目录中未找到组合包 {0}',
         'pluginMarketAPI_0077': '所选插件市场源中未找到组合包 {0}',
         'pluginMarketAPI_0078': '组合包 {0} 未声明有效的 detail_url',
+        # 停用原因：全仓零引用（已改为不带 HTTP 的详情失败文案）
+        # 'pluginMarketAPI_0079': '获取组合包详情失败：HTTP {0}',
         'pluginMarketAPI_0080': '获取组合包详情失败：{0}',
         'pluginMarketAPI_0081': 'frontend_network 必须为对象',
         'pluginMarketAPI_0082': 'frontend_network.timeout_seconds 必须在 1 到 300 之间',
@@ -2467,120 +2523,6 @@ dictL10NSTR = {
         'qqGuildv2Store_0006': '无效的成员时间戳',
         'qqGuildv2Store_0007': '成员字段超出范围',
         'qqGuildv2Store_0008': '成员字段包含非有限数值',
-        # ------------------------------------------------------------------
-        # 以下为历史上已停用/合并的词条（注释保留以便追溯，不参与运行时查表）
-        # ------------------------------------------------------------------
-        # [已合并的重复词条（调用点已统一到既有规范词条）]
-        # 停用原因：中文与 pageAPI_0031 完全相同，调用点已统一到 pageAPI_0031
-        # 'nativeWinUIAPI_0084': '插件优先级文件格式错误，请先修复 conf/plugin_priority.json',
-        # 停用原因：中文与 authAPI_0002 完全相同，调用点已统一到 authAPI_0002
-        # 'nativeWinUIAPI_0095': '两次输入的密码不一致。',
-        # 停用原因：中文与 authAPI_0004 完全相同，调用点已统一到 authAPI_0004
-        # 'nativeWinUIAPI_0096': '密码至少需要 %d 个字符。',
-        # [已被完整占位符词条取代的旧拼接碎片（全仓及测试零引用）]
-        # 停用原因：已被 pageAPI_0057~0058 完整带占位符词条取代，全仓零引用
-        # 'pageAPI_0045': '无法调用系统文件管理器：',
-        # 停用原因：已被 pageAPI_0057~0058 完整带占位符词条取代，全仓零引用
-        # 'pageAPI_0046': '系统文件管理器返回 ',
-        # 停用原因：已被 pageAPI_0057~0058 完整带占位符词条取代，全仓零引用
-        # 'pageAPI_0047': '，可能没有可用的桌面环境',
-        # 停用原因：已被 pluginFileAPI_0046~0058 完整带占位符词条取代，全仓零引用
-        # 'pluginFileAPI_0001': '仅回收服务器生成的 UUID 暂存目录；不递归删除外部放入的内容。',
-        # 停用原因：已被 pluginFileAPI_0046~0058 完整带占位符词条取代，全仓零引用
-        # 'pluginFileAPI_0002': '复查每一级目录，禁止将链接或新增的源码目录用于写入/删除。',
-        # 停用原因：已被 pluginFileAPI_0046~0058 完整带占位符词条取代，全仓零引用
-        # 'pluginFileAPI_0019': '其他上传操作也会删除此文件：',
-        # 停用原因：已被 pluginFileAPI_0046~0058 完整带占位符词条取代，全仓零引用
-        # 'pluginFileAPI_0025': 'WebUI 已安装 OPK [',
-        # 停用原因：已被 pluginFileAPI_0046~0058 完整带占位符词条取代，全仓零引用
-        # 'pluginFileAPI_0026': ' 与现有插件 ',
-        # 停用原因：已被 pluginFileAPI_0046~0058 完整带占位符词条取代，全仓零引用
-        # 'pluginFileAPI_0027': '）大小写冲突；namespace 和文件名必须与现有插件大小写完全一致',
-        # 停用原因：已被 pluginFileAPI_0046~0058 完整带占位符词条取代，全仓零引用
-        # 'pluginFileAPI_0028': '已存在同 namespace 的源码插件：',
-        # 停用原因：已被 pluginFileAPI_0046~0058 完整带占位符词条取代，全仓零引用
-        # 'pluginFileAPI_0029': '目标文件已被其他插件、目录或链接占用：',
-        # 停用原因：已被 pluginFileAPI_0046~0058 完整带占位符词条取代，全仓零引用
-        # 'pluginFileAPI_0030': 'WebUI 已删除 OPK [',
-        # 停用原因：已被 pluginFileAPI_0046~0058 完整带占位符词条取代，全仓零引用
-        # 'pluginFileAPI_0031': '无法清理已提交的 OPK 暂存 [',
-        # 停用原因：已被 pluginFileAPI_0046~0058 完整带占位符词条取代，全仓零引用
-        # 'pluginFileAPI_0036': '目标位置已被不同 namespace 的 OPK 占用：',
-        # 停用原因：已被 pluginFileAPI_0046~0058 完整带占位符词条取代，全仓零引用
-        # 'pluginFileAPI_0039': '同时暂存的上传文件过多（上限 ',
-        # 停用原因：已被 pluginFileAPI_0046~0058 完整带占位符词条取代，全仓零引用
-        # 'pluginFileAPI_0040': ' 个），请先提交或清空草稿',
-        # 停用原因：已被 pluginFileAPI_0046~0058 完整带占位符词条取代，全仓零引用
-        # 'pluginFileAPI_0041': '第 ',
-        # 停用原因：已被 pluginFileAPI_0046~0058 完整带占位符词条取代，全仓零引用
-        # 'pluginFileAPI_0042': ' 个上传项目缺少 upload_id',
-        # 停用原因：已被 pluginFileAPI_0046~0058 完整带占位符词条取代，全仓零引用
-        # 'pluginFileAPI_0043': '同批次不能重复上传 ',
-        # 停用原因：已被 pluginFileAPI_0046~0058 完整带占位符词条取代，全仓零引用
-        # 'pluginFileAPI_0044': '同批次上传存在大小写冲突：',
-        # 停用原因：已被 pluginFileAPI_0046~0058 完整带占位符词条取代，全仓零引用
-        # 'pluginFileAPI_0045': ' 含敏感文件：',
-        # [历史遗留日志/报错文案（全仓及测试零引用；部分原译文有错译或拼写问题）]
-        # 停用原因：全仓零引用（已统一使用 adapterLink_* 通用连接模板）
-        # 'OPQBotLinkServerAPI_0002': 'OlivOS OPQBot 连接服务组件 [{0}] WebSocket 连接 将在{1}秒内重试',
-        # 停用原因：全仓零引用
-        # 'bootAPI_0003': 'OlivOS 组件 [{0}] 即将尝试初始化',
-        # 停用原因：全仓零引用（已统一使用 adapterLink_* 通用连接模板）
-        # 'hackChatLinkServerAPI_0002': 'OlivOS hackChat 连接服务组件 [{0}] WebSocket 连接 将在{1}秒内重试',
-        # 停用原因：全仓零引用（含旧拼写 can`t found）
-        # 'libAstralQsignEXEModelAPI_0001': 'OlivOS libAstralQsignEXEModelAPI进程托管服务组件 [{0}] 无法找到库文件',
-        # 停用原因：全仓零引用（原英文 exited 错译为 '已经存在'）
-        # 'libAstralQsignEXEModelAPI_0006': 'OlivOS libAstralQsignEXEModelAPI进程托管服务组件 [{0}] 已经存在',
-        # 停用原因：全仓零引用
-        # 'libCWCBEXEModelAPI_0005': 'OlivOS ComWeChatBotClient进程托管服务组件 [{0}] 正在运作',
-        # 停用原因：全仓零引用（原英文 exited 错译为 '已经存在'）
-        # 'libCWCBEXEModelAPI_0006': 'OlivOS ComWeChatBotClient进程托管服务组件 [{0}] 已经存在',
-        # 停用原因：全仓零引用
-        # 'libNapCatEXEModelAPI_0005': 'OlivOS NapCat进程托管服务组件 [{0}] 正在运作',
-        # 停用原因：全仓零引用（原英文 exited 错译为 '已经存在'）
-        # 'libNapCatEXEModelAPI_0006': 'OlivOS NapCat进程托管服务组件 [{0}] 已经存在',
-        # 停用原因：全仓零引用（原英文 'No plugins' 错译为 '无插件菜单'）
-        # 'nativeWinUIAPI_0079': '无插件菜单',
-        # 停用原因：全仓零引用
-        # 'onebotV11HostServerAPI_0002': 'OlivOS onebotV11 主机服务组件 [{0}] WebSocket 连接 将在{1}秒内重试',
-        # 停用原因：全仓零引用（已被 onebotV11HostServerAPI_0009 取代）
-        # 'onebotV11HostServerAPI_0008': 'OlivOS onebotV11 主机服务组件 [{0}] 收到未授权访问令牌: [{1}]',
-        # 停用原因：全仓零引用
-        # 'pluginAPI_0002': 'OlivOS 插件组件 [{0}] 即将重载',
-        # 停用原因：全仓零引用（含旧拼写 skiped）
-        # 'pluginAPI_0010': 'OlivOS 插件 [{0}] 被 OlivOS 插件组件 [{1}] 跳过: {2}\n{3}',
-        # 停用原因：全仓零引用
-        # 'pluginAPI_0011': 'OlivOS 插件 [{0}] 专为旧版 OlivOS 版本 {1} 设计',
-        # 停用原因：全仓零引用
-        # 'pluginAPI_0012': '专为旧版 OlivOS 版本 {0} 设计',
-        # 停用原因：全仓零引用（已改为不带 HTTP 的详情失败文案）
-        # 'pluginMarketAPI_0065': '获取插件详情失败：HTTP {0}',
-        # 停用原因：全仓零引用（已改为不带 HTTP 的详情失败文案）
-        # 'pluginMarketAPI_0079': '获取组合包详情失败：HTTP {0}',
-        # 停用原因：全仓零引用（旧 %s 模板）
-        # 'qqGuildv2SDKCommon_0018': '消息发送失败 (错误码 %s)',
-        # 停用原因：全仓零引用（旧 %s 模板）
-        # 'qqGuildv2SDKCommon_0029': '富媒体上传 [%s] 失败: %s',
-        # 停用原因：全仓零引用（原为拼接前缀，已被 serverAPI_0032 取代）
-        # 'serverAPI_0023': 'WebUI 启动失败：',
-        # 停用原因：全仓零引用（旧版自更新日志文案）
-        # 'updateAPI_0006': '访问 {0} 依赖库补丁网络接口 失败! 请稍后再试!',
-        # 停用原因：全仓零引用（旧版自更新日志文案）
-        # 'updateAPI_0013': '检查 OlivOS 更新 ......',
-        # 停用原因：全仓零引用（旧版自更新日志文案）
-        # 'updateAPI_0014': 'OlivOS 已是最新。',
-        # 停用原因：全仓零引用（旧版自更新日志文案）
-        # 'updateAPI_0015': '检查 OlivOS 更新接口失败, 跳过更新',
-        # 停用原因：全仓零引用（旧版自更新日志文案）
-        # 'updateAPI_0016': '检查 OlivOS 更新文件命中, 即将更新',
-        # 停用原因：全仓零引用（旧版自更新日志文案）
-        # 'updateAPI_0017': '检查 OlivOS 更新文件未命中, 跳过更新',
-        # 停用原因：全仓零引用（旧版自更新日志文案）
-        # 'updateAPI_0018': '检测到 OlivOS 在源码模式下运行, 跳过更新',
-        # 停用原因：全仓零引用（旧版自更新日志文案）
-        # 'updateAPI_0019': '发现 OlivOS 版本更新',
-        # 停用原因：全仓零引用（旧版自更新日志文案）
-        # 'updateAPI_0020': '发现 OlivOS 版本更新，请尝试进行一键更新',
     },
 }
 
