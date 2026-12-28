@@ -102,6 +102,7 @@
       divider.setAttribute('aria-hidden', 'true');
       divider.textContent = '·';
       workspace = document.createElement('span');
+      workspace.dataset.i18n = 'workspace';
       eyebrow.append('OlivOS ', divider, ' ', workspace);
       title = document.createElement('h2');
       title.id = 'theme-intro-title';

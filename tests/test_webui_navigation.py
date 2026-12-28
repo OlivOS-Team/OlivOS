@@ -3959,7 +3959,7 @@ def test_dense_ai_plus_intro_follows_language_and_navigation(browser):
     browser.wait.until(lambda _: intro() == [
         '连接你的世界。', '在一个工作空间，管理每一个平台与账号。', '工作空间',
     ])
-    assert browser.attribute('.theme-intro-eyebrow [data-i18n]', 'data-i18n') == '工作空间'
+    assert browser.attribute('.theme-intro-eyebrow [data-i18n]', 'data-i18n') == 'workspace'
     assert browser.text('.theme-intro-eyebrow [aria-hidden="true"]') == '·'
     browser.click('#sidebar [data-language-toggle]')
     browser.wait.until(lambda _: intro() == [

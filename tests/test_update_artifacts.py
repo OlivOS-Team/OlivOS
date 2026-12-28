@@ -45,7 +45,9 @@ def test_invalid_source_cannot_offer_an_update(field, value):
 
 @pytest.mark.parametrize('path', ['http://example.invalid/a.zip', 'https://example.invalid/other.zip',
                                   'https://user:pass@example.invalid/OlivOS-Linux.zip'])
-def test_source_rejects_bad_mirror_before_downloading(path):
+def test_source_rejects_bad_mirror_before_downloading(path, monkeypatch):
+    import OlivOS
+    monkeypatch.setattr(OlivOS.L10NDataAPI, 'flagL10NSelection', 'en-US')
     manifest = json.loads((ROOT / 'latest.json').read_text(encoding='utf-8'))
     manifest['platforms']['linux-x64-cli']['mirrors'] = [path]
     with pytest.raises(ValueError, match='update URL'):
@@ -427,7 +429,9 @@ def test_ci_binary_can_upgrade_without_allowing_downgrades(monkeypatch, updater,
     fetch.assert_called_once_with(channel, current['platform'])
 
 
-def test_update_source_cannot_offer_ci_artifact():
+def test_update_source_cannot_offer_ci_artifact(monkeypatch):
+    import OlivOS
+    monkeypatch.setattr(OlivOS.L10NDataAPI, 'flagL10NSelection', 'en-US')
     manifest = json.loads((ROOT / 'latest.json').read_text(encoding='utf-8'))
     manifest['tag'] = manifest['version'] + '-ci'
     with pytest.raises(ValueError, match='invalid release tag'):
