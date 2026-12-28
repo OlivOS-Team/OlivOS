@@ -39,12 +39,8 @@ import olivos_booter
 from . import pluginFileAPI, pluginMarketAPI, resourceAPI, settingsAPI, themeBundleAPI, tkBridgeAPI
 
 MASK = '********'
-# WebUI 前端与 PWA manifest 支持的语言；默认仍为简体中文。
+# WebUI 前端与 PWA manifest 支持的语言（文案统一来自 L10NDataAPI）。
 WEBUI_LANGUAGES = ('zh-CN', 'en-US')
-WEBUI_MANIFEST_DESCRIPTIONS = {
-    'zh-CN': 'OlivOS 青果核心交互栈 WebUI',
-    'en-US': 'OlivOS Core Interaction Stack WebUI',
-}
 # 轮询与上报类协议没有长连接，超过该时间未收到活动即视为离线。
 ACTIVITY_ONLINE_WINDOW = 180
 SECRET_KEY = re.compile(r'password|token|secret|(?:^|_)key$|cookie|authorization', re.I)
@@ -558,7 +554,7 @@ def _version_fields():
     identity = OlivOS.updateAPI.update_identity()
     return {'version': OlivOS.infoAPI.OlivOS_Version_Short,
             'svn': OlivOS.infoAPI.OlivOS_SVN,
-            'version_slogan': OlivOS.infoAPI.OlivOS_Version_Slogan,
+            'version_slogan': OlivOS.L10NAPI.t('Contingency Protocol'),
             'current_tag': OlivOS.updateAPI.current_tag(identity),
             'release_tag': identity['tag'] if identity else None}
 
@@ -896,19 +892,23 @@ def register_routes(host):
         return send_from_directory(str(host.static_path), host.static_assets['entry'])
 
     def manifest_language():
-        # 前端会把当前语言写进查询参数；直接访问时按浏览器 Accept-Language 协商。
+        # 前端会把当前语言写进查询参数；直接访问时按浏览器 Accept-Language 协商，非中/英默认英文。
         requested = request.args.get('lang')
         if requested in WEBUI_LANGUAGES:
             return requested
-        negotiated = request.accept_languages.best_match(list(WEBUI_LANGUAGES))
-        return negotiated or WEBUI_LANGUAGES[0]
+        if request.accept_languages:
+            for tag, _quality in request.accept_languages:
+                if tag and tag.strip() != '*':
+                    return OlivOS.L10NAPI.normalize_language_tag(tag)
+        return OlivOS.L10NAPI.get_language()
 
     def manifest_response(name, config):
         path = Path(host.static_path) / name
         manifest = json.loads(path.read_text(encoding='utf-8'))
         language = manifest_language()
         manifest['lang'] = language
-        manifest['description'] = WEBUI_MANIFEST_DESCRIPTIONS[language]
+        manifest['description'] = OlivOS.L10NAPI.t(
+            'OlivOS Core Interaction Stack WebUI', language=language)
         response = app.response_class(
             json.dumps(manifest, ensure_ascii=False),
             mimetype=config['mimetype'],

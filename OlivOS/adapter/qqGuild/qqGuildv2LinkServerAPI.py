@@ -54,7 +54,7 @@ class server(OlivOS.API.Proc_templet):
         self.Proc_data['platform_bot_info_dict'] = None
 
     def run(self):
-        self.log(2, 'OlivOS qqGuild link server [' + self.Proc_name + '] is running')
+        self.log(2, OlivOS.L10NAPI.t('OlivOS {0} link server [{1}] is running', 'qqGuild', self.Proc_name))
         tmp_fail_count = 0
         while True:
             api_obj = OlivOS.qqGuildv2SDK.API.getGateway(
@@ -86,8 +86,9 @@ class server(OlivOS.API.Proc_templet):
                 )
                 self.log(
                     1,
-                    'OlivOS qqGuild link server [' + self.Proc_name + '] websocket retry in '
-                    + str(tmp_backoff_interval) + 's'
+                    OlivOS.L10NAPI.t(
+                        'OlivOS {0} link server [{1}] websocket retry in {2}s',
+                        'qqGuild', self.Proc_name, tmp_backoff_interval)
                 )
                 time.sleep(tmp_backoff_interval)
             time.sleep(self.Proc_info.scan_interval)
@@ -100,7 +101,7 @@ class server(OlivOS.API.Proc_templet):
                 data=json.loads(message)
             )
             if not tmp_data_rx_obj.active:
-                raise ValueError('invalid gateway payload')
+                raise ValueError(OlivOS.L10NAPI.t('invalid gateway payload'))
             if tmp_data_rx_obj.data.s is not None:
                 self.Proc_data['extend_data']['last_s'] = tmp_data_rx_obj.data.s
             if tmp_data_rx_obj.data.op == 0:
@@ -115,21 +116,26 @@ class server(OlivOS.API.Proc_templet):
                         and type(tmp_data_rx_obj.data.d.get('session_id', None)) is str
                     ):
                         self.Proc_data['extend_data']['session_id'] = tmp_data_rx_obj.data.d['session_id']
-                    self.log(0, 'OlivOS qqGuild link server [' + self.Proc_name + '] websocket identify ACK')
+                    self.log(0, OlivOS.L10NAPI.t(
+                        'OlivOS {0} link server [{1}] websocket identify ACK', 'qqGuild', self.Proc_name))
                 elif tmp_data_rx_obj.data.t == 'RESUMED':
-                    self.log(2, 'OlivOS qqGuild link server [' + self.Proc_name + '] websocket resume ACK')
+                    self.log(2, OlivOS.L10NAPI.t(
+                        'OlivOS {0} link server [{1}] websocket resume ACK', 'qqGuild', self.Proc_name))
             elif tmp_data_rx_obj.data.op == 1:
                 tmp_data = OlivOS.qqGuildv2SDK.PAYLOAD.sendHeartbeat(
                     self.Proc_data['extend_data']['last_s']
                 ).dump()
                 ws.send(tmp_data)
-                self.log(0, 'OlivOS qqGuild link server [' + self.Proc_name + '] websocket pulse send')
+                self.log(0, OlivOS.L10NAPI.t(
+                        'OlivOS {0} link server [{1}] websocket pulse send', 'qqGuild', self.Proc_name))
             elif tmp_data_rx_obj.data.op == 7:
-                self.log(1, 'OlivOS qqGuild link server [' + self.Proc_name + '] websocket reconnect requested')
+                self.log(1, OlivOS.L10NAPI.t(
+                        'OlivOS {0} link server [{1}] websocket reconnect requested', 'qqGuild', self.Proc_name))
                 ws.close()
             elif tmp_data_rx_obj.data.op == 9:
                 # Invalid Session:鉴权/Resume 参数错误,会话已不可恢复,清理后重连走全新 Identify
-                self.log(3, 'OlivOS qqGuild link server [' + self.Proc_name + '] websocket invalid session')
+                self.log(3, OlivOS.L10NAPI.t(
+                        'OlivOS {0} link server [{1}] websocket invalid session', 'qqGuild', self.Proc_name))
                 self.Proc_data['extend_data']['session_id'] = None
                 self.Proc_data['extend_data']['last_s'] = None
                 ws.close()
@@ -162,29 +168,28 @@ class server(OlivOS.API.Proc_templet):
                 ).start()
                 ws.send(tmp_data)
                 if flag_resume:
-                    self.log(0, 'OlivOS qqGuild link server [' + self.Proc_name + '] websocket resume send')
+                    self.log(0, OlivOS.L10NAPI.t(
+                        'OlivOS {0} link server [{1}] websocket resume send', 'qqGuild', self.Proc_name))
                 else:
-                    self.log(0, 'OlivOS qqGuild link server [' + self.Proc_name + '] websocket identify send')
+                    self.log(0, OlivOS.L10NAPI.t(
+                        'OlivOS {0} link server [{1}] websocket identify send', 'qqGuild', self.Proc_name))
             elif tmp_data_rx_obj.data.op == 11:
-                self.log(0, 'OlivOS qqGuild link server [' + self.Proc_name + '] websocket pulse ACK')
+                self.log(0, OlivOS.L10NAPI.t(
+                        'OlivOS {0} link server [{1}] websocket pulse ACK', 'qqGuild', self.Proc_name))
         except Exception as error:
             self.log(
                 3,
-                'OlivOS qqGuild link server [%s] websocket payload error [%s: %s]' % (
-                    self.Proc_name,
-                    type(error).__name__,
-                    str(error)
-                )
+                OlivOS.L10NAPI.t(
+                    'OlivOS {0} link server [{1}] websocket payload error [{2}: {3}]',
+                    'qqGuild', self.Proc_name, type(error).__name__, str(error))
             )
 
     def on_error(self, ws, error):
         self.log(
             3,
-            'OlivOS qqGuild link server [%s] websocket link error [%s: %s]' % (
-                self.Proc_name,
-                type(error).__name__,
-                str(error)
-            )
+            OlivOS.L10NAPI.t(
+                'OlivOS {0} link server [{1}] websocket link error [{2}: {3}]',
+                'qqGuild', self.Proc_name, type(error).__name__, str(error))
         )
 
     def on_close(self, ws, close_status_code, close_msg):
@@ -194,12 +199,14 @@ class server(OlivOS.API.Proc_templet):
             self.Proc_data['extend_data']['last_s'] = None
         self.log(
             0,
-            'OlivOS qqGuild link server [' + self.Proc_name + '] websocket link close ['
-            + str(close_status_code) + ']'
+            OlivOS.L10NAPI.t(
+                'OlivOS {0} link server [{1}] websocket link close [{2}]',
+                'qqGuild', self.Proc_name, close_status_code)
         )
 
     def on_open(self, ws):
-        self.log(2, 'OlivOS qqGuild link server [' + self.Proc_name + '] websocket link start')
+        self.log(2, OlivOS.L10NAPI.t(
+            'OlivOS {0} link server [{1}] websocket link start', 'qqGuild', self.Proc_name))
 
     def run_pulse(self):
         tmp_ws_item = self.Proc_data['extend_data']['ws_item']
@@ -215,7 +222,8 @@ class server(OlivOS.API.Proc_templet):
                 tmp_ws_item != self.Proc_data['extend_data']['ws_item']
                 or self.Proc_data['extend_data']['ws_item'] is None
             ):
-                self.log(0, 'OlivOS qqGuild link server [' + self.Proc_name + '] websocket pulse giveup')
+                self.log(0, OlivOS.L10NAPI.t(
+                    'OlivOS {0} link server [{1}] websocket pulse giveup', 'qqGuild', self.Proc_name))
                 return
             tmp_last_rx_time = self.Proc_data['extend_data']['last_rx_time']
             if (
@@ -225,7 +233,8 @@ class server(OlivOS.API.Proc_templet):
                 )
             ):
                 # 链路静默过久(心跳 ACK/事件均无),判定为半开连接,强制断开触发重连(可 Resume)
-                self.log(1, 'OlivOS qqGuild link server [' + self.Proc_name + '] websocket pulse timeout')
+                self.log(1, OlivOS.L10NAPI.t(
+                    'OlivOS {0} link server [{1}] websocket pulse timeout', 'qqGuild', self.Proc_name))
                 try:
                     if self.Proc_data['extend_data']['ws_obj'] is not None:
                         self.Proc_data['extend_data']['ws_obj'].close()
@@ -235,12 +244,14 @@ class server(OlivOS.API.Proc_templet):
             if self.Proc_data['extend_data']['ws_obj'] is not None:
                 try:
                     self.Proc_data['extend_data']['ws_obj'].send(tmp_data)
-                    self.log(0, 'OlivOS qqGuild link server [' + self.Proc_name + '] websocket pulse send')
+                    self.log(0, OlivOS.L10NAPI.t(
+                        'OlivOS {0} link server [{1}] websocket pulse send', 'qqGuild', self.Proc_name))
                 except Exception:
                     break
             else:
                 break
-        self.log(0, 'OlivOS qqGuild link server [' + self.Proc_name + '] websocket pulse lost')
+        self.log(0, OlivOS.L10NAPI.t(
+            'OlivOS {0} link server [{1}] websocket pulse lost', 'qqGuild', self.Proc_name))
         return
 
     def run_websocket_rx_connect_start(self):
@@ -259,4 +270,5 @@ class server(OlivOS.API.Proc_templet):
         self.Proc_data['extend_data']['pulse_interval'] = None
         self.Proc_data['extend_data']['ws_obj'] = None
         self.Proc_data['extend_data']['ws_item'] = None
-        self.log(2, 'OlivOS qqGuild link server [' + self.Proc_name + '] websocket link lost')
+        self.log(2, OlivOS.L10NAPI.t(
+            'OlivOS {0} link server [{1}] websocket link lost', 'qqGuild', self.Proc_name))

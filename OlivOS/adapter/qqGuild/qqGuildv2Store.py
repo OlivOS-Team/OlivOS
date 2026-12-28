@@ -26,6 +26,7 @@ import threading
 import time
 
 from . import qqGuildv2Policy as _policy
+from OlivOS.core.L10N import L10NAPI
 
 
 __all__ = [
@@ -777,32 +778,32 @@ def _import_legacy(directory, connection):
                     with open(path, 'r', encoding='utf-8') as stream:
                         data = json.load(stream)
                     if not isinstance(data, dict) or not isinstance(data.get('members'), dict):
-                        raise ValueError('invalid members')
+                        raise ValueError(L10NAPI.t('invalid members'))
                     timestamp = data.get('updated_at', 0)
                     if not isinstance(timestamp, (int, float)) or isinstance(timestamp, bool):
-                        raise ValueError('invalid group timestamp')
+                        raise ValueError(L10NAPI.t('invalid group timestamp'))
                     timestamp = int(timestamp)
                     if not -(2 ** 63) <= timestamp < 2 ** 63:
-                        raise ValueError('group timestamp out of range')
+                        raise ValueError(L10NAPI.t('group timestamp out of range'))
                     key = (match.group(1), match.group(2))
                     key[1].encode('utf-8')
                     members = []
                     for member_id, fields in data['members'].items():
                         if not member_id or not isinstance(fields, dict):
-                            raise ValueError('invalid member')
+                            raise ValueError(L10NAPI.t('invalid member'))
                         item = {k: v for k, v in fields.items() if k in _MEMBER_FIELDS and v is not None and v != ''}
                         if any(not isinstance(v, (str, int, float, bool)) for v in item.values()):
-                            raise ValueError('invalid member field')
+                            raise ValueError(L10NAPI.t('invalid member field'))
                         if not isinstance(item.get('updated_at', timestamp), (int, float)):
-                            raise ValueError('invalid member timestamp')
+                            raise ValueError(L10NAPI.t('invalid member timestamp'))
                         item.setdefault('updated_at', timestamp)
                         for value in (member_id, *item.values()):
                             if isinstance(value, str):
                                 value.encode('utf-8')
                             elif isinstance(value, int) and not -(2 ** 63) <= value < 2 ** 63:
-                                raise ValueError('member field out of range')
+                                raise ValueError(L10NAPI.t('member field out of range'))
                             elif isinstance(value, float) and not math.isfinite(value):
-                                raise ValueError('non-finite member field')
+                                raise ValueError(L10NAPI.t('non-finite member field'))
                         members.append((member_id, item))
                 except (UnicodeError, ValueError, TypeError, OverflowError) as exc:
                     _log.warning('Skipping invalid legacy QQ group cache file %r: %s', name, exc)

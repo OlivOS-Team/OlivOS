@@ -64,7 +64,7 @@ class server(OlivOS.API.Proc_templet):
             for bot_info_this in self.Proc_data['bot_info_dict'].values()
         ):
             return
-        self.log(2, 'OlivOS dodobot ea server [' + self.Proc_name + '] is running')
+        self.log(2, OlivOS.L10NAPI.t('OlivOS {0} server [{1}] is running', 'dodobot ea', self.Proc_name))
         while True:
             headers = {
                 'Content-Type': 'application/json',

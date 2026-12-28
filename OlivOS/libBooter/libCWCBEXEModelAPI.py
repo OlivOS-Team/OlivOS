@@ -124,7 +124,7 @@ class server(OlivOS.API.Proc_templet):
             releaseDir('./lib')
             if not os.path.exists('./lib/ComWeChat-Client.exe'):
                 self.log(3, OlivOS.L10NAPI.t(
-                                'OlivOS libCWCBEXEModel server [{0}] can`t found target lib',
+                                'OlivOS libCWCBEXEModel server [{0}] cannot find target lib',
                                 self.Proc_name,
                                 prefix=modelName))
                 break
@@ -136,7 +136,7 @@ class server(OlivOS.API.Proc_templet):
                 'ComWeChatBotClient'
             ]:
                 self.log(2, OlivOS.L10NAPI.t(
-                                'OlivOS libCWCBEXEModel server [{0}] will run under visiable mode',
+                                'OlivOS libCWCBEXEModel server [{0}] will run under visible mode',
                                 self.Proc_name,
                                 prefix=modelName))
                 # self.clear_qrcode()

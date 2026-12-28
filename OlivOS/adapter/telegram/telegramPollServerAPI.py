@@ -45,7 +45,7 @@ class server(OlivOS.API.Proc_templet):
         return self.activity.snapshot()
 
     def run(self):
-        self.log(2, 'OlivOS telegram poll server [' + self.Proc_name + '] is running')
+        self.log(2, OlivOS.L10NAPI.t('OlivOS {0} server [{1}] is running', 'telegram poll', self.Proc_name))
         while True:
             time.sleep(self.Proc_info.scan_interval)
             self.run_poll_list()

@@ -24,6 +24,14 @@ LANGUAGE_ENV = 'OLIVOS_LANGUAGE'
 _REQUEST_LANGUAGE = contextvars.ContextVar('olivos_request_language', default=None)
 
 
+def normalize_language_tag(raw):
+    return OlivOS.L10NDataAPI.normalize_language_tag(raw)
+
+
+def detect_system_language():
+    return OlivOS.L10NDataAPI.detect_system_language()
+
+
 def available_languages():
     return list(OlivOS.L10NDataAPI.dictL10NSTR.keys())
 
@@ -53,6 +61,21 @@ def set_language(language, persist_env=True):
     if persist_env:
         os.environ[LANGUAGE_ENV] = language
     return True
+
+
+def raw_t(srcWord: str, language=None, prefix: 'str|None' = None):
+    '''按源文本查找译文模板而不做位置参数格式化（适用于命名占位符模板）。'''
+    flagL10NDefault = OlivOS.L10NDataAPI.flagL10NSelectionDefault
+    target = language or get_language()
+    if target not in OlivOS.L10NDataAPI.dictL10NSTR:
+        target = flagL10NDefault
+    default_map = OlivOS.L10NDataAPI.dictL10NSTR[flagL10NDefault]
+    for key, default_value in default_map.items():
+        if prefix is not None and not key.startswith(prefix):
+            continue
+        if srcWord == default_value:
+            return OlivOS.L10NDataAPI.dictL10NSTR[target].get(key, srcWord)
+    return srcWord
 
 
 def t(srcWord: str, *spec, **kwargs):

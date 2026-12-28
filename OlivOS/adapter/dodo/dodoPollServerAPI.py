@@ -55,7 +55,7 @@ class server(OlivOS.API.Proc_templet):
             for bot_info_this in self.Proc_data['bot_info_dict'].values()
         ):
             return
-        self.log(2, 'OlivOS dodo poll server [' + self.Proc_name + '] is running')
+        self.log(2, OlivOS.L10NAPI.t('OlivOS {0} server [{1}] is running', 'dodo poll', self.Proc_name))
         while True:
             time.sleep(self.Proc_info.scan_interval)
             self.run_poll_list()

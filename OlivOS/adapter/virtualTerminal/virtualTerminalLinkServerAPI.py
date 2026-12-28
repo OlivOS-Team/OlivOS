@@ -55,7 +55,7 @@ class server(OlivOS.API.Proc_templet):
 
     def run(self):
         time.sleep(2)
-        self.log(2, 'OlivOS virtual terminal link server [' + self.Proc_name + '] is running')
+        self.log(2, OlivOS.L10NAPI.t('OlivOS {0} link server [{1}] is running', 'virtual terminal', self.Proc_name))
         if self.Proc_data['bot_info_dict'].platform['model'] in ['postapi', 'ff14']:
             threading.Thread(
                 target=self.set_flask,

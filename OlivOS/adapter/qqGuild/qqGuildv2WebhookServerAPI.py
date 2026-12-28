@@ -703,9 +703,10 @@ class server(OlivOS.API.Proc_templet):
                 ):
                     self.log(
                         0,
-                        'OlivOS qqGuildv2 webhook server [%s] duplicate event ignored [%s]' % (
+                        OlivOS.L10NAPI.t(
+                            'OlivOS qqGuildv2 webhook server [{0}] duplicate event ignored [{1}]',
                             self.Proc_config['Flask_name'],
-                            str(tmp_payload_id or tmp_event_type)
+                            str(tmp_payload_id or tmp_event_type),
                         )
                     )
                     return self._ack_response()
@@ -751,7 +752,7 @@ class server(OlivOS.API.Proc_templet):
         try:
             tmp_data_rx_obj = OlivOS.qqGuildv2SDK.PAYLOAD.rxPacket(data=payload_obj)
             if not tmp_data_rx_obj.active:
-                raise ValueError('invalid gateway payload')
+                raise ValueError(OlivOS.L10NAPI.t('invalid gateway payload'))
             if tmp_data_rx_obj.data.t in OlivOS.qqGuildv2SDK.qqDispatchEventTypes:
                 sdk_event = OlivOS.qqGuildv2SDK.event(tmp_data_rx_obj, bot_info)
                 tx_packet_data = OlivOS.pluginAPI.shallow.rx_packet(sdk_event)

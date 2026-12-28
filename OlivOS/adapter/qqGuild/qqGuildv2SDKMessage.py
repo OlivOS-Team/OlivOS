@@ -1269,7 +1269,7 @@ def _qq_user_fallback_name(user_id):
     tail = ''.join(char for char in text if char.isalnum())[-6:]
     if tail == '':
         return _common.OlivOS.L10NAPI.t('QQ user')
-    return _common.OlivOS.L10NAPI.t('QQ user%s') % tail
+    return _common.OlivOS.L10NAPI.t('QQ user{0}', tail)
 
 
 @_common._restore_qqguildv2_metadata

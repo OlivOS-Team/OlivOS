@@ -13,7 +13,10 @@ function isPrivate(pathname) {
 
 async function loadAppShell() {
   const response = await fetch(STATIC_FILES_URL, { cache: 'no-store' });
-  if (!response.ok) throw new Error('无法读取 WebUI 静态资源清单');
+  if (!response.ok) {
+    const isZh = String(self.navigator?.language || '').toLowerCase().startsWith('zh');
+    throw new Error(isZh ? '无法读取 WebUI 静态资源清单' : 'Unable to load WebUI static asset manifest');
+  }
   const files = await response.json();
   const urls = [
     '/',

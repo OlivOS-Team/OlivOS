@@ -84,14 +84,18 @@ def model_required(model_conf, key, model_name=None):
                          key))
 
 
-def apply_config_language(config, language=None):
+def apply_config_language(config, language=None, warn=None):
     system = config.get('system') if isinstance(config, dict) else None
     candidates = [language, os.environ.get(L10NAPI.LANGUAGE_ENV)]
     if isinstance(system, dict):
         candidates.append(system.get('language'))
     for candidate in candidates:
-        if candidate and L10NAPI.set_language(candidate):
+        if not candidate:
+            continue
+        if L10NAPI.set_language(candidate):
             return candidate
+        if warn is not None:
+            warn(candidate, L10NAPI.get_language())
     return L10NAPI.get_language()
 
 

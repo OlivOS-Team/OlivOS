@@ -52,7 +52,7 @@ def load_log_display_mode(root='.'):
 
 def save_log_display_mode(mode, root='.'):
     if mode not in log_display_modes:
-        raise ValueError('Unsupported log display mode')
+        raise ValueError(OlivOS.L10NAPI.t('Unsupported log display mode'))
     path = Path(root) / log_display_file
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = None

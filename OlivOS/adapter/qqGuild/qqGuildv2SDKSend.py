@@ -786,8 +786,11 @@ class event_action_common(object):
                 res_data['data']['interaction_delivery'] = diagnostic
                 _common.event_action._log_qq_send_retry(
                     target_event, chat_type, chat_id,
-                    _common.OlivOS.L10NAPI.t('Button passive send HTTP=%s code=%s %s') % (
-                        api_obj.res_code, api_code if type(api_code) is int else None, diagnostic
+                    _common.OlivOS.L10NAPI.t(
+                        'Button passive send HTTP={0} code={1} {2}',
+                        api_obj.res_code,
+                        api_code if type(api_code) is int else None,
+                        diagnostic,
                     ),
                     level=2 if flag_success else 3
                 )
@@ -976,8 +979,9 @@ class event_action_common(object):
                     _common.event_action._log_qq_send_retry(
                         target_event, chat_type, chat_id,
                         _common.OlivOS.L10NAPI.t(
-                            'Message send failed (error code %s); passive reply quota exhausted, stop retrying'
-                        ) % first_code
+                            'Message send failed (error code {0}); passive reply quota exhausted, stop retrying',
+                            first_code,
+                        )
                     )
                     return current
                 api_obj.do_api()
@@ -992,8 +996,10 @@ class event_action_common(object):
                 _common.event_action._log_qq_send_retry(
                     target_event, chat_type, chat_id,
                     _common.OlivOS.L10NAPI.t(
-                        'Message send failed (error code %s), retry succeeded on attempt %d'
-                    ) % (first_code, attempt),
+                        'Message send failed (error code {0}), retry succeeded on attempt {1}',
+                        first_code,
+                        attempt,
+                    ),
                     level=2
                 )
                 return current
@@ -1178,21 +1184,26 @@ class event_action_common(object):
         )
         if active_parts > 0:
             detail += _common.OlivOS.L10NAPI.t(
-                '; %d parts were sent as active messages because the passive quota was exhausted'
-            ) % active_parts
+                '; {0} parts were sent as active messages because the passive quota was exhausted',
+                active_parts,
+            )
         if keyboard_dropped:
             detail += _common.OlivOS.L10NAPI.t('; keyboard buttons were dropped')
         if dropped_bytes > 0:
-            detail += _common.OlivOS.L10NAPI.t('; %d bytes exceeded the send limit and were not sent') % dropped_bytes
+            detail += _common.OlivOS.L10NAPI.t(
+                '; {0} bytes exceeded the send limit and were not sent',
+                dropped_bytes,
+            )
         _common.event_action._log_qq_send_retry(
             target_event,
             chat_type,
             chat_id,
-            _common.OlivOS.L10NAPI.t('Message length exceeded; retry still failed; %s resent %d parts (%s)') % (
+            _common.OlivOS.L10NAPI.t(
+                'Message length exceeded; retry still failed; {0} resent {1} parts ({2})',
                 _common.OlivOS.L10NAPI.t('converted to plain text')
                 if degrade_reason == 'markdown_to_text' else _common.OlivOS.L10NAPI.t('split'),
                 len(parts),
-                detail
+                detail,
             ),
             level=2 if fallback_result.get('active', False) else 3
         )

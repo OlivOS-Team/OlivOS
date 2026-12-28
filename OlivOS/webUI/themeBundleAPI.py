@@ -20,6 +20,8 @@ import json
 import re
 from pathlib import Path
 
+from OlivOS.core.L10N import L10NAPI
+
 WEB = Path(__file__).resolve().parent
 SOURCE = WEB / 'themes'
 THEME_ID_RE = re.compile(r'^[a-z0-9][a-z0-9-]{1,31}$')
@@ -42,34 +44,34 @@ def available():
 def load_themes():
     themes = []
     if not SOURCE.is_dir():
-        raise ValueError('theme source directory is missing')
+        raise ValueError(L10NAPI.t('theme source directory is missing'))
     for directory in sorted(SOURCE.iterdir()):
         if not directory.is_dir():
             continue
         manifest = directory / 'theme.json'
         if not manifest.is_file():
-            raise ValueError(f'theme.json missing: {manifest}')
+            raise ValueError(L10NAPI.t('theme.json missing: {0}', manifest))
         try:
             theme = json.loads(manifest.read_text(encoding='utf-8'))
         except (OSError, ValueError) as exc:
-            raise ValueError(f'invalid theme.json: {manifest}: {exc}') from exc
+            raise ValueError(L10NAPI.t('invalid theme.json: {0}: {1}', manifest, exc)) from exc
         theme_id = theme.get('id')
         if theme_id != directory.name or not THEME_ID_RE.match(str(theme_id)):
-            raise ValueError(f'invalid theme id: {manifest}')
+            raise ValueError(L10NAPI.t('invalid theme id: {0}', manifest))
         if not isinstance(theme.get('order'), int):
-            raise ValueError(f'invalid theme order: {manifest}')
+            raise ValueError(L10NAPI.t('invalid theme order: {0}', manifest))
         if theme.get('scheme') not in ('both', 'light', 'dark'):
-            raise ValueError(f'invalid theme scheme: {manifest}')
+            raise ValueError(L10NAPI.t('invalid theme scheme: {0}', manifest))
         css_path = directory / 'theme.css'
         css = css_path.read_text(encoding='utf-8').strip() if css_path.is_file() else ''
         behavior_path = directory / 'theme.js'
         behavior = behavior_path.read_text(encoding='utf-8').strip() if behavior_path.is_file() else ''
         themes.append((theme, css, behavior))
     if not themes:
-        raise ValueError('no themes found')
+        raise ValueError(L10NAPI.t('no themes found'))
     ids = [theme['id'] for theme, _, _ in themes]
     if len(ids) != len(set(ids)):
-        raise ValueError('duplicate theme id')
+        raise ValueError(L10NAPI.t('duplicate theme id'))
     themes.sort(key=lambda item: (item[0]['order'], item[0]['id']))
     return themes
 

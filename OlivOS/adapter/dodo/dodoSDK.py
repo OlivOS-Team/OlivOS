@@ -94,7 +94,8 @@ class api_templet(object):
 
             if self.bot_info.debug_mode:
                 if self.bot_info.debug_logger is not None:
-                    self.bot_info.debug_logger.log(0, self.node_ext + ' - sendding succeed: ' + msg_res.text)
+                    self.bot_info.debug_logger.log(
+                        0, OlivOS.L10NAPI.t('{0} - sending succeed: {1}', self.node_ext, msg_res.text))
 
             self.res = msg_res.text
             return msg_res.text

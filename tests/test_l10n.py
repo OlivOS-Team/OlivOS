@@ -206,3 +206,88 @@ def test_concurrent_entity_start_is_rejected():
             OlivOS.bootAPI.Entity.start(object())
     finally:
         OlivOS.bootAPI._start_guard.release()
+
+
+@pytest.mark.parametrize('raw,expected', [
+    ('zh_CN.UTF-8', 'zh-CN'),
+    ('zh-TW', 'zh-CN'),
+    ('en_GB.UTF-8', 'en-US'),
+    ('en-AU', 'en-US'),
+    ('ja_JP.UTF-8', 'en-US'),
+    ('fr-FR', 'en-US'),
+    ('C', None),
+    ('POSIX', None),
+    ('', None),
+])
+def test_normalize_language_tag_falls_back_to_english_for_other_locales(raw, expected):
+    assert L10NAPI.normalize_language_tag(raw) == expected
+    assert main_module._normalize_language_tag(raw) == expected
+
+
+def test_detect_system_language_uses_locale_env_and_defaults_english(monkeypatch):
+    monkeypatch.setenv('LC_ALL', 'ja_JP.UTF-8')
+    assert L10NAPI.detect_system_language() == 'en-US'
+    assert main_module._detect_system_language() == 'en-US'
+    monkeypatch.setenv('LC_ALL', 'zh_CN.UTF-8')
+    assert L10NAPI.detect_system_language() == 'zh-CN'
+    assert main_module._detect_system_language() == 'zh-CN'
+
+
+def test_startup_message_follows_os_language_when_env_unset(monkeypatch):
+    monkeypatch.delenv('OLIVOS_LANGUAGE', raising=False)
+    monkeypatch.setenv('LC_ALL', 'ja_JP.UTF-8')
+    assert main_module._startup_message('中文', 'English') == 'English'
+    monkeypatch.setenv('LC_ALL', 'zh_CN.UTF-8')
+    assert main_module._startup_message('中文', 'English') == '中文'
+
+
+def test_account_metadata_l10n_uses_unified_catalog():
+    from OlivOS.core.core import accountMetadataL10N
+    assert accountMetadataL10N.ACCOUNT_METADATA_EN['QQ/NapCat/默认'] == 'QQ/NapCat/Default'
+    assert accountMetadataL10N.get_label('QQ/NapCat/默认', 'en-US') == 'QQ/NapCat/Default'
+    assert accountMetadataL10N.get_label('QQ/NapCat/默认', 'zh-CN') == 'QQ/NapCat/默认'
+    assert 'QQ/NapCat/Default' in L10NDataAPI.dictL10NSTR['en-US'].values()
+
+
+def test_metadata_event_templates_follow_language():
+    patch = {'nickname': 'Alice', 'user_id': '42', 'message': 'hi'}
+    L10NAPI.set_language('en-US')
+    assert OlivOS.metadataAPI.getTextByMetaTableFormat(
+        OlivOS.metadataAPI.globalMetaTable, 'event_private_message_log', patch
+    ) == 'User[Alice](42) : hi'
+    L10NAPI.set_language('zh-CN')
+    assert OlivOS.metadataAPI.getTextByMetaTableFormat(
+        OlivOS.metadataAPI.globalMetaTable, 'event_private_message_log', patch
+    ) == '用户[Alice](42)：hi'
+
+
+def test_version_slogan_and_market_metadata_follow_language():
+    L10NAPI.set_language('en-US')
+    assert OlivOS.webUI.pageAPI._version_fields()['version_slogan'] == 'Contingency Protocol'
+    mirrors_en = OlivOS.webUI.pluginMarketAPI.merge_mirrors_list(None, [])
+    direct_en = next(item for item in mirrors_en if item['id'] == 'direct')
+    assert direct_en['name'] == 'GitHub Direct'
+    assert OlivOS.webUI.pluginMarketAPI._localize_builtin_source_name(
+        'olivos-official', 'OlivOS 官方插件源'
+    ) == 'OlivOS Official Plugin Source'
+
+    L10NAPI.set_language('zh-CN')
+    assert OlivOS.webUI.pageAPI._version_fields()['version_slogan'] == '肃正协议'
+    mirrors_zh = OlivOS.webUI.pluginMarketAPI.merge_mirrors_list(None, [])
+    direct_zh = next(item for item in mirrors_zh if item['id'] == 'direct')
+    assert direct_zh['name'] == 'GitHub 直连'
+
+
+def test_webui_manifest_uses_accept_language_and_defaults_english(tmp_path):
+    from webui_test_support import make_host
+
+    host = make_host(tmp_path)
+    client = host.app.test_client()
+    ja = client.get('/manifest.webmanifest', headers={'Accept-Language': 'ja-JP,ja;q=0.9'})
+    assert ja.status_code == 200
+    assert json.loads(ja.get_data(as_text=True))['lang'] == 'en-US'
+    assert json.loads(ja.get_data(as_text=True))['description'] == 'OlivOS Core Interaction Stack WebUI'
+    zh = client.get('/manifest.webmanifest', headers={'Accept-Language': 'zh-TW,zh;q=0.9'})
+    assert zh.status_code == 200
+    assert json.loads(zh.get_data(as_text=True))['lang'] == 'zh-CN'
+    assert json.loads(zh.get_data(as_text=True))['description'] == 'OlivOS 青果核心交互栈 WebUI'

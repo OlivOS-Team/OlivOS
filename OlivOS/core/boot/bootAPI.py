@@ -101,12 +101,12 @@ class Entity(object):
         basic_conf = None
         basic_conf_models = None
 
-        preLoadPrint('OlivOS - Witness Union')
+        preLoadPrint(OlivOS.L10NAPI.t('OlivOS - Witness Union'))
         # 仅在整个实例启动时清理；插件重载由 WebUI 切换挂载后回收旧快照。
         try:
             OlivOS.webUI.resourceAPI.reset_cache(os.getcwd())
         except (OSError, ValueError) as error:
-            preLoadPrint(f'WebUI cache cleanup failed: {error}')
+            preLoadPrint(OlivOS.L10NAPI.t('WebUI cache cleanup failed: {0}', error))
         start_up_show_str = (r'''
 _______________________    ________________
 __  __ \__  /____  _/_ |  / /_  __ \_  ___/
@@ -124,29 +124,24 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
             basic_conf_path, patch_conf_path, preload_print=preLoadPrint,
             language=self.language)
 
-        preLoadPrint('init models from config ... ')
+        preLoadPrint(OlivOS.L10NAPI.t('init models from config ... '))
         if basic_conf is not None:
             basic_conf_models = basic_conf['models']
-            preLoadPrint('init models from config ... done')
+            preLoadPrint(OlivOS.L10NAPI.t('init models from config ... done'))
         else:
-            preLoadPrint('init models from config ... failed')
+            preLoadPrint(OlivOS.L10NAPI.t('init models from config ... failed'))
             raise ValueError(OlivOS.L10NAPI.t(
                                  'Base config is empty; cannot initialize components. Check conf/basic.json'))
 
-        language_candidates = [
-            self.language,
-            os.environ.get(OlivOS.L10NAPI.LANGUAGE_ENV),
-            basic_conf['system'].get('language'),
-        ]
-        for language_candidate in language_candidates:
-            if not language_candidate:
-                continue
-            if OlivOS.L10NAPI.set_language(language_candidate):
-                break
-            preLoadPrint(OlivOS.L10NAPI.t(
-                             'Unknown language [{0}], fallback to {1}',
-                             language_candidate,
-                             OlivOS.L10NAPI.get_language()))
+        bootConfigAPI.apply_config_language(
+            basic_conf,
+            language=self.language,
+            warn=lambda candidate, fallback: preLoadPrint(OlivOS.L10NAPI.t(
+                'Unknown language [{0}], fallback to {1}',
+                candidate,
+                fallback,
+            )),
+        )
 
         multiprocessing_dict = bootRuntimeAPI.create_queues(basic_conf, preLoadPrint)
 
@@ -165,12 +160,12 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
                 block=False
             )
 
-        preLoadPrint('get init args ...')
+        preLoadPrint(OlivOS.L10NAPI.t('get init args ...'))
         flag_noblock = resolve_noblock(self.noblock)
         flag_no_gui = bool(self.no_gui)
-        preLoadPrint('get init args ... done')
+        preLoadPrint(OlivOS.L10NAPI.t('get init args ... done'))
 
-        preLoadPrint('basic init done!')
+        preLoadPrint(OlivOS.L10NAPI.t('basic init done!'))
         setSplashClose()
         webui_only = basic_conf['system'].get('proc_mode') == 'webUI'
         ctx = bootRuntimeAPI.BootContext(

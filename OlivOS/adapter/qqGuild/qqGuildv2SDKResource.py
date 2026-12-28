@@ -702,9 +702,10 @@ class event_action_common(object):
         try:
             target_event.log_func(
                 3,
-                _common.OlivOS.L10NAPI.t('OlivOS qqGuildv2SDK rich media upload [%s] failed: %s') % (
+                _common.OlivOS.L10NAPI.t(
+                    'OlivOS qqGuildv2SDK rich media upload [{0}] failed: {1}',
                     _common.OlivOS.L10NAPI.t(_common.qqUploadStageNames.get(str(stage), str(stage))),
-                    ' | '.join(detail_parts)
+                    ' | '.join(detail_parts),
                 ),
                 [
                     (target_event.getBotIDStr(), 'default'),
