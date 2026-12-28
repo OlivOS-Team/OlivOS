@@ -31,12 +31,11 @@ def _dispose_qq_markdown_send_images(target_event, result, uploaded):
         _common.event_action._log_markdown_image(
             target_event,
             _common.OlivOS.L10NAPI.t(
-                'Markdown send result uncertain (HTTP %s); temporary image retained; '
-                'if not sent, release image_id via the media query/delete API: %s'
-            ) % (
+                'Markdown send result uncertain (HTTP {0}); temporary image retained; '
+                'if not sent, release image_id via the media query/delete API: {1}',
                 'n/a' if status is None else status,
                 ', '.join(str(image.get('image_id', '?')) for image in (uploaded or []))
-                or _common.OlivOS.L10NAPI.t('None')
+                or _common.OlivOS.L10NAPI.t('None'),
             )
         )
     elif 400 <= status < 500:
@@ -46,8 +45,9 @@ def _dispose_qq_markdown_send_images(target_event, result, uploaded):
         _common.event_action._log_markdown_image(
             target_event,
             _common.OlivOS.L10NAPI.t(
-                'Markdown send rejected (HTTP %s); falling back to the original text/image flow'
-            ) % status
+                'Markdown send rejected (HTTP {0}); falling back to the original text/image flow',
+                status,
+            )
         )
         return status, 'fallback'
     return status, 'continue'
@@ -94,7 +94,7 @@ class event_action_common(object):
             if target_event.log_func is not None:
                 target_event.log_func(
                     3,
-                    _common.OlivOS.L10NAPI.t('OlivOS qqGuildv2SDK Markdown image: %s') % message,
+                    _common.OlivOS.L10NAPI.t('OlivOS qqGuildv2SDK Markdown image: {0}', message),
                     [
                         (target_event.getBotIDStr(), 'default'),
                         (_common.modelName, 'default'),
@@ -233,7 +233,7 @@ class event_action_common(object):
                     status = None if response is None else response.status_code
                     if response is not None:
                         response.close()
-                    return None, None, _common.OlivOS.L10NAPI.t('Image download failed: HTTP %s') % status
+                    return None, None, _common.OlivOS.L10NAPI.t('Image download failed: HTTP {0}', status)
                 content_length = response.headers.get('Content-Length')
                 if content_length is not None and int(content_length) > max_size:
                     response.close()
@@ -257,7 +257,7 @@ class event_action_common(object):
                         response.close()
                     except Exception:
                         pass
-                return None, None, _common.OlivOS.L10NAPI.t('Image download failed: %s') % exc
+                return None, None, _common.OlivOS.L10NAPI.t('Image download failed: {0}', exc)
         else:
             try:
                 file_data = _common.event_action._read_markdown_resource_data(
@@ -265,7 +265,7 @@ class event_action_common(object):
                 )
                 file_name = _common.os.path.basename(_common.parse.unquote(parsed.path or resource))
             except Exception as exc:
-                return None, None, _common.OlivOS.L10NAPI.t('Image read failed: %s') % exc
+                return None, None, _common.OlivOS.L10NAPI.t('Image read failed: {0}', exc)
         if len(file_data) > _common._policy.MARKDOWN_IMAGE_MAX_BYTES:
             return None, None, _common._policy.markdown_image_oversize_error()
         try:
@@ -275,7 +275,7 @@ class event_action_common(object):
             if image_format is None:
                 return None, None, _common.OlivOS.L10NAPI.t('Image format is not supported')
         except Exception as exc:
-            return None, None, _common.OlivOS.L10NAPI.t('Image decode failed: %s') % exc
+            return None, None, _common.OlivOS.L10NAPI.t('Image decode failed: {0}', exc)
         extension = _common.os.path.splitext(file_name)[1].lower()
         extension_mime = {
             '.png': ('PNG', 'image/png'),
@@ -434,7 +434,8 @@ class event_action_common(object):
                 response = '%s (error_code=%s)' % (response, error_code)
             if error_message is not None:
                 response = '%s (message=%s)' % (response, str(error_message)[:_common._policy.API_ERROR_MESSAGE_LENGTH])
-        return _common.OlivOS.L10NAPI.t('Image {0} failed: HTTP {1} response: {2}').format(
+        return _common.OlivOS.L10NAPI.t(
+            'Image {0} failed: HTTP {1} response: {2}',
             _common.OlivOS.L10NAPI.t(_common.qqMarkdownImageStageNames.get(stage, stage)),
             status,
             response,
@@ -820,16 +821,16 @@ class event_action_common(object):
                     _common.event_action._log_markdown_image(
                         target_event,
                         _common.OlivOS.L10NAPI.t(
-                            'Temporary image cleanup failed: image_id=%s, '
-                            'still failed after retry (HTTP %s)'
-                        ) % (
-                            image['image_id'], result.get('data', {}).get('http_status')
+                            'Temporary image cleanup failed: image_id={0}, '
+                            'still failed after retry (HTTP {1})',
+                            image['image_id'],
+                            result.get('data', {}).get('http_status'),
                         )
                     )
             except Exception as exc:
                 _common.event_action._log_markdown_image(
                     target_event,
-                    _common.OlivOS.L10NAPI.t('Temporary image cleanup failed: %s') % exc
+                    _common.OlivOS.L10NAPI.t('Temporary image cleanup failed: {0}', exc)
                 )
 
     @_common._restore_qqguildv2_metadata
@@ -991,8 +992,9 @@ class event_action_common(object):
                 image_segments.append(name)
                 content_parts.append(('image', name))
             else:
-                return None, _common.OlivOS.L10NAPI.t('Mixed Markdown contains unsupported media segments: %s') % (
-                    type(segment).__name__
+                return None, _common.OlivOS.L10NAPI.t(
+                    'Mixed Markdown contains unsupported media segments: {0}',
+                    type(segment).__name__,
                 )
         if not image_segments or not has_text_content:
             return None, _common.OlivOS.L10NAPI.t('Message is not mixed text and images')
@@ -1046,7 +1048,7 @@ class event_action_common(object):
                 passive_route=passive_route
             )
             fallback_result.setdefault('data', {})['markdown_fallback'] = (
-                _common.OlivOS.L10NAPI.t('Markdown send rejected (HTTP %s)') % status
+                _common.OlivOS.L10NAPI.t('Markdown send rejected (HTTP {0})', status)
             )
             return fallback_result, None
         return result, None
@@ -1313,7 +1315,7 @@ class event_action_common(object):
                         passive_route=passive_route
                     )
                     fallback_result.setdefault('data', {})['markdown_fallback'] = (
-                        _common.OlivOS.L10NAPI.t('Markdown send rejected (HTTP %s)') % result_status
+                        _common.OlivOS.L10NAPI.t('Markdown send rejected (HTTP {0})', result_status)
                     )
                     return fallback_result
 

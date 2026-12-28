@@ -55,7 +55,7 @@ class OPKError(ValueError):
 
 
 def _reject_json_constant(value):
-    raise ValueError(f'invalid JSON number {value}')
+    raise ValueError(L10NAPI.t('invalid JSON number {0}', value))
 
 
 def load_app_json_bytes(raw_bytes):

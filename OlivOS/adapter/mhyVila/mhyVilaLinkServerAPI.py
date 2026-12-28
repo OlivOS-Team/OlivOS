@@ -56,7 +56,7 @@ class server(OlivOS.API.Proc_templet):
         self.Proc_data['platform_bot_info_dict'] = None
 
     def run(self):
-        self.log(2, 'OlivOS mhyVila link server [' + self.Proc_name + '] is running')
+        self.log(2, OlivOS.L10NAPI.t('OlivOS {0} link server [{1}] is running', 'mhyVila', self.Proc_name))
         while True:
             sdk_bot_info = OlivOS.mhyVilaSDK.get_SDK_bot_info_from_Plugin_bot_info(
                 self.Proc_data['bot_info_dict']
@@ -106,10 +106,10 @@ class server(OlivOS.API.Proc_templet):
             traceback.print_exc()
 
     def on_error(self, ws: websocket.WebSocketApp, error):
-        self.log(0, 'OlivOS mhyVila link server [' + self.Proc_name + '] websocket link error')
+        self.log(0, OlivOS.L10NAPI.t('OlivOS {0} link server [{1}] websocket link error', 'mhyVila', self.Proc_name))
 
     def on_close(self, ws: websocket.WebSocketApp, close_status_code, close_msg):
-        self.log(0, 'OlivOS mhyVila link server [' + self.Proc_name + '] websocket link close')
+        self.log(0, OlivOS.L10NAPI.t('OlivOS {0} link server [{1}] websocket link close', 'mhyVila', self.Proc_name))
 
     def on_open(self, ws: websocket.WebSocketApp):
         self.send_PLogin(ws)
@@ -117,7 +117,7 @@ class server(OlivOS.API.Proc_templet):
             target=self.run_pulse,
             args=()
         ).start()
-        self.log(2, 'OlivOS mhyVila link server [' + self.Proc_name + '] websocket link start')
+        self.log(2, OlivOS.L10NAPI.t('OlivOS {0} link server [{1}] websocket link start', 'mhyVila', self.Proc_name))
 
     def run_pulse(self):
         tmp_ws_item = self.Proc_data['extend_data']['ws_item']
@@ -129,17 +129,20 @@ class server(OlivOS.API.Proc_templet):
                 tmp_ws_item != self.Proc_data['extend_data']['ws_item']
                 or self.Proc_data['extend_data']['ws_item'] is None
             ):
-                self.log(0, 'OlivOS mhyVila link server [' + self.Proc_name + '] websocket pulse giveup')
+                self.log(0, OlivOS.L10NAPI.t(
+                    'OlivOS {0} link server [{1}] websocket pulse giveup', 'mhyVila', self.Proc_name))
                 return
             if self.Proc_data['extend_data']['ws_obj'] is not None:
                 try:
                     self.Proc_data['extend_data']['ws_obj'].send(tmp_data, opcode=websocket.ABNF.OPCODE_BINARY)
-                    self.log(0, 'OlivOS mhyVila link server [' + self.Proc_name + '] websocket pulse send')
+                    self.log(0, OlivOS.L10NAPI.t(
+                        'OlivOS {0} link server [{1}] websocket pulse send', 'mhyVila', self.Proc_name))
                 except Exception:
                     break
             else:
                 break
-        self.log(0, 'OlivOS mhyVila link server [' + self.Proc_name + '] websocket pulse lost')
+        self.log(0, OlivOS.L10NAPI.t(
+            'OlivOS {0} link server [{1}] websocket pulse lost', 'mhyVila', self.Proc_name))
         return
 
     def send_PLogin(self, ws: websocket.WebSocketApp):
@@ -170,4 +173,4 @@ class server(OlivOS.API.Proc_templet):
         self.Proc_data['extend_data']['pulse_interval'] = None
         self.Proc_data['extend_data']['ws_obj'] = None
         self.Proc_data['extend_data']['ws_item'] = None
-        self.log(2, 'OlivOS mhyVila link server [' + self.Proc_name + '] websocket link lost')
+        self.log(2, OlivOS.L10NAPI.t('OlivOS {0} link server [{1}] websocket link lost', 'mhyVila', self.Proc_name))

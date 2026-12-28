@@ -91,6 +91,7 @@ jobs:
         echo "PYTHON=$PYTHON" >> $GITHUB_OUTPUT
         & $PYTHON -m pip install --upgrade pip
         & $PYTHON ./tools/build/embed_webui.py
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         $BUILD_EXTRA = if ('${{ inputs.build-type }}' -like 'pyinstaller*') { 'pyinstaller' } elseif ('${{ inputs.build-type }}' -like 'nuitka*') { 'nuitka' } else { '${{ inputs.build-type }}' }
         $PIP_EXTRAS = "extend,${BUILD_EXTRA}"
         & $PYTHON -m pip install ".[$PIP_EXTRAS]"

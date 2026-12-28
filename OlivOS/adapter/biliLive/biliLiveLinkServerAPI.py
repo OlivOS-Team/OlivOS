@@ -55,12 +55,12 @@ class server(OlivOS.API.Proc_templet):
             self._active_links.value = 1 if connected else 0
 
     def run(self):
-        self.log(2, 'OlivOS biliLive Link server [' + self.Proc_name + '] is running')
+        self.log(2, OlivOS.L10NAPI.t('OlivOS {0} link server [{1}] is running', 'biliLive', self.Proc_name))
         while True:
             try:
                 asyncio.run(start(int(self.Proc_data['bot_info_dict'].post_info.access_token), self))
             except Exception:
-                self.log(2, 'OlivOS biliLive Link server [' + self.Proc_name + '] link lost')
+                self.log(2, OlivOS.L10NAPI.t('OlivOS {0} link server [{1}] link lost', 'biliLive', self.Proc_name))
             time.sleep(5)
 
 
@@ -102,7 +102,8 @@ async def start(room: int, Proc: server):
                         while True:
                             await asyncio.sleep(5)
                             if time.time() > outdated:
-                                Proc.log(2, 'OlivOS biliLive Link server [' + Proc.Proc_name + '] login out of time')
+                                Proc.log(2, OlivOS.L10NAPI.t(
+                                    'OlivOS {0} link server [{1}] login out of time', 'biliLive', Proc.Proc_name))
                                 break  # 登入失敗
                             res = await OlivOS.biliLiveSDK.aiohttpPost(
                                 session,
@@ -116,12 +117,15 @@ async def start(room: int, Proc: server):
                             else:
                                 code = res['data']
                                 if code in [-1, -2]:
-                                    Proc.log(2, 'OlivOS biliLive Link server [' + Proc.Proc_name + '] login failed')
+                                    Proc.log(2, OlivOS.L10NAPI.t(
+                                        'OlivOS {0} link server [{1}] login failed', 'biliLive', Proc.Proc_name))
                                     break
                 except Exception:
-                    Proc.log(2, 'OlivOS biliLive Link server [' + Proc.Proc_name + '] login error')
+                    Proc.log(2, OlivOS.L10NAPI.t(
+                        'OlivOS {0} link server [{1}] login error', 'biliLive', Proc.Proc_name))
                     traceback.print_exc()
-            Proc.log(2, 'OlivOS biliLive Link server [' + Proc.Proc_name + '] login succeed')
+            Proc.log(2, OlivOS.L10NAPI.t(
+                'OlivOS {0} link server [{1}] login succeed', 'biliLive', Proc.Proc_name))
         bot = OlivOS.biliLiveSDK.BiliLiveBot(
             room_id=room,
             uid=0,
@@ -131,7 +135,7 @@ async def start(room: int, Proc: server):
         )
         await bot.init_room()
         bot.start()
-        Proc.log(2, 'OlivOS biliLive Link server [' + Proc.Proc_name + '] link start')
+        Proc.log(2, OlivOS.L10NAPI.t('OlivOS {0} link server [{1}] link start', 'biliLive', Proc.Proc_name))
         while True:
             if Proc.Proc_info.rx_queue.empty():
                 await asyncio.sleep(0.01)

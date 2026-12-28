@@ -677,8 +677,10 @@ def _mark_qq_group_api_denied(bot_hash, op_key):
         log_func(
             3,
             _common.OlivOS.L10NAPI.t(
-                'QQ group API %s returned 11253; bot %s stops requesting this API'
-            ) % (op_key, bot_hash),
+                'QQ group API {0} returned 11253; bot {1} stops requesting this API',
+                op_key,
+                bot_hash,
+            ),
             [(_common.modelName, 'default')]
         )
 
@@ -998,11 +1000,10 @@ def _verify_qq_group_suspect(
         log_func(
             2,
             _common.OlivOS.L10NAPI.t(
-                'QQ group %s suspect review not completed; keeping suspect state (error_code=%s, error=%s)'
-            ) % (
+                'QQ group {0} suspect review not completed; keeping suspect state (error_code={1}, error={2})',
                 gid,
                 api_res.get('error_code', None),
-                api_res.get('error', None)
+                api_res.get('error', None),
             ),
             [(_common.modelName, 'default')]
         )
@@ -1944,11 +1945,10 @@ def _qq_group_warm_step_with_wait():
             log_func(
                 2,
                 _common.OlivOS.L10NAPI.t(
-                    'QQ group %s member background paging reached the round limit (%d); '
-                    'falling back to incremental cache'
-                ) % (
+                    'QQ group {0} member background paging reached the round limit ({1}); '
+                    'falling back to incremental cache',
                     gid,
-                    _common._policy.sdkQQGroupWarmMaxRounds
+                    _common._policy.sdkQQGroupWarmMaxRounds,
                 ),
                 [(_common.modelName, 'default')]
             )
@@ -1982,16 +1982,15 @@ def _qq_group_warm_step_with_wait():
         log_func(
             2,
             _common.OlivOS.L10NAPI.t(
-                'QQ group %s member background paging stopped; falling back to incremental cache '
-                '(denied=%s, rate_limited=%s, backed_off=%s, http_status=%s, error_code=%s, error=%s)'
-            ) % (
+                'QQ group {0} member background paging stopped; falling back to incremental cache '
+                '(denied={1}, rate_limited={2}, backed_off={3}, http_status={4}, error_code={5}, error={6})',
                 gid,
                 fetch_result.get('denied', False),
                 fetch_result.get('rate_limited', False),
                 fetch_result.get('backed_off', False),
                 fetch_result.get('http_status', None),
                 fetch_result.get('error_code', None),
-                fetch_result.get('error', None)
+                fetch_result.get('error', None),
             ),
             [(_common.modelName, 'default')]
         )

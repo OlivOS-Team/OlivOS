@@ -120,7 +120,7 @@ class server(OlivOS.API.Proc_templet):
             releaseDir('./lib')
             if not os.path.exists('./lib/OPQBot.exe'):
                 self.log(3, OlivOS.L10NAPI.t(
-                                'OlivOS libOPQBotEXEModel server [{0}] can`t found target lib',
+                                'OlivOS libOPQBotEXEModel server [{0}] cannot find target lib',
                                 self.Proc_name,
                                 prefix=modelName))
                 break
@@ -136,7 +136,7 @@ class server(OlivOS.API.Proc_templet):
                 'opqbot_port',
             ]:
                 self.log(2, OlivOS.L10NAPI.t(
-                                'OlivOS libOPQBotEXEModel server [{0}] will run under visiable mode',
+                                'OlivOS libOPQBotEXEModel server [{0}] will run under visible mode',
                                 self.Proc_name,
                                 prefix=modelName))
                 self.clear_OPQBot()
@@ -186,7 +186,7 @@ class server(OlivOS.API.Proc_templet):
                 'opqbot_port_old'
             ]:
                 self.log(2, OlivOS.L10NAPI.t(
-                                'OlivOS libOPQBotEXEModel server [{0}] will run under visiable mode',
+                                'OlivOS libOPQBotEXEModel server [{0}] will run under visible mode',
                                 self.Proc_name,
                                 prefix=modelName))
                 tmp_env = dict(os.environ)

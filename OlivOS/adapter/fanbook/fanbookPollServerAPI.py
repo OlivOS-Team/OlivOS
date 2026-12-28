@@ -50,7 +50,7 @@ class server(OlivOS.API.Proc_templet):
         return self.activity.snapshot()
 
     def run(self):
-        self.log(2, 'OlivOS fanbook poll server [' + self.Proc_name + '] is running')
+        self.log(2, OlivOS.L10NAPI.t('OlivOS {0} server [{1}] is running', 'fanbook poll', self.Proc_name))
         flag_first = True
         while True:
             time.sleep(self.Proc_info.scan_interval)
@@ -127,15 +127,17 @@ def accountFix(bot_info_dict, logger_proc):
                 this_msg_res_obj = json.loads(this_msg_res)
                 if this_msg_res_obj['ok'] is True:
                     if type(this_msg_res_obj['result']['id']) is int:
-                        logger_proc.log(2, '[fanbook] account [' + str(
-                            bot_info_dict[bot_hash].id) + '] will be updated as [' + str(
-                            this_msg_res_obj['result']['id']) + ']')
+                        logger_proc.log(2, OlivOS.L10NAPI.t(
+                            '[{0}] account [{1}] will be updated as [{2}]',
+                            'fanbook', bot_info_dict[bot_hash].id, this_msg_res_obj['result']['id']))
                         bot_info_dict[bot_hash].id = this_msg_res_obj['result']['id']
                         bot_info_dict[bot_hash].getHash()
                     else:
-                        logger_proc.log(2, '[fanbook] account [' + str(bot_info_dict[bot_hash].id) + '] not hit')
+                        logger_proc.log(2, OlivOS.L10NAPI.t(
+                            '[{0}] account [{1}] not hit', 'fanbook', bot_info_dict[bot_hash].id))
                 else:
-                    logger_proc.log(2, '[fanbook] account [' + str(bot_info_dict[bot_hash].id) + '] not hit')
+                    logger_proc.log(2, OlivOS.L10NAPI.t(
+                            '[{0}] account [{1}] not hit', 'fanbook', bot_info_dict[bot_hash].id))
                 res[bot_info_dict[bot_hash].hash] = bot_info_dict[bot_hash]
                 # 刷新至私有模式
                 if bot_info_dict[bot_hash].platform['model'] == 'private':
@@ -143,11 +145,15 @@ def accountFix(bot_info_dict, logger_proc):
                     this_msg_2.data.bot_id = this_msg_res_obj['result']['id']
                     this_msg_2.data.enable = True
                     this_msg_2.do_api()
-                    logger_proc.log(2, '[fanbook] account [' + str(
-                        this_msg_res_obj['result']['id']) + '] set to private mode')
+                    logger_proc.log(
+                        2,
+                        OlivOS.L10NAPI.t(
+                            '[{0}] account [{1}] set to private mode',
+                            'fanbook', this_msg_res_obj['result']['id']))
                 continue
             except Exception:
-                logger_proc.log(2, '[fanbook] account [' + str(bot_info_dict[bot_hash].id) + '] not hit')
+                logger_proc.log(2, OlivOS.L10NAPI.t(
+                            '[{0}] account [{1}] not hit', 'fanbook', bot_info_dict[bot_hash].id))
                 res[bot_info_dict[bot_hash].hash] = bot_info_dict[bot_hash]
                 continue
         else:

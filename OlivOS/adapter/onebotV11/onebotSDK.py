@@ -126,7 +126,7 @@ def get_send_result(api_obj):
     else:
         error = raw_obj.get('wording', None) or raw_obj.get('message', None) or raw_obj.get('msg', None)
         if not error:
-            error = OlivOS.L10NAPI.t('Protocol endpoint returned an error (retcode=%s)') % str(retcode)
+            error = OlivOS.L10NAPI.t('Protocol endpoint returned an error (retcode={0})', str(retcode))
         res_data['data']['error'] = str(error)
     return res_data
 
@@ -204,7 +204,8 @@ class send_onebot_post_json_T(object):
 
                 if self.bot_info.debug_mode:
                     if self.bot_info.debug_logger is not None:
-                        self.bot_info.debug_logger.log(0, self.node_ext + ' - sendding succeed: ' + msg_res.text)
+                        self.bot_info.debug_logger.log(
+                            0, OlivOS.L10NAPI.t('{0} - sending succeed: {1}', self.node_ext, msg_res.text))
 
                 return msg_res
             except Exception:
@@ -319,13 +320,14 @@ class api_templet(object):
             send_url = OlivOS.webTool.append_access_token_query(send_url, self.bot_info.access_token)
             if self.bot_info.debug_mode:
                 if self.bot_info.debug_logger is not None:
-                    self.bot_info.debug_logger.log(0, self.node_ext + ': GET request')
+                    self.bot_info.debug_logger.log(0, OlivOS.L10NAPI.t('{0}: GET request', self.node_ext))
             headers = {}
             headers.update(OlivOS.webTool.access_token_headers(self.bot_info.access_token))
             msg_res = req.request("GET", send_url, headers=headers, timeout=OlivOS.webTool.OlivOS_http_timeout)
             if self.bot_info.debug_mode:
                 if self.bot_info.debug_logger is not None:
-                    self.bot_info.debug_logger.log(0, self.node_ext + ' - GET succeed: ' + msg_res.text)
+                    self.bot_info.debug_logger.log(
+                        0, OlivOS.L10NAPI.t('{0} - GET succeed: {1}', self.node_ext, msg_res.text))
             self.res = msg_res
             return msg_res
         except Exception:
@@ -1794,7 +1796,7 @@ class event_action(object):
             control_queue = target_event.plugin_info['control_queue']
             this_msg = api.set_group_reaction(get_SDK_bot_info_from_Event(target_event))
             if group_id is None:
-                raise ValueError("Lagrange model requires group_id parameter")
+                raise ValueError(OlivOS.L10NAPI.t('Lagrange model requires group_id parameter'))
             this_msg.data.group_id = int(group_id)
             this_msg.data.message_id = int(message_id)
             this_msg.data.code = str(emoji_id)

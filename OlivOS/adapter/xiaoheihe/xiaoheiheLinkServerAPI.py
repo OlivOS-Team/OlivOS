@@ -48,7 +48,7 @@ class server(OlivOS.API.Proc_templet):
         self.Proc_data['platform_bot_info_dict'] = None
 
     def run(self):
-        self.log(2, 'OlivOS xiaoheihe link server [' + self.Proc_name + '] is running')
+        self.log(2, OlivOS.L10NAPI.t('OlivOS {0} link server [{1}] is running', 'xiaoheihe', self.Proc_name))
         while True:
             wss_url = OlivOS.xiaoheiheSDK.get_websocket_url(self.Proc_data['bot_info_dict'])
             self.Proc_data['extend_data']['websocket_url'] = wss_url
@@ -69,13 +69,13 @@ class server(OlivOS.API.Proc_templet):
             pass
 
     def on_error(self, ws, error):
-        self.log(0, 'OlivOS xiaoheihe link server [' + self.Proc_name + '] websocket link error')
+        self.log(0, OlivOS.L10NAPI.t('OlivOS {0} link server [{1}] websocket link error', 'xiaoheihe', self.Proc_name))
 
     def on_close(self, ws, close_status_code, close_msg):
-        self.log(0, 'OlivOS xiaoheihe link server [' + self.Proc_name + '] websocket link close')
+        self.log(0, OlivOS.L10NAPI.t('OlivOS {0} link server [{1}] websocket link close', 'xiaoheihe', self.Proc_name))
 
     def on_open(self, ws):
-        self.log(2, 'OlivOS xiaoheihe link server [' + self.Proc_name + '] websocket link start')
+        self.log(2, OlivOS.L10NAPI.t('OlivOS {0} link server [{1}] websocket link start', 'xiaoheihe', self.Proc_name))
 
     def run_pulse(self):
         tmp_ws_item = self.Proc_data['extend_data']['ws_item']
@@ -89,17 +89,20 @@ class server(OlivOS.API.Proc_templet):
                 tmp_ws_item != self.Proc_data['extend_data']['ws_item']
                 or self.Proc_data['extend_data']['ws_item'] is None
             ):
-                self.log(0, 'OlivOS xiaoheihe link server [' + self.Proc_name + '] websocket pulse giveup')
+                self.log(0, OlivOS.L10NAPI.t(
+                    'OlivOS {0} link server [{1}] websocket pulse giveup', 'xiaoheihe', self.Proc_name))
                 return
             if self.Proc_data['extend_data']['ws_obj'] is not None:
                 try:
                     self.Proc_data['extend_data']['ws_obj'].send(tmp_data)
-                    self.log(0, 'OlivOS xiaoheihe link server [' + self.Proc_name + '] websocket pulse send')
+                    self.log(0, OlivOS.L10NAPI.t(
+                        'OlivOS {0} link server [{1}] websocket pulse send', 'xiaoheihe', self.Proc_name))
                 except Exception:
                     break
             else:
                 break
-        self.log(0, 'OlivOS xiaoheihe link server [' + self.Proc_name + '] websocket pulse lost')
+        self.log(0, OlivOS.L10NAPI.t(
+            'OlivOS {0} link server [{1}] websocket pulse lost', 'xiaoheihe', self.Proc_name))
         return
 
     def run_websocket_rx_connect_start(self):
@@ -121,7 +124,7 @@ class server(OlivOS.API.Proc_templet):
         self.Proc_data['extend_data']['pulse_interval'] = None
         self.Proc_data['extend_data']['ws_obj'] = None
         self.Proc_data['extend_data']['ws_item'] = None
-        self.log(2, 'OlivOS xiaoheihe link server [' + self.Proc_name + '] websocket link lost')
+        self.log(2, OlivOS.L10NAPI.t('OlivOS {0} link server [{1}] websocket link lost', 'xiaoheihe', self.Proc_name))
 
 
 def accountFix(bot_info_dict, logger_proc):
@@ -138,21 +141,25 @@ def accountFix(bot_info_dict, logger_proc):
                 if this_msg_res_obj['code'] == 0:
                     if type(this_msg_res_obj['data']['id']) is str:
                         if this_msg_res_obj['data']['id'].isdigit():
-                            logger_proc.log(2, '[xiaoheihe] account [' + str(
-                                bot_info_dict[bot_hash].id) + '] will be updated as [' + str(
-                                this_msg_res_obj['data']['id']) + ']')
+                            logger_proc.log(2, OlivOS.L10NAPI.t(
+                                '[{0}] account [{1}] will be updated as [{2}]',
+                                'xiaoheihe', bot_info_dict[bot_hash].id, this_msg_res_obj['data']['id']))
                             bot_info_dict[bot_hash].id = int(this_msg_res_obj['data']['id'])
                             bot_info_dict[bot_hash].getHash()
                         else:
-                            logger_proc.log(2, '[xiaoheihe] account [' + str(bot_info_dict[bot_hash].id) + '] not hit')
+                            logger_proc.log(2, OlivOS.L10NAPI.t(
+                                '[{0}] account [{1}] not hit', 'xiaoheihe', bot_info_dict[bot_hash].id))
                     else:
-                        logger_proc.log(2, '[xiaoheihe] account [' + str(bot_info_dict[bot_hash].id) + '] not hit')
+                        logger_proc.log(2, OlivOS.L10NAPI.t(
+                                '[{0}] account [{1}] not hit', 'xiaoheihe', bot_info_dict[bot_hash].id))
                 else:
-                    logger_proc.log(2, '[xiaoheihe] account [' + str(bot_info_dict[bot_hash].id) + '] not hit')
+                    logger_proc.log(2, OlivOS.L10NAPI.t(
+                                '[{0}] account [{1}] not hit', 'xiaoheihe', bot_info_dict[bot_hash].id))
                 res[bot_info_dict[bot_hash].hash] = bot_info_dict[bot_hash]
             except Exception:
-                logger_proc.log(3, '[xiaoheihe] account [' + str(
-                    bot_info_dict[bot_hash].id) + '] not hit:\n' + traceback.format_exc())
+                logger_proc.log(3, OlivOS.L10NAPI.t(
+                    '[{0}] account [{1}] not hit:\n{2}',
+                    'xiaoheihe', bot_info_dict[bot_hash].id, traceback.format_exc()))
                 continue
         else:
             res[bot_info_dict_this] = bot_info_dict[bot_info_dict_this]

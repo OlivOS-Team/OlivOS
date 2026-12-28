@@ -172,10 +172,10 @@ def load_plugin_accounts(path=None, root='.', log_func=None):
         with open(accounts_path, 'r', encoding='utf-8') as accounts_file:
             raw = json.loads(accounts_file.read())
         if not isinstance(raw, dict):
-            raise ValueError('root must be a JSON object')
+            raise ValueError(OlivOS.L10NAPI.t('root must be a JSON object'))
         plugins = raw.get('plugins', {})
         if not isinstance(plugins, dict):
-            raise ValueError('plugins must be a JSON object')
+            raise ValueError(OlivOS.L10NAPI.t('plugins must be a JSON object'))
     except Exception as error:
         _log_plugin_accounts_warn(
             OlivOS.L10NAPI.t(
@@ -591,7 +591,12 @@ class shallow(API.Proc_templet):
 
     def _reject_schedule_lifecycle(self, request, reason, running):
         tasks = [{'namespace': namespace, 'task_id': task_id} for namespace, task_id in running]
-        self.log(3, f'Plugin schedule {request["operation"]} rejected ({reason}): {running}')
+        self.log(3, OlivOS.L10NAPI.t(
+            'Plugin schedule {0} rejected ({1}): {2}',
+            request['operation'],
+            reason,
+            running,
+        ))
         self.sendControlEvent('plugin_lifecycle_rejected', dict(request, reason=reason))
         self._send_schedule_event('plugin_schedule_lifecycle_rejected', {
             'operation': request['operation'], 'reason': reason, 'tasks': tasks, 'started_at': request['started_at'],
@@ -649,7 +654,11 @@ class shallow(API.Proc_templet):
             return
         action = 'restart_do' if request['operation'] == 'restart' else 'plugin_lifecycle_complete'
         self.sendControlEvent(action, request)
-        self.log(2, f'Plugin loader [{self.Proc_name}] ready for {request["operation"]}')
+        self.log(2, OlivOS.L10NAPI.t(
+            'Plugin loader [{0}] ready for {1}',
+            self.Proc_name,
+            request['operation'],
+        ))
 
     def _request_account_nickname(self, request):
         bot_hash, deadline = request.get('hash'), request.get('deadline')
@@ -956,7 +965,7 @@ class shallow(API.Proc_templet):
                 new_list.append(plugin_models_index_this)
             else:
                 self.log(4, OlivOS.L10NAPI.t(
-                                'OlivOS plugin [{0}] is skiped by OlivOS plugin shallow [{1}]: {2}',
+                                'OlivOS plugin [{0}] is skipped by OlivOS plugin shallow [{1}]: {2}',
                                 plugin_models_index_this,
                                 self.Proc_name,
                                 'namespace failed',
@@ -1052,12 +1061,12 @@ class shallow(API.Proc_templet):
                 except FileNotFoundError:
                     break
                 if linked:
-                    raise ValueError(f'Data destination must not be a link: {target}')
+                    raise ValueError(OlivOS.L10NAPI.t('Data destination must not be a link: {0}', target))
             for directory, subdirectories, files in os.walk(data_path):
                 for name in subdirectories + files:
                     target = Path(directory) / name
                     if resourceAPI.is_link(target):
-                        raise ValueError(f'Data destination must not be a link: {target}')
+                        raise ValueError(OlivOS.L10NAPI.t('Data destination must not be a link: {0}', target))
             shutil.copytree(data_from, data_path, dirs_exist_ok=True)
         except (OSError, ValueError) as error:
             self.log(4, OlivOS.L10NAPI.t(
@@ -1101,7 +1110,7 @@ class shallow(API.Proc_templet):
                                     prefix=modelName))
             else:
                 self.log(4, OlivOS.L10NAPI.t(
-                                'OlivOS plugin [{0}] is skiped by OlivOS plugin shallow [{1}]: {2}',
+                                'OlivOS plugin [{0}] is skipped by OlivOS plugin shallow [{1}]: {2}',
                                 plugin_models_index_this,
                                 self.Proc_name,
                                 'namespace failed',
@@ -1289,8 +1298,12 @@ class shallow(API.Proc_templet):
             previous = candidates.get(namespace)
             if previous is not None:
                 self.plugin_shadowed_list.append(dict(previous['source'], namespace=namespace))
-                self.log(3, f'Duplicate plugin [{namespace}]: [{previous["source"]["path"]}] is shadowed by '
-                         f'[{plugin["source"]["path"]}]')
+                self.log(3, OlivOS.L10NAPI.t(
+                    'Duplicate plugin [{0}]: [{1}] is shadowed by [{2}]',
+                    namespace,
+                    previous['source']['path'],
+                    plugin['source']['path'],
+                ))
             candidates[namespace] = plugin
 
         # 先准备所有入选插件，再执行 import/init，以保留插件间相互导入的能力。
@@ -1322,7 +1335,7 @@ class shallow(API.Proc_templet):
 
     def _log_plugin_skip(self, path, reason):
         self.log(4, OlivOS.L10NAPI.t(
-                        'OlivOS plugin [{0}] is skiped by OlivOS plugin shallow [{1}]: {2}',
+                        'OlivOS plugin [{0}] is skipped by OlivOS plugin shallow [{1}]: {2}',
                         path,
                         self.Proc_name,
                         reason,
@@ -1341,7 +1354,7 @@ class shallow(API.Proc_templet):
             module_name = os.path.basename(source_path)
             namespace, warnings = opkAPI.validate_manifest(appconf, module_name)
         for warning in warnings:
-            self.log(3, f'OlivOS plugin [{relative_path}]: {warning}')
+            self.log(3, OlivOS.L10NAPI.t('OlivOS plugin [{0}]: {1}', relative_path, warning))
         normalized_relative = '' if relative_path == '.' else Path(relative_path).as_posix()
         return {
             'appconf': appconf,
@@ -1476,9 +1489,9 @@ class shallow(API.Proc_templet):
                 raise OSError('original OPK changed after extraction')
             opkAPI.rebuild_opk_file(path, path)
         except (OSError, opkAPI.OPKError) as error:
-            self.log(3, f'Failed to rebuild nested OPK [{relative}]: {error}')
+            self.log(3, OlivOS.L10NAPI.t('Failed to rebuild nested OPK [{0}]: {1}', relative, error))
         else:
-            self.log(2, f'Rebuilt nested OPK [{relative}] as a flat archive')
+            self.log(2, OlivOS.L10NAPI.t('Rebuilt nested OPK [{0}] as a flat archive', relative))
 
     def _cache_plugin_resources(self):
         from OlivOS.webUI import resourceAPI
@@ -1490,7 +1503,7 @@ class shallow(API.Proc_templet):
                 source = plugin['webui_root']
                 resources, pages = resourceAPI.declaration(source, plugin['appconf'])
                 if not resourceAPI.valid_namespace(namespace):
-                    raise ValueError('Invalid WebUI namespace')
+                    raise ValueError(OlivOS.L10NAPI.t('Invalid WebUI namespace'))
                 if plugin['source']['is_opk']:
                     runtime_root = os.path.dirname(os.path.dirname(os.path.abspath(plugin_path_tmp)))
                     plugin['webui_root'] = (
@@ -1499,4 +1512,4 @@ class shallow(API.Proc_templet):
                 plugin.update(webui_resources=resources, webui_config=pages)
             except (OSError, ValueError, RuntimeError) as error:
                 plugin.update(webui_resources=[], webui_config=[], webui_root='')
-                self.log(4, f'WebUI resources [{namespace}]: {error}')
+                self.log(4, OlivOS.L10NAPI.t('WebUI resources [{0}]: {1}', namespace, error))

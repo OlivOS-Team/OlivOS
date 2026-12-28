@@ -3,7 +3,7 @@
 (() => {
   const storageKey = 'olivos.webui.language';
   const supported = ['zh-CN', 'en-US'];
-  const defaultLanguage = 'zh-CN';
+  const defaultLanguage = 'en-US';
   // 多语言词典：键为统一语义键，'zh-CN' / 'en-US' 分别提供对应语言文案，两侧键集合与占位符必须一致。
   const dictionaries = {
     'zh-CN': {
@@ -56,6 +56,7 @@
       'uplink': '上行',
       'olivos_processes': 'OlivOS 进程',
       'working_directory': '工作目录',
+      'workspace': '工作空间',
       'network_downlink': '网络下行',
       'network_uplink': '网络上行',
       'process_memory': '进程内存',
@@ -208,10 +209,11 @@
       'confirm_upload_delete': '确认执行（上传 {0} / 删除 {1}）',
       'confirm_upload_0_delete_0': '确认执行（上传 0 / 删除 0）',
       'select': '选择',
-      'path_name': '路径 / 名称',
       'namespace': '命名空间',
       'version_svn': '版本 / SVN',
       'status': '状态',
+      'status_ok': '正常',
+      'status_error': '错误',
       'close': '关闭',
       'ok': '确定',
       'choose_or_drop_opk_files_multiple_allowed': '选择或拖入 .opk 文件（可多选）',
@@ -252,7 +254,6 @@
       'reading_timezone_settings': '正在读取时区设置…',
       'gui_panels_convertible_to_webui': '可转换为 WebUI 的 GUI 面板',
       'no_gui_panels_can_be_converted_to_webui_right': '当前没有可转换成 WebUI 的 GUI 面板',
-      'double_click_a_plugin_or_click_its_menu_button': '双击插件或点击菜单按钮执行插件菜单事件。',
       'account_information': '账号信息',
       'delete_account': '删除账号',
       'paste_json_manually': '手动粘贴 JSON',
@@ -364,7 +365,6 @@
       'enter_the_webui_password_if_you_forgot_it_reset': '请输入 WebUI 密码。忘记密码可在本机托盘或终端重置。',
       'webui_password': 'WebUI 密码',
       'connecting': '正在连接…',
-      'dismiss_notification': '关闭提示',
       'sign_out': '退出登录',
       'cpu_usage': 'CPU 使用率',
       'cpu_usage_and_load_trend': 'CPU 使用率与负载趋势',
@@ -450,7 +450,6 @@
       'apply': '应用',
       'applying': '应用中…',
       'currently_loaded': '当前已加载',
-      'built_in_update_checks_are_not_supported_on': '当前平台暂不支持内置更新检查，请前往 GitHub 查看最新版本。',
       'per_core_usage_is_not_available_on_this_platform': '当前平台未提供每核心使用率。',
       'currently_loading': '当前正在加载',
       'opks_to_upload': '待上传 .opk',
@@ -488,7 +487,6 @@
       'no_matching_timezone_found': '未找到匹配的时区。',
       'no_threads_were_read': '未读取到线程。',
       'view': '查看',
-      'check_complete_an_olivos_update_is_available': '检查完成，发现可用的 OlivOS 更新。',
       'check_complete_you_are_on_the_latest_version': '检查完成，当前已是最新版本。',
       'update_check_failed_check_your_network': '检查更新失败，请检查网络连接或稍后重试。',
       'times': '次',
@@ -565,15 +563,12 @@
       'tk_compatible': 'Tk 兼容',
       'anonymous': '[匿名]',
       'plugin_app_root': 'plugin/app（根目录）',
-      'offline_2': '{0} (离线)',
       'free_2': '{0} / {1} · 剩余 {2}',
       'lines': '{0} / {1} 条',
       's': '{0} {1}/秒',
       'rss_size': '{0} · RSS {1} · 大小 {2}',
       'volumes_3': '{0} · {1} / {2} · {3} 个卷',
       'logical_cores_physical_cores': '{0} · {1} 逻辑核心 · {2} 物理核心 · {3}{4}',
-      'user_default': '{0} · 用户 {1}（默认 {2}）',
-      'default_2': '{0} · 默认 {1}',
       'directory_unavailable': '{0} — 目录不可用',
       'conflicts_with_existing_plugin_case': '{0} 与现有插件 {1}（{2}）大小写冲突；namespace 和文件名必须与现有插件大小写完全一致',
       'opk_files': '{0} 个 OPK 文件',
@@ -592,7 +587,6 @@
       'min_2': '{0} 条/分钟',
       'cores': '{0} 核 · {1}',
       'cores_2': '{0} 核心',
-      'priority_of': '{0} 的优先级',
       's_3': '{0} 秒',
       'threads_2': '{0} 线程',
       'processes_threads_2': '{0} 进程 · {1} 线程',
@@ -774,24 +768,18 @@
       'search_plugin_name_author_or_namespace': '搜索插件名、作者或命名空间…',
       'plugin_name_filename_path_or_namespace': '插件名、文件名、路径或命名空间',
       'search_plugins': '搜索插件',
-      'lower_priority_numbers_run_first_click_menu': '优先级数字越小越优先；点击卡片「菜单与设置」可直接修改数值。',
       'lower_priority_numbers_receive_events_first': '优先级数字越小越先收到事件；点击卡片「菜单与设置」可直接修改数值。',
-      'browse_plugins_on_the_official_olivos_forum': '前往 OlivOS 官方论坛找插件',
       'upload_local_opk_to_install': '上传本地 .opk 安装',
       'manage_existing_opk_files': '整理现有 OPK 文件',
       'back_to_top_2': '返回顶部',
-      'back_to_top_3': '返回页面顶部',
-      'back_to_top_4': '回到顶部',
       'discard': '撤销',
       'edit_configuration': '编辑配置',
       'reset_to_default': '恢复默认',
       'sdk_protocol': 'SDK / 协议',
       'unsaved': '未保存',
-      'unsaved_changes_2': '未保存更改',
       'unsaved_changes_3': '未保存的更改',
       'discard_changes': '放弃更改',
       'discard_changes_2': '放弃修改',
-      'apply_changes': '应用更改',
       'auto_config': '自动配置',
       'debug': '调试',
       'default_5': '默认 {0}',
@@ -805,34 +793,14 @@
       'connection_address': '连接地址',
       'default_6': '默认值：{0}',
       'custom_default': '自定义（默认 {0}）',
-      'quick_access': '相关入口',
-      'plugin_views_2': '融合入口',
       'pages_compatible_panels': '页面与兼容面板',
-      'related_pages_panels': '相关页面与面板',
       'edit_priority': '修改优先级',
-      'priority_settings': '优先级设置',
-      'priority_rules': '优先级生效规则',
       'plugin_name': '插件名称',
-      'plugin_description': '插件描述',
       'plugin_info': '插件信息',
       'filter': '筛选',
-      'clear_search': '清空搜索',
       'more_actions': '更多操作',
-      'menu_actions': '菜单操作',
-      'plugin_actions': '插件操作',
-      'plugin_options': '插件选项',
-      'more_options': '更多选项',
-      'manage_plugins': '管理插件',
       'select_all': '全选',
-      'batch_actions': '批量操作',
       'plugin_file_changes': '插件文件变更',
-      'in_webui_browsing_installation_and_updates_for': '后续将支持在 WebUI 内直接浏览、安装与更新来自官方社区的插件。在此之前，您可以前往官方论坛寻找插件，或上传本地 .opk 文件进行安装。',
-      'direct_browsing_installation_and_updates_from': '插件页将在后续版本支持直接从官方社区检索、安装与更新插件。当前可前往官方论坛获取插件，或通过上方上传本地 .opk 包。',
-      'manage_local_opk_file_uploads_and_deletions_here': '在这里管理本地上传或删除的 .opk 文件。',
-      'manual_installation_steps': '手动安装步骤',
-      'packages_can_be_obtained_from_the_official': '插件包可从 OlivOS 官方论坛或可信作者处获取',
-      'click_upload_plugin_opk_above_to_select': '点击上方「上传插件 (.opk)」选择并校验文件，确认后提交写入',
-      'click_reload_plugins_on_the_loaded_tab_to': '在「已加载」标签页点击「重载插件」使新插件立即生效',
       // 按账号配置插件开关
       'save': '保存',
       'plugin_switches': '插件开关',
@@ -1274,7 +1242,6 @@
       'settings_err_system_name': '实例名称不能为空。',
       'settings_err_positive_number': '请输入大于 0 的数值。',
       'settings_err_int_range': '请输入 {0}–{1} 之间的整数。',
-      'settings_err_positive_int': '请输入大于 0 的整数。',
       'settings_err_non_negative_int': '请输入大于或等于 0 的整数。',
       'settings_err_form_fix': '有 {0} 项输入不符合要求，请修正后再保存。',
       'settings_islands_title': '其他已独立管理的设置',
@@ -1395,6 +1362,7 @@
       'uplink': 'Uplink',
       'olivos_processes': 'OlivOS processes',
       'working_directory': 'Working directory',
+      'workspace': 'Workspace',
       'network_downlink': 'Network downlink',
       'network_uplink': 'Network uplink',
       'process_memory': 'Process memory',
@@ -1547,10 +1515,11 @@
       'confirm_upload_delete': 'Confirm (upload {0} / delete {1})',
       'confirm_upload_0_delete_0': 'Confirm (upload 0 / delete 0)',
       'select': 'Select',
-      'path_name': 'Path / Name',
       'namespace': 'Namespace',
       'version_svn': 'Version / SVN',
       'status': 'Status',
+      'status_ok': 'OK',
+      'status_error': 'Error',
       'close': 'Close',
       'ok': 'OK',
       'choose_or_drop_opk_files_multiple_allowed': 'Choose or drop .opk files (multiple allowed)',
@@ -1591,7 +1560,6 @@
       'reading_timezone_settings': 'Reading timezone settings…',
       'gui_panels_convertible_to_webui': 'GUI panels convertible to WebUI',
       'no_gui_panels_can_be_converted_to_webui_right': 'No GUI panels can be converted to WebUI right now',
-      'double_click_a_plugin_or_click_its_menu_button': 'Double-click a plugin or click its menu button to run plugin menu events.',
       'account_information': 'Account information',
       'delete_account': 'Delete account',
       'paste_json_manually': 'Paste JSON manually',
@@ -1703,7 +1671,6 @@
       'enter_the_webui_password_if_you_forgot_it_reset': 'Enter the WebUI password. If you forgot it, reset it from the local tray or terminal.',
       'webui_password': 'WebUI password',
       'connecting': 'Connecting…',
-      'dismiss_notification': 'Dismiss notification',
       'sign_out': 'Sign out',
       'cpu_usage': 'CPU usage',
       'cpu_usage_and_load_trend': 'CPU usage and load trend',
@@ -1789,7 +1756,6 @@
       'apply': 'Apply',
       'applying': 'Applying…',
       'currently_loaded': 'Currently loaded',
-      'built_in_update_checks_are_not_supported_on': 'Built-in update checks are not supported on this platform; see GitHub for the latest version.',
       'per_core_usage_is_not_available_on_this_platform': 'Per-core usage is not available on this platform.',
       'currently_loading': 'Currently loading',
       'opks_to_upload': 'OPKs to upload',
@@ -1827,7 +1793,6 @@
       'no_matching_timezone_found': 'No matching timezone found.',
       'no_threads_were_read': 'No threads were read.',
       'view': 'View',
-      'check_complete_an_olivos_update_is_available': 'Check complete; an OlivOS update is available.',
       'check_complete_you_are_on_the_latest_version': 'Check complete; you are on the latest version.',
       'update_check_failed_check_your_network': 'Update check failed; check your network connection or try again later.',
       'times': 'times',
@@ -1904,15 +1869,12 @@
       'tk_compatible': 'Tk compatible',
       'anonymous': '[anonymous]',
       'plugin_app_root': 'plugin/app (root)',
-      'offline_2': '{0} (offline)',
       'free_2': '{0} / {1} · {2} free',
       'lines': '{0} / {1} lines',
       's': '{0} {1}/s',
       'rss_size': '{0} · RSS {1} · Size {2}',
       'volumes_3': '{0} · {1} / {2} · {3} volumes',
       'logical_cores_physical_cores': '{0} · {1} logical cores · {2} physical cores · {3}{4}',
-      'user_default': '{0} · user {1} (default {2})',
-      'default_2': '{0} · default {1}',
       'directory_unavailable': '{0} — directory unavailable',
       'conflicts_with_existing_plugin_case': '{0} conflicts with existing plugin {1} ({2}) case-insensitively; namespace and filename must match the existing plugin exactly',
       'opk_files': '{0} OPK files',
@@ -1931,7 +1893,6 @@
       'min_2': '{0}/min',
       'cores': '{0} cores · {1}',
       'cores_2': '{0} cores',
-      'priority_of': 'Priority of {0}',
       's_3': '{0} s',
       'threads_2': '{0} threads',
       'processes_threads_2': '{0} processes · {1} threads',
@@ -2113,24 +2074,18 @@
       'search_plugin_name_author_or_namespace': 'Search plugin name, author, or namespace…',
       'plugin_name_filename_path_or_namespace': 'Plugin name, filename, path, or namespace',
       'search_plugins': 'Search plugins',
-      'lower_priority_numbers_run_first_click_menu': 'Lower priority numbers run first; click "Menu & Settings" on a card to edit the value.',
       'lower_priority_numbers_receive_events_first': 'Lower priority numbers receive events first; click "Menu & Settings" on a card to edit the value.',
-      'browse_plugins_on_the_official_olivos_forum': 'Browse plugins on the official OlivOS forum',
       'upload_local_opk_to_install': 'Upload local .opk to install',
       'manage_existing_opk_files': 'Manage existing OPK files',
       'back_to_top_2': 'Back to top',
-      'back_to_top_3': 'Back to top',
-      'back_to_top_4': 'Back to top',
       'discard': 'Discard',
       'edit_configuration': 'Edit configuration',
       'reset_to_default': 'Reset to default',
       'sdk_protocol': 'SDK / Protocol',
       'unsaved': 'Unsaved',
-      'unsaved_changes_2': 'Unsaved changes',
       'unsaved_changes_3': 'Unsaved changes',
       'discard_changes': 'Discard changes',
       'discard_changes_2': 'Discard changes',
-      'apply_changes': 'Apply changes',
       'auto_config': 'Auto-config',
       'debug': 'Debug',
       'default_5': 'Default {0}',
@@ -2144,34 +2099,14 @@
       'connection_address': 'Connection address',
       'default_6': 'Default: {0}',
       'custom_default': 'Custom (default {0})',
-      'quick_access': 'Quick access',
-      'plugin_views_2': 'Plugin views',
       'pages_compatible_panels': 'Pages & compatible panels',
-      'related_pages_panels': 'Related pages & panels',
       'edit_priority': 'Edit priority',
-      'priority_settings': 'Priority settings',
-      'priority_rules': 'Priority rules',
       'plugin_name': 'Plugin name',
-      'plugin_description': 'Plugin description',
       'plugin_info': 'Plugin info',
       'filter': 'Filter',
-      'clear_search': 'Clear search',
       'more_actions': 'More actions',
-      'menu_actions': 'Menu actions',
-      'plugin_actions': 'Plugin actions',
-      'plugin_options': 'Plugin options',
-      'more_options': 'More options',
-      'manage_plugins': 'Manage plugins',
       'select_all': 'Select all',
-      'batch_actions': 'Batch actions',
       'plugin_file_changes': 'Plugin file changes',
-      'in_webui_browsing_installation_and_updates_for': 'In-WebUI browsing, installation, and updates for official community plugins are coming soon. Meanwhile, you can find plugins on the official forum or upload local .opk files.',
-      'direct_browsing_installation_and_updates_from': 'Direct browsing, installation, and updates from the official community are coming in a future release. For now, find plugins on the official forum or upload a local .opk package.',
-      'manage_local_opk_file_uploads_and_deletions_here': 'Manage local .opk file uploads and deletions here.',
-      'manual_installation_steps': 'Manual installation steps',
-      'packages_can_be_obtained_from_the_official': 'packages can be obtained from the official OlivOS forum or trusted authors',
-      'click_upload_plugin_opk_above_to_select': 'Click "Upload plugin (.opk)" above to select, validate, and commit files',
-      'click_reload_plugins_on_the_loaded_tab_to': 'Click "Reload plugins" on the Loaded tab to activate new plugins',
       // 按账号配置插件开关
       'save': 'Save',
       'plugin_switches': 'Plugin switches',
@@ -2613,7 +2548,6 @@
       'settings_err_system_name': 'Instance name cannot be empty.',
       'settings_err_positive_number': 'Enter a finite number greater than 0.',
       'settings_err_int_range': 'Enter an integer between {0} and {1}.',
-      'settings_err_positive_int': 'Enter an integer greater than 0.',
       'settings_err_non_negative_int': 'Enter an integer greater than or equal to 0.',
       'settings_err_form_fix': 'Fix {0} invalid field(s) before saving.',
       'settings_islands_title': 'Other independently managed settings',
@@ -2686,15 +2620,32 @@
     },
   };
 
+  function detectBrowserLanguage() {
+    const candidates = Array.isArray(navigator.languages) && navigator.languages.length
+      ? navigator.languages
+      : [navigator.language || navigator.userLanguage || ''];
+    for (const raw of candidates) {
+      const normalized = String(raw || '').trim().replace(/_/g, '-').toLowerCase();
+      if (!normalized) continue;
+      if (normalized.startsWith('zh')) return 'zh-CN';
+      if (normalized.startsWith('en')) return 'en-US';
+      return defaultLanguage;
+    }
+    return defaultLanguage;
+  }
+
   function normalize(value) {
     return supported.includes(value) ? value : defaultLanguage;
   }
 
-  let language = defaultLanguage;
+  let language = detectBrowserLanguage();
   try {
-    language = normalize(localStorage.getItem(storageKey) || language);
+    const stored = localStorage.getItem(storageKey);
+    if (supported.includes(stored)) {
+      language = stored;
+    }
   } catch {
-    // 浏览器禁用存储时仍使用默认语言。
+    // 浏览器禁用存储时仍使用浏览器语言或默认英文。
   }
 
   function t(key, params = {}) {

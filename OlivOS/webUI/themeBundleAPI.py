@@ -18,11 +18,31 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 
 import json
 import re
+import sys
 from pathlib import Path
 
 WEB = Path(__file__).resolve().parent
 SOURCE = WEB / 'themes'
 THEME_ID_RE = re.compile(r'^[a-z0-9][a-z0-9-]{1,31}$')
+
+
+class _FallbackL10N:
+    '''打包脚本在无 OlivOS 依赖环境中运行时的占位格式化回退。'''
+
+    @staticmethod
+    def t(source, *args):
+        return source.format(*args) if args else source
+
+
+def _l10n():
+    # 独立打包脚本（embed_webui / bundle_themes）在安装依赖前运行，不能触发 OlivOS 导入；
+    # 仅在宿主进程已加载完整 L10NAPI 时复用翻译，避免无依赖环境或旧版 site-packages 干扰。
+    module = sys.modules.get('OlivOS.core.L10N.L10NAPI')
+    if module is not None and callable(getattr(module, 't', None)):
+        return module
+    return _FallbackL10N
+
+
 DATA_HEADER = '''// 由 OlivOS/webUI/themeBundleAPI.py 生成，不要手改。
 // 源目录：OlivOS/webUI/themes/<id>/theme.json + theme.css + theme.js
 '''
@@ -42,34 +62,34 @@ def available():
 def load_themes():
     themes = []
     if not SOURCE.is_dir():
-        raise ValueError('theme source directory is missing')
+        raise ValueError(_l10n().t('theme source directory is missing'))
     for directory in sorted(SOURCE.iterdir()):
         if not directory.is_dir():
             continue
         manifest = directory / 'theme.json'
         if not manifest.is_file():
-            raise ValueError(f'theme.json missing: {manifest}')
+            raise ValueError(_l10n().t('theme.json missing: {0}', manifest))
         try:
             theme = json.loads(manifest.read_text(encoding='utf-8'))
         except (OSError, ValueError) as exc:
-            raise ValueError(f'invalid theme.json: {manifest}: {exc}') from exc
+            raise ValueError(_l10n().t('invalid theme.json: {0}: {1}', manifest, exc)) from exc
         theme_id = theme.get('id')
         if theme_id != directory.name or not THEME_ID_RE.match(str(theme_id)):
-            raise ValueError(f'invalid theme id: {manifest}')
+            raise ValueError(_l10n().t('invalid theme id: {0}', manifest))
         if not isinstance(theme.get('order'), int):
-            raise ValueError(f'invalid theme order: {manifest}')
+            raise ValueError(_l10n().t('invalid theme order: {0}', manifest))
         if theme.get('scheme') not in ('both', 'light', 'dark'):
-            raise ValueError(f'invalid theme scheme: {manifest}')
+            raise ValueError(_l10n().t('invalid theme scheme: {0}', manifest))
         css_path = directory / 'theme.css'
         css = css_path.read_text(encoding='utf-8').strip() if css_path.is_file() else ''
         behavior_path = directory / 'theme.js'
         behavior = behavior_path.read_text(encoding='utf-8').strip() if behavior_path.is_file() else ''
         themes.append((theme, css, behavior))
     if not themes:
-        raise ValueError('no themes found')
+        raise ValueError(_l10n().t('no themes found'))
     ids = [theme['id'] for theme, _, _ in themes]
     if len(ids) != len(set(ids)):
-        raise ValueError('duplicate theme id')
+        raise ValueError(_l10n().t('duplicate theme id'))
     themes.sort(key=lambda item: (item[0]['order'], item[0]['id']))
     return themes
 

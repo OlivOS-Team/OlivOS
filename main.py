@@ -64,8 +64,56 @@ def cli_argv(argv=None):
     return argv
 
 
+def _normalize_language_tag(raw):
+    '''将任意区域标签规范到受支持的语言；非中/英默认 en-US。'''
+    text = str(raw or '').strip()
+    if not text:
+        return None
+    base = text.split('.', 1)[0].split('@', 1)[0].replace('_', '-').lower()
+    if base in ('c', 'posix'):
+        return None
+    if base.startswith('zh'):
+        return 'zh-CN'
+    if base.startswith('en'):
+        return 'en-US'
+    return 'en-US'
+
+
+def _detect_system_language():
+    '''按环境变量、Windows UI 语言与 locale 探测操作系统语言，兜底 en-US。'''
+    for env_name in ('LC_ALL', 'LC_MESSAGES', 'LANG'):
+        value = os.environ.get(env_name)
+        if not value:
+            continue
+        base = value.strip().split('.', 1)[0].split('@', 1)[0].replace('_', '-').lower()
+        if base in ('', 'c', 'posix'):
+            continue
+        return _normalize_language_tag(value)
+    if sys.platform == 'win32':
+        try:
+            import ctypes
+            primary = ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF
+            if primary == 0x04:
+                return 'zh-CN'
+            if primary == 0x09:
+                return 'en-US'
+            return 'en-US'
+        except Exception:
+            pass
+    try:
+        import locale
+        detected = locale.getlocale()[0]
+        if detected:
+            return _normalize_language_tag(detected)
+    except Exception:
+        pass
+    return 'en-US'
+
+
 def _startup_message(zh_cn, en_us):
-    return en_us if os.getenv('OLIVOS_LANGUAGE', '').lower().startswith('en') else zh_cn
+    env_lang = os.getenv('OLIVOS_LANGUAGE', '').strip()
+    selected = _normalize_language_tag(env_lang) if env_lang else _detect_system_language()
+    return zh_cn if selected == 'zh-CN' else en_us
 
 
 def _preselect_language(argv):

@@ -8,6 +8,8 @@ import tempfile
 import uuid
 from pathlib import Path
 
+from OlivOS.core.L10N import L10NAPI
+
 CACHE_PATH = Path('plugin/cache/webui')
 CODE_SUFFIXES = {'.py', '.pyc', '.pyo', '.pyd', '.pyw'}
 
@@ -18,15 +20,15 @@ def valid_namespace(value):
 
 def relative_path(value, directory=False):
     if not isinstance(value, str) or not value or any(ord(char) < 32 for char in value):
-        raise ValueError('WebUI path must be a relative path')
+        raise ValueError(L10NAPI.t('WebUI path must be a relative path'))
     if any(char in value for char in '\\:*?"<>|'):
-        raise ValueError('WebUI paths must use / and contain no special path characters')
+        raise ValueError(L10NAPI.t('WebUI paths must use / and contain no special path characters'))
     name = value[:-1] if directory and value.endswith('/') else value
     parts = name.split('/')
     if any(not part or part.startswith('.') or part.endswith((' ', '.')) for part in parts):
-        raise ValueError('WebUI paths must not contain empty, hidden or parent components')
+        raise ValueError(L10NAPI.t('WebUI paths must not contain empty, hidden or parent components'))
     if any(part.lower() == 'app.json' or Path(part).suffix.lower() in CODE_SUFFIXES for part in parts):
-        raise ValueError('Plugin metadata and Python code cannot be published as WebUI resources')
+        raise ValueError(L10NAPI.t('Plugin metadata and Python code cannot be published as WebUI resources'))
     return name
 
 
@@ -47,7 +49,7 @@ def safe_path(root, name):
     for part in name.split('/'):
         path = path / part
         if is_link(path):
-            raise ValueError('WebUI resources must not be links')
+            raise ValueError(L10NAPI.t('WebUI resources must not be links'))
     return path
 
 
@@ -94,9 +96,9 @@ def declaration(source, manifest):
                 name += '/index.html'
                 path = safe_path(source, name)
             elif entry['path'].endswith('/'):
-                raise ValueError(f'WebUI directory does not exist: {name}')
+                raise ValueError(L10NAPI.t('WebUI directory does not exist: {0}', name))
             if not path.is_file():
-                raise ValueError(f'WebUI entry is not a file: {name}')
+                raise ValueError(L10NAPI.t('WebUI entry is not a file: {0}', name))
             # 根目录入口只公开自身；其他入口公开其所在目录，保留资源相对位置。
             resource = name.rsplit('/', 1)[0] + '/' if '/' in name else name
             if resource not in resources:
@@ -111,7 +113,7 @@ def cache_directory(root):
         path = path / part
         if path.exists() or path.is_symlink():
             if is_link(path) or not path.is_dir():
-                raise ValueError('WebUI cache ancestors must be real directories')
+                raise ValueError(L10NAPI.t('WebUI cache ancestors must be real directories'))
         else:
             path.mkdir()
     return path
@@ -141,11 +143,11 @@ def reset_cache(root):
 
 def build_cache(root, source, namespace, resources):
     if not valid_namespace(namespace):
-        raise ValueError('Invalid WebUI namespace')
+        raise ValueError(L10NAPI.t('Invalid WebUI namespace'))
     parent = cache_directory(root) / namespace
     parent.mkdir(exist_ok=True)
     if is_link(parent):
-        raise ValueError('WebUI namespace cache must not be a link')
+        raise ValueError(L10NAPI.t('WebUI namespace cache must not be a link'))
     staging = Path(tempfile.mkdtemp(prefix='.build-', dir=parent))
     try:
         source = Path(source)
@@ -185,6 +187,6 @@ def prune_cache(root, obsolete_roots):
         if not re.fullmatch(r'[0-9a-f]{32}', path.name):
             continue
         if path.parent.exists() and is_link(path.parent):
-            raise ValueError('WebUI namespace cache must not be a link')
+            raise ValueError(L10NAPI.t('WebUI namespace cache must not be a link'))
         if path.exists() or path.is_symlink():
             remove_tree(path)

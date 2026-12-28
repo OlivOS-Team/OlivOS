@@ -414,8 +414,9 @@ class ChromeSession:
         if os.environ.get('OLIVOS_CHROME_NO_SANDBOX') == '1':
             options.add_argument('--no-sandbox')
         for argument in ('--headless=new', '--no-first-run', '--disable-background-networking',
-                         '--window-size=1440,1000', f'--user-data-dir={self.profile}'):
+                         '--lang=zh-CN', '--window-size=1440,1000', f'--user-data-dir={self.profile}'):
             options.add_argument(argument)
+        options.add_experimental_option('prefs', {'intl.accept_languages': 'zh-CN,zh'})
         if self.app_url:
             options.add_argument(f'--app={self.app_url}')
         if os.environ.get('OLIVOS_CHROME_BINARY'):

@@ -220,7 +220,11 @@ def parse_startup_args(argv=None, version=None):
 
 def _version_text():
     from OlivOS.core.info import infoAPI
-    return 'OlivOS ' + infoAPI.OlivOS_Version_Title
+    return 'OlivOS %s(%s) - %s' % (
+        infoAPI.OlivOS_Version,
+        str(infoAPI.OlivOS_SVN),
+        L10NAPI.t('Contingency Protocol'),
+    )
 
 
 def _cli_exit(code):

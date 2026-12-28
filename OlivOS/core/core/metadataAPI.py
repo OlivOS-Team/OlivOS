@@ -21,6 +21,9 @@ def getTextByMetaTableFormat(src_table, fwd_key, format_patch, default_res='N/A'
     tmp_globalMetaTableTemp = globalMetaTableTemp.copy()
     if fwd_key in src_table:
         tmp_src = src_table[fwd_key]
+        if fwd_key in globalMetaTable and tmp_src == globalMetaTable[fwd_key]:
+            import OlivOS
+            tmp_src = OlivOS.L10NAPI.raw_t(tmp_src)
         tmp_globalMetaTableTemp.update(format_patch)
         try:
             tmp_res = tmp_src.format(**tmp_globalMetaTableTemp)

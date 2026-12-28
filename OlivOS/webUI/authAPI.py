@@ -225,7 +225,7 @@ def credential_lock(path, timeout=5.0):
 def password_validation_error(password, confirmation):
     """返回新密码输入的校验提示；None 表示可以提交。"""
     if len(password) < PASSWORD_MIN_LENGTH:
-        return L10NAPI.t('The password must be at least %d characters.') % PASSWORD_MIN_LENGTH
+        return L10NAPI.t('The password must be at least {0} characters.', PASSWORD_MIN_LENGTH)
     if password != confirmation:
         return L10NAPI.t('The passwords do not match.')
     return None
@@ -236,7 +236,7 @@ def password_record(password, enforce_strength=True):
         raise ValueError(L10NAPI.t('The password must not be empty and must not exceed 1024 UTF-8 bytes'))
     if enforce_strength and len(password) < PASSWORD_MIN_LENGTH:
         # 登录限流是每来源每分钟 10 次，过短的密码在这道限流面前等于没有强度。
-        raise ValueError(L10NAPI.t('The password must be at least %d characters') % PASSWORD_MIN_LENGTH)
+        raise ValueError(L10NAPI.t('The password must be at least {0} characters', PASSWORD_MIN_LENGTH))
     salt = secrets.token_bytes(16)
     digest = hashlib.scrypt(password.encode('utf-8'), salt=salt, n=16384, r=8, p=1, dklen=32)
     return {'version': 1, 'algorithm': 'scrypt', 'n': 16384, 'r': 8, 'p': 1,

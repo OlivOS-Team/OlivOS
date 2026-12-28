@@ -1493,11 +1493,33 @@ def is_cors_blocked_for_frontend(url, mirror=None):
     return host in ('github.com', 'www.github.com', 'objects.githubusercontent.com')
 
 
+def _localize_builtin_source_name(source_id, name):
+    if source_id == OFFICIAL_SOURCE_ID and name == 'OlivOS 官方插件源':
+        return L10NAPI.t('OlivOS Official Plugin Source')
+    return name
+
+
+def _localize_builtin_mirror_fields(item):
+    if not isinstance(item, dict):
+        return item
+    out = copy.deepcopy(item)
+    if out.get('name') == 'GitHub 直连':
+        out['name'] = L10NAPI.t('GitHub Direct')
+    note = out.get('note')
+    if note == '海外网络或本地已开启全局代理时推荐':
+        out['note'] = L10NAPI.t('Recommended for overseas networks or when a global proxy is enabled')
+    elif note == '公共加速节点，由客户端按 SHA-256 强制验签防篡改':
+        out['note'] = L10NAPI.t('Public acceleration node; client enforces SHA-256 verification against tampering')
+    elif note == '公共加速节点':
+        out['note'] = L10NAPI.t('Public acceleration node')
+    return out
+
+
 def merge_mirrors_list(mirrors_doc, custom_mirrors):
     by_id = OrderedDict()
     for item in (mirrors_doc or {}).get('mirrors', BUILTIN_MIRRORS_DOC['mirrors']):
         if isinstance(item, dict) and isinstance(item.get('id'), str):
-            by_id[item['id']] = copy.deepcopy(item)
+            by_id[item['id']] = _localize_builtin_mirror_fields(item)
     for item in custom_mirrors or []:
         if isinstance(item, dict) and isinstance(item.get('id'), str):
             by_id[item['id']] = copy.deepcopy(item)
@@ -2241,7 +2263,7 @@ class MarketManager:
                 'ok': True,
                 'schema_version': 1,
                 'source_id': '',
-                'name': 'OlivOS 插件市场',
+                'name': L10NAPI.t('OlivOS Plugin Market'),
                 'generated_at': '',
                 'fetched_at': utc_now_iso(),
                 'stale': False,
@@ -2263,17 +2285,18 @@ class MarketManager:
 
         for src, entry in zip(ordered_sources, entries):
             index = entry.get('index')
+            display_source_name = _localize_builtin_source_name(src['id'], src['name'])
             if entry.get('last_error'):
                 errors.append({
                     'source_id': src['id'],
-                    'source_name': src['name'],
+                    'source_name': display_source_name,
                     'error': entry['last_error'],
                     'stale': bool(entry.get('stale')),
                 })
             source_summaries.append({
                 'id': src['id'],
-                'name': index['name'] if index else src['name'],
-                'configured_name': src['name'],
+                'name': index['name'] if index else display_source_name,
+                'configured_name': display_source_name,
                 'priority': src['priority'],
                 'builtin': bool(src.get('builtin')),
                 'ephemeral': bool(src.get('ephemeral')),
@@ -2294,7 +2317,7 @@ class MarketManager:
                 ns = plugin['namespace']
                 variant = {
                     'source_id': src['id'],
-                    'source_name': src['name'],
+                    'source_name': display_source_name,
                     'priority': src['priority'],
                     'trust_tier': plugin['trust_tier'],
                     'status': plugin['status'],

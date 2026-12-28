@@ -32,6 +32,7 @@ from apscheduler.triggers.date import DateTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 
 from OlivOS.core.core import API, scheduleAPI
+from OlivOS.core.L10N import L10NAPI
 
 _TASK_LIMIT = 128
 _QUEUE_SIZE = 64
@@ -152,12 +153,16 @@ class PluginSchedule:
 
     def _log(self, level, label, task, scheduled_at=None):
         planned = f' scheduled_at={scheduled_at.isoformat()}' if scheduled_at else ''
-        self.proc.log(level, f'Plugin schedule {label}: [{task[0]}/{task[1]}]{planned} generation={self.generation}')
+        self.proc.log(
+            level,
+            L10NAPI.t('Plugin schedule {0}: [{1}/{2}]{3} generation={4}',
+                      label, task[0], task[1], planned, self.generation),
+        )
 
     def start(self, models):
         status, zone = scheduleAPI._effective_settings(self.root)
         if status['error']:
-            self.proc.log(4, f'Plugin schedule: {status["error"]}')
+            self.proc.log(4, L10NAPI.t('Plugin schedule: {0}', status['error']))
         activation = self.now()
         for model in models:
             if model.get('schedule_init_failed'):

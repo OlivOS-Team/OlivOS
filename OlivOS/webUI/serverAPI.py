@@ -226,7 +226,7 @@ class server(OlivOS.API.Proc_templet):
         incomplete = assetAPI.missing(self.static_path, self.static_assets)
         if incomplete:
             prefix = L10NAPI.t('Frontend assets are missing from OLIVOS_WEBUI_STATIC') if static_override else L10NAPI.t('WebUI frontend assets are incomplete')  # noqa: E501
-            raise ValueError(prefix + '：' + ', '.join(incomplete))
+            raise ValueError(L10NAPI.t('{0}: {1}', prefix, ', '.join(incomplete)))
         self.app = Flask(__name__, static_folder=None)
         self.app.config['MAX_CONTENT_LENGTH'] = UPLOAD_BODY_LIMIT
 
@@ -600,7 +600,7 @@ class server(OlivOS.API.Proc_templet):
                 self.retired_plugin_roots.clear()
             except (OSError, ValueError) as error:
                 # Windows 正在发送的文件可能暂时占用；响应关闭后再次回收。
-                self.log(3, f'WebUI cache cleanup failed: {error}')
+                self.log(3, L10NAPI.t('WebUI cache cleanup failed: {0}', error))
 
     def consume(self, packet):
         if not isinstance(packet, OlivOS.API.Control.packet) or packet.action != 'send':

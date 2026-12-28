@@ -72,7 +72,7 @@ _offer = None
 def version_order(version):
     match = _VERSION.fullmatch(version) if isinstance(version, str) and len(version) <= 61 else None
     if not match:
-        raise ValueError('invalid update version')
+        raise ValueError(L10NAPI.t('invalid update version'))
     return tuple(map(int, match.groups()))
 
 
@@ -133,7 +133,7 @@ def update_settings(root='.'):
     try:
         value = json.loads((Path(root) / 'conf' / 'update.json').read_text(encoding='utf-8'))
         if not isinstance(value, dict) or value.get('channel') not in CHANNELS:
-            raise ValueError('invalid update settings')
+            raise ValueError(L10NAPI.t('invalid update settings'))
         status['channel'] = value['channel']
     except FileNotFoundError:
         pass
@@ -144,7 +144,7 @@ def update_settings(root='.'):
 
 def save_channel(channel, root='.'):
     if channel not in CHANNELS:
-        raise ValueError('invalid update channel')
+        raise ValueError(L10NAPI.t('invalid update channel'))
     directory = Path(root) / 'conf'
     directory.mkdir(parents=True, exist_ok=True)
     fd, temp = tempfile.mkstemp(dir=directory, prefix='.update-')
@@ -161,28 +161,28 @@ def validate_url(url, asset=None):
     parts = urlsplit(url) if isinstance(url, str) and len(url) <= 4096 else None
     if (not parts or parts.scheme != 'https' or not parts.hostname or parts.username is not None
             or parts.password is not None or (asset is not None and PurePosixPath(parts.path).name != asset)):
-        raise ValueError('invalid update URL')
+        raise ValueError(L10NAPI.t('invalid update URL'))
 
 
 def select_artifact(metadata, channel, platform_key):
     if (not isinstance(metadata, dict) or type(metadata.get('schema')) is not int or metadata['schema'] != 2
             or channel not in CHANNELS or metadata.get('channel') != channel):
-        raise ValueError('invalid update source or channel')
+        raise ValueError(L10NAPI.t('invalid update source or channel'))
     tag, version, svn = metadata.get('tag'), metadata.get('version'), metadata.get('svn')
     if (not isinstance(tag, str) or not tag or len(tag) > 255 or any(c.isspace() or not c.isprintable() for c in tag)
             or re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+-ci', tag)):
-        raise ValueError('invalid release tag')
+        raise ValueError(L10NAPI.t('invalid release tag'))
     version_order(version)
     if type(svn) is not int or svn <= 0:
-        raise ValueError('invalid update version')
+        raise ValueError(L10NAPI.t('invalid update version'))
     platforms = metadata.get('platforms')
     artifact = platforms.get(platform_key) if isinstance(platforms, dict) else None
     asset = UPDATE_ASSETS.get(platform_key)
     if asset is None or not isinstance(artifact, dict) or artifact.get('asset') != asset:
-        raise ValueError('no update artifact for this platform')
+        raise ValueError(L10NAPI.t('no update artifact for this platform'))
     mirrors = artifact.get('mirrors')
     if not isinstance(mirrors, list) or len(mirrors) > 8:
-        raise ValueError('invalid update mirrors')
+        raise ValueError(L10NAPI.t('invalid update mirrors'))
     urls = (artifact.get('url'), *mirrors)
     for url in urls:
         validate_url(url, asset)
@@ -251,7 +251,7 @@ def update_response(url, deadline, cancelled=None):
             with _interruptible_read(response, cancelled):
                 yield response
             return
-    raise ValueError('too many update redirects')
+    raise ValueError(L10NAPI.t('too many update redirects'))
 
 
 def _report_progress(progress, status, **fields):
@@ -286,7 +286,7 @@ def read_update(response, deadline, limit, write, progress=None, attempt=1, canc
         _check_cancelled(cancelled)
         total += len(chunk)
         if total > limit:
-            raise ValueError('update response is too large')
+            raise ValueError(L10NAPI.t('update response is too large'))
         now = time.monotonic()
         if now > deadline:
             raise TimeoutError('update download timed out')
@@ -351,16 +351,16 @@ def download_artifact(artifact, directory, progress=None, cancelled=None):
                     _check_cancelled(cancelled)
                     path = PurePosixPath(item.filename)
                     if path.is_absolute() or '..' in path.parts or '\\' in item.filename or ':' in item.filename:
-                        raise ValueError('unsafe path in update ZIP')
+                        raise ValueError(L10NAPI.t('unsafe path in update ZIP'))
                     if stat.S_ISLNK(item.external_attr >> 16):
-                        raise ValueError('symbolic link in update ZIP')
+                        raise ValueError(L10NAPI.t('symbolic link in update ZIP'))
                     if str(path) in names:
                         members.append(item)
                 if len(members) != 1 or members[0].is_dir() or not 0 < members[0].file_size <= MAX_UPDATE_SIZE:
-                    raise ValueError('update executable is missing or invalid')
+                    raise ValueError(L10NAPI.t('update executable is missing or invalid'))
                 member = members[0]
                 if stat.S_IFMT(member.external_attr >> 16) not in (0, stat.S_IFREG):
-                    raise ValueError('update executable is not a regular file')
+                    raise ValueError(L10NAPI.t('update executable is not a regular file'))
                 candidate = directory / ('OlivOS.exe' if windows else PurePosixPath(member.filename).name)
                 with archive.open(member) as source, candidate.open('xb') as output:
                     while True:

@@ -347,8 +347,7 @@ class server(OlivOS.API.Proc_templet):
                 self.log(
                     3,
                     OlivOS.L10NAPI.t(
-                        'OlivOS flask server [{0}] cannot listen on [{1}:{2}]: {3}: {4}'
-                    ).format(
+                        'OlivOS flask server [{0}] cannot listen on [{1}:{2}]: {3}: {4}',
                         self.Proc_config['Flask_name'], tmp_listen[0], tmp_listen[1],
                         type(error).__name__, error,
                     )

@@ -29,6 +29,7 @@ def test_windowed_startup_failure_is_visible(tmp_path, monkeypatch, log_writable
         bootCLIAPI=SimpleNamespace(run=fail_start)))
     monkeypatch.setitem(sys.modules, 'ctypes', SimpleNamespace(windll=SimpleNamespace(
         user32=SimpleNamespace(MessageBoxW=lambda *args: dialogs.append(args)))))
+    monkeypatch.setenv('OLIVOS_LANGUAGE', 'zh-CN')
     monkeypatch.setattr(sys, 'platform', 'win32')
     monkeypatch.setattr(sys, 'frozen', True, raising=False)
     monkeypatch.setattr(sys, 'stderr', None)
@@ -78,6 +79,7 @@ def test_windowed_import_failure_is_reported_without_olivos(tmp_path, monkeypatc
     monkeypatch.setitem(sys.modules, 'OlivOS', None)
     monkeypatch.setitem(sys.modules, 'ctypes', SimpleNamespace(windll=SimpleNamespace(
         user32=SimpleNamespace(MessageBoxW=lambda *args: dialogs.append(args)))))
+    monkeypatch.setenv('OLIVOS_LANGUAGE', 'zh-CN')
     monkeypatch.setattr(sys, 'platform', 'win32')
     monkeypatch.setattr(sys, 'frozen', True, raising=False)
     monkeypatch.setattr(sys, 'stderr', None)

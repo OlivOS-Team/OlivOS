@@ -1379,7 +1379,7 @@ class dock(OlivOS.API.Proc_templet):
         dialog.transient(parent)
         dialog.grab_set()
         result = {}
-        status = tkinter.StringVar(dialog, value=t('Password must be at least %d characters.') % minimum)
+        status = tkinter.StringVar(dialog, value=t('The password must be at least {0} characters.', minimum))
 
         def close(value=None):
             result['value'] = value
@@ -1442,11 +1442,11 @@ class dock(OlivOS.API.Proc_templet):
         def refresh(event=None):
             password = password_value.get()
             if confirmation_value.get() and password != confirmation_value.get():
-                status.set(t('Passwords do not match.'))
+                status.set(t('The passwords do not match.'))
             elif password and len(password) < minimum:
-                status.set(t('%d more characters needed (at least %d).') % (minimum - len(password), minimum))
+                status.set(t('{0} more characters needed (at least {1}).', minimum - len(password), minimum))
             else:
-                status.set(t('Password must be at least %d characters.') % minimum)
+                status.set(t('The password must be at least {0} characters.', minimum))
 
         def submit(event=None):
             password = password_value.get()
@@ -1522,8 +1522,9 @@ class dock(OlivOS.API.Proc_templet):
                     else t('Password updated; takes effect on next WebUI start.')
                 )}
             except (OSError, ValueError) as error:
-                result = {'error': t('Password reset failed: %s') % (
-                    str(error) or t('Check the local management endpoint and auth file permissions')
+                result = {'error': t(
+                    'Password reset failed: {0}',
+                    str(error) or t('Check the local management endpoint and auth file permissions'),
                 )}
             self.sendRxEvent('send', {'data': dict(result, action='webui_local_result', reset=True)})
         threading.Thread(target=reset_local, daemon=True).start()
@@ -1565,7 +1566,7 @@ class dock(OlivOS.API.Proc_templet):
         except (OSError, ValueError):
             tkinter.messagebox.showerror(
                 t('Plugin priority'),
-                t('Plugin priority file format error; repair conf/plugin_priority.json first'),
+                t('The plugin priority file is invalid; repair conf/plugin_priority.json first'),
             )
             return False
         document.setdefault('version', 1)
@@ -1582,7 +1583,7 @@ class dock(OlivOS.API.Proc_templet):
                 json.dump(document, priority_file, ensure_ascii=False, indent=4)
                 priority_file.write('\n')
         except OSError as e:
-            tkinter.messagebox.showerror(t('Plugin priority'), t('Plugin priority save failed: %s') % str(e))
+            tkinter.messagebox.showerror(t('Plugin priority'), t('Plugin priority save failed: {0}', str(e)))
             return False
         self.sendControlEventSend(
             'send', {
@@ -1765,12 +1766,12 @@ class dock(OlivOS.API.Proc_templet):
         ):
             try:
                 res = tkinter.messagebox.askquestion(
-                    t('Please use account %s to scan') % self.bot_info[hash].id,
+                    t('Please use account {0} to scan', self.bot_info[hash].id),
                     t('Use the built-in browser?'),
                 )
                 if res == 'yes':
                     self.sendOpenWebviewEvent(
-                        f'qrcode_page={hash}', t('Please use account %s to scan') % self.bot_info[hash].id, url
+                        f'qrcode_page={hash}', t('Please use account {0} to scan', self.bot_info[hash].id), url
                     )
                 else:
                     webbrowser.open(url)
@@ -1832,7 +1833,7 @@ class QRcodeUI(object):
 
     def start(self):
         self.UIObject['root'] = tkinter.Toplevel()
-        self.UIObject['root'].title(t('Scan the QR code with account [%s]') % str(self.bot.id))
+        self.UIObject['root'].title(t('Scan the QR code with account [{0}]', str(self.bot.id)))
         self.UIObject['root'].geometry('500x500')
         self.UIObject['root'].resizable(
             width=False,
@@ -2149,7 +2150,7 @@ class BaseTerminalUI:
     def _show_url_webbrowser(self, url):
         res = tkinter.messagebox.askquestion(
             t('Please complete verification'),
-            t('Do you want to access "%s" through the browser?') % url,
+            t('Do you want to access "{0}" through the browser?', url),
         )
         try:
             if res == 'yes':
@@ -2207,7 +2208,7 @@ class gocqhttpTerminalUI(BaseTerminalUI):
     def _show_tx_url_webbrowser(self, url):
         res = tkinter.messagebox.askquestion(
             t('Please complete verification'),
-            t('Do you want to use the built-in captcha assistant to access "%s"?') % url,
+            t('Do you want to use the built-in captcha assistant to access "{0}"?', url),
         )
         try:
             if res == 'yes':
@@ -3375,8 +3376,9 @@ class pluginManageUI(object):
         priority_entry.select_range(0, tkinter.END)
         tkinter.Label(
             dialog,
-            text=t('Plugin default priority: %s; click "Restore default" to remove this override.') % priority_info.get(
-                'default', priority_effective
+            text=t(
+                'Plugin default priority: {0}; click "Restore default" to remove this override.',
+                priority_info.get('default', priority_effective),
             ),
             bg=self.UIConfig['color_001'], fg=self.UIConfig['color_002'], anchor='w'
         ).place(x=20, y=125, width=380, height=20)
@@ -3415,13 +3417,14 @@ class pluginManageUI(object):
                 if type(priority_effective) is not int and len(plugin_menu_now) > 6:
                     priority_effective = plugin_menu_now[6]
                 if type(priority_info.get('user')) is int:
-                    tmp_priority_str = t('%s (user %s / default %s)') % (
+                    tmp_priority_str = t(
+                        '{0} (user {1} / default {2})',
                         priority_effective,
                         priority_info['user'],
-                        priority_info.get('default', 'N/A')
+                        priority_info.get('default', 'N/A'),
                     )
                 elif type(priority_effective) is int:
-                    tmp_priority_str = t('%s (default)') % priority_effective
+                    tmp_priority_str = t('{0} (default)', priority_effective)
                 # 获取介绍
                 if type(plugin_menu_now[4]) is str:
                     if plugin_menu_now[4] != 'N/A':

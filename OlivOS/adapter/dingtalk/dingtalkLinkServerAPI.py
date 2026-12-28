@@ -53,7 +53,7 @@ class server(OlivOS.API.Proc_templet):
         self.Proc_data['platform_bot_info_dict'] = None
 
     def run(self):
-        self.log(2, 'OlivOS dingtalk link server [' + self.Proc_name + '] is running')
+        self.log(2, OlivOS.L10NAPI.t('OlivOS {0} link server [{1}] is running', 'dingtalk', self.Proc_name))
         while True:
             try:
                 api_obj = OlivOS.dingtalkSDK.API.getGateway(
@@ -107,7 +107,9 @@ class server(OlivOS.API.Proc_templet):
                 if tmp_data_rx_obj.data.topic == "disconnect":
                     self.log(
                         0,
-                        'OlivOS dingtalk link server [' + self.Proc_name + '] websocket link will be closed by remote!'
+                        OlivOS.L10NAPI.t(
+                            'OlivOS {0} link server [{1}] websocket link will be closed by remote!',
+                            'dingtalk', self.Proc_name)
                     )
             elif tmp_data_rx_obj.data.type == "CALLBACK":
                 resp_data = OlivOS.dingtalkSDK.PAYLOAD.replyCallback(tmp_data_rx_obj)
@@ -125,13 +127,13 @@ class server(OlivOS.API.Proc_templet):
         ws.send(s)
 
     def on_error(self, ws, error):
-        self.log(0, 'OlivOS dingtalk link server [' + self.Proc_name + '] websocket link error')
+        self.log(0, OlivOS.L10NAPI.t('OlivOS {0} link server [{1}] websocket link error', 'dingtalk', self.Proc_name))
 
     def on_close(self, ws, close_status_code, close_msg):
-        self.log(0, 'OlivOS dingtalk link server [' + self.Proc_name + '] websocket link close')
+        self.log(0, OlivOS.L10NAPI.t('OlivOS {0} link server [{1}] websocket link close', 'dingtalk', self.Proc_name))
 
     def on_open(self, ws):
-        self.log(2, 'OlivOS dingtalk link server [' + self.Proc_name + '] websocket link start')
+        self.log(2, OlivOS.L10NAPI.t('OlivOS {0} link server [{1}] websocket link start', 'dingtalk', self.Proc_name))
 
     def run_websocket_rx_connect_start(self):
         websocket.enableTrace(False)
@@ -157,4 +159,4 @@ class server(OlivOS.API.Proc_templet):
         self.Proc_data['extend_data']['ws_item'] = None
         self.Proc_data['extend_data']['websocket_url'] = None
         self.Proc_data['extend_data']['websocket_ticket'] = None
-        self.log(2, 'OlivOS dingtalk link server [' + self.Proc_name + '] websocket link lost')
+        self.log(2, OlivOS.L10NAPI.t('OlivOS {0} link server [{1}] websocket link lost', 'dingtalk', self.Proc_name))

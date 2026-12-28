@@ -469,7 +469,10 @@ def test_recovery_keeps_interval_anchor_and_only_future_unfired_dates(runtime):
     assert job_for(scheduler, 'sample', 'task').next_run_time == NOW + timedelta(hours=2)
     assert job_for(scheduler, 'date', 'future').next_run_time == expected
     assert {job.args[1] for job in scheduler._source.get_jobs()} == {'task', 'future'}
-    assert any('date missed during drain: [date/overdue]' in call.args[1] for call in scheduler.proc.log.call_args_list)
+    assert any(
+        'date missed during drain' in call.args[1] and '[date/overdue]' in call.args[1]
+        for call in scheduler.proc.log.call_args_list
+    )
     scheduler.close_gate()
     scheduler.now.instant = NOW
     scheduler.recover()

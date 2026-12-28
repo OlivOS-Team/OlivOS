@@ -3,7 +3,7 @@ r'''
 _______________________    ________________
 __  __ \__  /____  _/_ |  / /_  __ \_  ___/
 _  / / /_  /  __  / __ | / /_  / / /____ \
-/ /_/ /_  /____/ /  __ |/ / / /_/ /____/
+/ /_/ /_  /____/ /  __ |/ / / /_/ /____/ /
 \____/ /_____/___/  _____/  \____/ /____/
 
 @File      :   OlivOS/core/core/accountMetadataL10N.py
@@ -11,127 +11,61 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 @Contact   :   lunzhipenxil@gmail.com
 @License   :   AGPL
 @Copyright :   (C) 2020-2026, OlivOS-Team
-@Desc      :   账号编辑元数据的显示标签；账号类型值保持稳定不翻译
+@Desc      :   账号编辑元数据的显示标签兼容层；真源统一在 L10NDataAPI
 '''
 
 import OlivOS
+from OlivOS.core.L10N import L10NDataAPI
+
+_METADATA_KEYS = (
+    'accountMetadata_0001', 'accountMetadata_0002', 'accountMetadata_0003', 'accountMetadata_0004',
+    'accountMetadata_0005', 'accountMetadata_0006', 'accountMetadata_0007', 'accountMetadata_0008',
+    'accountMetadata_0009', 'accountMetadata_0010', 'accountMetadata_0011', 'accountMetadata_0012',
+    'accountMetadata_0013', 'accountMetadata_0014', 'accountMetadata_0015', 'accountMetadata_0016',
+    'accountMetadata_0017', 'accountMetadata_0018', 'accountMetadata_0019', 'accountMetadata_0020',
+    'accountMetadata_0021', 'accountMetadata_0022', 'accountMetadata_0023', 'accountMetadata_0024',
+    'accountMetadata_0025', 'accountMetadata_0026', 'accountMetadata_0027', 'accountMetadata_0028',
+    'accountMetadata_0029', 'accountMetadata_0030', 'accountMetadata_0031', 'accountMetadata_0032',
+    'accountMetadata_0033', 'accountMetadata_0034', 'accountMetadata_0035', 'accountMetadata_0036',
+    'accountMetadata_0037', 'accountMetadata_0038', 'accountMetadata_0039', 'accountMetadata_0040',
+    'accountMetadata_0041', 'accountMetadata_0042', 'accountMetadata_0043', 'accountMetadata_0044',
+    'accountMetadata_0045', 'accountMetadata_0046', 'accountMetadata_0047', 'accountMetadata_0048',
+    'accountMetadata_0049', 'accountMetadata_0050', 'accountMetadata_0051', 'accountMetadata_0052',
+    'accountMetadata_0053', 'accountMetadata_0054', 'accountMetadata_0055', 'accountMetadata_0056',
+    'accountMetadata_0057', 'accountMetadata_0058', 'accountMetadata_0059', 'accountMetadata_0060',
+    'accountMetadata_0061', 'accountMetadata_0062', 'accountMetadata_0063', 'multiLoginUIAPI_0060',
+    'accountMetadata_0064', 'accountMetadata_0065', 'accountMetadata_0066', 'accountMetadata_0067',
+    'accountMetadata_0068', 'accountMetadata_0069', 'accountMetadata_0070', 'accountMetadata_0071',
+    'accountMetadata_0072', 'accountMetadata_0073', 'accountMetadata_0074', 'accountMetadata_0075',
+    'accountMetadata_0076', 'accountMetadata_0077', 'accountMetadata_0078', 'accountMetadata_0079',
+    'accountMetadata_0080', 'accountMetadata_0081', 'accountMetadata_0082', 'accountMetadata_0083',
+    'nativeWinUIAPI_0037', 'nativeWinUIAPI_0018', 'accountMetadata_0084', 'accountMetadata_0085',
+    'accountMetadata_0086', 'accountMetadata_0087', 'accountMetadata_0088', 'accountMetadata_0089',
+    'accountMetadata_0090', 'accountMetadata_0091', 'accountMetadata_0092', 'accountMetadata_0093',
+    'accountMetadata_0094', 'accountMetadata_0095', 'accountMetadata_0096', 'accountMetadata_0097',
+    'accountMetadata_0098', 'accountMetadata_0099', 'accountMetadata_0100', 'accountMetadata_0101',
+    'accountMetadata_0102', 'accountMetadata_0103', 'accountMetadata_0104',
+)
+
+_ZH_TO_KEY = {
+    L10NDataAPI.dictL10NSTR['zh-CN'][key]: key
+    for key in _METADATA_KEYS
+}
 
 ACCOUNT_METADATA_EN = {
-    'Bot名称': 'Bot name',
-    'Bot私钥': 'Bot private key',
-    'B站直播间/游客': 'Bilibili Live/Guest',
-    'B站直播间/登录': 'Bilibili Live/Login',
-    'Discord/指定intents': 'Discord/Specific intents',
-    'FF14终端': 'FF14 Terminal',
-    'HTTP可以不填，反正也没实现': 'HTTP can be left blank; it is not implemented anyway',
-    'HTTP地址': 'HTTP address',
-    'Hack.Chat/私有': 'Hack.Chat/Private',
-    'KOOK/消息兼容': 'KOOK/Message compatible',
-    'Milky/自动': 'Milky/Auto',
-    'Milky/自动/LLOneBot': 'Milky/Auto/LLOneBot',
-    'Milky/自动/Lagrange': 'Milky/Auto/Lagrange',
-    'Milky/自动/Yogurt': 'Milky/Auto/Yogurt',
-    'OPQBot/正向WS': 'OPQBot/Forward WS',
-    'QQ/GoCq/安卓平板': 'QQ/GoCq/Android Tablet',
-    'QQ/GoCq/安卓手机': 'QQ/GoCq/Android Phone',
-    'QQ/GoCq/安卓手表': 'QQ/GoCq/Android Watch',
-    'QQ/GoCq/旧': 'QQ/GoCq/Legacy',
-    'QQ/GoCq/默认': 'QQ/GoCq/Default',
-    'QQ/NapCat/旧': 'QQ/NapCat/Legacy',
-    'QQ/NapCat/默认': 'QQ/NapCat/Default',
-    'QQ/OPQ/指定端口': 'QQ/OPQ/Specific port',
-    'QQ/OPQ/指定端口/旧': 'QQ/OPQ/Specific port/Legacy',
-    'QQ/OPQ/默认': 'QQ/OPQ/Default',
-    'QQ/Wq/安卓平板': 'QQ/Wq/Android Tablet',
-    'QQ/Wq/安卓手机': 'QQ/Wq/Android Phone',
-    'QQ/Wq/安卓手表': 'QQ/Wq/Android Watch',
-    'QQ/Wq/旧': 'QQ/Wq/Legacy',
-    'QQ/Wq/默认': 'QQ/Wq/Default',
-    'QQ号': 'QQ number',
-    'QQ官方/公域/V1': 'QQ Official/Public/V1',
-    'QQ官方/公域/V2': 'QQ Official/Public/V2',
-    'QQ官方/公域/V2/Webhook': 'QQ Official/Public/V2/Webhook',
-    'QQ官方/公域/V2/指定intents': 'QQ Official/Public/V2/Specific intents',
-    'QQ官方/公域/V2/纯频道': 'QQ Official/Public/V2/Channels only',
-    'QQ官方/公域/V2/纯频道/Webhook': 'QQ Official/Public/V2/Channels only/Webhook',
-    'QQ官方/沙盒/V2': 'QQ Official/Sandbox/V2',
-    'QQ官方/沙盒/V2/Webhook': 'QQ Official/Sandbox/V2/Webhook',
-    'QQ官方/沙盒/V2/指定intents': 'QQ Official/Sandbox/V2/Specific intents',
-    'QQ官方/私域/V1': 'QQ Official/Private/V1',
-    'QQ官方/私域/V2': 'QQ Official/Private/V2',
-    'QQ官方/私域/V2/Webhook': 'QQ Official/Private/V2/Webhook',
-    'QQ官方/私域/V2/指定intents': 'QQ Official/Private/V2/Specific intents',
-    'RED协议': 'RED protocol',
-    'WS地址': 'WS address',
-    'WS端口': 'WS port',
-    'onebotV11/反向WS': 'onebotV11/Reverse WS',
-    'onebotV11/反向WS/LLOneBot': 'onebotV11/Reverse WS/LLOneBot',
-    'onebotV11/反向WS/Lagrange': 'onebotV11/Reverse WS/Lagrange',
-    'onebotV11/反向WS/NapCat': 'onebotV11/Reverse WS/NapCat',
-    'onebotV11/反向WS/Shamrock': 'onebotV11/Reverse WS/Shamrock',
-    'onebotV11/正向WS': 'onebotV11/Forward WS',
-    'onebotV11/正向WS/LLOneBot': 'onebotV11/Forward WS/LLOneBot',
-    'onebotV11/正向WS/Lagrange': 'onebotV11/Forward WS/Lagrange',
-    'onebotV11/正向WS/NapCat': 'onebotV11/Forward WS/NapCat',
-    'onebotV11/正向WS/Shamrock': 'onebotV11/Forward WS/Shamrock',
-    'onebotV12/正向WS': 'onebotV12/Forward WS',
-    '主机': 'Host',
-    '使用本方法需要已经安装较新版本QQ': 'Requires a recent version of QQ',
-    '别野号': 'Villa ID',
-    '启动后需要再运行特定版本微信': 'Requires a specific WeChat version after startup',
-    '回调端口': 'Callback port',
-    '地址': 'Address',
-    '密码': 'Password',
-    '密码可以留空': 'Password can be left blank',
-    '密码留空即尝试使用扫码登录': 'Leave the password blank to try QR-code login',
-    '已弃用': 'Deprecated',
-    '微信/ComWeChat': 'WeChat/ComWeChat',
-    '微信号': 'WeChat ID',
-    '房间名称': 'Room name',
-    '手动': 'Manual',
-    '接口终端': 'API terminal',
-    '服务地址': 'Service address',
-    '服务端口': 'Service port',
-    '机器人ID': 'Bot ID',
-    '机器人令牌': 'Bot token',
-    '渡渡语音/Dodo/V1': 'Dodo/V1',
-    '渡渡语音/Dodo/V2': 'Dodo/V2',
-    '直播间ID': 'Live room ID',
-    '端口': 'Port',
-    '米游社/大别野/公域': 'Miyoushe/Villa/Public',
-    '米游社/大别野/沙盒': 'Miyoushe/Villa/Sandbox',
-    '米游社/大别野/私域': 'Miyoushe/Villa/Private',
-    '自定义': 'Custom',
-    '虚拟终端': 'Virtual terminal',
-    '请确保此BOT接入方式为Webhook': 'Make sure this bot uses Webhook access',
-    '账号': 'Account',
-    '钉钉': 'DingTalk',
-    '需要已经安装不低于9.9.19版本QQ': 'Requires QQ 9.9.19 or later',
-    '需要已经安装不低于9.9.22版本QQ': 'Requires QQ 9.9.22 or later',
-    '需要已经安装不高于9.9.11版本QQ': 'Requires QQ 9.9.11 or earlier',
-    '黑盒语音': 'HeyBox Voice',
-    'QQ/NapCat/9.9.19': 'QQ/NapCat/9.9.19',
-    'QQ/NapCat/9.9.11': 'QQ/NapCat/9.9.11',
-    'KOOK': 'KOOK',
-    'Discord': 'Discord',
-    'Telegram': 'Telegram',
-    'Fanbook': 'Fanbook',
-    'Hack.Chat': 'Hack.Chat',
-    'onebotV11/Http': 'onebotV11/HTTP',
-    'onebotV11/Http/NapCat': 'onebotV11/HTTP/NapCat',
-    'onebotV11/Http/LLOneBot': 'onebotV11/HTTP/LLOneBot',
-    'onebotV11/Http/Lagrange': 'onebotV11/HTTP/Lagrange',
-    'onebotV11/Http/Shamrock': 'onebotV11/HTTP/Shamrock',
-    'QQ/GoCq/iPad': 'QQ/GoCq/iPad',
-    'QQ/GoCq/iMac': 'QQ/GoCq/iMac',
+    L10NDataAPI.dictL10NSTR['zh-CN'][key]: L10NDataAPI.dictL10NSTR['en-US'][key]
+    for key in _METADATA_KEYS
 }
 
 
 def get_label(source, language=None):
-    language = language or OlivOS.L10NAPI.get_language()
-    if language == 'en-US':
-        return ACCOUNT_METADATA_EN.get(source, source)
-    return source
+    target = language or OlivOS.L10NAPI.get_language()
+    key = _ZH_TO_KEY.get(source)
+    if key is None:
+        return source
+    if target in L10NDataAPI.dictL10NSTR and key in L10NDataAPI.dictL10NSTR[target]:
+        return L10NDataAPI.dictL10NSTR[target][key]
+    return L10NDataAPI.dictL10NSTR[L10NDataAPI.flagL10NSelectionDefault].get(key, source)
 
 
 def value_label_map(source_map, language=None):

@@ -270,6 +270,7 @@ def _subprocess_env():
     env['PYTHONPATH'] = str(ROOT) + os.pathsep + env.get('PYTHONPATH', '')
     # CI 的 Windows 管道默认使用 cp1252，中文帮助/错误文本需要 UTF-8 才能原样传递。
     env['PYTHONIOENCODING'] = 'utf-8'
+    env.setdefault('OLIVOS_LANGUAGE', 'zh-CN')
     return env
 
 

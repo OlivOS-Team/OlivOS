@@ -43,7 +43,7 @@ class server(OlivOS.API.Proc_templet):
     def run(self):
         if not self.isAccountEnabled():
             return
-        self.log(2, 'OlivOS dodobot ea tx server [' + self.Proc_name + '] is running')
+        self.log(2, OlivOS.L10NAPI.t('OlivOS {0} server [{1}] is running', 'dodobot ea tx', self.Proc_name))
         while True:
             headers = {
                 'Content-Type': 'application/json',

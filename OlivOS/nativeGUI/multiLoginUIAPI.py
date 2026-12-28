@@ -344,7 +344,7 @@ class HostUI(object):
         else:
             self.UIObject['root'] = tkinter.Toplevel(name='account_manager')
         self.UIObject['root']._olivos_host_ui = self
-        self.UIObject['root'].title(t('OlivOS Login Manager - %s') % OlivOS.infoAPI.OlivOS_Version_Title)
+        self.UIObject['root'].title(t('OlivOS Login Manager - {0}', OlivOS.infoAPI.OlivOS_Version_Title))
         self.UIObject['root'].geometry('518x400')
         self.UIObject['root'].resizable(
             width=False,
@@ -696,7 +696,7 @@ class HostUI(object):
             if bot.hash in accounts:
                 if not messagebox.askyesno(
                     t('Update existing account'),
-                    t('Account %s already exists. Update only AppSecret and save?') % bot.id,
+                    t('Account {0} already exists. Update only AppSecret and save?', bot.id),
                     parent=self.UIObject['root'],
                 ):
                     continue
@@ -1386,10 +1386,12 @@ class TreeEditUI(object):
         elif port_text and (not port_text.isdigit() or (not is_intents and int(port_text) > 65535)):
             hint = t('Credentials filled; verify the port and click Save.')
         elif has_collision:
-            hint = t('Credentials filled, but account %s already exists; verify and click Save.') % app_id
+            hint = t('Credentials filled, but account {0} already exists; verify and click Save.', app_id)
         elif extra_ids:
-            hint = t('Filled %s; for the other accounts (%s), use quick QR creation.') % (
-                app_id, t('、').join(extra_ids)
+            hint = t(
+                'Filled {0}; for the other accounts ({1}), use quick QR creation.',
+                app_id,
+                t('、').join(extra_ids),
             )
         else:
             self.tree_edit_commit()
@@ -1547,7 +1549,7 @@ class TreeEditUI(object):
                 tmp_show_appid = str(tmp_appid).strip()
             if 'edit_root_Label_type_note_3' in self.UIObject:
                 self.UIObject['edit_root_Label_type_note_3'].configure(
-                    text=t('Place the certificate in %s/%s/') % (str(tmp_certdir), tmp_show_appid)
+                    text=t('Place the certificate in {0}/{1}/', str(tmp_certdir), tmp_show_appid)
                 )
         except Exception:
             pass
@@ -1827,7 +1829,7 @@ class TreeEditUI(object):
                         y=40 + count * (24 + 6),
                         width=400 - 15 * 2,
                         height=24,
-                        title=t('Place the certificate in %s/{AppID}/') % str(tmp_certdir)
+                        title=t('Place the certificate in {0}/{{AppID}}/', str(tmp_certdir))
                     )
                     self.UIObject['edit_root'].geometry('400x%s' % (count * (24 + 6) + 100 + 10))
                     count += 1

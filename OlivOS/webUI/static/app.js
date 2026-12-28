@@ -1296,9 +1296,6 @@ async function loadPublicVersion() {
     const response = await fetch('/api/health', { headers: { Accept: 'application/json' } });
     if (!response.ok) return;
     const data = await response.json();
-    if (!window.OlivOSI18N?.hasPreference?.() && data.language) {
-      window.OlivOSI18N?.setLanguage(data.language);
-    }
     const label = version.querySelector('[data-version-number]');
     renderVersionNumber(label, data);
     const number = label.textContent;
@@ -12578,7 +12575,9 @@ function renderMarketAboutView() {
 
   const sourcesList = element('ul', null, { class: 'market-info-list' });
   for (const src of cat?.sources || []) {
-    const statusText = src.stale ? t('market_showing_cached_data') : (src.ok ? 'OK' : (src.error || 'Error'));
+    const statusText = src.stale
+      ? t('market_showing_cached_data')
+      : (src.ok ? t('status_ok') : (src.error || t('status_error')));
     sourcesList.append(rawElement(
       'li',
       `${src.name || src.id} (${src.id}) · ${t('priority')} ${src.priority} · ` +
@@ -18035,7 +18034,7 @@ function renderSettingsRaw() {
       meta.push(t('settings_raw_err_line_col', { 0: err.line, 1: err.column || 1 }) + ' ' + t('settings_raw_jump_hint'));
     }
     const locText = meta.join(' · ');
-    const msgText = err.message || err.code || 'Error';
+    const msgText = err.message || err.code || t('status_error');
     return {
       key: `err|${err.path || ''}|${err.code || ''}|${idx}`,
       signature: `${hasLoc ? 1 : 0}|${locText}|${msgText}`,

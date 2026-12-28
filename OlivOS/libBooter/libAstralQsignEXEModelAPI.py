@@ -107,7 +107,7 @@ class server(OlivOS.API.Proc_templet):
     def run(self):
         while self.flag_run:
             self.sendLogSim(
-                2, 'OlivOS libAstralQsignEXEModel server [{0}] will run under visiable mode',
+                2, 'OlivOS libAstralQsignEXEModel server [{0}] will run under visible mode',
                 [self.Proc_name]
             )
             time.sleep(2)

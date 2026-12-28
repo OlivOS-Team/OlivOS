@@ -842,7 +842,7 @@ function createHarness() {
   const ctx = vm.createContext({
     window: null,
     document: doc,
-    navigator: {},
+    navigator: { language: 'zh-CN', languages: ['zh-CN'] },
     location: {
       hash: '', pathname: '/', search: '', host: '127.0.0.1', protocol: 'http:', origin: 'http://127.0.0.1',
     },
