@@ -64,6 +64,9 @@ HARDCODED_IGNORE = {
 # 允许保留的内部/协议日志或兼容英文异常
 ENGLISH_HARDCODED_IGNORE = {
     ('OlivOS/core/boot/bootAPI.py', 'Concurrent Entity.start() is not supported: language state is process-wide'),
+    ('OlivOS/core/core/API.py', 'PyThreadState_SetAsyncExc failed'),
+    ('OlivOS/core/core/statisticsAPI.py', 'connections unavailable'),
+    ('OlivOS/core/L10N/L10NAPI.py', 'unexpected keyword argument: %s'),
 }
 
 L10N_FUNC_NAMES = ('getTrans', 'getTransByL10N', 't', 'raw_t')
@@ -161,34 +164,49 @@ def hardcoded_candidates():
 
 
 def hardcoded_english_candidates():
-    '''警告级扫描：列出未接入翻译调用的英文 .log(...) / ValueError / RuntimeError 字面量。'''
+    '''警告级扫描：列出未接入翻译调用的英文日志、异常与告警字面量。'''
     candidates = []
     for path in _iter_python_files():
         relative = path.relative_to(ROOT).as_posix()
+        if relative in HARDCODED_IGNORE:
+            continue
         try:
             tree = ast.parse(path.read_text(encoding='utf-8'))
         except SyntaxError:
             continue
         for node in ast.walk(tree):
-            if not isinstance(node, ast.Call):
-                continue
-            func = node.func
-            name = func.attr if isinstance(func, ast.Attribute) else (
-                func.id if isinstance(func, ast.Name) else '')
-            target_arg = None
-            if name == 'log' and len(node.args) >= 2:
-                target_arg = node.args[1]
-            elif name in ('ValueError', 'RuntimeError') and node.args:
-                target_arg = node.args[0]
-            if target_arg is None or _is_l10n_call(target_arg):
-                continue
-            preview = _str_literal_preview(target_arg)
-            if not preview or CJK_RE.search(preview) or not re.search(r'[A-Za-z]{3,}', preview):
-                continue
-            if (relative, preview) in ENGLISH_HARDCODED_IGNORE:
-                continue
-            candidates.append((relative, node.lineno, f'{name}: {preview[:100]}'))
-    return candidates
+            entries = []
+            if isinstance(node, ast.Raise) and isinstance(node.exc, ast.Call):
+                func = node.exc.func
+                name = func.attr if isinstance(func, ast.Attribute) else (
+                    func.id if isinstance(func, ast.Name) else '')
+                for arg in node.exc.args:
+                    entries.append((f'raise {name}', arg))
+            elif isinstance(node, ast.Call):
+                func = node.func
+                name = func.attr if isinstance(func, ast.Attribute) else (
+                    func.id if isinstance(func, ast.Name) else '')
+                owner = func.value.id if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name) else ''
+                if name == 'log' and len(node.args) >= 2:
+                    entries.append(('log', node.args[1]))
+                elif name in ('ValueError', 'RuntimeError') and node.args:
+                    entries.append((name, node.args[0]))
+                elif name in ('warning', 'warn', 'error', 'info', 'critical') and 'log' in owner.lower():
+                    for arg in node.args:
+                        entries.append((f'{owner}.{name}', arg))
+                elif name == 'append' and any(tag in owner.lower() for tag in ('warn', 'err')):
+                    for arg in node.args:
+                        entries.append((f'{owner}.append', arg))
+            for label, target_arg in entries:
+                if target_arg is None or _is_l10n_call(target_arg):
+                    continue
+                preview = _str_literal_preview(target_arg)
+                if not preview or CJK_RE.search(preview) or not re.search(r'[A-Za-z]{2,}\s+[A-Za-z]{2,}', preview):
+                    continue
+                if (relative, preview) in ENGLISH_HARDCODED_IGNORE:
+                    continue
+                candidates.append((relative, node.lineno, f'{label}: {preview[:100]}'))
+    return sorted(set(candidates))
 
 
 def _frontend_dictionary_block(dictionary_text, language):

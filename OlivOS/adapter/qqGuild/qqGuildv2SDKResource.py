@@ -370,7 +370,7 @@ class event_action_common(object):
             _common.event_action._log_qq_upload(
                 target_event,
                 'upload_prepare',
-                detail='invalid parts in response'
+                detail=_common.OlivOS.L10NAPI.t('invalid parts in response')
             )
             return None, None
 
@@ -421,18 +421,20 @@ class event_action_common(object):
             _common.event_action._log_qq_upload(
                 target_event,
                 'upload_part',
-                detail='chunk upload failed (%d/%d parts done)' % (
+                detail=_common.OlivOS.L10NAPI.t(
+                    'chunk upload failed ({0}/{1} parts done)',
                     sum(1 for part_result in part_results if part_result),
-                    len(upload_parts)
+                    len(upload_parts),
                 )
             )
             return None, None
         _common.event_action._log_qq_upload(
             target_event,
             'upload_part',
-            detail='chunk upload completed (%d/%d parts)' % (
+            detail=_common.OlivOS.L10NAPI.t(
+                'chunk upload completed ({0}/{1} parts)',
                 len(part_results),
-                len(upload_parts)
+                len(upload_parts),
             ),
             flag_success=True
         )
@@ -495,11 +497,12 @@ class event_action_common(object):
                     _common.event_action._log_qq_upload(
                         target_event,
                         'upload_part_put',
-                        detail='part=%d attempt=%d HTTP %s response: %s' % (
+                        detail=_common.OlivOS.L10NAPI.t(
+                            'part={0} attempt={1} HTTP {2} response: {3}',
                             upload_part['index'],
                             attempt_count,
                             str(put_res.status_code),
-                            str(put_text)
+                            str(put_text),
                         ),
                         flag_success=flag_put_ok
                     )
@@ -509,10 +512,11 @@ class event_action_common(object):
                     _common.event_action._log_qq_upload(
                         target_event,
                         'upload_part_put',
-                        detail='part=%d attempt=%d request exception: %s' % (
+                        detail=_common.OlivOS.L10NAPI.t(
+                            'part={0} attempt={1} request exception: {2}',
                             upload_part['index'],
                             attempt_count,
-                            str(exc)
+                            str(exc),
                         )
                     )
             if flag_put_ok:
@@ -698,7 +702,7 @@ class event_action_common(object):
         if flag_success:
             return
         if len(detail_parts) == 0:
-            detail_parts.append('no response detail')
+            detail_parts.append(_common.OlivOS.L10NAPI.t('no response detail'))
         try:
             target_event.log_func(
                 3,

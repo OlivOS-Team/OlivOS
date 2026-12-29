@@ -19,7 +19,7 @@ def isolated_installation(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     repo = str(Path(__file__).resolve().parents[1])
     monkeypatch.setenv('PYTHONPATH', repo + os.pathsep + os.environ.get('PYTHONPATH', ''))
-    for name in ('OLIVOS_WEBUI_HOST', 'OLIVOS_WEBUI_PORT', 'OLIVOS_LANGUAGE'):
+    for name in ('OLIVOS_WEBUI_HOST', 'OLIVOS_WEBUI_PORT', 'OLIVOS_LANGUAGE', '_OLIVOS_LANGUAGE_FROM_CONFIG'):
         monkeypatch.delenv(name, raising=False)
 
     import OlivOS

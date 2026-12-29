@@ -168,7 +168,7 @@ def test_rejects_unix_symlink_members(tmp_path, nested):
     members = plugin_members()
     members[member] = b'data.txt'
     path = write_opk(tmp_path / f'{NAMESPACE}.opk', shape_members(members, nested))
-    with pytest.raises(opkAPI.OPKError, match='symbolic link'):
+    with pytest.raises(opkAPI.OPKError, match='符号链接'):
         opkAPI.inspect_opk(path)
 
 
@@ -176,7 +176,7 @@ def test_rejects_unix_symlink_members(tmp_path, nested):
 def test_rejects_casefold_collisions(tmp_path, paths):
     members = dict(plugin_members(), **dict.fromkeys(paths, b'collision'))
     path = write_opk(tmp_path / f'{NAMESPACE}.opk', members)
-    with pytest.raises(opkAPI.OPKError, match='Conflicting OPK path'):
+    with pytest.raises(opkAPI.OPKError, match='冲突的 OPK 路径'):
         opkAPI.inspect_opk(path)
 
 

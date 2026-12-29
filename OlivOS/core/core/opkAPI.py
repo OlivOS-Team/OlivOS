@@ -64,13 +64,13 @@ def load_app_json_bytes(raw_bytes):
     try:
         text = raw_bytes.decode('utf-8')
     except UnicodeDecodeError as error:
-        raise OPKError('invalid_encoding', f'app.json is not valid UTF-8: {error}') from error
+        raise OPKError('invalid_encoding', L10NAPI.t('app.json is not valid UTF-8: {0}', error)) from error
     try:
         manifest = json.loads(text, parse_constant=_reject_json_constant)
     except (ValueError, RecursionError) as error:
-        raise OPKError('invalid_json', f'app.json JSON parse error: {error}') from error
+        raise OPKError('invalid_json', L10NAPI.t('app.json JSON parse error: {0}', error)) from error
     if not isinstance(manifest, dict):
-        raise OPKError('invalid_manifest', 'app.json must contain a JSON object')
+        raise OPKError('invalid_manifest', L10NAPI.t('app.json must contain a JSON object'))
     return manifest
 
 
@@ -78,7 +78,7 @@ def load_app_json_file(path):
     try:
         raw_bytes = Path(path).read_bytes()
     except FileNotFoundError as error:
-        raise OPKError('not_found', f'{path} not found') from error
+        raise OPKError('not_found', L10NAPI.t('{0} not found', path)) from error
     return load_app_json_bytes(raw_bytes)
 
 
@@ -93,19 +93,22 @@ def _is_number(value):
 def validate_manifest(manifest, fallback_stem):
     """校验启动所需字段，返回有效 namespace 及兼容性告警。"""
     if not isinstance(manifest, dict):
-        raise OPKError('invalid_manifest', 'app.json must contain a JSON object')
+        raise OPKError('invalid_manifest', L10NAPI.t('app.json must contain a JSON object'))
     namespace = manifest.get('namespace', fallback_stem)
     if (not isinstance(namespace, str) or not namespace.isidentifier()
             or keyword.iskeyword(namespace) or _windows_device(namespace)):
-        raise OPKError('invalid_manifest', f'app.json namespace must be a valid Python identifier: {namespace!r}',
-                       manifest=manifest)
+        raise OPKError(
+            'invalid_manifest',
+            L10NAPI.t('app.json namespace must be a valid Python identifier: {0}', repr(namespace)),
+            manifest=manifest,
+        )
     name = manifest.get('name')
     if not isinstance(name, str) or not name.strip():
-        message = 'app.json name must be a non-empty string'
+        message = L10NAPI.t('app.json name must be a non-empty string')
     elif not _is_number(manifest.get('priority')):
-        message = 'app.json priority must be a number'
+        message = L10NAPI.t('app.json priority must be a number')
     elif not isinstance(manifest.get('support'), list):
-        message = 'app.json support must be a list'
+        message = L10NAPI.t('app.json support must be a list')
     else:
         message = None
     if message:
@@ -113,14 +116,18 @@ def validate_manifest(manifest, fallback_stem):
 
     compatible = manifest.get('compatible_svn', infoAPI.OlivOS_compatible_svn_default)
     if not _is_number(compatible):
-        raise OPKError('invalid_manifest', 'app.json compatible_svn must be a number',
+        raise OPKError('invalid_manifest', L10NAPI.t('app.json compatible_svn must be a number'),
                        manifest=manifest, namespace=namespace)
     if compatible < infoAPI.OlivOS_SVN_OldCompatible:
-        raise OPKError('incompatible', f'app.json compatible_svn {compatible} is no longer supported',
-                       manifest=manifest, namespace=namespace)
+        raise OPKError(
+            'incompatible',
+            L10NAPI.t('app.json compatible_svn {0} is no longer supported', compatible),
+            manifest=manifest,
+            namespace=namespace,
+        )
     warnings = []
     if compatible < infoAPI.OlivOS_SVN_Compatible:
-        warnings.append(f'app.json compatible_svn {compatible} targets an old OlivOS version')
+        warnings.append(L10NAPI.t('app.json compatible_svn {0} targets an old OlivOS version', compatible))
     return namespace, warnings
 
 
@@ -128,19 +135,19 @@ def _member_path(info):
     # ZipInfo.filename 会截断 NUL；必须检查中央目录中的原始名称。
     name = info.orig_filename.replace('\\', '/')
     if (name.startswith('/') or any(char in ':*?"<>|' or unicodedata.category(char) == 'Cc' for char in name)):
-        raise OPKError('unsafe_path', f'Unsafe OPK path: {info.orig_filename!r}')
+        raise OPKError('unsafe_path', L10NAPI.t('Unsafe OPK path: {0}', repr(info.orig_filename)))
     raw_parts = [part for part in name.split('/') if part]
     if any(part in ('.', '..') or part.endswith((' ', '.')) or _windows_device(part) for part in raw_parts):
-        raise OPKError('unsafe_path', f'Unsafe OPK path: {info.orig_filename!r}')
+        raise OPKError('unsafe_path', L10NAPI.t('Unsafe OPK path: {0}', repr(info.orig_filename)))
     parts = tuple(raw_parts)
     mode = info.external_attr >> 16
     if stat.S_ISLNK(mode):
-        raise OPKError('unsafe_path', f'OPK must not contain a symbolic link: {info.orig_filename!r}')
+        raise OPKError('unsafe_path', L10NAPI.t('OPK must not contain a symbolic link: {0}', repr(info.orig_filename)))
     directory = name.endswith('/') or stat.S_ISDIR(mode) or bool(info.external_attr & 0x10)
     if directory and info.file_size:
-        raise OPKError('invalid_archive', f'OPK directory entry contains data: {info.orig_filename!r}')
+        raise OPKError('invalid_archive', L10NAPI.t('OPK directory entry contains data: {0}', repr(info.orig_filename)))
     if not parts and not directory:
-        raise OPKError('unsafe_path', f'Unsafe empty OPK path: {info.orig_filename!r}')
+        raise OPKError('unsafe_path', L10NAPI.t('Unsafe empty OPK path: {0}', repr(info.orig_filename)))
     return parts, directory
 
 
@@ -165,7 +172,7 @@ def _check_path_conflicts(members):
     explicit = set()
     for parts, directory, _ in members:
         if parts in explicit:
-            raise OPKError('path_conflict', f'Duplicate OPK path: {"/".join(parts)}')
+            raise OPKError('path_conflict', L10NAPI.t('Duplicate OPK path: {0}', '/'.join(parts)))
         explicit.add(parts)
         current = root
         for index, part in enumerate(parts):
@@ -175,26 +182,29 @@ def _check_path_conflicts(members):
                 current[folded] = (part, {} if needs_directory else None)
             spelling, children = current[folded]
             if spelling != part or (children is not None) != needs_directory:
-                raise OPKError('path_conflict', f'Conflicting OPK path: {"/".join(parts)}')
+                raise OPKError('path_conflict', L10NAPI.t('Conflicting OPK path: {0}', '/'.join(parts)))
             current = children
 
 
 def _scan_members(archive):
     all_entries = archive.infolist()
     if len(all_entries) > MAX_ENTRIES:
-        raise OPKError('archive_limit', f'OPK has more than {MAX_ENTRIES} ZIP entries')
+        raise OPKError('archive_limit', L10NAPI.t('OPK has more than {0} ZIP entries', MAX_ENTRIES))
     if sum(info.file_size for info in all_entries) > MAX_TOTAL_SIZE:
-        raise OPKError('archive_limit', f'OPK expands beyond {MAX_TOTAL_SIZE} bytes')
+        raise OPKError('archive_limit', L10NAPI.t('OPK expands beyond {0} bytes', MAX_TOTAL_SIZE))
     members = []
     for info in all_entries:
         parts, directory = _member_path(info)
         if _excessive_ratio(info):
-            raise OPKError('archive_limit', f'OPK compression ratio exceeds {_MAX_RATIO}: {info.orig_filename!r}')
+            raise OPKError(
+                'archive_limit',
+                L10NAPI.t('OPK compression ratio exceeds {0}: {1}', _MAX_RATIO, repr(info.orig_filename)),
+            )
         # 加密、patched data、strong encryption 和掩码本地头不是 OPK 支持的 ZIP 特性。
         if info.compress_type not in _ZIP_COMPRESSION or info.flag_bits & 0x2061:
-            raise OPKError('invalid_archive', f'Unsupported OPK ZIP member: {info.orig_filename!r}')
+            raise OPKError('invalid_archive', L10NAPI.t('Unsupported OPK ZIP member: {0}', repr(info.orig_filename)))
         if info.compress_type == zipfile.ZIP_STORED and info.file_size != info.compress_size:
-            raise OPKError('invalid_archive', f'Wrong stored OPK member size: {info.orig_filename!r}')
+            raise OPKError('invalid_archive', L10NAPI.t('Wrong stored OPK member size: {0}', repr(info.orig_filename)))
         if parts:
             members.append((parts, directory, info))
     # 即使最终被忽略的 macOS 条目也必须先经过完整的静态安全扫描。
@@ -222,11 +232,11 @@ def _copy_bounded(source, target, expected_size, max_size, label):
         written += len(chunk)
         if written > limit:
             code = 'archive_limit' if written > max_size else 'invalid_archive'
-            raise OPKError(code, f'Expanded OPK member exceeds declared size: {label}')
+            raise OPKError(code, L10NAPI.t('Expanded OPK member exceeds declared size: {0}', label))
         if target is not None:
             target.write(chunk)
     if written != expected_size:
-        raise OPKError('invalid_archive', f'Wrong expanded OPK size: {label}')
+        raise OPKError('invalid_archive', L10NAPI.t('Wrong expanded OPK size: {0}', label))
     return written
 
 
@@ -240,9 +250,12 @@ def _open_layout(members):
         parts, directory, info = members[0]
         if not directory and len(parts) == 1 and Path(parts[0]).suffix.lower() == '.opk':
             if info.file_size > MAX_INNER_OPK_SIZE:
-                raise OPKError('archive_limit', f'Inner OPK exceeds {MAX_INNER_OPK_SIZE} bytes')
+                raise OPKError('archive_limit', L10NAPI.t('Inner OPK exceeds {0} bytes', MAX_INNER_OPK_SIZE))
             return 'opk', info
-    raise OPKError('not_found', 'app.json not found at the OPK root or inside a single wrapper directory or .opk')
+    raise OPKError(
+        'not_found',
+        L10NAPI.t('app.json not found at the OPK root or inside a single wrapper directory or .opk'),
+    )
 
 
 def _inspect_members(archive, members, stem, nested, require_exact_filename):
@@ -251,17 +264,25 @@ def _inspect_members(archive, members, stem, nested, require_exact_filename):
     try:
         app_info = _root_file(members, 'app.json')
         if app_info is None:
-            raise OPKError('not_found', 'app.json not found at the root after unwrapping one OPK layer')
+            raise OPKError(
+                'not_found',
+                L10NAPI.t('app.json not found at the root after unwrapping one OPK layer'),
+            )
         manifest = load_app_json_bytes(archive.read(app_info))
         namespace, warnings = validate_manifest(manifest, stem)
         if _root_file(members, 'main.py') is None and not _has_member_file(members, ('main', '__init__.py')):
-            raise OPKError('missing_entry', 'main.py not found at the OPK root',
+            raise OPKError('missing_entry', L10NAPI.t('main.py not found at the OPK root'),
                            manifest=manifest, namespace=namespace, warnings=warnings)
         if _root_file(members, '__init__.py') is None:
-            warnings.append('__init__.py not found at the OPK root')
+            warnings.append(L10NAPI.t('__init__.py not found at the OPK root'))
         if require_exact_filename and stem != namespace:
-            raise OPKError('filename_mismatch', f'OPK filename must match namespace exactly; rename to {namespace}.opk',
-                           manifest=manifest, namespace=namespace, warnings=warnings)
+            raise OPKError(
+                'filename_mismatch',
+                L10NAPI.t('OPK filename must match namespace exactly; rename to {0}.opk', namespace),
+                manifest=manifest,
+                namespace=namespace,
+                warnings=warnings,
+            )
     except OPKError as error:
         error.nested = nested
         error.binary_warnings = binary_warnings
@@ -286,7 +307,7 @@ def _open_opk(path, require_exact_filename=False, filename=None):
     opk_path = Path(path)
     opk_name = opk_path if filename is None else Path(filename)
     if opk_path.suffix.lower() != '.opk' or opk_name.suffix.lower() != '.opk':
-        raise OPKError('invalid_format', 'Only .opk files are supported')
+        raise OPKError('invalid_format', L10NAPI.t('Only .opk files are supported'))
     try:
         with zipfile.ZipFile(path) as outer:
             outer_members = _scan_members(outer)
@@ -309,7 +330,7 @@ def _open_opk(path, require_exact_filename=False, filename=None):
                 yield outer, members, result
     except (zipfile.BadZipFile, NotImplementedError, RuntimeError, EOFError, UnicodeError, zlib.error,
             lzma.LZMAError) as error:
-        raise OPKError('invalid_archive', f'Invalid OPK ZIP: {error}') from error
+        raise OPKError('invalid_archive', L10NAPI.t('Invalid OPK ZIP: {0}', error)) from error
 
 
 def inspect_opk(path, require_exact_filename=False, *, filename=None):
@@ -325,7 +346,10 @@ def extract_opk(path, dest):
         root.mkdir(parents=True, exist_ok=True)
         info = root.lstat()
         if stat.S_ISLNK(info.st_mode) or getattr(info, 'st_reparse_tag', 0) & 0x20000000 or any(root.iterdir()):
-            raise OPKError('unsafe_destination', f'OPK destination must be an empty real directory: {root}')
+            raise OPKError(
+                'unsafe_destination',
+                L10NAPI.t('OPK destination must be an empty real directory: {0}', root),
+            )
         total = 0
         for parts, directory, info in members:
             target = root.joinpath(*parts)
@@ -363,7 +387,7 @@ def rebuild_opk_file(src, dst):
     """写出剥离套娃及 macOS 产物的 OPK，关闭 ZIP 后在目标目录原子替换。"""
     destination = Path(dst)
     if destination.suffix.lower() != '.opk':
-        raise OPKError('invalid_format', 'Only .opk files are supported')
+        raise OPKError('invalid_format', L10NAPI.t('Only .opk files are supported'))
     temporary = None
     try:
         with _open_opk(src) as (archive, members, result):

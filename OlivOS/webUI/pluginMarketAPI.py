@@ -2035,15 +2035,17 @@ class MarketManager:
                 raw = json.loads(body.decode('utf-8'))
             except (ValueError, UnicodeDecodeError):
                 raw = None
+            invalid_json_text = L10NAPI.t('Invalid JSON')
             if not isinstance(raw, dict):
-                errors.append('invalid JSON')
+                errors.append(invalid_json_text)
                 last_kind = 'format'
                 self._trip_candidate(candidate)
                 continue
             self._clear_candidate(candidate)
             return raw
 
-        if last_kind == 'format' and errors and all(item == 'invalid JSON' for item in errors):
+        invalid_json_text = L10NAPI.t('Invalid JSON')
+        if last_kind == 'format' and errors and all(item == invalid_json_text for item in errors):
             raise MarketUpstreamError(format_message)
         joined = '; '.join(errors) if errors else L10NAPI.t('Market source request failed')
         if kind == 'plugin':

@@ -2170,8 +2170,7 @@ def resolve_env_override(key):
             if port is not None and 0 <= port <= 65535:
                 return 'OLIVOS_WEBUI_PORT'
     elif key == 'system.language':
-        raw = os.environ.get(L10NAPI.LANGUAGE_ENV)
-        if raw in L10NAPI.available_languages():
+        if L10NAPI.is_env_language_override():
             return L10NAPI.LANGUAGE_ENV
     return None
 
@@ -2216,7 +2215,9 @@ def _build_items_map(
             and (type(base_val) is not type(entry['default']) or base_val != entry['default'])
         )
         overridden_by = resolve_env_override(key)
-        if runtime_webui is not None and key.startswith('webui.'):
+        if key == 'system.language' and overridden_by is not None:
+            effective_val = os.environ.get(L10NAPI.LANGUAGE_ENV)
+        elif runtime_webui is not None and key.startswith('webui.'):
             field = path[-1]
             effective_val = copy.deepcopy(runtime_webui.get(field, configured_val))
         elif runtime_boot_config is not None:

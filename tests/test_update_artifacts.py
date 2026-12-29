@@ -158,6 +158,8 @@ def test_http_redirect_is_never_requested_and_falls_back(monkeypatch, tmp_path):
 
 @pytest.mark.parametrize('filename', ['../outside', '/absolute', 'OlivOS.bin', 'symlink'])
 def test_invalid_archive_does_not_leave_an_executable(tmp_path, monkeypatch, filename):
+    from OlivOS.core.L10N import L10NDataAPI
+    monkeypatch.setattr(L10NDataAPI, 'flagL10NSelection', 'en-US')
     if filename == 'symlink':
         link = zipfile.ZipInfo('OlivOS')
         link.external_attr = (stat.S_IFLNK | 0o777) << 16

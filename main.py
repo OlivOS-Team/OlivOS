@@ -126,6 +126,7 @@ def _preselect_language(argv):
             language = argument.split('=', 1)[1]
         if language in ('zh-CN', 'en-US'):
             os.environ['OLIVOS_LANGUAGE'] = language
+            os.environ.pop('_OLIVOS_LANGUAGE_FROM_CONFIG', None)
 
 
 def report_startup_error():

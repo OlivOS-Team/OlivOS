@@ -312,7 +312,7 @@ class _PluginFinder:
             return None
         entry = os.path.join(root, '__init__.py')
         if not os.path.isfile(entry):
-            raise ImportError(f'{fullname}.__init__ not found')
+            raise ImportError(OlivOS.L10NAPI.t('{0}.__init__ not found', fullname))
         return importlib.util.spec_from_file_location(fullname, entry, submodule_search_locations=[root])
 
 
@@ -1385,7 +1385,7 @@ class shallow(API.Proc_templet):
             directory = os.path.abspath(plugin_path_tmp)
             os.makedirs(directory, exist_ok=True)
             if resourceAPI.is_link(Path(directory)):
-                raise OSError('OPK temporary root must not be a symbolic link or junction')
+                raise OSError(OlivOS.L10NAPI.t('OPK temporary root must not be a symbolic link or junction'))
             root = os.path.join(directory, plugin['namespace'])
             try:
                 os.mkdir(root)
@@ -1401,7 +1401,7 @@ class shallow(API.Proc_templet):
             manifest = opkAPI.load_app_json_file(os.path.join(root, 'app.json'))
             if (inspection['namespace'] != plugin['namespace'] or inspection['nested'] != plugin['nested']
                     or manifest != plugin['appconf'] or self._archive_identity(plugin['source_file']) != archive_stat):
-                raise opkAPI.OPKError('changed', 'OPK changed while loading')
+                raise opkAPI.OPKError('changed', OlivOS.L10NAPI.t('OPK changed while loading'))
             plugin['archive_stat'] = archive_stat
         plugin.update(plugin_root=root, webui_root=root)
         parent = os.path.dirname(root)
@@ -1437,7 +1437,7 @@ class shallow(API.Proc_templet):
             raise
         existing = getattr(module, '__file__', None)
         if existing is None or os.path.normcase(os.path.abspath(existing)) != os.path.normcase(entry):
-            raise ImportError(f'Plugin module [{name}] is already imported from [{existing}]')
+            raise ImportError(OlivOS.L10NAPI.t('Plugin module [{0}] is already imported from [{1}]', name, existing))
         module._olivos_loaded_plugin = True
         return module
 
@@ -1446,9 +1446,9 @@ class shallow(API.Proc_templet):
         try:
             module = self._import_plugin(plugin)
             if not hasattr(module, 'main'):
-                raise ImportError(f'{namespace}.main not found')
+                raise ImportError(OlivOS.L10NAPI.t('{0}.main not found', namespace))
             if not hasattr(module.main, 'Event'):
-                raise ImportError(f'{namespace}.main.Event not found')
+                raise ImportError(OlivOS.L10NAPI.t('{0}.main.Event not found', namespace))
         except Exception as error:
             self._log_plugin_skip(plugin['source']['path'], f'{error}\n{traceback.format_exc()}')
             return
@@ -1484,9 +1484,9 @@ class shallow(API.Proc_templet):
         path = plugin['source_file']
         try:
             if resourceAPI.is_link(Path(plugin_path)) or not resourceAPI.mounted(path, plugin_path):
-                raise OSError('nested OPK path contains a symbolic link or junction')
+                raise OSError(OlivOS.L10NAPI.t('nested OPK path contains a symbolic link or junction'))
             if self._archive_identity(path) != plugin['archive_stat']:
-                raise OSError('original OPK changed after extraction')
+                raise OSError(OlivOS.L10NAPI.t('original OPK changed after extraction'))
             opkAPI.rebuild_opk_file(path, path)
         except (OSError, opkAPI.OPKError) as error:
             self.log(3, OlivOS.L10NAPI.t('Failed to rebuild nested OPK [{0}]: {1}', relative, error))

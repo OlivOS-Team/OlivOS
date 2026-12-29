@@ -115,6 +115,54 @@ def test_env_override_allows_saving_without_pending_restart(tmp_path, monkeypatc
         host.on_terminate()
 
 
+def test_system_language_from_config_is_not_reported_as_env_override(tmp_path):
+    from OlivOS.core.boot import bootConfigAPI
+
+    (tmp_path / 'conf').mkdir(parents=True, exist_ok=True)
+    (tmp_path / 'conf' / 'config.json').write_text(
+        json.dumps({'system': {'name': 'OlivOS', 'language': 'zh-CN'}}),
+        encoding='utf-8',
+    )
+    boot_config = copy.deepcopy(bootDataAPI._DEFAULT_CONF_SNAPSHOT)
+    boot_config['system']['language'] = 'zh-CN'
+    bootConfigAPI.apply_config_language(boot_config)
+    host = _make_settings_host(tmp_path, boot_config=boot_config)
+    try:
+        client = host.app.test_client()
+        client.environ_base['HTTP_X_AUTH_TOKEN'] = host.test_token
+        payload = client.get('/api/settings').get_json()
+        item = payload['items']['system.language']
+        assert item['configured'] == 'zh-CN'
+        assert item['effective'] == 'zh-CN'
+        assert item['overridden_by'] is None
+        assert item['pending_restart'] is False
+    finally:
+        host.on_terminate()
+
+
+def test_system_language_external_env_override_reports_effective_value(tmp_path, monkeypatch):
+    (tmp_path / 'conf').mkdir(parents=True, exist_ok=True)
+    (tmp_path / 'conf' / 'config.json').write_text(
+        json.dumps({'system': {'name': 'OlivOS', 'language': 'zh-CN'}}),
+        encoding='utf-8',
+    )
+    monkeypatch.setenv('OLIVOS_LANGUAGE', 'en-US')
+    boot_config = copy.deepcopy(bootDataAPI._DEFAULT_CONF_SNAPSHOT)
+    boot_config['system']['language'] = 'zh-CN'
+    host = _make_settings_host(tmp_path, boot_config=boot_config)
+    try:
+        client = host.app.test_client()
+        client.environ_base['HTTP_X_AUTH_TOKEN'] = host.test_token
+        payload = client.get('/api/settings').get_json()
+        item = payload['items']['system.language']
+        assert item['overridden_by'] == 'OLIVOS_LANGUAGE'
+        assert item['effective'] == 'en-US'
+        assert item['configured'] == 'zh-CN'
+        assert item['pending_restart'] is False
+    finally:
+        host.on_terminate()
+
+
 def test_settings_put_gates_confirm_flags_and_handles_conflict(client, tmp_path):
     rev = client.get('/api/settings').get_json()['revision']
 

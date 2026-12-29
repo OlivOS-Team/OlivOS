@@ -172,11 +172,11 @@ def test_host_timezone_error_disables_local_triggers_not_intervals(runtime, monk
 
 
 @pytest.mark.parametrize(('run_at', 'error'), [
-    (datetime(2027, 3, 28, 2, 30), 'does not exist'),
-    (datetime(2027, 10, 31, 2, 30), 'ambiguous'),
-    (NOW, 'naive datetime'),
-    ('2027-01-15T03:00:00+00:00', 'naive datetime'),
-    (datetime(2027, 1, 14), 'missed before activation'),
+    (datetime(2027, 3, 28, 2, 30), '不存在'),
+    (datetime(2027, 10, 31, 2, 30), '歧义'),
+    (NOW, '本地时间'),
+    ('2027-01-15T03:00:00+00:00', '本地时间'),
+    (datetime(2027, 1, 14), '激活前已过期'),
 ])
 def test_date_rejects_past_ambiguous_nonexistent_or_aware_time(tmp_path, runtime, run_at, error):
     scheduleAPI.save_settings(tmp_path, 'Europe/Berlin', scheduleAPI.read_settings(tmp_path)['revision'])
@@ -290,7 +290,7 @@ def test_discovery_is_own_static_methods_and_duplicate_ids_do_not_activate(runti
     scheduler, _ = runtime(plugin('a', PluginEvent), plugin('failed', PluginEvent, schedule_init_failed=True),
                            plugin('b', PluginEvent))
     assert set(scheduler._tasks) == {('a', 'shared'), ('b', 'shared')}
-    assert any('duplicate task ID' in call.args[1] for call in scheduler.proc.log.call_args_list)
+    assert any('重复的任务 ID' in call.args[1] for call in scheduler.proc.log.call_args_list)
 
 
 def test_event_reports_planned_utc_and_only_invokes_matching_namespace(runtime):
@@ -435,7 +435,7 @@ def test_callback_failure_releases_slot_and_preserves_next_execution(runtime):
         wait_for_pool(scheduler)
     assert called == [scheduler.proc, scheduler.proc]
     messages = [call.args[1] for call in scheduler.proc.log.call_args_list]
-    assert any('callback failed (ValueError)' in message for message in messages)
+    assert any('回调失败（ValueError）' in message for message in messages)
     assert all('credentials' not in message for message in messages)
 
 
@@ -470,7 +470,7 @@ def test_recovery_keeps_interval_anchor_and_only_future_unfired_dates(runtime):
     assert job_for(scheduler, 'date', 'future').next_run_time == expected
     assert {job.args[1] for job in scheduler._source.get_jobs()} == {'task', 'future'}
     assert any(
-        'date missed during drain' in call.args[1] and '[date/overdue]' in call.args[1]
+        '排空期间已过期' in call.args[1] and '[date/overdue]' in call.args[1]
         for call in scheduler.proc.log.call_args_list
     )
     scheduler.close_gate()
