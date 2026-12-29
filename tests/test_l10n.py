@@ -251,14 +251,25 @@ def test_account_metadata_l10n_uses_unified_catalog():
 
 def test_metadata_event_templates_follow_language():
     patch = {'nickname': 'Alice', 'user_id': '42', 'message': 'hi'}
+    group_patch = {'host_id': 'guild-1', 'group_id': 'chan-2', 'nickname': 'Alice', 'user_id': '42', 'message': 'hi'}
     L10NAPI.set_language('en-US')
     assert OlivOS.metadataAPI.getTextByMetaTableFormat(
         OlivOS.metadataAPI.globalMetaTable, 'event_private_message_log', patch
     ) == 'User[Alice](42) : hi'
+    assert OlivOS.metadataAPI.getTextByMetaTableFormat(
+        OlivOS.metadataAPI.globalMetaTable, 'event_group_message_log', group_patch
+    ) == 'Host(guild-1) Group(chan-2) User[Alice](42) : hi'
     L10NAPI.set_language('zh-CN')
     assert OlivOS.metadataAPI.getTextByMetaTableFormat(
         OlivOS.metadataAPI.globalMetaTable, 'event_private_message_log', patch
     ) == '用户[Alice](42)：hi'
+    assert OlivOS.metadataAPI.getTextByMetaTableFormat(
+        OlivOS.metadataAPI.globalMetaTable, 'event_group_message_log', group_patch
+    ) == '社区(guild-1) 群组(chan-2) 用户[Alice](42)：hi'
+    for key in ('metadataAPI_0003', 'metadataAPI_0006', 'metadataAPI_0012', 'metadataAPI_0019'):
+        text = L10NDataAPI.dictL10NSTR['zh-CN'][key]
+        assert '社区({host_id})' in text
+        assert '宿主({host_id})' not in text
 
 
 def test_version_slogan_and_market_metadata_follow_language():
