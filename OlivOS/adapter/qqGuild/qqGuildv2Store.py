@@ -767,12 +767,16 @@ def _import_legacy(directory, connection):
                 path = os.path.join(directory, name)
                 stat = os.stat(path, follow_symlinks=False)
                 if not os.path.isfile(path) or os.path.islink(path):
-                    _log.warning('Legacy QQ group cache entry is not a regular file: %r', name)
+                    _log.warning('%s', L10NAPI.t(
+                        'Legacy QQ group cache entry is not a regular file: {0}', repr(name)
+                    ))
                     return False
                 signatures[name] = (stat.st_size, stat.st_mtime_ns, stat.st_ino)
                 match = re.fullmatch(r'([0-9a-fA-F]{32})_(.+)\.json', name)
                 if not match:
-                    _log.warning('Skipping legacy QQ group cache with invalid filename: %r', name)
+                    _log.warning('%s', L10NAPI.t(
+                        'Skipping legacy QQ group cache with invalid filename: {0}', repr(name)
+                    ))
                     continue
                 try:
                     with open(path, 'r', encoding='utf-8') as stream:
@@ -806,7 +810,9 @@ def _import_legacy(directory, connection):
                                 raise ValueError(L10NAPI.t('non-finite member field'))
                         members.append((member_id, item))
                 except (UnicodeError, ValueError, TypeError, OverflowError) as exc:
-                    _log.warning('Skipping invalid legacy QQ group cache file %r: %s', name, exc)
+                    _log.warning('%s', L10NAPI.t(
+                        'Skipping invalid legacy QQ group cache file {0}: {1}', repr(name), exc
+                    ))
                     continue
                 records.append((key, timestamp, members))
             if not records:

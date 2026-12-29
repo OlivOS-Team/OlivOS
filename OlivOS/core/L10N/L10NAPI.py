@@ -21,6 +21,7 @@ import os
 import OlivOS
 
 LANGUAGE_ENV = 'OLIVOS_LANGUAGE'
+_CONFIG_LANGUAGE_MARKER_ENV = '_OLIVOS_LANGUAGE_FROM_CONFIG'
 _REQUEST_LANGUAGE = contextvars.ContextVar('olivos_request_language', default=None)
 
 
@@ -53,13 +54,35 @@ def reset_request_language(token):
         _REQUEST_LANGUAGE.reset(token)
 
 
-def set_language(language, persist_env=True):
+def is_env_language_override():
+    '''判断当前 OLIVOS_LANGUAGE 是否来自外部环境变量或 --lang，而非配置文件内部传播。'''
+    raw = os.environ.get(LANGUAGE_ENV)
+    if raw not in OlivOS.L10NDataAPI.dictL10NSTR:
+        return False
+    return os.environ.get(_CONFIG_LANGUAGE_MARKER_ENV) != raw
+
+
+def get_external_env_language():
+    '''读取非配置内部传播的外部 OLIVOS_LANGUAGE（含非法值，供启动期校验与告警）。'''
+    raw = os.environ.get(LANGUAGE_ENV)
+    if not raw:
+        return None
+    if os.environ.get(_CONFIG_LANGUAGE_MARKER_ENV) == raw:
+        return None
+    return raw
+
+
+def set_language(language, persist_env=True, from_config=False):
     '''切换当前进程语言；返回是否接受该语言。'''
     if language not in OlivOS.L10NDataAPI.dictL10NSTR:
         return False
     OlivOS.L10NDataAPI.flagL10NSelection = language
     if persist_env:
         os.environ[LANGUAGE_ENV] = language
+        if from_config:
+            os.environ[_CONFIG_LANGUAGE_MARKER_ENV] = language
+        else:
+            os.environ.pop(_CONFIG_LANGUAGE_MARKER_ENV, None)
     return True
 
 

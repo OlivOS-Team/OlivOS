@@ -327,3 +327,40 @@ def test_theme_bundle_api_works_without_olivos_package(tmp_path):
             themeBundleAPI.load_themes()
     finally:
         themeBundleAPI.SOURCE = original_source
+
+
+def test_opk_warnings_and_errors_follow_active_language():
+    from OlivOS.core.core import opkAPI
+    manifest = {
+        'name': 'Demo',
+        'namespace': 'DemoPlugin',
+        'priority': 1000,
+        'support': ['all'],
+        'compatible_svn': 100,
+    }
+    L10NAPI.set_language('zh-CN')
+    _, warnings_zh = opkAPI.validate_manifest(manifest, 'DemoPlugin')
+    assert warnings_zh == ['app.json 的 compatible_svn 100 面向旧版 OlivOS']
+    L10NAPI.set_language('en-US')
+    _, warnings_en = opkAPI.validate_manifest(manifest, 'DemoPlugin')
+    assert warnings_en == ['app.json compatible_svn 100 targets an old OlivOS version']
+
+
+def test_config_propagated_language_does_not_trigger_env_override():
+    from OlivOS.core.boot import bootSettingsAPI
+    applied = bootConfigAPI.apply_config_language({'system': {'language': 'zh-CN'}})
+    assert applied == 'zh-CN'
+    assert os.environ[L10NAPI.LANGUAGE_ENV] == 'zh-CN'
+    assert L10NAPI.is_env_language_override() is False
+    assert bootSettingsAPI.resolve_env_override('system.language') is None
+
+    # 同一进程内再次按新配置加载时，不应被自身传播出的环境变量锁死
+    applied_again = bootConfigAPI.apply_config_language({'system': {'language': 'en-US'}})
+    assert applied_again == 'en-US'
+    assert L10NAPI.get_language() == 'en-US'
+    assert bootSettingsAPI.resolve_env_override('system.language') is None
+
+    # 外部环境变量覆盖仍应被正确识别
+    os.environ[L10NAPI.LANGUAGE_ENV] = 'zh-CN'
+    assert L10NAPI.is_env_language_override() is True
+    assert bootSettingsAPI.resolve_env_override('system.language') == L10NAPI.LANGUAGE_ENV

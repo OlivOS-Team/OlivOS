@@ -64,35 +64,35 @@ def _trigger(declaration, zone, activation):
     if declaration.kind == 'interval':
         seconds, minutes, hours, start_immediately = declaration.values
         if any(type(value) not in (int, float) or not value >= 0 for value in (seconds, minutes, hours)):
-            raise _DeclarationError('interval requires non-negative numbers')
+            raise _DeclarationError(L10NAPI.t('interval requires non-negative numbers'))
         if type(start_immediately) is not bool:
-            raise _DeclarationError('run_on_start must be a bool')
+            raise _DeclarationError(L10NAPI.t('run_on_start must be a bool'))
         period = timedelta(seconds=seconds, minutes=minutes, hours=hours)
         if period < timedelta(seconds=1):
-            raise _DeclarationError('interval must be at least one second')
+            raise _DeclarationError(L10NAPI.t('interval must be at least one second'))
         first_period = activation + period
         anchor = activation if start_immediately else first_period
         return IntervalTrigger(seconds=period.total_seconds(), start_date=anchor, timezone=pytz.UTC), start_immediately
     if declaration.kind == 'cron':
         hour, minute, weekday = declaration.values
         if any(value is not None and type(value) not in (int, str) for value in (hour, minute)):
-            raise _DeclarationError('hour and minute require integers or cron field expressions')
+            raise _DeclarationError(L10NAPI.t('hour and minute require integers or cron field expressions'))
         if weekday is not None and (not isinstance(weekday, str) or not _WEEKDAYS.fullmatch(weekday)):
-            raise _DeclarationError('day_of_week requires names such as mon or mon-fri')
+            raise _DeclarationError(L10NAPI.t('day_of_week requires names such as mon or mon-fri'))
         if zone is None:
-            raise _DeclarationError('cron requires a resolved schedule timezone')
+            raise _DeclarationError(L10NAPI.t('cron requires a resolved schedule timezone'))
         return CronTrigger(hour=hour, minute=minute, day_of_week=weekday, second=0, timezone=zone), False
     run_at, = declaration.values
     if not isinstance(run_at, datetime) or run_at.tzinfo is not None:
-        raise _DeclarationError('date requires a naive datetime')
+        raise _DeclarationError(L10NAPI.t('date requires a naive datetime'))
     if zone is None:
-        raise _DeclarationError('date requires a resolved schedule timezone')
+        raise _DeclarationError(L10NAPI.t('date requires a resolved schedule timezone'))
     try:
         run_at = zone.localize(run_at, is_dst=None).astimezone(pytz.UTC)
     except pytz.AmbiguousTimeError:
-        raise _DeclarationError('date is ambiguous in the schedule timezone') from None
+        raise _DeclarationError(L10NAPI.t('date is ambiguous in the schedule timezone')) from None
     except pytz.NonExistentTimeError:
-        raise _DeclarationError('date does not exist in the schedule timezone') from None
+        raise _DeclarationError(L10NAPI.t('date does not exist in the schedule timezone')) from None
     return DateTrigger(run_date=run_at, timezone=pytz.UTC), False
 
 
@@ -172,31 +172,35 @@ class PluginSchedule:
             for declaration, callback in _declarations(model['model'].main.Event):
                 task_id = declaration.id
                 if not isinstance(task_id, str) or not _TASK_ID.fullmatch(task_id):
-                    self._log(4, 'invalid task ID (expected 1–64 ASCII letters, digits, _, . or -)', (namespace, '?'))
+                    self._log(
+                        4,
+                        L10NAPI.t('invalid task ID (expected 1–64 ASCII letters, digits, _, . or -)'),
+                        (namespace, '?'),
+                    )
                     continue
                 by_id.setdefault(task_id, []).append((declaration, callback))
             for task_id, declarations in by_id.items():
                 key = namespace, task_id
                 if len(declarations) != 1:
-                    self._log(4, 'duplicate task ID', key)
+                    self._log(4, L10NAPI.t('duplicate task ID'), key)
                     continue
                 declaration, callback = declarations[0]
                 if not _valid_callback(callback):
-                    self._log(4, 'expected a synchronous static method accepting one Proc argument', key)
+                    self._log(4, L10NAPI.t('expected a synchronous static method accepting one Proc argument'), key)
                     continue
                 try:
                     trigger, immediate = _trigger(declaration, zone, activation)
                 except (TypeError, ValueError, OverflowError) as error:
                     # APScheduler 参数异常可能带原始插件参数，不把它们写入日志。
                     detail = (str(error) if isinstance(error, _DeclarationError)
-                              else f'invalid {declaration.kind} trigger')
+                              else L10NAPI.t('invalid {0} trigger', declaration.kind))
                     self._log(4, detail, key)
                     continue
                 if isinstance(trigger, DateTrigger) and trigger.run_date < activation:
-                    self._log(3, 'date missed before activation', key, trigger.run_date)
+                    self._log(3, L10NAPI.t('date missed before activation'), key, trigger.run_date)
                     continue
                 if len(self._tasks) == _TASK_LIMIT:
-                    self._log(4, 'registration limit reached', key)
+                    self._log(4, L10NAPI.t('registration limit reached'), key)
                     continue
                 self._tasks[key] = _Task(callback, trigger, immediate)
         if self._tasks:
@@ -216,7 +220,7 @@ class PluginSchedule:
                         continue
                     if next_at <= now:
                         self._fired_dates.add(key)
-                        self._log(3, 'date missed during drain', key, next_at)
+                        self._log(3, L10NAPI.t('date missed during drain'), key, next_at)
                         continue
             elif not recovering and task.start_immediately:
                 next_at = now
@@ -243,14 +247,14 @@ class PluginSchedule:
         key = lookup[event.job_id]
         if event.code == EVENT_JOB_MAX_INSTANCES:
             for scheduled_at in event.scheduled_run_times:
-                self._log(3, 'source skipped (reporter busy)', key, scheduled_at.astimezone(pytz.UTC))
+                self._log(3, L10NAPI.t('source skipped (reporter busy)'), key, scheduled_at.astimezone(pytz.UTC))
             return
         scheduled_at = event.scheduled_run_time.astimezone(pytz.UTC)
         if isinstance(self._tasks[key].trigger, DateTrigger):
             with self._lock:
                 self._fired_dates.add(key)
         if event.code == EVENT_JOB_MISSED:
-            self._log(3, 'source missed', key, scheduled_at)
+            self._log(3, L10NAPI.t('source missed'), key, scheduled_at)
             return
         payload = dict(event.retval, scheduled_at=scheduled_at)
         self.enqueue(API.Control.packet(_DUE_ACTION, payload))
@@ -274,18 +278,18 @@ class PluginSchedule:
                 return False
             last = self._latest.get(key)
             if last is not None and scheduled_at <= last:
-                reason = 'duplicate or out of order'
+                reason = L10NAPI.t('duplicate or out of order')
             else:
                 self._latest[key] = scheduled_at
                 if self.now() - scheduled_at > _MAX_LATENESS:
-                    reason = 'late on receipt'
+                    reason = L10NAPI.t('late on receipt')
                 elif key in self._pending or key in self._running:
-                    reason = 'skipped (task already pending or running)'
+                    reason = L10NAPI.t('skipped (task already pending or running)')
                 else:
                     try:
                         self._queue.put_nowait(packet)
                     except Full:
-                        reason = 'event queue full'
+                        reason = L10NAPI.t('event queue full')
                     else:
                         self._pending[key] = packet
                         return True
@@ -311,7 +315,7 @@ class PluginSchedule:
                 with self._lock:
                     if self._pending.get(key) is packet:
                         del self._pending[key]
-                self._log(4, 'worker submission failed', key, data['scheduled_at'])
+                self._log(4, L10NAPI.t('worker submission failed'), key, data['scheduled_at'])
         return worked
 
     def _execute(self, key, packet):
@@ -327,18 +331,24 @@ class PluginSchedule:
             if not late:
                 self._running[key] = packet
         if late:
-            self._log(3, 'late before execution', key, scheduled_at)
+            self._log(3, L10NAPI.t('late before execution'), key, scheduled_at)
             return
         began = time.monotonic()
-        level, result = 0, 'completed'
+        level, error_name = 0, None
         try:
             self._tasks[key].callback(self.proc)
         except BaseException as error:
             # 不输出插件异常正文：远程服务异常可能含账号或凭据。
-            level, result = 4, f'callback failed ({type(error).__name__})'
+            level, error_name = 4, type(error).__name__
         finally:
+            elapsed = f'{time.monotonic() - began:.3f}'
+            summary = (
+                L10NAPI.t('callback failed ({0}) in {1}s', error_name, elapsed)
+                if error_name is not None
+                else L10NAPI.t('completed in {0}s', elapsed)
+            )
             try:
-                self._log(level, f'{result} in {time.monotonic() - began:.3f}s', key, scheduled_at)
+                self._log(level, summary, key, scheduled_at)
             finally:
                 with self._lock:
                     if self._running.get(key) is packet:

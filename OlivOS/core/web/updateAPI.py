@@ -191,7 +191,7 @@ def select_artifact(metadata, channel, platform_key):
 
 def _check_cancelled(cancelled):
     if cancelled is not None and cancelled.is_set():
-        raise olivos_booter.UpdateCancelled('Update stopped')
+        raise olivos_booter.UpdateCancelled(L10NAPI.t('Update stopped'))
 
 
 @contextmanager
@@ -240,7 +240,7 @@ def update_response(url, deadline, cancelled=None):
         validate_url(url)
         remaining = deadline - time.monotonic()
         if remaining <= 0:
-            raise TimeoutError('update download timed out')
+            raise TimeoutError(L10NAPI.t('update download timed out'))
         timeout = (min(5, remaining), min(10, remaining))
         with req.get(url, stream=True, allow_redirects=False, timeout=timeout) as response:
             _check_cancelled(cancelled)
@@ -289,7 +289,7 @@ def read_update(response, deadline, limit, write, progress=None, attempt=1, canc
             raise ValueError(L10NAPI.t('update response is too large'))
         now = time.monotonic()
         if now > deadline:
-            raise TimeoutError('update download timed out')
+            raise TimeoutError(L10NAPI.t('update download timed out'))
         write(chunk)
         if progress is not None and total > reported and now >= next_report:
             if size is not None and total > size:
@@ -386,7 +386,7 @@ def download_artifact(artifact, directory, progress=None, cancelled=None):
         finally:
             with suppress(FileNotFoundError):
                 archive_path.unlink()
-    raise UpdateDownloadError('all update download locations failed (%s)' % '; '.join(failures))
+    raise UpdateDownloadError(L10NAPI.t('all update download locations failed ({0})', '; '.join(failures)))
 
 
 def check_update(request, control_queue):
