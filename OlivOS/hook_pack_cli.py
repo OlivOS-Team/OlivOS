@@ -66,4 +66,32 @@ import rich
 import smtplib
 import email
 
+# stdlib (commonly used by plugins, avoid PyInstaller/Nuitka omission)
+import _markupbase
+import ast
+import binascii
+import bz2
+import calendar
+import colorsys
+import configparser
+import csv
+import decimal
+import difflib
+import fnmatch
+import glob
+import gzip
+import html.entities
+import html.parser
+import http.cookiejar
+import http.cookies
+import http.server
+import shlex
+import statistics
+import tarfile
+import urllib.error
+import urllib.request
+import xml.dom.minidom
+import xml.etree.ElementTree
+import xml.sax.saxutils
+
 import sys
