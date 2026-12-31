@@ -201,3 +201,41 @@ python tools/release/sync_update_source.py --channel latest --tag 1.0.8 --dry-ru
 ```
 
 `--dry-run` 需要能访问 GitHub API 和 Release 资产；不会写 COS。
+
+## PyPI 发布
+
+PyPI 发布拆在两个 workflow 中：
+
+- `.github/workflows/build.yml`：push 版本 tag（`*.*.*` 正式版本与 `*.*.*-*.*` 预发布版本）时，
+  在 `lint` → 全量 6 平台测试 → 三大平台发布构建门控 `all-build-publish-success` 之后，执行
+  `build-pypi` → `publish-pypi`（与 `release-draft` 并列）。`build-pypi` 无 OIDC 权限，负责版本校验、
+  `python -m build`（sdist + wheel）、`twine check` 并上传 `pypi-dist` artifact；`publish-pypi` 使用
+  `environment: pypi` 与 `id-token: write`，由 `pypa/gh-action-pypi-publish@release/v1` 发布到 PyPI。
+- `.github/workflows/pypiPublish.yml`：仅 `workflow_dispatch` 手动触发，作为 TestPyPI 验证入口
+  （保留 `lint` → 全量 6 平台测试门禁），同样拆为 `build`（`--target testpypi` + artifact）与
+  `publish`（`environment: pypi` + `id-token: write`，带 `repository-url: https://test.pypi.org/legacy/`
+  与 `skip-existing: true`）。从分支手动触发时使用当前 `[project].version`；从 tag 触发时同样校验 tag。
+
+构建前由 `tools/release/resolve_publish_version.py` 校验 tag 与 `[project].version`：
+
+- 正式 tag（如 `1.1.0`）必须与 `[project].version` 一致；
+- 预发布 tag（如 `1.1.0-beta.1`、`1.1.0-rc.1`）在项目版本仍是同基础正式版时，自动把构建版本
+  覆写为 PEP 440 形式（`1.1.0b1`、`1.1.0rc1`），避免占用正式版本号；
+- 其余不一致直接失败。
+
+认证使用 PyPI/TestPyPI Trusted Publishing（GitHub OIDC），不需要长期 token。两个索引的
+Trusted Publisher 配置字段：
+
+| 索引 | Project | Owner | Repository | Workflow filename | Environment |
+| --- | --- | --- | --- | --- | --- |
+| PyPI | `olivos` | `OlivOS-Team` | `OlivOS` | `build.yml` | `pypi` |
+| TestPyPI | `olivos` | `OlivOS-Team` | `OlivOS` | `pypiPublish.yml` | `pypi` |
+
+GitHub 仓库需要创建同名 environment `pypi`。TestPyPI 验证需先合入默认分支后可手动 dispatch。
+
+本地验证：
+
+```bash
+python -m pytest tests/test_pypi_publish.py tests/test_ci_workflows.py
+python tools/release/resolve_publish_version.py --pyproject <临时 pyproject.toml> --target testpypi --tag 1.1.0-beta.1 --apply
+```

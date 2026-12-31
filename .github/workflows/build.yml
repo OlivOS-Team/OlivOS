@@ -869,3 +869,56 @@ jobs:
             ./OlivOS-MacOS-${{ github.ref_name }}.zip
             ./OlivOS-MacOS-arm64.zip
             ./OlivOS-MacOS-arm64-${{ github.ref_name }}.zip
+
+  build-pypi:
+    runs-on: ubuntu-latest
+    # PyPI 发布与 release-draft 同门控：只在 tag 且发布构建全部成功后构建分发包。
+    if: github.ref_type == 'tag'
+    needs:
+      - all-build-publish-success
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - name: Install build tools
+        run: |
+          python -m pip install --upgrade build twine
+      - name: Resolve publish version
+        run: |
+          python tools/release/resolve_publish_version.py \
+            --pyproject pyproject.toml \
+            --target pypi \
+            --tag "$GITHUB_REF_NAME" \
+            --apply
+      - name: Build distributions
+        run: |
+          python -m build
+          python -m twine check dist/*
+      - name: Upload distributions
+        uses: actions/upload-artifact@v6
+        with:
+          name: pypi-dist
+          path: dist/
+
+  publish-pypi:
+    runs-on: ubuntu-latest
+    if: github.ref_type == 'tag'
+    needs:
+      - build-pypi
+    environment: pypi
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    steps:
+      - name: Download distributions
+        uses: actions/download-artifact@v7
+        with:
+          name: pypi-dist
+          path: dist
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1

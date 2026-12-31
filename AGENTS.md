@@ -344,9 +344,17 @@ CI 顺序为 **Lint → Test → Build**（`.github/workflows/build.yml`），�
   `OlivOS_Version`、`OlivOS_SVN`、`OlivOS_SVN_Compatible`、`OlivOS_SVN_OldCompatible`、
   `OlivOS_compatible_svn_default`。插件 `compatible_svn` 低于 `OldCompatible` 会被跳过，
   介于两者之间会告警；改变事件字段/行为时应考虑是否需要抬升 `OlivOS_SVN_Compatible`。
-- 版本号分散在 `pyproject.toml`（`[project].version`）、`setup.py`（`version`）与
-  `infoAPI.OlivOS_Version`，`pypiPublish.yml` 使用 `setup.py` 发布。
-  除非任务明确要求发版，**不要顺手改版本号**；必须改时至少要核对这三处与发布工作流。
+- 版本号分散在 `pyproject.toml`（`[project].version`）与 `infoAPI.OlivOS_Version`，`setup.py` 只保留
+  打包配置（`packages`/`package_data` 等）不再重复元数据。`build.yml` 在版本 tag（`*.*.*` 与
+  `*.*.*-*.*`，含 beta/rc 预发布）下于 `all-build-publish-success` 之后通过 `build-pypi` →
+  `publish-pypi` 用 `python -m build` 构建并经 Trusted Publishing 发布到 PyPI（`pypi` environment，
+  与 `release-draft` 并列）；`pypiPublish.yml` 仅用于手动 `workflow_dispatch` 发布 TestPyPI 验证。
+  两者均由 `tools/release/resolve_publish_version.py` 校验/规范化版本，预发布 tag 会把
+  `[project].version` 覆写为对应 PEP 440 预发布版本（如 `1.1.0-beta.1` → `1.1.0b1`）。
+  除非任务明确要求发版，**不要顺手改版本号**；必须改时至少要核对这两处与发布工作流。
+- 打包元数据唯一来源是 `pyproject.toml`（PEP 621/639，`license = "AGPL-3.0-only"`、`license-files`）；
+  不要往 `setup.py` 回填 `install_requires`/`entry_points`/`classifiers` 等元数据，否则会触发
+  被 pyproject 覆盖的构建警告或字段失同步。
 - 仓库没有成文的分支/发版规范。提交历史显示改动经 PR 合入（如 `Merge pull request #214 from
   Desom-fu/dev`），提交信息使用 Conventional Commits（`fix(onebot):`、`feat(webUI):`、`ci:`、
   `test:`、`docs:`，正文多为中文）。跟随这些约定，不要擅自切换分支、变基或合并他人的工作。
@@ -465,7 +473,7 @@ CI 顺序为 **Lint → Test → Build**（`.github/workflows/build.yml`），�
     `OlivOS/thirdPartyModule/*` 与 `OlivOS/core/inlineData/data.py` 不属于常规改动范围。
 15. **误解 `remote=` 参数。** `API.Event` 多数公共方法的 `remote=True` 目前是占位
     （`pass` 或返回 `None`），并没有实现远程调用。
-16. **顺手“修正”版本号。** `pyproject.toml` / `setup.py` / `infoAPI.py` 本就不同步，改版本属于发版动作。
+16. **顺手“修正”版本号。** `pyproject.toml` / `infoAPI.py` 本就不同步，改版本属于发版动作。
 
 ## 14. 交付前检查
 
