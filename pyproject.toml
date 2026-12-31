@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=63.2.0", "wheel"]
+requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -11,9 +11,10 @@ requires-python = ">=3.7"
 authors = [
     {name = "OlivOS-Team", email = "benzenpenxil@foxmail.com"}
 ]
-license = {text = "AGPLv3 License"}
+license = "AGPL-3.0-only"
+license-files = ["LICENSE"]
 classifiers = [
-    "License :: OSI Approved :: GNU Affero General Public License v3",
+    "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.7",
     "Programming Language :: Python :: 3.10",

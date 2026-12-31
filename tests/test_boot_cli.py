@@ -319,9 +319,7 @@ def test_python_m_olivos_help_subprocess(tmp_path):
 
 
 def test_console_script_metadata_present():
-    setup_source = (ROOT / 'setup.py').read_text(encoding='utf-8')
     pyproject_source = (ROOT / 'pyproject.toml').read_text(encoding='utf-8')
-    assert 'olivos = OlivOS.core.boot.bootCLIAPI:main' in setup_source
     assert 'olivos = "OlivOS.core.boot.bootCLIAPI:main"' in pyproject_source
 
 

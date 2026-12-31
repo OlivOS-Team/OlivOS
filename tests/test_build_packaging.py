@@ -171,11 +171,22 @@ def test_pip_includes_booter_without_replacing_packages(monkeypatch):
     with patch('setuptools.setup') as setup:
         runpy.run_path(str(ROOT / 'setup.py'))
     assert config['tool']['setuptools']['py-modules'] == ['olivos_booter']
-    assert setup.call_args[1]['py_modules'] == ['olivos_booter']
     assert {'OlivOS', 'OlivOS.core', 'OlivOS.adapter', 'OlivOS.webUI'} <= set(setup.call_args[1]['packages'])
-    assert setup.call_args[1]['entry_points']['console_scripts'] == ['olivos = OlivOS.core.boot.bootCLIAPI:main']
+    assert set(setup.call_args[1]) == {'packages', 'include_package_data', 'package_data'}
+    assert config['project']['scripts']['olivos'] == 'OlivOS.core.boot.bootCLIAPI:main'
     assert config['project']['requires-python'] == '>=3.7'
-    assert setup.call_args[1]['install_requires'] == config['project']['dependencies']
+
+
+def test_pyproject_metadata_uses_spdx_license_without_duplicates():
+    from setuptools.config.pyprojecttoml import read_configuration
+
+    config = read_configuration(str(ROOT / 'pyproject.toml'), expand=False)
+    project = config['project']
+    assert project['license'] == 'AGPL-3.0-only'
+    assert project['license-files'] == ['LICENSE']
+    assert 'License :: OSI Approved :: GNU Affero General Public License v3' not in project['classifiers']
+    assert 'Operating System :: OS Independent' in project['classifiers']
+    assert 'setuptools>=77' in config['build-system']['requires']
 
 
 def _dependency_environment(python_version, *, python_full_version=None, sys_platform='linux',
