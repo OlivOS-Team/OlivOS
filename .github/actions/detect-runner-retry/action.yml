@@ -32,9 +32,9 @@ runs:
         set -euo pipefail
         case "$RETRY_STAGE" in
           lint) pattern='^lint / ' ;;
-          test) pattern='^test / Functional tests \(' ;;
+          test) pattern='^test-(windows|linux|macos) / Functional tests \(' ;;
           build) pattern='^build-(windows|linux|macos).* / build$' ;;
-          all) pattern='^(lint / |test / Functional tests \(|build-(windows|linux|macos).* / build$)' ;;
+          all) pattern='^(lint / |test-(windows|linux|macos) / Functional tests \(|build-(windows|linux|macos).* / build$)' ;;
           *) echo "::error::Unsupported stage: $RETRY_STAGE"; exit 2 ;;
         esac
         echo "pattern=$pattern" >> "$GITHUB_OUTPUT"

@@ -1,0 +1,197 @@
+import json
+import re
+from pathlib import Path
+
+import pytest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+WORKFLOW_DIR = ROOT / '.github' / 'workflows'
+ALL_TEST_OSES = [
+    'ubuntu-latest',
+    'ubuntu-24.04-arm',
+    'windows-latest',
+    'windows-11-arm',
+    'macos-latest',
+    'macos-26-intel',
+]
+PLATFORM_TEST_OSES = {
+    'test-windows': ['windows-latest', 'windows-11-arm'],
+    'test-linux': ['ubuntu-latest', 'ubuntu-24.04-arm'],
+    'test-macos': ['macos-latest', 'macos-26-intel'],
+}
+PLATFORM_TEST_GATES = {
+    'test-windows': 'all-test-windows-success',
+    'test-linux': 'all-test-linux-success',
+    'test-macos': 'all-test-macos-success',
+}
+
+
+def _read_workflow(name):
+    return (WORKFLOW_DIR / name).read_text(encoding='utf-8')
+
+
+def _job_blocks(text):
+    jobs_text = text.split('\njobs:\n', 1)[1]
+    blocks = {}
+    current = None
+    lines = []
+    for line in jobs_text.splitlines():
+        match = re.match(r'^  ([A-Za-z0-9_-]+):\s*$', line)
+        if match:
+            if current is not None:
+                blocks[current] = '\n'.join(lines)
+            current = match.group(1)
+            lines = []
+        elif current is not None:
+            lines.append(line)
+    if current is not None:
+        blocks[current] = '\n'.join(lines)
+    return blocks
+
+
+def _job_needs(block):
+    lines = block.splitlines()
+    for index, line in enumerate(lines):
+        match = re.match(r'^    needs:\s*(.*)$', line)
+        if not match:
+            continue
+        value = match.group(1).strip()
+        if value:
+            return [value]
+        needs = []
+        for following in lines[index + 1:]:
+            item = re.match(r'^      -\s*(\S+)\s*$', following)
+            if item:
+                needs.append(item.group(1))
+            elif following.strip():
+                break
+        return needs
+    return []
+
+
+def _call_oses(block):
+    match = re.search(r"^      oses:\s*'(.+)'\s*$", block, re.MULTILINE)
+    assert match, '缺少 oses 输入: %s' % block[:120]
+    return json.loads(match.group(1))
+
+
+def test_build_gate_dependency_topology():
+    blocks = _job_blocks(_read_workflow('build.yml'))
+    assert _job_needs(blocks['all-lint-success']) == ['lint']
+    assert _job_needs(blocks['all-test-success']) == [
+        'all-test-windows-success',
+        'all-test-linux-success',
+        'all-test-macos-success',
+        'test-summary',
+    ]
+    assert _job_needs(blocks['all-build-success']) == [
+        'build-windows-publish',
+        'build-windows',
+        'build-linux-publish',
+        'build-linux',
+        'build-macos-publish',
+        'build-macos',
+    ]
+    assert _job_needs(blocks['all-build-publish-success']) == [
+        'build-windows-publish',
+        'build-linux-publish',
+        'build-macos-publish',
+    ]
+    assert _job_needs(blocks['all-ci-success']) == [
+        'all-lint-success',
+        'all-test-success',
+        'all-build-success',
+    ]
+    assert _job_needs(blocks['release-draft']) == ['all-build-publish-success']
+
+
+@pytest.mark.parametrize('job_id', sorted(PLATFORM_TEST_OSES))
+def test_platform_test_jobs_run_their_runner_subset(job_id):
+    blocks = _job_blocks(_read_workflow('build.yml'))
+    block = blocks[job_id]
+    assert _job_needs(block) == ['all-lint-success']
+    assert 'uses: ./.github/workflows/test-platform.yml' in block
+    assert _call_oses(block) == PLATFORM_TEST_OSES[job_id]
+
+
+def test_platform_test_jobs_partition_all_runner_oses():
+    blocks = _job_blocks(_read_workflow('build.yml'))
+    seen = []
+    for job_id in PLATFORM_TEST_OSES:
+        seen.extend(_call_oses(blocks[job_id]))
+    assert sorted(seen) == sorted(ALL_TEST_OSES)
+    assert len(seen) == len(set(seen))
+
+
+@pytest.mark.parametrize('platform_test,gate_id', sorted(PLATFORM_TEST_GATES.items()))
+def test_platform_test_gates_wrap_their_platform_test(platform_test, gate_id):
+    blocks = _job_blocks(_read_workflow('build.yml'))
+    block = blocks[gate_id]
+    assert _job_needs(block) == [platform_test]
+    assert 'if: always()' in block
+    assert "allow-skipped: 'false'" in block
+    assert 'uses: ./.github/actions/verify-needs' in block
+    assert 'detect-runner-retry' not in block
+
+
+@pytest.mark.parametrize('job_id,expected_gate', [
+    ('build-windows-publish', 'all-test-windows-success'),
+    ('build-windows', 'all-test-windows-success'),
+    ('build-linux-publish', 'all-test-linux-success'),
+    ('build-linux', 'all-test-linux-success'),
+    ('build-macos-publish', 'all-test-macos-success'),
+    ('build-macos', 'all-test-macos-success'),
+])
+def test_build_jobs_wait_only_for_their_platform_test_gates(job_id, expected_gate):
+    blocks = _job_blocks(_read_workflow('build.yml'))
+    assert _job_needs(blocks[job_id]) == [expected_gate]
+
+
+def test_test_gate_aggregates_platform_gates_and_summary():
+    blocks = _job_blocks(_read_workflow('build.yml'))
+    assert _job_needs(blocks['test-summary']) == ['test-windows', 'test-linux', 'test-macos']
+    assert _job_needs(blocks['all-test-success']) == [
+        'all-test-windows-success',
+        'all-test-linux-success',
+        'all-test-macos-success',
+        'test-summary',
+    ]
+    assert 'test' not in blocks
+
+
+def test_platform_test_workflow_defaults_to_all_platforms():
+    text = _read_workflow('test-platform.yml')
+    defaults = re.findall(r"^        default: '(\[[^\]]+\])'$", text, re.MULTILINE)
+    assert defaults
+    for value in defaults:
+        assert json.loads(value) == ALL_TEST_OSES
+    assert '${{ fromJSON(inputs.oses' in text
+
+
+def test_reusable_test_workflow_runs_all_platforms_and_summary():
+    text = _read_workflow('test.yml')
+    assert 'uses: ./.github/workflows/test-platform.yml' in text
+    assert 'name: Test and coverage summary' in text
+    assert 'if: always()' in text
+    assert 'run-summary' not in text
+
+
+def test_ci_retry_patterns_match_platform_test_jobs():
+    action_text = (ROOT / '.github' / 'actions' / 'detect-runner-retry' / 'action.yml').read_text(encoding='utf-8')
+    test_pattern = re.search(r"test\) pattern='([^']+)'", action_text).group(1)
+    all_pattern = re.search(r"all\) pattern='([^']+)'", action_text).group(1)
+    merge_queue_text = _read_workflow('ci-retry-merge-queue.yml')
+    merge_queue_pattern = re.search(r"job-include-pattern: '([^']+)'", merge_queue_text).group(1)
+
+    for pattern in (test_pattern, all_pattern, merge_queue_pattern):
+        for job_name in (
+            'test-windows / Functional tests (windows-latest)',
+            'test-linux / Functional tests (ubuntu-latest)',
+            'test-macos / Functional tests (macos-26-intel)',
+        ):
+            assert re.search(pattern, job_name)
+        assert not re.search(pattern, 'test / Functional tests (ubuntu-latest)')
+
+    assert re.search(all_pattern, 'lint / run-flake8-check')
+    assert re.search(all_pattern, 'build-windows-publish (OlivOS-Win64-cpy-3-11-release) / build')

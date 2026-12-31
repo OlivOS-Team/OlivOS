@@ -218,13 +218,21 @@ DoDo Poll/Link/EA、KOOK、黑盒语音、B站直播、OPQ、米游社大别野�
 ## CI 与构建关系
 
 `lint.yml` 与 `test.yml` 是可复用 workflow，也支持手动触发。常规构建
-`build.yml` 与手动构建 `build-dispatch.yml` 依次执行 Lint → Test → Build；
-任一前置阶段失败，后续阶段不运行。自动 CI 由 `build.yml` 触发，Lint 与 Test
-不再单独响应同一次 push 或 PR，以免重复执行。测试失败时仍上传失败报告。
+`build.yml` 先执行 Lint 门控，再按平台并行调用 `test-platform.yml`（`test-windows` / `test-linux` /
+`test-macos`，每个平台覆盖 x64 与 ARM64 两个 runner），各平台 build 只等待对应平台 test
+成功后再启动；新增平台测试门控 `all-test-windows-success` / `all-test-linux-success` /
+`all-test-macos-success`（分别校验对应平台测试，跳过视为失败），各平台 build 只依赖对应平台
+门控而不是直接依赖测试；`test-summary` 汇总全部平台测试与覆盖率，`all-test-success` 汇总三个
+平台测试门控与汇总 job，required check 名称及其他门控依赖保持不变。`test.yml` 复用 `test-platform.yml`
+运行全量 6 平台并附带汇总，供 `build-dispatch.yml`、`pypiPublish.yml` 与手动触发按原行为使用。
+自动 CI 由
+`build.yml` 触发，Lint 与 Test 不再单独响应同一次 push 或 PR，以免重复执行。测试失败时仍上传
+失败报告；某一平台测试失败不影响其他已通过测试平台的 build 启动，但整体门控仍失败。
 `pypiPublish.yml` 保留 Test → 发布的门禁，不额外运行 Lint。
 保留上游新合并的 Linux ARM64 构建与产物发布逻辑。
 `all-*-success` 门控失败时会通过本地薄适配层 `.github/actions/detect-runner-retry` 按 stage 映射
-job 匹配规则并调用共享 action `OlivOS-Team/ci-retry@v1`，判断本阶段叶子 job 是否均因托管 runner 未分配
+job 匹配规则（测试阶段匹配 `test-(windows|linux|macos) / Functional tests (`）并调用共享 action
+`OlivOS-Team/ci-retry@v1`，判断本阶段叶子 job 是否均因托管 runner 未分配
 取消或 runner 失联失败；源 run 完成后由独立的 `ci-retry.yml` 复核并重跑对应 job。`merge_group` 失败时
 额外通过 GraphQL `RemovedFromMergeQueueEvent.reason` 确认是 `failed_checks` 而非 `manual` 等人工移出，
 再使用 GitHub App token（`CI_RETRY_APP_CLIENT_ID` 变量与 `CI_RETRY_APP_PRIVATE_KEY` secret）重新加入
