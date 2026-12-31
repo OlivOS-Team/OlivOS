@@ -850,6 +850,7 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
           tag: ${{ github.ref_name }}
           draft: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
           allowUpdates: true
           removeArtifacts: true
           artifacts: |

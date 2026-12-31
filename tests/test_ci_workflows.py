@@ -197,6 +197,15 @@ def test_ci_retry_patterns_match_platform_test_jobs():
     assert re.search(all_pattern, 'build-windows-publish (OlivOS-Win64-cpy-3-11-release) / build')
 
 
+def test_release_draft_marks_prerelease_tags():
+    text = _read_workflow('build.yml')
+    blocks = _job_blocks(text)
+    release_draft = blocks['release-draft']
+    assert 'uses: ncipollo/release-action@v1' in release_draft
+    assert 'draft: true' in release_draft
+    assert "prerelease: ${{ contains(github.ref_name, '-') }}" in release_draft
+
+
 def test_build_workflow_publishes_pypi_after_publish_build_gate():
     text = _read_workflow('build.yml')
     assert "    tags:\n      - '*.*.*'\n      - '*.*.*-*.*'" in text
