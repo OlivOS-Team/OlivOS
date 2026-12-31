@@ -26,7 +26,7 @@ jobs:
         uses: OlivOS-Team/ci-retry@v1
         with:
           mode: merge_queue_removed
-          job-include-pattern: '^(lint / |test / Functional tests \(|build-(windows|linux|macos).* / build$)'
+          job-include-pattern: '^(lint / |test-(windows|linux|macos) / Functional tests \(|build-(windows|linux|macos).* / build$)'
           max-attempts: '10'
           app-client-id: ${{ vars.CI_RETRY_APP_CLIENT_ID }}
           app-private-key: ${{ secrets.CI_RETRY_APP_PRIVATE_KEY }}

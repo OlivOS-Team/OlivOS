@@ -18,15 +18,35 @@ jobs:
   lint:
     uses: ./.github/workflows/lint.yml
 
-  test:
+  test-windows:
     needs: all-lint-success
-    uses: ./.github/workflows/test.yml
+    uses: ./.github/workflows/test-platform.yml
+    with:
+      oses: '["windows-latest","windows-11-arm"]'
+    permissions:
+      actions: read
+      contents: read
+
+  test-linux:
+    needs: all-lint-success
+    uses: ./.github/workflows/test-platform.yml
+    with:
+      oses: '["ubuntu-latest","ubuntu-24.04-arm"]'
+    permissions:
+      actions: read
+      contents: read
+
+  test-macos:
+    needs: all-lint-success
+    uses: ./.github/workflows/test-platform.yml
+    with:
+      oses: '["macos-latest","macos-26-intel"]'
     permissions:
       actions: read
       contents: read
 
   build-windows-publish:
-    needs: all-test-success
+    needs: all-test-windows-success
     uses: ./.github/workflows/build-task-windows.yml
     strategy:
       fail-fast: false 
@@ -88,7 +108,7 @@ jobs:
       release-platform: ${{ matrix.release-platform }}
 
   build-windows:
-    needs: all-test-success
+    needs: all-test-windows-success
     # 发布 tag 触发的流水线只跑发布构建，日常构建由 push / PR 触发。
     if: github.ref_type != 'tag'
     uses: ./.github/workflows/build-task-windows.yml
@@ -277,7 +297,7 @@ jobs:
       debug: ${{ matrix.debug }}
 
   build-linux-publish:
-    needs: all-test-success
+    needs: all-test-linux-success
     uses: ./.github/workflows/build-task-linux.yml
     strategy:
       fail-fast: false 
@@ -325,7 +345,7 @@ jobs:
       release-platform: ${{ matrix.release-platform }}
 
   build-linux:
-    needs: all-test-success
+    needs: all-test-linux-success
     # 发布 tag 触发的流水线只跑发布构建，日常构建由 push / PR 触发。
     if: github.ref_type != 'tag'
     uses: ./.github/workflows/build-task-linux.yml
@@ -387,7 +407,7 @@ jobs:
       debug: ${{ matrix.debug }}
 
   build-macos-publish:
-    needs: all-test-success
+    needs: all-test-macos-success
     uses: ./.github/workflows/build-task-macos.yml
     strategy:
       fail-fast: false 
@@ -427,7 +447,7 @@ jobs:
       release-platform: ${{ matrix.release-platform }}
 
   build-macos:
-    needs: all-test-success
+    needs: all-test-macos-success
     # 发布 tag 触发的流水线只跑发布构建，日常构建由 push / PR 触发。
     if: github.ref_type != 'tag'
     uses: ./.github/workflows/build-task-macos.yml
@@ -495,6 +515,29 @@ jobs:
       build-type: ${{ matrix.build-type }}
       debug: ${{ matrix.debug }}
 
+  test-summary:
+    name: Test and coverage summary
+    needs:
+      - test-windows
+      - test-linux
+      - test-macos
+    # 测试失败时仍汇总；lint 失败导致全部平台测试被跳过时不再下载不存在的产物。
+    if: always() && (needs.test-windows.result != 'skipped' || needs.test-linux.result != 'skipped' || needs.test-macos.result != 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+      - name: Download summary reports
+        uses: actions/download-artifact@v7
+        with:
+          pattern: test-summary-*
+          path: test-summary
+      - name: Summarize tests and coverage
+        run: python tools/coverage/coverage_summary.py --combined test-summary
+
   all-lint-success:
     name: all-lint-success
     needs:
@@ -520,11 +563,74 @@ jobs:
         with:
           stage: lint
 
+  all-test-windows-success:
+    name: all-test-windows-success
+    needs:
+      - test-windows
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/verify-needs
+        with:
+          label: test-windows
+          allow-skipped: 'false'
+          needs-json: ${{ toJSON(needs) }}
+
+  all-test-linux-success:
+    name: all-test-linux-success
+    needs:
+      - test-linux
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/verify-needs
+        with:
+          label: test-linux
+          allow-skipped: 'false'
+          needs-json: ${{ toJSON(needs) }}
+
+  all-test-macos-success:
+    name: all-test-macos-success
+    needs:
+      - test-macos
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/verify-needs
+        with:
+          label: test-macos
+          allow-skipped: 'false'
+          needs-json: ${{ toJSON(needs) }}
+
   all-test-success:
     name: all-test-success
-    # 测试门控只汇总测试阶段；测试被跳过时视为失败，避免上游门控失败后误判通过。
+    # 测试门控汇总三个平台测试门控与汇总 job；测试被跳过时视为失败，避免上游门控失败后误判通过。
     needs:
-      - test
+      - all-test-windows-success
+      - all-test-linux-success
+      - all-test-macos-success
+      - test-summary
     if: always()
     runs-on: ubuntu-latest
     permissions:
@@ -581,8 +687,8 @@ jobs:
         with:
           stage: build
 
-  all-publish-build-success:
-    name: all-publish-build-success
+  all-build-publish-success:
+    name: all-build-publish-success
     needs:
       - build-windows-publish
       - build-linux-publish
@@ -641,7 +747,7 @@ jobs:
     # 发布草稿只等待发布构建门控；构建被跳过时门控失败，避免误发草稿。
     if: github.ref_type == 'tag'
     needs:
-      - all-publish-build-success
+      - all-build-publish-success
     permissions:
       contents: write
     steps:
