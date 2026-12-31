@@ -19,6 +19,7 @@ import runpy
 import ssl
 import sys
 import sysconfig
+import tomllib
 from pathlib import Path
 from types import CodeType
 
@@ -28,11 +29,10 @@ import requests
 
 def test_host_dependency_rejects_stale_certifi(monkeypatch):
     from packaging.requirements import Requirement
-    from setuptools.config.pyprojecttoml import read_configuration
 
     root = Path(__file__).resolve().parents[1]
     monkeypatch.chdir(root)
-    project = read_configuration(str(root / 'pyproject.toml'), expand=False)['project']
+    project = tomllib.loads((root / 'pyproject.toml').read_text(encoding='utf-8'))['project']
     ca, = (r for r in map(Requirement, project['dependencies']) if r.name == 'certifi')
     assert ca.marker is None
     assert '2020.6.20' not in ca.specifier

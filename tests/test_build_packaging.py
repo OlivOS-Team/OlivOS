@@ -2,6 +2,7 @@ import json
 import runpy
 import shutil
 import sys
+import tomllib
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -13,6 +14,10 @@ from tools.build import nuitka_build
 
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def _read_pyproject():
+    return tomllib.loads((ROOT / 'pyproject.toml').read_text(encoding='utf-8'))
 
 
 def run_pyinstaller_spec(workpath, specpath=ROOT):
@@ -164,10 +169,8 @@ def test_nuitka_includes_booter_and_preserves_cli_mode(monkeypatch, cli):
 
 
 def test_pip_includes_booter_without_replacing_packages(monkeypatch):
-    from setuptools.config.pyprojecttoml import read_configuration
-
     monkeypatch.chdir(ROOT)
-    config = read_configuration(str(ROOT / 'pyproject.toml'), expand=False)
+    config = _read_pyproject()
     with patch('setuptools.setup') as setup:
         runpy.run_path(str(ROOT / 'setup.py'))
     assert config['tool']['setuptools']['py-modules'] == ['olivos_booter']
@@ -178,9 +181,7 @@ def test_pip_includes_booter_without_replacing_packages(monkeypatch):
 
 
 def test_pyproject_metadata_uses_spdx_license_without_duplicates():
-    from setuptools.config.pyprojecttoml import read_configuration
-
-    config = read_configuration(str(ROOT / 'pyproject.toml'), expand=False)
+    config = _read_pyproject()
     project = config['project']
     assert project['license'] == 'AGPL-3.0-only'
     assert project['license-files'] == ['LICENSE']
@@ -217,9 +218,7 @@ def _active_dependency_specs(requirements, environment):
 
 
 def test_dependency_markers_cover_legacy_and_modern_pythons():
-    from setuptools.config.pyprojecttoml import read_configuration
-
-    project = read_configuration(str(ROOT / 'pyproject.toml'), expand=False)['project']
+    project = _read_pyproject()['project']
     dependencies = project['dependencies']
     assert set(project['optional-dependencies']) == {'build', 'dev', 'extend', 'nuitka', 'pack', 'pyinstaller', 'test'}
     assert {
@@ -309,9 +308,7 @@ def test_dependency_markers_cover_legacy_and_modern_pythons():
 
 @pytest.mark.parametrize('python_version', ['3.7', '3.10', '3.11', '3.12', '3.13', '3.14', '3.15'])
 def test_pypy_dependency_pins_do_not_apply_to_cpython(python_version):
-    from setuptools.config.pyprojecttoml import read_configuration
-
-    project = read_configuration(str(ROOT / 'pyproject.toml'), expand=False)['project']
+    project = _read_pyproject()['project']
     full_version = '3.7.5' if python_version == '3.7' else '%s.0' % python_version
     environment = _dependency_environment(python_version, python_full_version=full_version)
     active = _active_dependency_specs(project['dependencies'], environment)
@@ -337,9 +334,7 @@ def test_pypy_dependency_pins_do_not_apply_to_cpython(python_version):
 
 
 def test_optional_dependency_markers_match_python_support():
-    from setuptools.config.pyprojecttoml import read_configuration
-
-    extras = read_configuration(str(ROOT / 'pyproject.toml'), expand=False)['project']['optional-dependencies']
+    extras = _read_pyproject()['project']['optional-dependencies']
     py37 = _active_dependency_specs(extras['test'], _dependency_environment('3.7', python_full_version='3.7.5'))
     assert set(py37) == {'pytest', 'tinycss2'}
     py310_test = _active_dependency_specs(extras['test'], _dependency_environment('3.10'))
