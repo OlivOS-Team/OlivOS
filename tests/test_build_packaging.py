@@ -41,7 +41,10 @@ def test_pyinstaller_includes_booter_and_preserves_console_mode(monkeypatch, tmp
     monkeypatch.delenv('OLIVOS_RELEASE_PLATFORM', raising=False)
     analysis, exe = run_pyinstaller_spec(tmp_path)
     assert 'olivos_booter' in analysis['hiddenimports']
-    assert analysis['runtime_hooks'] == (['OlivOS/hook_pack_cli.py'] if cli else [])
+    assert '_olivos_build_flags' in analysis['hiddenimports']
+    assert analysis['runtime_hooks'] == (['OlivOS/hook.py'] if cli else [])
+    flags = runpy.run_path(str(tmp_path / '_olivos_build_flags.py'))
+    assert flags['HIDE_STDIO'] is (system == 'Windows' and not cli and not debug)
     assert exe['console'] is (debug if system == 'Windows' and not cli else True)
 
 
