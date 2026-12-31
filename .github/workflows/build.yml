@@ -196,26 +196,6 @@ jobs:
             build-type: pack
             debug: false
           
-          - name: OlivOS-Win64-cpy-3-7-5-release
-            enable: false
-            runs-on: windows-latest
-            python-version: '3.7.5'
-            arch: amd64
-            python-arch: x64
-            freethreaded: false
-            build-type: pyinstaller
-            debug: false
-          
-          - name: OlivOS-Win64-cpy-3-7-5-debug
-            enable: false
-            runs-on: windows-latest
-            python-version: '3.7.5'
-            arch: amd64
-            python-arch: x64
-            freethreaded: false
-            build-type: pyinstaller
-            debug: true
-          
           - name: OlivOS-Win32-cpy-3-7-5-release
             enable: false
             runs-on: windows-latest
