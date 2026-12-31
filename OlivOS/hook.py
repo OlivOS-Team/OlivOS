@@ -61,6 +61,9 @@ if getattr(sys, 'frozen', False) or '__compiled__' in globals():
     # aiohttp
     import aiohttp
 
+    # gevent（核心运行时已改用 aiohttp 桥接，仅随 extend 保留供插件生态使用）
+    import gevent
+
     # qrcode
     import qrcode
 

@@ -34,8 +34,6 @@ from pathlib import Path
 from aiohttp import WSMsgType, web
 import psutil
 from flask import Flask, g, request
-from werkzeug.test import EnvironBuilder
-from werkzeug.wrappers import Response
 
 import OlivOS
 from OlivOS.core.core import accountAPI
@@ -941,26 +939,12 @@ class server(OlivOS.API.Proc_templet):
 
     async def _dispatch_http(self, request, body, length):
         # aiohttp 负责同端口 WS 握手；所有 HTTP 路由、认证和响应仍由 Flask 执行。
-        builder = EnvironBuilder(path=request.path, base_url=f'{request.scheme}://{request.host}',
-                                 query_string=request.query_string, method=request.method,
-                                 headers=list(request.headers.items()), input_stream=body,
-                                 content_length=length, environ_base={'REMOTE_ADDR': request.remote or ''})
-        try:
-            environ = builder.get_environ()
-            # aiohttp 已移除传输分块；WSGI 必须使用重新计算的 Content-Length。
-            environ.pop('HTTP_TRANSFER_ENCODING', None)
-            if request.transport is not None:
-                environ['olivos.tk_bridge.local'] = request.transport.get_extra_info('sockname')
-                environ['olivos.tk_bridge.peer'] = request.transport.get_extra_info('peername')
-            response = await asyncio.get_running_loop().run_in_executor(
-                None, lambda: Response.from_app(self.app, environ, buffered=True))
-            try:
-                return web.Response(status=response.status_code, headers=list(response.headers.items()),
-                                    body=response.get_data())
-            finally:
-                response.close()
-        finally:
-            builder.close()
+        extra_environ = {}
+        if request.transport is not None:
+            extra_environ['olivos.tk_bridge.local'] = request.transport.get_extra_info('sockname')
+            extra_environ['olivos.tk_bridge.peer'] = request.transport.get_extra_info('peername')
+        return await OlivOS.wsgiBridgeAPI.dispatch_request(
+            self.app, request, body, length, extra_environ=extra_environ)
 
     async def serve(self):
         self.loop = asyncio.get_running_loop()

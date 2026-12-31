@@ -14,8 +14,6 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 @Desc      :   None
 '''
 
-import gevent
-from gevent import pywsgi
 from flask import Flask
 from flask import current_app
 from flask import request
@@ -23,6 +21,7 @@ from flask import request
 import threading
 import time
 import json
+import traceback
 import uuid
 
 import OlivOS
@@ -49,9 +48,39 @@ class server(OlivOS.API.Proc_templet):
         self.Proc_data['reply_event_pool'] = {}
         # 记录账号最近活动时间，供 WebUI 判断 http 上报模式是否在线。
         self.activity = OlivOS.API.accountActivity(bot_info_dict)
+        self._wsgi_mutex = threading.Lock()
+        self._wsgi_server = None
+        self._wsgi_stopped = False
+        self._reply_wait_stop = None
+
+    def __getstate__(self):
+        state = self.__dict__.copy()
+        state['_wsgi_mutex'] = None
+        state['_wsgi_server'] = None
+        state['_wsgi_stopped'] = False
+        state['_reply_wait_stop'] = None
+        return state
+
+    def __setstate__(self, state):
+        self.__dict__.update(state)
+        self._wsgi_mutex = threading.Lock()
 
     def account_activity(self):
         return self.activity.snapshot()
+
+    def on_terminate(self):
+        with self._wsgi_mutex:
+            self._wsgi_stopped = True
+            tmp_server = self._wsgi_server
+            self._wsgi_server = None
+            tmp_wait_stop = self._reply_wait_stop
+        if tmp_wait_stop is not None:
+            tmp_wait_stop.set()
+        if tmp_server is not None:
+            try:
+                tmp_server.stop()
+            except Exception:
+                traceback.print_exc()
 
     def run(self):
         time.sleep(2)
@@ -59,7 +88,8 @@ class server(OlivOS.API.Proc_templet):
         if self.Proc_data['bot_info_dict'].platform['model'] in ['postapi', 'ff14']:
             threading.Thread(
                 target=self.set_flask,
-                args=()
+                args=(),
+                daemon=True
             ).start()
             while True:
                 if self.Proc_info.rx_queue.empty():
@@ -109,6 +139,7 @@ class server(OlivOS.API.Proc_templet):
 
     def set_flask(self):
         self.Proc_config['Flask_app'] = Flask('__main__')
+        self._reply_wait_stop = threading.Event()
         with self.Proc_config['Flask_app'].app_context():
             @current_app.route('/', methods=['POST'])
             def Flask_server_func():
@@ -144,14 +175,32 @@ class server(OlivOS.API.Proc_templet):
                             res = json.dumps(self.Proc_data['reply_event_pool'][event_id])
                             self.Proc_data['reply_event_pool'].pop(event_id)
                             break
-                        gevent.sleep(0.25)
+                        if self._reply_wait_stop.wait(0.25):
+                            break
                 return res, status, header
-        server = pywsgi.WSGIServer(
+        server = OlivOS.wsgiBridgeAPI.WSGIServer(
             ('0.0.0.0', self.Proc_data['bot_info_dict'].post_info.port),
             self.Proc_config['Flask_app'],
             log=None
         )
-        server.serve_forever()
+        try:
+            with self._wsgi_mutex:
+                if self._wsgi_stopped:
+                    return
+                server.start()
+                self._wsgi_server = server
+        except Exception:
+            with self._wsgi_mutex:
+                if self._wsgi_server is server:
+                    self._wsgi_server = None
+            traceback.print_exc()
+            return
+        try:
+            server.serve_forever()
+        finally:
+            with self._wsgi_mutex:
+                if self._wsgi_server is server:
+                    self._wsgi_server = None
 
     def send_init_event(self):
         self.activity.mark(self.Proc_data['bot_info_dict'].hash)

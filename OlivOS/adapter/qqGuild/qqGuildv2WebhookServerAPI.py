@@ -14,7 +14,6 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 @Desc      :   None
 '''
 
-from gevent import pywsgi
 from flask import Flask
 from flask import current_app
 from flask import request
@@ -383,7 +382,7 @@ class server(OlivOS.API.Proc_templet):
         self._webhook_last_ready = multiprocessing.Value('d', 0.0)
         self._webhook_stopped = multiprocessing.Event()
         # 监听对象要在热停止时显式 stop：StoppableThread.terminate 只是往线程里
-        # 异步抛 SystemExit，线程卡在 epoll_wait 时收不到，端口会一直占着，
+        # 异步抛 SystemExit，事件循环阻塞在等待 I/O 时收不到，端口会一直占着，
         # 随后重建的新组件 bind 失败——表现就是「热重载不生效、重启进程才正常」。
         self._webhook_server = None
         self._event_dedupe_cache = {}
@@ -507,8 +506,8 @@ class server(OlivOS.API.Proc_templet):
                     pass
 
     def _run_watchdog(self):
-        # 跑在独立线程里(未 monkey patch 的 gevent 下是真实线程): 即使服务线程的
-        # hub 被阻塞, 这里仍能完成探测并经 logger 进程把日志写出去。
+        # 跑在独立线程里: 即使服务线程的事件循环/执行器被阻塞,
+        # 这里仍能完成探测并经 logger 进程把日志写出去。
         tmp_start_time = time.monotonic()
         tmp_fail_count = 0
         while not self._webhook_stopped.wait(_policy.qqGuildv2WebhookHeartbeatInterval):
@@ -712,10 +711,9 @@ class server(OlivOS.API.Proc_templet):
                     return self._ack_response()
             # 开放平台要求 3 秒内 ACK,否则判定超时并延迟重推。而事件构造
             # (qqGuildv2SDK.event -> API.Event.get_Event_from_SDK)会同步发起出站
-            # API 请求(自 openid 解析、换取 token),这些请求未设置超时;本进程用
-            # gevent pywsgi 且未 monkey patch,一次阻塞式 socket I/O 会拖住整个
-            # Webhook 服务进程。所以先应答 ACK,再把构造与入队交给独立线程
-            # (threading.Thread 在未 patch 的 gevent 下是真实线程,不会占用 hub)。
+            # API 请求(自 openid 解析、换取 token),这些请求未设置超时;Flask 路由
+            # 跑在桥接的执行器线程里,一次阻塞式 socket I/O 会占住工作线程。所以先
+            # 应答 ACK,再把构造与入队交给独立线程处理,避免拖慢 Webhook 响应。
             tmp_thread = threading.Thread(
                 target=self._handle_dispatch,
                 args=(payload_obj, tmp_bot_info),
@@ -850,22 +848,11 @@ class server(OlivOS.API.Proc_templet):
                 if tmp_cert is not None:
                     tmp_wsgi_kwargs['certfile'] = tmp_cert
                     tmp_wsgi_kwargs['keyfile'] = tmp_key
-            try:
-                server = pywsgi.WSGIServer(
-                    tmp_listen,
-                    self.Proc_config['Flask_app'],
-                    **tmp_wsgi_kwargs
-                )
-            except TypeError:
-                tmp_wsgi_kwargs.pop('ssl_context', None)
-                if type(tmp_pairs) is list and len(tmp_pairs) > 0:
-                    tmp_wsgi_kwargs['certfile'] = tmp_pairs[0][0]
-                    tmp_wsgi_kwargs['keyfile'] = tmp_pairs[0][1]
-                server = pywsgi.WSGIServer(
-                    tmp_listen,
-                    self.Proc_config['Flask_app'],
-                    **tmp_wsgi_kwargs
-                )
+            server = OlivOS.wsgiBridgeAPI.WSGIServer(
+                tmp_listen,
+                self.Proc_config['Flask_app'],
+                **tmp_wsgi_kwargs
+            )
             self._webhook_server = server
             tmp_listen_text = '%s:%s' % (
                 str(tmp_listen[0]),
@@ -886,6 +873,9 @@ class server(OlivOS.API.Proc_templet):
                         prefix=modelName)
                 )
                 raise
+            if self._webhook_stopped.is_set():
+                server.stop()
+                return
             self._webhook_last_ready.value = time.monotonic()
             self.log(
                 2,
