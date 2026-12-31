@@ -32,8 +32,6 @@ setuptools.setup(
         "Flask==2.2.5; python_version >= '3.8'",
         "Werkzeug==2.2.2; python_version < '3.14'",
         "Werkzeug==2.3.8; python_version >= '3.14'",
-        "gevent==25.5.1; python_version == '3.10'",
-        "gevent; python_version != '3.10'",
         (
             "Pillow==9.3.0; python_version < '3.12' and platform_python_implementation != 'PyPy' "
             "and (sys_platform != 'win32' or platform_machine != 'ARM64')"
@@ -74,13 +72,11 @@ setuptools.setup(
         'tzlocal>=4.3.1,<6',
         'tzdata',
         # PyPy 运行时依赖选版（仅 platform_python_implementation == 'PyPy' 生效）
-        "gevent==26.9.0; platform_python_implementation == 'PyPy' and python_version >= '3.11'",
         "Pillow==12.3.0; platform_python_implementation == 'PyPy' and python_version >= '3.10'",
         "psutil==7.2.2; platform_python_implementation == 'PyPy'",
         "cryptography==50.0.1; platform_python_implementation == 'PyPy' and python_version >= '3.9'",
         "brotli==1.2.1; platform_python_implementation == 'PyPy'",
         "Flask==2.0.2; python_version == '3.7'",
-        "gevent==21.12.0; python_version == '3.7'",
         "psutil==5.9.0; python_version == '3.7'",
         "pystray==0.19.4; python_version == '3.7'",
         "requests==2.28.1; python_version == '3.7'",

@@ -17,4 +17,5 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 from . import (
     updateAPI,
     webTool,
+    wsgiBridgeAPI,
 )

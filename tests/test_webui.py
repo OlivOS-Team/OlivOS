@@ -1396,7 +1396,7 @@ def test_webhook_accounts_use_shared_listener_status(client, host, tmp_path, mon
         assert status['account_connections'][bots[1].hash] == 'online'
         assert status['account_connections'][bots[2].hash] == 'disabled'
     listener.serve_forever.side_effect = serving
-    monkeypatch.setattr(OlivOS.qqGuildv2WebhookServerAPI.pywsgi, 'WSGIServer', Mock(return_value=listener))
+    monkeypatch.setattr(OlivOS.wsgiBridgeAPI, 'WSGIServer', Mock(return_value=listener))
     monkeypatch.setattr(webhook, '_run_watchdog', lambda: None)
     webhook.run()
     assert not webhook.webhook_online
@@ -1448,7 +1448,7 @@ def test_webhook_listener_does_not_resolve_hostname_on_start(tmp_path, monkeypat
     listener = Mock()
     listener.serve_forever.side_effect = KeyboardInterrupt
     factory = Mock(return_value=listener)
-    monkeypatch.setattr(OlivOS.qqGuildv2WebhookServerAPI.pywsgi, 'WSGIServer', factory)
+    monkeypatch.setattr(OlivOS.wsgiBridgeAPI, 'WSGIServer', factory)
     monkeypatch.setattr(webhook, '_run_watchdog', lambda: None)
     monkeypatch.setattr(OlivOS.qqGuildv2WebhookServerAPI.socket, 'getfqdn',
                         lambda name: pytest.fail(f'unexpected reverse DNS for {name}'))

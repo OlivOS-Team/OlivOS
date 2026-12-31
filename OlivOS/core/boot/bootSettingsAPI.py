@@ -71,7 +71,7 @@ WEBUI_DEFAULT_SERVER = {
     'plugin_page_cache': 10,
 }
 
-# 与 qqGuildv2WebhookServerAPI 保持一致，避免 core 层引入 gevent/flask。
+# 与 qqGuildv2WebhookServerAPI 保持一致，避免 core 层引入 flask/aiohttp。
 _WEBHOOK_CERT_NAMES = (
     'fullchain.pem',
     'fullchain.crt',

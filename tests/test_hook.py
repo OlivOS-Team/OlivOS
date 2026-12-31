@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 HOOK_PATH = ROOT / 'OlivOS' / 'hook.py'
 
 OPTIONAL_EXTEND_MODULES = (
+    'gevent',
     'lxml',
     'yaml',
     'openpyxl',
@@ -23,6 +24,7 @@ OPTIONAL_EXTEND_MODULES = (
 )
 
 OPTIONAL_BUNDLE_ROOTS = (
+    'gevent',
     'lxml',
     'yaml',
     'cryptography',
@@ -83,6 +85,7 @@ REQUIRED_IMPORTS = {
     'cryptography.hazmat.primitives.asymmetric.ed25519',
     'openpyxl',
     'aiohttp',
+    'gevent',
     'qrcode',
     'certifi',
     'httpx',

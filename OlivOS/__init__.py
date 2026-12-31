@@ -48,6 +48,7 @@ from .core.core import opkAPI
 from .core.core import pluginAPI
 from .core.web import updateAPI
 from .core.web import webTool
+from .core.web import wsgiBridgeAPI
 
 from . import thirdPartyModule
 

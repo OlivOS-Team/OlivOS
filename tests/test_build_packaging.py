@@ -226,7 +226,7 @@ def test_dependency_markers_cover_legacy_and_modern_pythons():
     assert '==2.0.2' in py37_win['flask']
     assert '==2.2.5' not in py37_win['flask']
     assert py37_win['werkzeug'] == ['==2.2.2']
-    assert '==21.12.0' in py37_win['gevent']
+    assert 'gevent' not in py37_win
     assert '==3.4.8' in py37_win['cryptography']
     assert py37_win['pillow'] == ['==9.3.0']
     assert py37_win['setuptools'] == ['<82']
@@ -235,7 +235,7 @@ def test_dependency_markers_cover_legacy_and_modern_pythons():
 
     py310 = _active_dependency_specs(dependencies, _dependency_environment('3.10'))
     assert py310['pillow'] == ['==9.3.0']
-    assert py310['gevent'] == ['==25.5.1']
+    assert 'gevent' not in py310
     assert py310['setuptools'] == ['<82']
     assert py310['cryptography'] == ['']
     assert '==2.0.2' not in py310['flask']
@@ -245,7 +245,7 @@ def test_dependency_markers_cover_legacy_and_modern_pythons():
 
     py311 = _active_dependency_specs(dependencies, _dependency_environment('3.11'))
     assert py311['pillow'] == ['==9.3.0']
-    assert py311['gevent'] == ['']
+    assert 'gevent' not in py311
     assert py311['setuptools'] == ['<82']
     assert '==2.2.5' in py311['flask']
     assert py311['werkzeug'] == ['==2.2.2']
@@ -261,16 +261,15 @@ def test_dependency_markers_cover_legacy_and_modern_pythons():
 
     py315 = _active_dependency_specs(dependencies, _dependency_environment('3.15'))
     assert py315['pillow'] == ['>=12.3.0']
-    assert py315['gevent'] == ['']
+    assert 'gevent' not in py315
     assert py315['setuptools'] == ['']
-    assert '==21.12.0' not in py315['gevent']
     assert '==2.2.5' in py315['flask']
     assert py315['werkzeug'] == ['==2.3.8']
 
     pypy_win = _active_dependency_specs(dependencies, _dependency_environment(
         '3.11', sys_platform='win32', platform_machine='AMD64', implementation='PyPy'))
     assert pypy_win['pillow'] == ['>=11.2.1', '==12.3.0']
-    assert pypy_win['gevent'] == ['', '==26.9.0']
+    assert 'gevent' not in pypy_win
     assert pypy_win['psutil'] == ['', '==7.2.2']
     assert pypy_win['cryptography'] == ['', '==50.0.1']
     assert pypy_win['brotli'] == ['', '==1.2.1']
@@ -306,7 +305,7 @@ def test_pypy_dependency_pins_do_not_apply_to_cpython(python_version):
     environment = _dependency_environment(python_version, python_full_version=full_version)
     active = _active_dependency_specs(project['dependencies'], environment)
 
-    assert '==26.9.0' not in active.get('gevent', [])
+    assert 'gevent' not in active
     assert '==12.3.0' not in active.get('pillow', [])
     assert '==7.2.2' not in active.get('psutil', [])
     assert '==50.0.1' not in active.get('cryptography', [])
@@ -316,7 +315,10 @@ def test_pypy_dependency_pins_do_not_apply_to_cpython(python_version):
 
     extend = _active_dependency_specs(
         project['optional-dependencies']['extend'], environment)
-    assert set(extend) == {'lxml', 'pyyaml', 'openpyxl', 'js2py', 'httpx', 'prompt-toolkit', 'regex', 'rich', 'openai'}
+    assert set(extend) == {
+        'gevent', 'lxml', 'pyyaml', 'openpyxl', 'js2py', 'httpx', 'prompt-toolkit', 'regex', 'rich', 'openai'
+    }
+    assert '==26.9.0' not in extend.get('gevent', [])
     assert '==6.2.1' not in extend.get('lxml', [])
     assert '==0.27.2' not in extend.get('httpx', [])
     assert '==2026.12.28' not in extend.get('regex', [])
@@ -337,11 +339,27 @@ def test_optional_dependency_markers_match_python_support():
     openai_375 = _active_dependency_specs(extras['extend'], _dependency_environment('3.7', python_full_version='3.7.5'))
     assert any('>=0.28.1' in spec for spec in openai_375['openai'])
 
+    # gevent 已移出核心依赖，仅保留在 extend 供插件生态与现有打包使用。
+    py37_extend = _active_dependency_specs(
+        extras['extend'], _dependency_environment('3.7', python_full_version='3.7.5'))
+    assert '==21.12.0' in py37_extend['gevent']
+    py310_extend = _active_dependency_specs(extras['extend'], _dependency_environment('3.10'))
+    assert py310_extend['gevent'] == ['==25.5.1']
+    py311_extend = _active_dependency_specs(extras['extend'], _dependency_environment('3.11'))
+    assert py311_extend['gevent'] == ['']
+    py315_extend = _active_dependency_specs(extras['extend'], _dependency_environment('3.15'))
+    assert py315_extend['gevent'] == ['']
+    assert '==21.12.0' not in py315_extend['gevent']
+    pypy311_extend = _active_dependency_specs(
+        extras['extend'], _dependency_environment('3.11', implementation='PyPy'))
+    assert pypy311_extend['gevent'] == ['', '==26.9.0']
+
     pypy_extend = _active_dependency_specs(extras['extend'], _dependency_environment(
         '3.11', sys_platform='win32', platform_machine='AMD64', implementation='PyPy'))
     assert set(pypy_extend) == {
-        'lxml', 'pyyaml', 'openpyxl', 'js2py', 'httpx', 'prompt-toolkit', 'regex', 'rich', 'openai',
+        'gevent', 'lxml', 'pyyaml', 'openpyxl', 'js2py', 'httpx', 'prompt-toolkit', 'regex', 'rich', 'openai',
     }
+    assert pypy_extend['gevent'] == ['', '==26.9.0']
     assert pypy_extend['lxml'] == ['', '==6.2.1']
     assert pypy_extend['httpx'] == ['', '==0.27.2']
     assert pypy_extend['regex'] == ['', '==2026.12.28']

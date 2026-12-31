@@ -19,7 +19,6 @@ import threading
 import time
 import traceback
 
-from gevent import pywsgi
 from flask import Flask
 from flask import current_app
 from flask import request
@@ -118,12 +117,9 @@ class server(OlivOS.API.Proc_templet):
         self.Proc_config['Flask_server_port'] = Flask_port
         self.Proc_config['config'] = self.config_T(debug_mode)
         # 监听对象要在热停止时显式 stop：StoppableThread.terminate 只会异步抛 SystemExit，
-        # gevent 循环阻塞在等待 I/O 时收不到，旧监听会继续霸占端口并被新实例顶出活动登记表。
+        # 事件循环阻塞在等待 I/O 时收不到，旧监听会继续霸占端口并被新实例顶出活动登记表。
         self._wsgi_lock = threading.Lock()
         self._wsgi_server = None
-        self._wsgi_thread_ident = None
-        self._stop_watcher = None
-        self._stop_done = None
         self._stop_requested = False
         # 记录各 HTTP 上报账号最近活动时间，供 WebUI 判断在线状态。
         post_accounts = {
@@ -145,9 +141,6 @@ class server(OlivOS.API.Proc_templet):
         state = self.__dict__.copy()
         state['_wsgi_lock'] = None
         state['_wsgi_server'] = None
-        state['_wsgi_thread_ident'] = None
-        state['_stop_watcher'] = None
-        state['_stop_done'] = None
         return state
 
     def __setstate__(self, state):
@@ -199,23 +192,9 @@ class server(OlivOS.API.Proc_templet):
         with self._wsgi_lock:
             self._stop_requested = True
             tmp_server = self._wsgi_server
-            tmp_watcher = self._stop_watcher
-            tmp_done = self._stop_done
-            same_thread = self._wsgi_thread_ident == threading.get_ident()
             self._wsgi_server = None
-            self._stop_watcher = None
-            self._stop_done = None
-            self._wsgi_thread_ident = None
-            if tmp_server is not None and not same_thread and tmp_watcher is not None:
-                try:
-                    tmp_watcher.send()
-                except Exception:
-                    tmp_watcher = None
         if tmp_server is None:
             return
-        if not same_thread and tmp_watcher is not None and tmp_done is not None:
-            if tmp_done.wait(timeout=3.0):
-                return
         try:
             tmp_server.stop()
         except Exception:
@@ -310,39 +289,18 @@ class server(OlivOS.API.Proc_templet):
                 if tmp_listen[0] in ('0.0.0.0', '::', '')
                 else str(tmp_listen[0])
             )
-            server = pywsgi.WSGIServer(
+            server = OlivOS.wsgiBridgeAPI.WSGIServer(
                 tmp_listen,
                 self.Proc_config['Flask_app'],
                 log=None,
                 environ={'SERVER_NAME': server_name}
             )
-            done = threading.Event()
-            watcher = None
             try:
                 with self._wsgi_lock:
                     if self._stop_requested:
                         return
                     server.start()
                     self._wsgi_server = server
-                    self._wsgi_thread_ident = threading.get_ident()
-                    loop = getattr(server, 'loop', None)
-                    if loop is not None and hasattr(loop, 'async_'):
-                        watcher = loop.async_(ref=False)
-
-                        def _stop_in_loop():
-                            try:
-                                server.stop()
-                            except Exception:
-                                traceback.print_exc()
-                            finally:
-                                try:
-                                    watcher.stop()
-                                except Exception:
-                                    pass
-
-                        watcher.start(_stop_in_loop)
-                    self._stop_watcher = watcher
-                    self._stop_done = done
             except Exception as error:
                 self.log(
                     3,
@@ -358,16 +316,11 @@ class server(OlivOS.API.Proc_templet):
             try:
                 server.serve_forever()
             finally:
+                try:
+                    server.stop()
+                except Exception:
+                    traceback.print_exc()
                 with self._wsgi_lock:
-                    self._wsgi_server = None
-                    self._stop_watcher = None
-                    self._stop_done = None
-                    self._wsgi_thread_ident = None
-                if watcher is not None:
-                    try:
-                        watcher.stop()
-                        watcher.close()
-                    except Exception:
-                        pass
+                    if self._wsgi_server is server:
+                        self._wsgi_server = None
                 self.on_terminate()
-                done.set()
