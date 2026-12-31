@@ -29,6 +29,12 @@ identity_module = Path(workpath) / '_olivos_release_identity.py'
 if not identity_module.exists() or identity_module.read_text(encoding='utf-8') != identity_source:
     identity_module.write_text(identity_source, encoding='utf-8')
 
+# Windows GUI release（console=False）由 hook.py 将 stdout/stderr 置空；CLI 与 debug 构建保留输出。
+build_flags_source = 'HIDE_STDIO = %r\n' % (is_windows and not is_cli and not is_debug)
+build_flags_module = Path(workpath) / '_olivos_build_flags.py'
+if not build_flags_module.exists() or build_flags_module.read_text(encoding='utf-8') != build_flags_source:
+    build_flags_module.write_text(build_flags_source, encoding='utf-8')
+
 update_files = []
 if is_windows and os.environ.get('OLIVOS_RELEASE_PLATFORM', '').startswith('windows-'):
     # 仅把文件替换助手放进发行包；OlivOS 本身继续以调用者权限启动。
@@ -46,6 +52,7 @@ a = Analysis(
     hiddenimports=[
         'olivos_booter',
         '_olivos_release_identity',
+        '_olivos_build_flags',
         'websockets.legacy.auth',
         'websockets.legacy.client',
         'websockets.legacy.server',
@@ -53,7 +60,7 @@ a = Analysis(
         'cryptography.hazmat.primitives.asymmetric.ed25519'
     ],
     hookspath=['./hook'],
-    runtime_hooks=['OlivOS/hook_pack_cli.py'] if is_cli else [],
+    runtime_hooks=['OlivOS/hook.py'] if is_cli else [],
     excludes=[],
     win_no_prefer_redirects=False,
     win_private_assemblies=False,

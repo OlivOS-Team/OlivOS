@@ -114,8 +114,6 @@ jobs:
         if [[ $actual == x86_64 ]]; then
           "${PYTHON}" -c 'from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey'
         fi
-        cp ./OlivOS/hook.py ./OlivOS/hook_bak.py
-        cp ./OlivOS/hook_pack_cli.py ./OlivOS/hook.py
         if [[ ${{ inputs.build-type == 'pyinstaller' && '1' || '0' }} -eq 1 ]]; then
           "${PYTHON}" -m PyInstaller ./OlivOS.spec
         elif [[ ${{ inputs.build-type == 'nuitka' && '1' || '0' }} -eq 1 ]]; then
