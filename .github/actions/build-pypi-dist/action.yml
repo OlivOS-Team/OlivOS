@@ -1,0 +1,46 @@
+name: Build PyPI distributions
+description: 解析发布版本、构建 sdist/wheel、校验元数据并上传 pypi 分发 artifact。
+inputs:
+  target:
+    description: 发布目标（pypi 或 testpypi）
+    required: true
+  tag:
+    description: 版本 tag；从分支手动触发时留空
+    required: false
+    default: ''
+  python-version:
+    description: 构建使用的 Python 版本
+    required: false
+    default: '3.11'
+runs:
+  using: composite
+  steps:
+    - name: Setup Python
+      uses: actions/setup-python@v6
+      with:
+        python-version: ${{ inputs.python-version }}
+    - name: Install build tools
+      shell: bash
+      run: |
+        python -m pip install --upgrade build twine
+    - name: Resolve publish version
+      shell: bash
+      env:
+        PUBLISH_TARGET: ${{ inputs.target }}
+        PUBLISH_TAG: ${{ inputs.tag }}
+      run: |
+        python tools/release/resolve_publish_version.py \
+          --pyproject pyproject.toml \
+          --target "$PUBLISH_TARGET" \
+          --tag "$PUBLISH_TAG" \
+          --apply
+    - name: Build distributions
+      shell: bash
+      run: |
+        python -m build
+        python -m twine check dist/*
+    - name: Upload distributions
+      uses: actions/upload-artifact@v6
+      with:
+        name: pypi-dist
+        path: dist/

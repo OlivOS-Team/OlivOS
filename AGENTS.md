@@ -347,10 +347,11 @@ CI 顺序为 **Lint → Test → Build**（`.github/workflows/build.yml`），�
 - 版本号分散在 `pyproject.toml`（`[project].version`）与 `infoAPI.OlivOS_Version`，`setup.py` 只保留
   打包配置（`packages`/`package_data` 等）不再重复元数据。`build.yml` 在版本 tag（`*.*.*` 与
   `*.*.*-*.*`，含 beta/rc 预发布）下于 `all-build-publish-success` 之后通过 `build-pypi` →
-  `publish-pypi` 用 `python -m build` 构建并经 Trusted Publishing 发布到 PyPI（`pypi` environment，
-  与 `release-draft` 并列）；`pypiPublish.yml` 仅用于手动 `workflow_dispatch` 发布 TestPyPI 验证。
-  两者均由 `tools/release/resolve_publish_version.py` 校验/规范化版本，预发布 tag 会把
-  `[project].version` 覆写为对应 PEP 440 预发布版本（如 `1.1.0-beta.1` → `1.1.0b1`）。
+  `publish-pypi` 发布到 PyPI（`pypi` environment，与 `release-draft` 并列）；`pypiPublish.yml`
+  仅用于手动 `workflow_dispatch` 发布 TestPyPI 验证。两者构建 job 复用 `.github/actions/build-pypi-dist`
+  （由 `tools/release/resolve_publish_version.py` 校验/规范化版本，预发布 tag 覆写为 PEP 440 预发布
+  版本如 `1.1.0-beta.1` → `1.1.0b1`，再 `python -m build` + `twine check` 并上传 `pypi-dist` artifact）；
+  发布 job 保留在各自 workflow 以匹配 Trusted Publisher 的 workflow 文件名。
   除非任务明确要求发版，**不要顺手改版本号**；必须改时至少要核对这两处与发布工作流。
 - 打包元数据唯一来源是 `pyproject.toml`（PEP 621/639，`license = "AGPL-3.0-only"`、`license-files`）；
   不要往 `setup.py` 回填 `install_requires`/`entry_points`/`classifiers` 等元数据，否则会触发

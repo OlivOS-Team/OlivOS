@@ -208,13 +208,16 @@ PyPI 发布拆在两个 workflow 中：
 
 - `.github/workflows/build.yml`：push 版本 tag（`*.*.*` 正式版本与 `*.*.*-*.*` 预发布版本）时，
   在 `lint` → 全量 6 平台测试 → 三大平台发布构建门控 `all-build-publish-success` 之后，执行
-  `build-pypi` → `publish-pypi`（与 `release-draft` 并列）。`build-pypi` 无 OIDC 权限，负责版本校验、
-  `python -m build`（sdist + wheel）、`twine check` 并上传 `pypi-dist` artifact；`publish-pypi` 使用
-  `environment: pypi` 与 `id-token: write`，由 `pypa/gh-action-pypi-publish@release/v1` 发布到 PyPI。
+  `build-pypi` → `publish-pypi`（与 `release-draft` 并列）。`build-pypi` 无 OIDC 权限；`publish-pypi`
+  使用 `environment: pypi` 与 `id-token: write`，由 `pypa/gh-action-pypi-publish@release/v1` 发布到 PyPI。
 - `.github/workflows/pypiPublish.yml`：仅 `workflow_dispatch` 手动触发，作为 TestPyPI 验证入口
-  （保留 `lint` → 全量 6 平台测试门禁），同样拆为 `build`（`--target testpypi` + artifact）与
-  `publish`（`environment: pypi` + `id-token: write`，带 `repository-url: https://test.pypi.org/legacy/`
+  （保留 `lint` → 全量 6 平台测试门禁），同样拆为 `build`（`target: testpypi`）与 `publish`
+  （`environment: pypi` + `id-token: write`，带 `repository-url: https://test.pypi.org/legacy/`
   与 `skip-existing: true`）。从分支手动触发时使用当前 `[project].version`；从 tag 触发时同样校验 tag。
+- 两个 workflow 的构建 job 复用 `.github/actions/build-pypi-dist`：接收 `target`（`pypi`/`testpypi`）与
+  `tag`，完成 `setup-python`、安装 `build`/`twine`、调用 `resolve_publish_version.py` 校验并覆写版本、
+  `python -m build`（sdist + wheel）、`twine check` 并上传 `pypi-dist` artifact。发布 job 保留在各自
+  workflow 中，以便 Trusted Publisher 的 workflow filename 分别匹配 `build.yml` / `pypiPublish.yml`。
 
 构建前由 `tools/release/resolve_publish_version.py` 校验 tag 与 `[project].version`：
 

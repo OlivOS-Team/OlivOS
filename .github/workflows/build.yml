@@ -881,29 +881,10 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v5
-      - name: Setup Python
-        uses: actions/setup-python@v6
+      - uses: ./.github/actions/build-pypi-dist
         with:
-          python-version: '3.11'
-      - name: Install build tools
-        run: |
-          python -m pip install --upgrade build twine
-      - name: Resolve publish version
-        run: |
-          python tools/release/resolve_publish_version.py \
-            --pyproject pyproject.toml \
-            --target pypi \
-            --tag "$GITHUB_REF_NAME" \
-            --apply
-      - name: Build distributions
-        run: |
-          python -m build
-          python -m twine check dist/*
-      - name: Upload distributions
-        uses: actions/upload-artifact@v6
-        with:
-          name: pypi-dist
-          path: dist/
+          target: pypi
+          tag: ${{ github.ref_name }}
 
   publish-pypi:
     runs-on: ubuntu-latest

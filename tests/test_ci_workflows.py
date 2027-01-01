@@ -31,6 +31,10 @@ def _read_workflow(name):
     return (WORKFLOW_DIR / name).read_text(encoding='utf-8')
 
 
+def _read_action(name):
+    return (WORKFLOW_DIR.parent / 'actions' / name / 'action.yml').read_text(encoding='utf-8')
+
+
 def _job_blocks(text):
     jobs_text = text.split('\njobs:\n', 1)[1]
     blocks = {}
@@ -213,12 +217,22 @@ def test_build_workflow_publishes_pypi_after_publish_build_gate():
     build_pypi = blocks['build-pypi']
     assert _job_needs(build_pypi) == ['all-build-publish-success']
     assert "if: github.ref_type == 'tag'" in build_pypi
-    assert 'python tools/release/resolve_publish_version.py' in build_pypi
-    assert '--target pypi' in build_pypi
-    assert 'python -m build' in build_pypi
-    assert 'python -m twine check dist/*' in build_pypi
-    assert 'actions/upload-artifact@v6' in build_pypi
+    assert 'uses: actions/checkout@v5' in build_pypi
+    assert 'uses: ./.github/actions/build-pypi-dist' in build_pypi
+    assert 'target: pypi' in build_pypi
+    assert 'tag: ${{ github.ref_name }}' in build_pypi
     assert 'id-token: write' not in build_pypi
+    action = _read_action('build-pypi-dist')
+    assert 'using: composite' in action
+    assert 'actions/setup-python@v6' in action
+    assert 'python tools/release/resolve_publish_version.py' in action
+    assert '--target "$PUBLISH_TARGET"' in action
+    assert '--tag "$PUBLISH_TAG"' in action
+    assert 'python -m build' in action
+    assert 'python -m twine check dist/*' in action
+    assert 'actions/upload-artifact@v6' in action
+    assert 'pypi-dist' in action
+    assert 'id-token' not in action
     publish_pypi = blocks['publish-pypi']
     assert _job_needs(publish_pypi) == ['build-pypi']
     assert "if: github.ref_type == 'tag'" in publish_pypi
@@ -246,11 +260,10 @@ def test_pypi_publish_workflow_uses_trusted_publishing():
     assert _job_needs(blocks['build']) == ['tests']
     assert _job_needs(blocks['publish']) == ['build']
     build = blocks['build']
-    assert '--target testpypi' in build
-    assert 'python -m build' in build
-    assert 'python -m twine check dist/*' in build
-    assert 'python tools/release/resolve_publish_version.py' in build
-    assert 'actions/upload-artifact@v6' in build
+    assert 'uses: actions/checkout@v5' in build
+    assert 'uses: ./.github/actions/build-pypi-dist' in build
+    assert 'target: testpypi' in build
+    assert "github.ref_type == 'tag' && github.ref_name || ''" in build
     assert 'id-token: write' not in build
     publish = blocks['publish']
     assert 'environment: pypi' in publish
