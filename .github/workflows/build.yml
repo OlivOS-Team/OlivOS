@@ -903,4 +903,7 @@ jobs:
           name: pypi-dist
           path: dist
       - name: Publish to PyPI
-        uses: pypa/gh-action-pypi-publish@release/v1
+        # pypa/gh-action-pypi-publish release/v1（v1.14.3）对应提交，固定不可变 SHA
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086
+        with:
+          skip-existing: true

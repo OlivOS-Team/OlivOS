@@ -25,6 +25,7 @@ PLATFORM_TEST_GATES = {
     'test-linux': 'all-test-linux-success',
     'test-macos': 'all-test-macos-success',
 }
+PINNED_PYPI_PUBLISH = 'pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086'
 
 
 def _read_workflow(name):
@@ -239,8 +240,10 @@ def test_build_workflow_publishes_pypi_after_publish_build_gate():
     assert 'environment: pypi' in publish_pypi
     assert 'id-token: write' in publish_pypi
     assert 'actions/download-artifact@v7' in publish_pypi
-    assert 'uses: pypa/gh-action-pypi-publish@release/v1' in publish_pypi
+    assert 'uses: ' + PINNED_PYPI_PUBLISH in publish_pypi
+    assert 'skip-existing: true' in publish_pypi
     assert 'repository-url' not in publish_pypi
+    assert 'pypa/gh-action-pypi-publish@release/v1' not in text
     assert 'remorses/pypi' not in text
     assert 'OWNERPYPITOKEN' not in text
 
@@ -270,9 +273,10 @@ def test_testpypi_publish_workflow_uses_trusted_publishing():
     assert 'environment: pypi' in publish
     assert 'id-token: write' in publish
     assert 'actions/download-artifact@v7' in publish
-    assert 'uses: pypa/gh-action-pypi-publish@release/v1' in publish
+    assert 'uses: ' + PINNED_PYPI_PUBLISH in publish
     assert 'repository-url: https://test.pypi.org/legacy/' in publish
-    assert 'skip-existing: true' in publish
+    assert 'skip-existing' not in publish
+    assert 'pypa/gh-action-pypi-publish@release/v1' not in text
     assert 'remorses/pypi' not in text
     assert 'OWNERPYPITOKEN' not in text
     assert 'setup_file' not in text
