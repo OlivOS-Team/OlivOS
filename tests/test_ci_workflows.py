@@ -245,16 +245,17 @@ def test_build_workflow_publishes_pypi_after_publish_build_gate():
     assert 'OWNERPYPITOKEN' not in text
 
 
-def test_pypi_publish_workflow_is_manual_testpypi_only():
-    text = _read_workflow('pypiPublish.yml')
+def test_testpypi_publish_workflow_is_manual_only():
+    text = _read_workflow('testpypi-publish.yml')
+    assert 'name: TestPyPI Publish' in text
     assert 'workflow_dispatch:' in text
     assert 'tags:' not in text
     assert 'branches:' not in text
     assert 'pypipublish' not in text
 
 
-def test_pypi_publish_workflow_uses_trusted_publishing():
-    text = _read_workflow('pypiPublish.yml')
+def test_testpypi_publish_workflow_uses_trusted_publishing():
+    text = _read_workflow('testpypi-publish.yml')
     blocks = _job_blocks(text)
     assert _job_needs(blocks['tests']) == ['lint']
     assert _job_needs(blocks['build']) == ['tests']

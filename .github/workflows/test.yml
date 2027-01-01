@@ -10,7 +10,7 @@ permissions:
 jobs:
   functional:
     # 具体测试任务统一放在 test-platform.yml，供 build.yml 按平台单独调用；
-    # 本 workflow 保持全量平台 + 汇总，供 pypiPublish.yml、build-dispatch.yml 和手动触发使用。
+    # 本 workflow 保持全量平台 + 汇总，供 testpypi-publish.yml、build-dispatch.yml 和手动触发使用。
     uses: ./.github/workflows/test-platform.yml
     permissions:
       actions: read

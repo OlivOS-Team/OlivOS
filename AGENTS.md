@@ -347,7 +347,7 @@ CI 顺序为 **Lint → Test → Build**（`.github/workflows/build.yml`），�
 - 版本号分散在 `pyproject.toml`（`[project].version`）与 `infoAPI.OlivOS_Version`，`setup.py` 只保留
   打包配置（`packages`/`package_data` 等）不再重复元数据。`build.yml` 在版本 tag（`*.*.*` 与
   `*.*.*-*.*`，含 beta/rc 预发布）下于 `all-build-publish-success` 之后通过 `build-pypi` →
-  `publish-pypi` 发布到 PyPI（`pypi` environment，与 `release-draft` 并列）；`pypiPublish.yml`
+  `publish-pypi` 发布到 PyPI（`pypi` environment，与 `release-draft` 并列）；`testpypi-publish.yml`
   仅用于手动 `workflow_dispatch` 发布 TestPyPI 验证。两者构建 job 复用 `.github/actions/build-pypi-dist`
   （由 `tools/release/resolve_publish_version.py` 校验/规范化版本，预发布 tag 覆写为 PEP 440 预发布
   版本如 `1.1.0-beta.1` → `1.1.0b1`，再 `python -m build` + `twine check` 并上传 `pypi-dist` artifact）；

@@ -1,4 +1,4 @@
-name: PypiPublish
+name: TestPyPI Publish
 
 on:
   workflow_dispatch:
