@@ -9196,7 +9196,7 @@ def test_sidebar_reversal_keeps_page_aligned_and_scrollable(browser):
             const card = document.querySelector('#theme-list .theme-card:last-child');
             const rect = card.getBoundingClientRect();
             const hit = document.elementFromPoint(rect.left + 20, rect.bottom - 20);
-            return scroll.scrollTop > 0 && hit?.closest('button') === card;
+            return scroll.scrollTop > 0 && hit?.closest('.theme-card') === card;
         ''')
     finally:
         driver.execute_cdp_cmd('Emulation.setEmulatedMedia', {'features': []})
