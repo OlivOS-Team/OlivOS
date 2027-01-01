@@ -350,7 +350,8 @@ CI 顺序为 **Lint → Test → Build**（`.github/workflows/build.yml`），�
   `publish-pypi` 发布到 PyPI（`pypi` environment，与 `release-draft` 并列）；`testpypi-publish.yml`
   仅用于手动 `workflow_dispatch` 发布 TestPyPI 验证。两者构建 job 复用 `.github/actions/build-pypi-dist`
   （由 `tools/release/resolve_publish_version.py` 校验/规范化版本，预发布 tag 覆写为 PEP 440 预发布
-  版本如 `1.1.0-beta.1` → `1.1.0b1`，再 `python -m build` + `twine check` 并上传 `pypi-dist` artifact）；
+  版本如 `1.1.0-beta.1` → `1.1.0b1`，运行 `tools/build/embed_webui.py` 生成 WebUI 静态/主题资源，再
+  `python -m build` + `twine check` 并上传 `pypi-dist` artifact）；
   发布 job 保留在各自 workflow 以匹配 Trusted Publisher 的 workflow 文件名。
   除非任务明确要求发版，**不要顺手改版本号**；必须改时至少要核对这两处与发布工作流。
 - 打包元数据唯一来源是 `pyproject.toml`（PEP 621/639，`license = "AGPL-3.0-only"`、`license-files`）；

@@ -219,8 +219,10 @@ PyPI 发布拆在两个 workflow 中：
   `skip-existing`：同版本已存在时上传失败，避免静默复用旧构建，需先递增版本或删除 TestPyPI 旧版本。
 - 两个 workflow 的构建 job 复用 `.github/actions/build-pypi-dist`：接收 `target`（`pypi`/`testpypi`）与
   `tag`，完成 `setup-python`、安装 `build`/`twine`、调用 `resolve_publish_version.py` 校验并覆写版本、
-  `python -m build`（sdist + wheel）、`twine check` 并上传 `pypi-dist` artifact。发布 job 保留在各自
-  workflow 中，以便 Trusted Publisher 的 workflow filename 分别匹配 `build.yml` / `testpypi-publish.yml`。
+  运行 `tools/build/embed_webui.py` 生成 WebUI 主题与静态资源（`themeData.js` / `themes.css` /
+  `themeBehaviors.js` 与 `staticData.py`）、`python -m build`（sdist + wheel）、`twine check` 并上传
+  `pypi-dist` artifact。发布 job 保留在各自 workflow 中，以便 Trusted Publisher 的 workflow filename
+  分别匹配 `build.yml` / `testpypi-publish.yml`。
 
 构建前由 `tools/release/resolve_publish_version.py` 校验 tag 与 `[project].version`：
 
