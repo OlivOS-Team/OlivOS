@@ -1,6 +1,7 @@
 """Plugin theme library install/update/uninstall API and bundle merge tests."""
 
 import json
+import os
 import queue
 from pathlib import Path
 from types import SimpleNamespace
@@ -248,6 +249,8 @@ def test_uninstall_builtin_and_missing_theme_rejected():
         themeAPI.uninstall('classic', namespace='MyPlugin')
     with pytest.raises(themeAPI.ThemeAPIError, match='not installed'):
         themeAPI.uninstall('missing-theme', namespace='MyPlugin')
+    assert themeAPI.uninstall('missing-theme', force=True) == {
+        'theme_id': 'missing-theme', 'status': 'uninstalled'}
 
 
 def test_proc_theme_wrapper_notifies_and_delegates():
@@ -324,6 +327,140 @@ def test_ensure_library_creates_missing_directory():
     assert themeBundleAPI.library_signature() == ()
 
 
+def create_dir_link(link, target):
+    if os.name == 'nt':
+        import _winapi
+        _winapi.CreateJunction(str(Path(target).resolve()), str(link))
+    else:
+        link.symlink_to(target, target_is_directory=True)
+
+
+def create_asset_link(link, secret, outside_dir):
+    if os.name == 'nt':
+        outside_dir.mkdir(parents=True, exist_ok=True)
+        import _winapi
+        _winapi.CreateJunction(str(outside_dir.resolve()), str(link))
+    else:
+        link.symlink_to(secret)
+
+
+def test_linked_library_entries_are_rejected(tmp_path):
+    outside = write_theme_source(tmp_path / 'outside' / 'linked-theme', 'linked-theme')
+    themes = Path.cwd() / 'themes'
+    themes.mkdir(parents=True, exist_ok=True)
+    create_dir_link(themes / 'linked-theme', outside)
+    real = write_theme_source(themes / 'asset-theme', 'asset-theme', css=None)
+    secret = tmp_path / 'secret.css'
+    secret.write_text("[data-theme-id='asset-theme'] .panel { color: red; }", encoding='utf-8')
+    create_asset_link(real / 'theme.css', secret, tmp_path / 'outside-css')
+    errors = []
+    assert themeBundleAPI.load_library_themes(errors=errors) == []
+    assert len(errors) == 2
+    assert all('symlink' in reason for _name, reason in errors)
+    assert themeAPI.list() == []
+    with pytest.raises(themeAPI.ThemeAPIError, match='symlink'):
+        themeAPI.install(themes / 'linked-theme', namespace='MyPlugin')
+    with pytest.raises(themeAPI.ThemeAPIError, match='not installed'):
+        themeAPI.get('asset-theme')
+    with pytest.raises(themeAPI.ThemeAPIError, match='not installed'):
+        themeAPI.uninstall('linked-theme', force=True)
+    source = write_theme_source(tmp_path / 'src' / 'source-theme', 'source-theme', css=None)
+    create_asset_link(source / 'theme.css', secret, tmp_path / 'outside-source-css')
+    with pytest.raises(themeAPI.ThemeAPIError, match='symlink'):
+        themeAPI.install(source, namespace='MyPlugin')
+    assert outside.is_dir() and secret.is_file()
+
+
+def test_invalid_install_meta_can_be_recovered(tmp_path):
+    source = write_theme_source(tmp_path / 'src' / 'demo-theme')
+    themeAPI.install(source, namespace='MyPlugin')
+    target = Path.cwd() / 'themes' / 'demo-theme'
+    (target / 'install.json').write_text('{broken', encoding='utf-8')
+    with pytest.raises(themeAPI.ThemeAPIError):
+        themeAPI.uninstall('demo-theme', namespace='MyPlugin')
+    with pytest.raises(themeAPI.ThemeAPIError):
+        themeAPI.get('demo-theme')
+    assert themeAPI.list() == []
+    assert themeAPI.list(namespace='MyPlugin') == []
+    with pytest.raises(themeAPI.ThemeAPIError, match='already installed'):
+        themeAPI.install({'manifest': manifest('demo-theme'), 'css': '', 'behavior': ''},
+                         namespace='MyPlugin', replace=False)
+    updated = themeAPI.update(
+        {'manifest': manifest('demo-theme', version='2'), 'css': '.x{}', 'behavior': ''},
+        namespace='MyPlugin')
+    assert updated['status'] == 'updated'
+    meta = json.loads((target / 'install.json').read_text(encoding='utf-8'))
+    assert meta['source'] == {'namespace': 'MyPlugin', 'name': 'MyPlugin'}
+    assert meta['theme_version'] == '2'
+    (target / 'install.json').write_text('[]', encoding='utf-8')
+    assert themeAPI.list() == []
+    assert themeAPI.uninstall('demo-theme', force=True) == {
+        'theme_id': 'demo-theme', 'status': 'uninstalled'}
+    assert not target.exists()
+
+
+def test_manifest_size_limit_applies_to_loader_and_source(monkeypatch, tmp_path):
+    monkeypatch.setattr(themeBundleAPI, 'MAX_THEME_MANIFEST_BYTES', 32)
+    write_theme_source(Path.cwd() / 'themes' / 'big-manifest', 'big-manifest')
+    errors = []
+    assert themeBundleAPI.load_library_themes(errors=errors) == []
+    assert any('too large' in reason for _name, reason in errors)
+    source = write_theme_source(tmp_path / 'src' / 'big-manifest', 'big-manifest')
+    with pytest.raises(themeAPI.ThemeAPIError, match='too large'):
+        themeAPI.install(source, namespace='MyPlugin')
+
+
+def test_asset_size_limits_applied_before_read(monkeypatch, tmp_path):
+    monkeypatch.setattr(themeBundleAPI, 'MAX_THEME_CSS_BYTES', 8)
+    manual = write_theme_source(Path.cwd() / 'themes' / 'big-css', 'big-css', css='x' * 64)
+    errors = []
+    assert themeBundleAPI.load_library_themes(errors=errors) == []
+    assert any('theme.css is too large' in reason for _name, reason in errors)
+    with pytest.raises(themeAPI.ThemeAPIError, match='too large'):
+        themeAPI.install(manual, namespace='MyPlugin')
+    monkeypatch.setattr(themeBundleAPI, 'MAX_THEME_CSS_BYTES', 10 ** 6)
+    monkeypatch.setattr(themeBundleAPI, 'MAX_THEME_BEHAVIOR_BYTES', 8)
+    source = write_theme_source(tmp_path / 'src' / 'big-js', 'big-js', behavior='x' * 64)
+    with pytest.raises(themeAPI.ThemeAPIError, match='too large'):
+        themeAPI.install(source, namespace='MyPlugin')
+
+
+def test_incompatible_manual_theme_excluded_from_list_and_get():
+    write_theme_source(Path.cwd() / 'themes' / 'future-theme', 'future-theme',
+                       min_olivos_svn=10 ** 6)
+    errors = []
+    assert themeBundleAPI.load_library_themes(errors=errors) == []
+    assert any(name == 'future-theme' for name, _reason in errors)
+    assert themeAPI.list() == []
+    assert themeAPI.list(namespace='MyPlugin') == []
+    with pytest.raises(themeAPI.ThemeAPIError, match='compatible'):
+        themeAPI.get('future-theme')
+
+
+def test_plugin_shallow_run_attaches_theme_facade(monkeypatch):
+    loader = OlivOS.pluginAPI.shallow(
+        control_queue=queue.Queue(), rx_queue=queue.Queue(), bot_info_dict={}, enable_gui=False)
+
+    class StopRun(Exception):
+        pass
+
+    monkeypatch.setattr(loader, 'sendPluginList', lambda *args, **kwargs: None)
+    monkeypatch.setattr(OlivOS.pluginAPI, 'releaseDir', lambda *args, **kwargs: None)
+    monkeypatch.setattr(OlivOS.pluginAPI.time, 'sleep', lambda *args, **kwargs: None)
+    monkeypatch.setattr(
+        OlivOS.userModule.UserConfDB, 'DataBaseAPI',
+        lambda *args, **kwargs: SimpleNamespace())
+
+    def stop_after_setup():
+        raise StopRun()
+
+    monkeypatch.setattr(loader, 'load_plugin_list', stop_after_setup)
+    with pytest.raises(StopRun):
+        loader.run()
+    assert isinstance(loader.theme, themeAPI.ProcThemeAPI)
+    assert loader.theme._proc is loader
+
+
 def test_theme_asset_merges_library_and_delete_route(tmp_path):
     host = make_host(root_path=tmp_path, rx_queue=queue.Queue(), control_queue=queue.Queue())
     try:
@@ -352,12 +489,16 @@ def test_theme_asset_merges_library_and_delete_route(tmp_path):
         assert response.status_code == 200
         assert 'theme:live-theme' not in response.get_data(as_text=True)
 
+        again = client.delete('/api/themes/live-theme')
+        assert again.status_code == 200
+        assert again.json == {'ok': True, 'theme_id': 'live-theme'}
+
         builtin = client.delete('/api/themes/classic')
         assert builtin.status_code == 400
         assert 'built-in' in builtin.json['error']
         missing = client.delete('/api/themes/missing-theme')
-        assert missing.status_code == 400
-        assert 'not installed' in missing.json['error']
+        assert missing.status_code == 200
+        assert missing.json == {'ok': True, 'theme_id': 'missing-theme'}
     finally:
         host.on_terminate()
 

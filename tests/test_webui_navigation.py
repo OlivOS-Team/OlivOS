@@ -2784,11 +2784,14 @@ def test_external_theme_cards_show_origin_delete_and_reload_notice(browser, navi
     navigation_host.publish('events', {'type': 'themes', 'operation': 'install', 'theme_id': 'demo-plugin-theme'})
     browser.wait.until(lambda _: browser.find('#themes-reload-banner').is_displayed())
     assert '主题库已变更' in browser.text('#themes-reload-banner')
+    driver.execute_script("window.__themeReloadMarker = 'before-reload'")
     browser.click('#themes-reload-button')
     browser.wait.until(lambda _: driver.execute_script(
-        "return document.readyState === 'complete' && state.page === 'themes' && "
+        "return typeof window.__themeReloadMarker === 'undefined' && "
+        "document.readyState === 'complete' && state.page === 'themes' && "
         "[...document.querySelectorAll('#theme-list .theme-card')].some("
         "(card) => card.dataset.themeId === 'demo-plugin-theme')"))
+    assert driver.execute_script("return typeof window.__themeReloadMarker") == 'undefined'
     driver.execute_script('window.confirm = () => true')
     browser.click('#theme-list .theme-card[data-theme-id="demo-plugin-theme"] .theme-card-delete')
     browser.wait.until(lambda _: driver.execute_script(

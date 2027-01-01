@@ -87,22 +87,43 @@ def _load_source(source):
         path = Path(source)
         if not path.is_dir():
             raise ThemeAPIError(_l10n().t('Theme source must be a directory or a theme package dictionary'))
+        if themeBundleAPI.is_link(path):
+            raise ThemeAPIError(_l10n().t('theme library path must not be a symlink: {0}', path))
         manifest_path = path / 'theme.json'
+        css_path = path / 'theme.css'
+        behavior_path = path / 'theme.js'
+        for asset_path in (manifest_path, css_path, behavior_path):
+            if themeBundleAPI.is_link(asset_path):
+                raise ThemeAPIError(_l10n().t('theme library path must not be a symlink: {0}', asset_path))
+        if not manifest_path.is_file():
+            raise ThemeAPIError(_l10n().t('Theme source file is missing: {0}', manifest_path))
         try:
+            if manifest_path.stat().st_size > themeBundleAPI.MAX_THEME_MANIFEST_BYTES:
+                raise ThemeAPIError(_l10n().t('theme.json is too large: {0}', manifest_path))
             manifest_text = manifest_path.read_text(encoding='utf-8')
+        except ThemeAPIError:
+            raise
         except (OSError, UnicodeDecodeError) as exc:
-            if not manifest_path.is_file():
-                raise ThemeAPIError(_l10n().t('Theme source file is missing: {0}', manifest_path)) from exc
             raise ThemeAPIError(_l10n().t('Unable to read theme source: {0}', exc)) from exc
         try:
             manifest = json.loads(manifest_text)
         except ValueError as exc:
             raise ThemeAPIError(_l10n().t('Unable to read theme source: {0}', exc)) from exc
         try:
-            css_path = path / 'theme.css'
-            behavior_path = path / 'theme.js'
-            css = css_path.read_text(encoding='utf-8') if css_path.is_file() else ''
-            behavior = behavior_path.read_text(encoding='utf-8') if behavior_path.is_file() else ''
+            if css_path.is_file():
+                if css_path.stat().st_size > themeBundleAPI.MAX_THEME_CSS_BYTES:
+                    raise ThemeAPIError(_l10n().t('theme.css is too large: {0}', css_path))
+                css = css_path.read_text(encoding='utf-8')
+            else:
+                css = ''
+            if behavior_path.is_file():
+                if behavior_path.stat().st_size > themeBundleAPI.MAX_THEME_BEHAVIOR_BYTES:
+                    raise ThemeAPIError(_l10n().t('theme.js is too large: {0}', behavior_path))
+                behavior = behavior_path.read_text(encoding='utf-8')
+            else:
+                behavior = ''
+        except ThemeAPIError:
+            raise
         except (OSError, UnicodeDecodeError) as exc:
             raise ThemeAPIError(_l10n().t('Unable to read theme source: {0}', exc)) from exc
     else:
@@ -121,7 +142,7 @@ def _validate_source(manifest, css, behavior, manifest_text):
     manifest_bytes = len(manifest_text.encode('utf-8')) if manifest_text is not None else len(
         json.dumps(manifest, ensure_ascii=False).encode('utf-8'))
     if manifest_bytes > themeBundleAPI.MAX_THEME_MANIFEST_BYTES:
-        raise ThemeAPIError(_l10n().t('Unable to read theme source: {0}', theme_id))
+        raise ThemeAPIError(_l10n().t('theme.json is too large: {0}', theme_id))
     if len(css.encode('utf-8')) > themeBundleAPI.MAX_THEME_CSS_BYTES:
         raise ThemeAPIError(_l10n().t('theme.css is too large: {0}', theme_id))
     if len(behavior.encode('utf-8')) > themeBundleAPI.MAX_THEME_BEHAVIOR_BYTES:
@@ -188,23 +209,32 @@ def _install(source, *, namespace=None, plugin_event=None, proc=None, replace=Tr
         target = library / theme_id
         status = 'installed'
         installed_at = None
-        if target.exists() or target.is_symlink():
-            if target.is_symlink() or not target.is_dir():
-                raise ThemeAPIError(_l10n().t('Theme [{0}] already exists and is not managed by a plugin', theme_id))
+        if target.exists() or themeBundleAPI.is_link(target):
+            if themeBundleAPI.is_link(target) or not target.is_dir():
+                raise ThemeAPIError(_l10n().t(
+                    'Theme [{0}] already exists and is not managed by a plugin', theme_id))
+            meta_broken = False
             try:
                 existing_meta = themeBundleAPI.read_install_meta(target)
-            except ValueError as exc:
-                raise ThemeAPIError(str(exc)) from exc
-            if existing_meta is None:
-                raise ThemeAPIError(_l10n().t('Theme [{0}] already exists and is not managed by a plugin', theme_id))
-            source_info = existing_meta.get('source')
-            existing_namespace = source_info.get('namespace') if isinstance(source_info, dict) else None
-            if existing_namespace != namespace:
-                raise ThemeAPIError(_l10n().t('Theme [{0}] is installed by another plugin', theme_id))
-            if not replace:
-                raise ThemeAPIError(_l10n().t('Theme [{0}] is already installed', theme_id))
-            installed_at = existing_meta.get('installed_at')
-            status = 'updated'
+            except ValueError:
+                existing_meta = None
+                meta_broken = True
+            if meta_broken:
+                if not replace:
+                    raise ThemeAPIError(_l10n().t('Theme [{0}] is already installed', theme_id))
+                status = 'updated'
+            elif existing_meta is None:
+                raise ThemeAPIError(_l10n().t(
+                    'Theme [{0}] already exists and is not managed by a plugin', theme_id))
+            else:
+                source_info = existing_meta.get('source')
+                existing_namespace = source_info.get('namespace') if isinstance(source_info, dict) else None
+                if existing_namespace != namespace:
+                    raise ThemeAPIError(_l10n().t('Theme [{0}] is installed by another plugin', theme_id))
+                if not replace:
+                    raise ThemeAPIError(_l10n().t('Theme [{0}] is already installed', theme_id))
+                installed_at = existing_meta.get('installed_at')
+                status = 'updated'
         elif require_existing:
             raise ThemeAPIError(_l10n().t('Theme [{0}] is not installed', theme_id))
         now = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
@@ -231,13 +261,19 @@ def _install(source, *, namespace=None, plugin_event=None, proc=None, replace=Tr
                 except OSError:
                     pass
             if staging.exists():
-                resourceAPI.remove_tree(staging)
+                try:
+                    resourceAPI.remove_tree(staging)
+                except OSError:
+                    pass
             if isinstance(exc, OSError):
                 raise ThemeAPIError(_l10n().t('Unable to write theme library: {0}', exc)) from exc
             raise
         else:
             if backup is not None and backup.exists():
-                resourceAPI.remove_tree(backup)
+                try:
+                    resourceAPI.remove_tree(backup)
+                except OSError:
+                    pass
     notify_changed(proc, status, theme_id, namespace)
     result = {'theme_id': theme_id, 'status': status, 'namespace': namespace,
               'apiVersion': manifest['apiVersion']}
@@ -265,14 +301,20 @@ def uninstall(theme_id, *, namespace=None, plugin_event=None, proc=None, force=F
         raise ThemeAPIError(_l10n().t('Theme [{0}] is built-in and cannot be modified', theme_id))
     library = themeBundleAPI.library_root(root)
     target = library / theme_id
-    if not library.is_dir() or target.is_symlink() or not target.is_dir():
+    if themeBundleAPI.is_link(target):
+        raise ThemeAPIError(_l10n().t('Theme [{0}] is not installed', theme_id))
+    if not target.exists():
+        if force:
+            return {'theme_id': theme_id, 'status': 'uninstalled'}
+        raise ThemeAPIError(_l10n().t('Theme [{0}] is not installed', theme_id))
+    if not library.is_dir() or not target.is_dir():
         raise ThemeAPIError(_l10n().t('Theme [{0}] is not installed', theme_id))
     with _library_lock(library):
-        try:
-            meta = themeBundleAPI.read_install_meta(target)
-        except ValueError as exc:
-            raise ThemeAPIError(str(exc)) from exc
         if not force:
+            try:
+                meta = themeBundleAPI.read_install_meta(target)
+            except ValueError as exc:
+                raise ThemeAPIError(str(exc)) from exc
             resolved = resolve_namespace(namespace, plugin_event)
             source_info = meta.get('source') if isinstance(meta, dict) else None
             meta_namespace = source_info.get('namespace') if isinstance(source_info, dict) else None
@@ -287,8 +329,8 @@ def uninstall(theme_id, *, namespace=None, plugin_event=None, proc=None, force=F
             raise ThemeAPIError(_l10n().t('Unable to write theme library: {0}', exc)) from exc
         try:
             resourceAPI.remove_tree(removing)
-        except OSError as exc:
-            raise ThemeAPIError(_l10n().t('Unable to write theme library: {0}', exc)) from exc
+        except OSError:
+            pass
     notify_changed(proc, 'uninstall', theme_id, namespace)
     return {'theme_id': theme_id, 'status': 'uninstalled'}
 
@@ -328,15 +370,21 @@ def list_themes(namespace=None, *, root=None):
         raise ThemeAPIError(_l10n().t('Unable to read the theme library: {0}', exc)) from exc
     for directory in directories:
         name = directory.name
-        if name.startswith('.') or not directory.is_dir():
+        if name.startswith('.'):
+            continue
+        if themeBundleAPI.is_link(directory) or not directory.is_dir():
             continue
         manifest_path = directory / 'theme.json'
-        if not manifest_path.is_file():
+        if not manifest_path.is_file() or themeBundleAPI.is_link(manifest_path):
+            continue
+        if any(themeBundleAPI.is_link(directory / item) for item in ('theme.css', 'theme.js', 'install.json')):
             continue
         try:
             manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
             theme_id = themeBundleAPI.validate_manifest(manifest, builtin_ids=builtin_ids)
             if theme_id != name:
+                continue
+            if not themeBundleAPI.theme_svn_compatible(manifest):
                 continue
             meta = themeBundleAPI.read_install_meta(directory)
         except (OSError, ValueError):
@@ -357,7 +405,9 @@ def get(theme_id, *, root=None):
     library = themeBundleAPI.library_root(root)
     directory = library / theme_id
     manifest_path = directory / 'theme.json'
-    if not manifest_path.is_file():
+    if (themeBundleAPI.is_link(directory) or not directory.is_dir() or
+            themeBundleAPI.is_link(manifest_path) or not manifest_path.is_file() or
+            any(themeBundleAPI.is_link(directory / item) for item in ('theme.css', 'theme.js', 'install.json'))):
         raise ThemeAPIError(_l10n().t('Theme [{0}] is not installed', theme_id))
     try:
         manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
@@ -365,7 +415,11 @@ def get(theme_id, *, root=None):
             manifest, builtin_ids=themeBundleAPI.builtin_theme_ids())
         if theme_id_value != theme_id:
             raise ValueError(_l10n().t('theme id must match its directory name: {0}', theme_id))
+        if not themeBundleAPI.theme_svn_compatible(manifest):
+            raise ThemeAPIError(_l10n().t('Theme [{0}] is not compatible with this OlivOS version', theme_id))
         meta = themeBundleAPI.read_install_meta(directory)
+    except ThemeAPIError:
+        raise
     except (OSError, ValueError) as exc:
         raise ThemeAPIError(str(exc)) from exc
     return _describe(directory, manifest, meta)
