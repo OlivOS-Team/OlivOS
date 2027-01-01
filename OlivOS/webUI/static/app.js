@@ -1059,6 +1059,29 @@ function notifyError(error) {
   notify(normalized.message || String(normalized), { kind: 'error' });
 }
 
+function themeOrigin(theme) {
+  if (theme.origin === 'plugin' || theme.origin === 'user') return theme.origin;
+  return theme.builtin === false ? 'plugin' : 'builtin';
+}
+function themeSourceLabel(theme) {
+  const origin = themeOrigin(theme);
+  if (origin === 'plugin') {
+    const name = theme.source?.name || theme.source?.namespace || '?';
+    return t('theme_from_plugin', { 0: name });
+  }
+  if (origin === 'user') return t('theme_origin_user');
+  return '';
+}
+async function deleteTheme(theme) {
+  if (!window.confirm(t('theme_delete_confirm', { 0: theme.name }))) return;
+  await api(`/api/themes/${encodeURIComponent(theme.id)}`, { method: 'DELETE' });
+  notify(t('theme_deleted', { 0: theme.name }), { kind: 'success' });
+  window.location.reload();
+}
+function showThemesReloadNotice() {
+  const banner = $('themes-reload-banner');
+  if (banner) banner.hidden = false;
+}
 function renderThemes({ measure = true } = {}) {
   const list = $('theme-list');
   const modeHost = $('theme-mode-switch');
@@ -1109,11 +1132,17 @@ function renderThemes({ measure = true } = {}) {
 
   const themes = window.OlivOSThemes.list();
   const reuseCards = list.children.length === themes.length &&
-    themes.every((theme, index) => list.children[index].dataset.themeId === theme.id);
+    themes.every((theme, index) => {
+      const card = list.children[index];
+      return card.dataset.themeId === theme.id &&
+        card.dataset.themeOrigin === themeOrigin(theme) &&
+        card.dataset.themeSource === (theme.source?.namespace || '');
+    });
   if (!reuseCards) list.replaceChildren();
   for (const [index, theme] of themes.entries()) {
     const scheme = theme.darkOnly ? 'dark' : theme.lightOnly ? 'light' : current.scheme;
     const checked = theme.id === current.id;
+    const origin = themeOrigin(theme);
     if (reuseCards) {
       // 保留预览、键盘焦点和滚动位置。主题注册表变化时才重建卡片。
       const card = list.children[index];
@@ -1123,6 +1152,13 @@ function renderThemes({ measure = true } = {}) {
       const description = card.querySelector('.theme-card-desc');
       if (name.textContent !== theme.name) name.textContent = theme.name;
       if (description.textContent !== theme.description) description.textContent = theme.description;
+      const originNode = card.querySelector('.theme-card-origin');
+      if (originNode) originNode.textContent = themeSourceLabel(theme);
+      const remove = card.querySelector('.theme-card-delete');
+      if (remove) {
+        remove.textContent = t('theme_delete');
+        remove.setAttribute('aria-label', t('theme_delete_named', { 0: theme.name }));
+      }
       if (card.getAttribute('aria-checked') !== String(checked)) {
         card.setAttribute('aria-checked', String(checked));
         if (checked) card.querySelector('.theme-card-head').append(rawElement('span', '✓', { class: 'theme-card-check' }));
@@ -1130,14 +1166,16 @@ function renderThemes({ measure = true } = {}) {
       }
       continue;
     }
-    const card = element('button', null, {
-      type: 'button',
+    const card = element('div', null, {
       class: 'theme-card',
       role: 'radio',
+      tabindex: '0',
       'aria-checked': String(checked),
       'data-theme-id': theme.id,
       'data-dark-only': String(Boolean(theme.darkOnly)),
       'data-light-only': String(Boolean(theme.lightOnly)),
+      'data-theme-origin': origin,
+      'data-theme-source': theme.source?.namespace || '',
     });
     const preview = element('span', null, {
       class: 'theme-preview',
@@ -1176,12 +1214,35 @@ function renderThemes({ measure = true } = {}) {
     card.append(preview);
     const head = element('span', null, { class: 'theme-card-head' });
     head.append(rawElement('span', theme.name, { class: 'theme-card-name' }));
+    const sourceLabel = themeSourceLabel(theme);
+    if (sourceLabel) {
+      head.append(rawElement('span', sourceLabel, { class: 'theme-card-origin' }));
+    }
     if (checked) {
       head.append(rawElement('span', '✓', { class: 'theme-card-check' }));
     }
     card.append(head);
     card.append(rawElement('span', theme.description, { class: 'theme-card-desc' }));
+    if (origin !== 'builtin') {
+      const remove = rawElement('button', t('theme_delete'), {
+        type: 'button',
+        class: 'theme-card-delete',
+        'aria-label': t('theme_delete_named', { 0: theme.name }),
+      });
+      remove.addEventListener('click', (event) => {
+        event.stopPropagation();
+        deleteTheme(theme).catch(notifyError);
+      });
+      card.append(remove);
+    }
     card.addEventListener('click', () => window.OlivOSThemes.apply(theme.id));
+    card.addEventListener('keydown', (event) => {
+      if (event.target !== card) return;
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        window.OlivOSThemes.apply(theme.id);
+      }
+    });
     list.append(card);
   }
   if (measure) syncSegmentedIndicator(modeHost, { immediate: !canReuse });
@@ -15889,6 +15950,8 @@ async function handleEvent(item) {
     }
   } else if (item.type === 'open_page' && safeURL(item.url)) {
     await openExternalPage(item);
+  } else if (item.type === 'themes') {
+    showThemesReloadNotice();
   } else if (
     item.type === 'market_task_progress' ||
     item.type === 'market_task_done' ||
@@ -15997,6 +16060,7 @@ window.addEventListener('olivos:themes-changed', () => {
 });
 
 $('login-form').addEventListener('submit', login);
+bind('themes-reload-button', () => window.location.reload());
 bind('logout', logout);
 bind('performance-processes-refresh', () => refreshPerformanceProcesses());
 bind('performance-nav-toggle', togglePerformanceNav);

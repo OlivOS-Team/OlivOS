@@ -60,12 +60,16 @@
     if (!Number.isFinite(raw.order)) return null;
     const scheme = ['both', 'light', 'dark'].includes(raw.scheme) ? raw.scheme : 'both';
     if (!raw.name || !raw.description) return null;
+    const origin = raw.origin === 'plugin' || raw.origin === 'user'
+      ? raw.origin
+      : (builtin ? 'builtin' : 'plugin');
     return {
       ...raw,
       id,
       order: Number(raw.order),
       scheme,
-      builtin,
+      origin,
+      builtin: origin === 'builtin',
       tokens: {
         shared: validTokens(raw.tokens?.shared),
         light: validTokens(raw.tokens?.light),
@@ -217,7 +221,10 @@
     const theme = normalizeDefinition(raw, options);
     if (!theme || themeById(theme.id)) return false;
     themes.push(theme);
-    themes.sort((left, right) => left.order - right.order || left.id.localeCompare(right.id));
+    themes.sort((left, right) => {
+      if (left.builtin !== right.builtin) return left.builtin ? -1 : 1;
+      return left.order - right.order || left.id.localeCompare(right.id);
+    });
     injectThemeRules(theme);
     window.dispatchEvent(new CustomEvent('olivos:themes-changed', {
       detail: { themeId: theme.id, registered: true },
@@ -429,6 +436,7 @@
       if (modes.includes(saved)) mode = saved;
       const savedTheme = localStorage.getItem(themeIdStorageKey);
       if (themeById(savedTheme)) themeId = savedTheme;
+      else if (savedTheme !== null) localStorage.removeItem(themeIdStorageKey);
     } catch {
       // Theme switching still works when browser storage is unavailable.
     }

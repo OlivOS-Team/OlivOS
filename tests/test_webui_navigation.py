@@ -2667,6 +2667,127 @@ def test_theme_descriptions_are_localized(browser):
 
 
 @pytest.mark.browser
+def test_external_theme_cards_show_origin_delete_and_reload_notice(browser, navigation_host):
+    from pathlib import Path
+
+    import OlivOS
+
+    driver = browser.driver
+    themes_dir = Path.cwd() / 'themes'
+    plugin_manifest = {
+        'id': 'demo-plugin-theme',
+        'apiVersion': 1,
+        'order': 210,
+        'scheme': 'both',
+        'name': {'zh-CN': '插件演示主题', 'en-US': 'Plugin Demo Theme'},
+        'description': {'zh-CN': '由插件安装的主题', 'en-US': 'Installed by a plugin'},
+        'tokens': {
+            'shared': {'--radius-panel': '3px'},
+            'light': {'--bg': '#faf0e6'},
+            'dark': {'--bg': '#201010'},
+        },
+        'preview': {
+            'tokens': {'--preview-bg': '#faf0e6'},
+            'dark': {'--preview-bg': '#201010'},
+        },
+    }
+    behavior = (
+        "window.OlivOSThemeBehaviors['demo-plugin-theme'] = {"
+        " mount() { document.body.dataset.demoThemeMounted = 'true'; },"
+        " unmount() { delete document.body.dataset.demoThemeMounted; } };"
+    )
+    OlivOS.themeAPI.install({
+        'manifest': plugin_manifest,
+        'css': ":root[data-theme-id='demo-plugin-theme'][data-theme='light'] { --bg: #faf0e6; }",
+        'behavior': behavior,
+    }, namespace='DemoPlugin')
+    user_dir = themes_dir / 'demo-user-theme'
+    user_dir.mkdir(parents=True)
+    (user_dir / 'theme.json').write_text(json.dumps({
+        'id': 'demo-user-theme',
+        'apiVersion': 1,
+        'order': 1,
+        'scheme': 'light',
+        'name': {'zh-CN': '用户演示主题', 'en-US': 'User Demo Theme'},
+        'description': {'zh-CN': '用户手动添加的主题', 'en-US': 'Placed by the user'},
+        'tokens': {'shared': {'--radius-panel': '5px'}},
+    }, ensure_ascii=False), encoding='utf-8')
+    (user_dir / 'theme.css').write_text(
+        ":root[data-theme-id='demo-user-theme'] { --bg: #f0f8ff; }", encoding='utf-8')
+
+    driver.execute_script("""
+        localStorage.removeItem('olivos.webui.theme');
+        localStorage.removeItem('olivos.webui.theme.id');
+    """)
+    driver.refresh()
+    browser.wait.until(lambda _: browser.find('#shell').is_displayed())
+    browser.click('[data-page="themes"]')
+    browser.wait.until(lambda _: driver.execute_script('return state.page') == 'themes')
+    cards = driver.execute_script("""
+        return [...document.querySelectorAll('#theme-list .theme-card')].map((card) => ({
+          id: card.dataset.themeId,
+          tag: card.tagName,
+          origin: card.dataset.themeOrigin,
+          originLabel: card.querySelector('.theme-card-origin')?.textContent || '',
+          hasDelete: Boolean(card.querySelector('.theme-card-delete')),
+        }));
+    """)
+    assert [card['id'] for card in cards[:15]] == [
+        'classic', 'olivos-avant-garde', 'fluent', 'olivos-tech',
+        'olivos-neo-brutalism', 'dashboard', 'console', 'dense-ai', 'dense-ai-plus',
+        'tactical-terminal', 'prts', 'metro', 'golden-strawberry', 'delicious-fruit',
+        'lanota',
+    ]
+    assert [card['id'] for card in cards[15:]] == ['demo-user-theme', 'demo-plugin-theme']
+    assert all(card['tag'] == 'DIV' for card in cards)
+    assert all(card['origin'] == 'builtin' and not card['hasDelete']
+               and card['originLabel'] == '' for card in cards[:15])
+    assert cards[15]['origin'] == 'user' and cards[15]['originLabel'] == '用户添加'
+    assert cards[15]['hasDelete'] is True
+    assert cards[16]['origin'] == 'plugin' and cards[16]['originLabel'] == '来自插件：DemoPlugin'
+    assert cards[16]['hasDelete'] is True
+
+    browser.click('#theme-list .theme-card[data-theme-id="demo-plugin-theme"]')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.documentElement.dataset.themeId === 'demo-plugin-theme'"))
+    state = driver.execute_script("""
+        return {
+          radius: getComputedStyle(document.documentElement).getPropertyValue('--radius-panel').trim(),
+          mounted: document.body.dataset.demoThemeMounted || '',
+          checked: document.querySelector('#theme-list .theme-card[aria-checked="true"]').dataset.themeId,
+        };
+    """)
+    assert state == {'radius': '3px', 'mounted': 'true', 'checked': 'demo-plugin-theme'}
+    browser.click('#theme-list .theme-card[data-theme-id="classic"]')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.documentElement.dataset.themeId === 'classic'"))
+    assert driver.execute_script("return document.body.dataset.demoThemeMounted || ''") == ''
+
+    navigation_host.publish('events', {'type': 'themes', 'operation': 'install', 'theme_id': 'demo-plugin-theme'})
+    browser.wait.until(lambda _: browser.find('#themes-reload-banner').is_displayed())
+    assert '主题库已变更' in browser.text('#themes-reload-banner')
+    browser.click('#themes-reload-button')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.readyState === 'complete' && state.page === 'themes' && "
+        "[...document.querySelectorAll('#theme-list .theme-card')].some("
+        "(card) => card.dataset.themeId === 'demo-plugin-theme')"))
+    driver.execute_script('window.confirm = () => true')
+    browser.click('#theme-list .theme-card[data-theme-id="demo-plugin-theme"] .theme-card-delete')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.readyState === 'complete' && state.page === 'themes' && "
+        "document.querySelectorAll('#theme-list .theme-card').length === 16 && "
+        "![...document.querySelectorAll('#theme-list .theme-card')].some("
+        "(card) => card.dataset.themeId === 'demo-plugin-theme')"))
+    assert not (themes_dir / 'demo-plugin-theme').exists()
+    driver.execute_script('window.confirm = () => true')
+    browser.click('#theme-list .theme-card[data-theme-id="demo-user-theme"] .theme-card-delete')
+    browser.wait.until(lambda _: driver.execute_script(
+        "return document.readyState === 'complete' && state.page === 'themes' && "
+        "document.querySelectorAll('#theme-list .theme-card').length === 15"))
+    assert not user_dir.exists()
+
+
+@pytest.mark.browser
 def test_tactical_terminal_collapsed_plugin_rail_hover_stays_visible(browser):
     driver = browser.driver
     driver.execute_script("OlivOSThemes.apply('tactical-terminal')")
