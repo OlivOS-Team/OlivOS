@@ -159,6 +159,8 @@ test = [
     "pytest>=7.4,<9",
     "pytest-cov>=5,<7; python_version >= '3.8'",
     "selenium>=4.20,<5; python_version >= '3.8'",
+    # Python < 3.11 测试环境提供 tomllib 兼容实现
+    "tomli; python_version < '3.11'",
     "tinycss2>=1.1,<2",
 ]
 

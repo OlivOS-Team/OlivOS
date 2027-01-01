@@ -19,7 +19,6 @@ import runpy
 import ssl
 import sys
 import sysconfig
-import tomllib
 from pathlib import Path
 from types import CodeType
 
@@ -29,6 +28,11 @@ import requests
 
 def test_host_dependency_rejects_stale_certifi(monkeypatch):
     from packaging.requirements import Requirement
+
+    try:
+        import tomllib
+    except ModuleNotFoundError:  # Python < 3.11
+        import tomli as tomllib
 
     root = Path(__file__).resolve().parents[1]
     monkeypatch.chdir(root)

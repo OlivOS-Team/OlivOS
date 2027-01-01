@@ -2,7 +2,10 @@ import json
 import runpy
 import shutil
 import sys
-import tomllib
+try:
+    import tomllib
+except ModuleNotFoundError:  # Python < 3.11
+    import tomli as tomllib
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -336,9 +339,11 @@ def test_pypy_dependency_pins_do_not_apply_to_cpython(python_version):
 def test_optional_dependency_markers_match_python_support():
     extras = _read_pyproject()['project']['optional-dependencies']
     py37 = _active_dependency_specs(extras['test'], _dependency_environment('3.7', python_full_version='3.7.5'))
-    assert set(py37) == {'pytest', 'tinycss2'}
+    assert set(py37) == {'pytest', 'tinycss2', 'tomli'}
     py310_test = _active_dependency_specs(extras['test'], _dependency_environment('3.10'))
-    assert set(py310_test) == {'pytest', 'pytest-cov', 'selenium', 'tinycss2'}
+    assert set(py310_test) == {'pytest', 'pytest-cov', 'selenium', 'tinycss2', 'tomli'}
+    py311_test = _active_dependency_specs(extras['test'], _dependency_environment('3.11'))
+    assert 'tomli' not in py311_test
 
     openai_370 = _active_dependency_specs(extras['extend'], _dependency_environment('3.7', python_full_version='3.7.0'))
     assert 'openai' not in openai_370
