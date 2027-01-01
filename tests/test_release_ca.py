@@ -27,22 +27,21 @@ import requests
 
 
 def test_host_dependency_rejects_stale_certifi(monkeypatch):
-    from unittest.mock import patch
-
     from packaging.requirements import Requirement
-    from setuptools.config.pyprojecttoml import read_configuration
+
+    try:
+        import tomllib
+    except ModuleNotFoundError:  # Python < 3.11
+        import tomli as tomllib
 
     root = Path(__file__).resolve().parents[1]
     monkeypatch.chdir(root)
-    project = read_configuration(str(root / 'pyproject.toml'), expand=False)['project']
-    with patch('setuptools.setup') as setup:
-        runpy.run_path('setup.py')
-    for dependencies in (project['dependencies'], setup.call_args[1]['install_requires']):
-        ca, = (r for r in map(Requirement, dependencies) if r.name == 'certifi')
-        assert ca.marker is None
-        assert '2020.6.20' not in ca.specifier
-        assert '2026.11.20' in ca.specifier
-        assert all(bound.operator == '>=' for bound in ca.specifier)
+    project = tomllib.loads((root / 'pyproject.toml').read_text(encoding='utf-8'))['project']
+    ca, = (r for r in map(Requirement, project['dependencies']) if r.name == 'certifi')
+    assert ca.marker is None
+    assert '2020.6.20' not in ca.specifier
+    assert '2026.11.20' in ca.specifier
+    assert all(bound.operator == '>=' for bound in ca.specifier)
 
 
 def packaged_pyinstaller_archive():

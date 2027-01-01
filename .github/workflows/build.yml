@@ -770,6 +770,7 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
           tag: ${{ github.ref_name }}
           draft: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
           allowUpdates: true
           removeArtifacts: true
           artifacts: |
@@ -789,3 +790,40 @@ jobs:
             ./OlivOS-MacOS-${{ github.ref_name }}.zip
             ./OlivOS-MacOS-arm64.zip
             ./OlivOS-MacOS-arm64-${{ github.ref_name }}.zip
+
+  build-pypi:
+    runs-on: ubuntu-latest
+    # PyPI 发布与 release-draft 同门控：只在 tag 且发布构建全部成功后构建分发包。
+    if: github.ref_type == 'tag'
+    needs:
+      - all-build-publish-success
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/build-pypi-dist
+        with:
+          target: pypi
+          tag: ${{ github.ref_name }}
+
+  publish-pypi:
+    runs-on: ubuntu-latest
+    if: github.ref_type == 'tag'
+    needs:
+      - build-pypi
+    environment: pypi
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    steps:
+      - name: Download distributions
+        uses: actions/download-artifact@v7
+        with:
+          name: pypi-dist
+          path: dist
+      - name: Publish to PyPI
+        # pypa/gh-action-pypi-publish release/v1（v1.14.3）对应提交，固定不可变 SHA
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086
+        with:
+          skip-existing: true

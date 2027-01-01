@@ -225,11 +225,16 @@ DoDo Poll/Link/EA、KOOK、黑盒语音、B站直播、OPQ、米游社大别野�
 `all-test-macos-success`（分别校验对应平台测试，跳过视为失败），各平台 build 只依赖对应平台
 门控而不是直接依赖测试；`test-summary` 汇总全部平台测试与覆盖率，`all-test-success` 汇总三个
 平台测试门控与汇总 job，required check 名称及其他门控依赖保持不变。`test.yml` 复用 `test-platform.yml`
-运行全量 6 平台并附带汇总，供 `build-dispatch.yml`、`pypiPublish.yml` 与手动触发按原行为使用。
+运行全量 6 平台并附带汇总，供 `build-dispatch.yml`、`testpypi-publish.yml` 与手动触发按原行为使用。
 自动 CI 由
 `build.yml` 触发，Lint 与 Test 不再单独响应同一次 push 或 PR，以免重复执行。测试失败时仍上传
 失败报告；某一平台测试失败不影响其他已通过测试平台的 build 启动，但整体门控仍失败。
-`pypiPublish.yml` 保留 Test → 发布的门禁，不额外运行 Lint。
+`build.yml` 在版本 tag（`*.*.*` 与 `*.*.*-*.*`，含 beta/rc 预发布）下于 `all-build-publish-success`
+门控之后增加 `build-pypi` → `publish-pypi`（与 `release-draft` 并列）经 Trusted Publishing 发布 PyPI；
+`testpypi-publish.yml` 收缩为手动 `workflow_dispatch` 的 TestPyPI 验证入口，保留 Lint → Test → 发布门禁；
+两者构建 job 复用 `.github/actions/build-pypi-dist`（版本校验、`python -m build` + `twine check`、
+上传 artifact），发布 job 保留在各自 workflow；两者均拆分为 build/publish 两个 job 并使用 `pypi`
+environment，不再使用长期 token；预发布 tag 会把 `[project].version` 覆写为对应 PEP 440 预发布版本。
 保留上游新合并的 Linux ARM64 构建与产物发布逻辑。
 `all-*-success` 门控失败时会通过本地薄适配层 `.github/actions/detect-runner-retry` 按 stage 映射
 job 匹配规则（测试阶段匹配 `test-(windows|linux|macos) / Functional tests (`）并调用共享 action

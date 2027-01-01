@@ -1,19 +1,20 @@
 [build-system]
-requires = ["setuptools>=63.2.0", "wheel"]
+requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "olivos"
-version = "1.1.0"
+version = "1.1.1"
 description = "OlivOS / Witness Union，一个强大的跨平台交互栈与机器人框架"
 readme = "README.md"
 requires-python = ">=3.7"
 authors = [
     {name = "OlivOS-Team", email = "benzenpenxil@foxmail.com"}
 ]
-license = {text = "AGPLv3 License"}
+license = "AGPL-3.0-only"
+license-files = ["LICENSE"]
 classifiers = [
-    "License :: OSI Approved :: GNU Affero General Public License v3",
+    "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.7",
     "Programming Language :: Python :: 3.10",
@@ -158,6 +159,8 @@ test = [
     "pytest>=7.4,<9",
     "pytest-cov>=5,<7; python_version >= '3.8'",
     "selenium>=4.20,<5; python_version >= '3.8'",
+    # Python < 3.11 测试环境提供 tomllib 兼容实现
+    "tomli; python_version < '3.11'",
     "tinycss2>=1.1,<2",
 ]
 

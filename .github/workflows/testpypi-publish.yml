@@ -1,0 +1,47 @@
+name: TestPyPI Publish
+
+on:
+  workflow_dispatch:
+
+jobs:
+  lint:
+    uses: ./.github/workflows/lint.yml
+
+  tests:
+    needs: lint
+    uses: ./.github/workflows/test.yml
+    permissions:
+      actions: read
+      contents: read
+
+  build:
+    needs: tests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/build-pypi-dist
+        with:
+          target: testpypi
+          tag: "${{ github.ref_type == 'tag' && github.ref_name || '' }}"
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    steps:
+      - name: Download distributions
+        uses: actions/download-artifact@v7
+        with:
+          name: pypi-dist
+          path: dist
+      - name: Publish to TestPyPI
+        # pypa/gh-action-pypi-publish release/v1（v1.14.3）对应提交，固定不可变 SHA
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086
+        with:
+          repository-url: https://test.pypi.org/legacy/

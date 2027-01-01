@@ -25,10 +25,15 @@ PLATFORM_TEST_GATES = {
     'test-linux': 'all-test-linux-success',
     'test-macos': 'all-test-macos-success',
 }
+PINNED_PYPI_PUBLISH = 'pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086'
 
 
 def _read_workflow(name):
     return (WORKFLOW_DIR / name).read_text(encoding='utf-8')
+
+
+def _read_action(name):
+    return (WORKFLOW_DIR.parent / 'actions' / name / 'action.yml').read_text(encoding='utf-8')
 
 
 def _job_blocks(text):
@@ -195,3 +200,83 @@ def test_ci_retry_patterns_match_platform_test_jobs():
 
     assert re.search(all_pattern, 'lint / run-flake8-check')
     assert re.search(all_pattern, 'build-windows-publish (OlivOS-Win64-cpy-3-11-release) / build')
+
+
+def test_release_draft_marks_prerelease_tags():
+    text = _read_workflow('build.yml')
+    blocks = _job_blocks(text)
+    release_draft = blocks['release-draft']
+    assert 'uses: ncipollo/release-action@v1' in release_draft
+    assert 'draft: true' in release_draft
+    assert "prerelease: ${{ contains(github.ref_name, '-') }}" in release_draft
+
+
+def test_build_workflow_publishes_pypi_after_publish_build_gate():
+    text = _read_workflow('build.yml')
+    assert "    tags:\n      - '*.*.*'\n      - '*.*.*-*.*'" in text
+    blocks = _job_blocks(text)
+    build_pypi = blocks['build-pypi']
+    assert _job_needs(build_pypi) == ['all-build-publish-success']
+    assert "if: github.ref_type == 'tag'" in build_pypi
+    assert 'uses: actions/checkout@v5' in build_pypi
+    assert 'uses: ./.github/actions/build-pypi-dist' in build_pypi
+    assert 'target: pypi' in build_pypi
+    assert 'tag: ${{ github.ref_name }}' in build_pypi
+    assert 'id-token: write' not in build_pypi
+    action = _read_action('build-pypi-dist')
+    assert 'using: composite' in action
+    assert 'actions/setup-python@v6' in action
+    assert 'python tools/release/resolve_publish_version.py' in action
+    assert '--target "$PUBLISH_TARGET"' in action
+    assert '--tag "$PUBLISH_TAG"' in action
+    assert 'python -m build' in action
+    assert 'python -m twine check dist/*' in action
+    assert 'actions/upload-artifact@v6' in action
+    assert 'pypi-dist' in action
+    assert 'id-token' not in action
+    publish_pypi = blocks['publish-pypi']
+    assert _job_needs(publish_pypi) == ['build-pypi']
+    assert "if: github.ref_type == 'tag'" in publish_pypi
+    assert 'environment: pypi' in publish_pypi
+    assert 'id-token: write' in publish_pypi
+    assert 'actions/download-artifact@v7' in publish_pypi
+    assert 'uses: ' + PINNED_PYPI_PUBLISH in publish_pypi
+    assert 'skip-existing: true' in publish_pypi
+    assert 'repository-url' not in publish_pypi
+    assert 'pypa/gh-action-pypi-publish@release/v1' not in text
+    assert 'remorses/pypi' not in text
+    assert 'OWNERPYPITOKEN' not in text
+
+
+def test_testpypi_publish_workflow_is_manual_only():
+    text = _read_workflow('testpypi-publish.yml')
+    assert 'name: TestPyPI Publish' in text
+    assert 'workflow_dispatch:' in text
+    assert 'tags:' not in text
+    assert 'branches:' not in text
+    assert 'pypipublish' not in text
+
+
+def test_testpypi_publish_workflow_uses_trusted_publishing():
+    text = _read_workflow('testpypi-publish.yml')
+    blocks = _job_blocks(text)
+    assert _job_needs(blocks['tests']) == ['lint']
+    assert _job_needs(blocks['build']) == ['tests']
+    assert _job_needs(blocks['publish']) == ['build']
+    build = blocks['build']
+    assert 'uses: actions/checkout@v5' in build
+    assert 'uses: ./.github/actions/build-pypi-dist' in build
+    assert 'target: testpypi' in build
+    assert "github.ref_type == 'tag' && github.ref_name || ''" in build
+    assert 'id-token: write' not in build
+    publish = blocks['publish']
+    assert 'environment: pypi' in publish
+    assert 'id-token: write' in publish
+    assert 'actions/download-artifact@v7' in publish
+    assert 'uses: ' + PINNED_PYPI_PUBLISH in publish
+    assert 'repository-url: https://test.pypi.org/legacy/' in publish
+    assert 'skip-existing' not in publish
+    assert 'pypa/gh-action-pypi-publish@release/v1' not in text
+    assert 'remorses/pypi' not in text
+    assert 'OWNERPYPITOKEN' not in text
+    assert 'setup_file' not in text
