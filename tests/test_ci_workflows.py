@@ -229,6 +229,8 @@ def test_build_workflow_publishes_pypi_after_publish_build_gate():
     assert 'python tools/release/resolve_publish_version.py' in action
     assert '--target "$PUBLISH_TARGET"' in action
     assert '--tag "$PUBLISH_TAG"' in action
+    assert 'python tools/build/embed_webui.py' in action
+    assert action.index('python tools/build/embed_webui.py') < action.index('python -m build')
     assert 'python -m build' in action
     assert 'python -m twine check dist/*' in action
     assert 'actions/upload-artifact@v6' in action

@@ -232,8 +232,8 @@ DoDo Poll/Link/EA、KOOK、黑盒语音、B站直播、OPQ、米游社大别野�
 `build.yml` 在版本 tag（`*.*.*` 与 `*.*.*-*.*`，含 beta/rc 预发布）下于 `all-build-publish-success`
 门控之后增加 `build-pypi` → `publish-pypi`（与 `release-draft` 并列）经 Trusted Publishing 发布 PyPI；
 `testpypi-publish.yml` 收缩为手动 `workflow_dispatch` 的 TestPyPI 验证入口，保留 Lint → Test → 发布门禁；
-两者构建 job 复用 `.github/actions/build-pypi-dist`（版本校验、`python -m build` + `twine check`、
-上传 artifact），发布 job 保留在各自 workflow；两者均拆分为 build/publish 两个 job 并使用 `pypi`
+两者构建 job 复用 `.github/actions/build-pypi-dist`（版本校验、生成 WebUI 资源、`python -m build` +
+`twine check`、上传 artifact），发布 job 保留在各自 workflow；两者均拆分为 build/publish 两个 job 并使用 `pypi`
 environment，不再使用长期 token；预发布 tag 会把 `[project].version` 覆写为对应 PEP 440 预发布版本。
 保留上游新合并的 Linux ARM64 构建与产物发布逻辑。
 `all-*-success` 门控失败时会通过本地薄适配层 `.github/actions/detect-runner-retry` 按 stage 映射

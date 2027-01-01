@@ -34,6 +34,9 @@ runs:
           --target "$PUBLISH_TARGET" \
           --tag "$PUBLISH_TAG" \
           --apply
+    - name: Generate WebUI assets
+      shell: bash
+      run: python tools/build/embed_webui.py
     - name: Build distributions
       shell: bash
       run: |
