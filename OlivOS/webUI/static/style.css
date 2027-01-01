@@ -7728,14 +7728,17 @@ dialog a.button-link:focus-visible {
 }
 .theme-card-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-start;
   gap: 8px;
 }
 .theme-card-name {
+  min-width: 0;
   color: var(--text);
   font-size: 15px;
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 .theme-card-check {
   flex: 0 0 auto;
@@ -7761,7 +7764,9 @@ dialog a.button-link:focus-visible {
   line-height: 16px;
 }
 .theme-card-origin {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
   padding: 1px 6px;
   border: 1px solid var(--line);
   border-radius: var(--radius-pill);
@@ -7769,6 +7774,8 @@ dialog a.button-link:focus-visible {
   font-size: 10px;
   line-height: 16px;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .theme-card-delete {
   align-self: flex-end;

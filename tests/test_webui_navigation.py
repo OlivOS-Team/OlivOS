@@ -2679,8 +2679,8 @@ def test_external_theme_cards_show_origin_delete_and_reload_notice(browser, navi
         'apiVersion': 1,
         'order': 210,
         'scheme': 'both',
-        'name': {'zh-CN': '插件演示主题', 'en-US': 'Plugin Demo Theme'},
-        'description': {'zh-CN': '由插件安装的主题', 'en-US': 'Installed by a plugin'},
+        'name': {'zh-CN': 'ThemeBench 基准主题（琥珀）', 'en-US': 'ThemeBench Amber'},
+        'description': {'zh-CN': '插件主题库基准测试主题 v1：琥珀配色与行为模块横幅。', 'en-US': 'Installed by a plugin'},
         'tokens': {
             'shared': {'--radius-panel': '3px'},
             'light': {'--bg': '#faf0e6'},
@@ -2746,6 +2746,24 @@ def test_external_theme_cards_show_origin_delete_and_reload_notice(browser, navi
     assert cards[15]['hasDelete'] is True
     assert cards[16]['origin'] == 'plugin' and cards[16]['originLabel'] == '来自插件：DemoPlugin'
     assert cards[16]['hasDelete'] is True
+    overflow = driver.execute_script('''
+        return [...document.querySelectorAll('#theme-list .theme-card')]
+          .filter((card) => card.dataset.themeOrigin !== 'builtin')
+          .map((card) => {
+            const origin = card.querySelector('.theme-card-origin');
+            const cardRect = card.getBoundingClientRect();
+            const originRect = origin ? origin.getBoundingClientRect() : null;
+            return {
+              id: card.dataset.themeId,
+              overflow: card.scrollWidth - card.clientWidth,
+              originRight: originRect ? originRect.right : 0,
+              cardRight: cardRect.right,
+              cardLeft: cardRect.left,
+            };
+          });
+    ''')
+    assert all(item['overflow'] <= 1 and item['originRight'] <= item['cardRight'] and
+               item['originRight'] >= item['cardLeft'] for item in overflow), overflow
 
     browser.click('#theme-list .theme-card[data-theme-id="demo-plugin-theme"]')
     browser.wait.until(lambda _: driver.execute_script(
