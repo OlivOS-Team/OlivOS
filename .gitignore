@@ -3,6 +3,7 @@ plugin/app/*
 plugin/conf/*
 plugin/data/*
 plugin/tmp/*
+/themes/
 plugin/cache/webui/
 resource/tmp_*
 logfile/*
