@@ -118,4 +118,4 @@ if platform.system() == 'Windows':
 from . import userModule
 
 from . import webUI
-from .webUI import serverAPI, pageAPI
+from .webUI import serverAPI, pageAPI, themeAPI

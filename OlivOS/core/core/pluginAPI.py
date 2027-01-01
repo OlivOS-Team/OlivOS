@@ -463,6 +463,7 @@ class shallow(API.Proc_templet):
         releaseDir('./data/videos')
         releaseDir('./data/audios')
         releaseDir('./data/files')
+        releaseDir('./themes')
         if self.Proc_config['enable_gui']:
             threading.Thread(target=self.__init_GUI).start()
         # self.set_check_update()
@@ -470,6 +471,8 @@ class shallow(API.Proc_templet):
         self.database = (
             OlivOS.userModule.UserConfDB.DataBaseAPI(self.log, max_thread=None, timeout=self.Proc_info.dead_interval)
         )
+        theme_api = getattr(OlivOS, 'themeAPI', None)
+        self.theme = theme_api.ProcThemeAPI(self) if theme_api is not None else None
         self.load_plugin_list()
         self.check_plugin_list()
         self.run_plugin_func(None, 'init_after')

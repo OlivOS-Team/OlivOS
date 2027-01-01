@@ -16,4 +16,4 @@ _  / / /_  /  __  / __ | / /_  / / /____ \
 
 # OlivOS 跨平台浏览器管理端。
 
-from . import authAPI, localAPI, pageAPI, resourceAPI, serverAPI, settingsAPI
+from . import authAPI, localAPI, pageAPI, resourceAPI, serverAPI, settingsAPI, themeAPI
