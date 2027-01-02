@@ -868,7 +868,6 @@
 
 :root[data-theme-id='arcaea'] #dashboard-restart {
   background-color: color-mix(in srgb, var(--toast-warning) 10%, var(--panel));
-  color: var(--toast-warning);
   box-shadow: none;
   filter:
     drop-shadow(1px 0 0 var(--arc-warn-border))
@@ -880,18 +879,12 @@
 :root[data-theme-id='arcaea'] #dashboard-restart:hover:not(:disabled),
 :root[data-theme-id='arcaea'] #dashboard-restart:active:not(:disabled) {
   background-color: color-mix(in srgb, var(--toast-warning) 16%, var(--panel));
-  color: #783b00;
   box-shadow: none;
   filter:
     drop-shadow(1px 0 0 var(--toast-warning))
     drop-shadow(-1px 0 0 var(--toast-warning))
     drop-shadow(0 1px 0 var(--toast-warning))
     drop-shadow(0 -1px 0 var(--toast-warning));
-}
-
-:root[data-theme-id='arcaea'][data-theme='dark'] #dashboard-restart:hover:not(:disabled),
-:root[data-theme-id='arcaea'][data-theme='dark'] #dashboard-restart:active:not(:disabled) {
-  color: var(--toast-warning);
 }
 
 :root[data-theme-id='arcaea'] button.danger:not(.account-split-primary, .account-split-toggle) {
