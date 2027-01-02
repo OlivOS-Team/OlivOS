@@ -110,7 +110,7 @@ CI 顺序为 **Lint → Test → Build**（`.github/workflows/build.yml`），�
 | `OlivOS/core/{web,L10N,info,inlineData}` | 更新检查与 web 工具、本地化、版本常量、内嵌二进制资源（`inlineData/data.py` 勿手改）。 |
 | `OlivOS/adapter/*` | 具体协议接入：SDK 事件映射、协议 API、连接/会话进程。 |
 | `OlivOS/userModule/UserConfDB.py` | 插件配置数据库（SQLite），按插件 namespace 建表。 |
-| `OlivOS/webUI/*` | 浏览器 UI 后端（Flask REST + aiohttp HTTP/WebSocket）、页面资源缓存、`staticData.py`（生成物）。 |
+| `OlivOS/webUI/*` | 浏览器 UI 后端（Flask REST + aiohttp HTTP/WebSocket）、主题系统（内置 `themes/` 与运行期主题库 `./themes/` 合并）、`themeAPI.py`（插件主题库安装/更新/卸载接口）、页面资源缓存、`staticData.py`（生成物）。 |
 | `OlivOS/nativeGUI/*` | Windows 原生 GUI（Tk 终端、托盘、pywebview）。 |
 | `OlivOS/libBooter/*` | Windows 下启动/管理外部协议程序（NapCat、go-cqhttp 等）。 |
 | `OlivOS/thirdPartyModule/*` | 内置第三方实现（blivedm、mhyVilaProto）；不基于 PyPI 引入的第三方模块统一放这里，flake8 与覆盖率均排除。 |
@@ -330,7 +330,7 @@ CI 顺序为 **Lint → Test → Build**（`.github/workflows/build.yml`），�
   不向普通日志输出密码；首次迁移/生成只在本机交互界面显示。无交互界面的新安装须先本机重置。
   新设置的密码至少 8 个字符（`authAPI.PASSWORD_MIN_LENGTH`）；迁移历史令牌时不校验强度，短令牌仍可登录。
   认证文件读取前会收紧到当前用户专用权限，无法收紧则拒绝使用。WebUI 无 TLS，绑定非回环地址时启动日志会给明文告警。
-- 运行期路径都是相对当前工作目录：`./conf`、`./plugin/*`、`./data/*`、`./logfile`、`./lib/*`。
+- 运行期路径都是相对当前工作目录：`./conf`、`./plugin/*`、`./data/*`、`./themes/*`、`./logfile`、`./lib/*`。主题库 `./themes/` 不存在时创建，非隐藏主题目录（含 `theme.json` + 可选 `theme.css`/`theme.js`）由 `themeBundleAPI` 合并到内置主题之后；带 `install.json` 的主题由插件通过 `OlivOS.themeAPI` 安装（`update`/`uninstall` 校验来源），无 `install.json` 的主题视为用户手动放置；插件主题与插件生命周期解绑，插件卸载不会自动删除。
   必须在仓库根目录执行 `python main.py`；测试通过 `tests/conftest.py` 自动 chdir 到临时目录，
   不要在测试或代码里写死仓库绝对路径。
 - 只 `import OlivOS` 就会创建 `./plugin/app`、`./plugin/tmp`、`./lib/Lib`、`./lib/DLLs`

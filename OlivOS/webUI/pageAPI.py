@@ -36,7 +36,7 @@ from flask import abort, g, jsonify, request, send_file, send_from_directory
 import OlivOS
 import olivos_booter
 
-from . import pluginFileAPI, pluginMarketAPI, resourceAPI, settingsAPI, themeBundleAPI, tkBridgeAPI
+from . import pluginFileAPI, pluginMarketAPI, resourceAPI, settingsAPI, themeAPI, themeBundleAPI, tkBridgeAPI
 
 MASK = '********'
 # WebUI 前端与 PWA manifest 支持的语言（文案统一来自 L10NDataAPI）。
@@ -939,30 +939,63 @@ def register_routes(host):
             source_mode = host.static_path.resolve() == source_static
         except OSError:
             source_mode = False
+        root = getattr(host, 'root', None)
+        try:
+            themeBundleAPI.ensure_library(root)
+        except ValueError as error:
+            host.log(3, OlivOS.L10NAPI.t('Unable to create the theme library directory: {0}', error))
+        library_signature = themeBundleAPI.library_signature(root)
+        key = {'themeData.js': 'data', 'themes.css': 'css',
+               'themeBehaviors.js': 'behaviors'}[name]
+        static_path = Path(host.static_path) / name
         if source_mode and themeBundleAPI.available():
-            signature = themeBundleAPI.source_signature()
+            signature = ('source', themeBundleAPI.source_signature(), library_signature)
             if theme_asset_cache['signature'] != signature:
+                errors = []
                 try:
-                    data, css, behaviors = themeBundleAPI.render_bundles()
+                    merged = themeBundleAPI.render_bundles_with_library(
+                        themeBundleAPI.render_bundles(), root=root, errors=errors)
                 except ValueError:
                     abort(500)
+                for theme_id, reason in errors:
+                    host.log(3, OlivOS.L10NAPI.t(
+                        'Skipped theme library entry [{0}]: {1}', theme_id, reason))
                 theme_asset_cache.update(
-                    signature=signature, data=data, css=css, behaviors=behaviors)
-            key = {'themeData.js': 'data', 'themes.css': 'css',
-                   'themeBehaviors.js': 'behaviors'}[name]
+                    signature=signature,
+                    **dict(zip(('data', 'css', 'behaviors'), merged)))
             return app.response_class(theme_asset_cache[key], mimetype=mimetype)
-        path = Path(host.static_path) / name
-        if path.is_file():
+        if static_path.is_file() and not library_signature:
             return send_from_directory(str(host.static_path), name, mimetype=mimetype)
-        if themeBundleAPI.available():
+        builtin = None
+        if static_path.is_file():
             try:
-                data, css, behaviors = themeBundleAPI.render_bundles()
+                builtin = tuple(
+                    (Path(host.static_path) / item).read_text(encoding='utf-8')
+                    for item in ('themeData.js', 'themes.css', 'themeBehaviors.js'))
+            except OSError:
+                builtin = None
+        if builtin is None and themeBundleAPI.available():
+            try:
+                builtin = themeBundleAPI.render_bundles()
             except ValueError:
                 abort(404)
-            content = {'themeData.js': data, 'themes.css': css,
-                       'themeBehaviors.js': behaviors}[name]
-            return app.response_class(content, mimetype=mimetype)
-        abort(404)
+        if builtin is None:
+            abort(404)
+        static_signature = tuple(
+            (item, (Path(host.static_path) / item).stat().st_mtime_ns,
+             (Path(host.static_path) / item).stat().st_size)
+            for item in ('themeData.js', 'themes.css', 'themeBehaviors.js')
+            if (Path(host.static_path) / item).is_file())
+        signature = ('static', static_signature, library_signature)
+        if theme_asset_cache['signature'] != signature:
+            errors = []
+            merged = themeBundleAPI.render_bundles_with_library(builtin, root=root, errors=errors)
+            for theme_id, reason in errors:
+                host.log(3, OlivOS.L10NAPI.t(
+                    'Skipped theme library entry [{0}]: {1}', theme_id, reason))
+            theme_asset_cache.update(
+                signature=signature, **dict(zip(('data', 'css', 'behaviors'), merged)))
+        return app.response_class(theme_asset_cache[key], mimetype=mimetype)
 
     @app.get('/static/<name>')
     def assets(name):
@@ -1403,6 +1436,19 @@ def register_routes(host):
             data['webui'] = {'session': body['session'], 'request_id': request_id, 'payload': body.get('payload')}
         host.send_control('send', {'target': {'type': 'plugin', 'fliter': 'rx_only'}, 'data': data})
         return jsonify(ok=True), 202
+
+    @app.delete('/api/themes/<theme_id>')
+    def delete_theme(theme_id):
+        if not isinstance(theme_id, str) or not themeBundleAPI.THEME_ID_RE.match(theme_id):
+            abort(404)
+        if theme_id in themeBundleAPI.builtin_theme_ids():
+            raise ValueError(OlivOS.L10NAPI.t('The built-in theme cannot be deleted'))
+        try:
+            themeAPI.uninstall(theme_id, force=True, root=getattr(host, 'root', None))
+        except themeAPI.ThemeAPIError as error:
+            raise ValueError(str(error)) from error
+        host.publish('events', {'type': 'themes', 'operation': 'delete', 'theme_id': theme_id})
+        return jsonify(ok=True, theme_id=theme_id)
 
     @app.get('/plugin/<namespace>/', defaults={'filename': 'index.html'})
     @app.get('/plugin/<namespace>/<path:filename>')

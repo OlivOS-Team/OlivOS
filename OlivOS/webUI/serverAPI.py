@@ -731,6 +731,14 @@ class server(OlivOS.API.Proc_templet):
                                     'session': data['session']})
         elif action == 'webui_open_page' and pageAPI.safe_url(data.get('url', '')):
             self.publish('events', {'type': 'open_page', 'title': data.get('title'), 'url': data['url']})
+        elif action == 'themes_changed':
+            payload = data.get('data')
+            payload = payload if isinstance(payload, dict) else {}
+            self.publish('events', {
+                'type': 'themes',
+                'operation': payload.get('operation', 'changed'),
+                'theme_id': payload.get('theme_id'),
+            })
 
     def on_control_rx(self, packet):
         # 常规 send 会同时进入两个队列，只有 control_only 的账号更新在这里消费。

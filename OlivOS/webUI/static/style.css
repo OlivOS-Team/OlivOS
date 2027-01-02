@@ -7711,6 +7711,7 @@ dialog a.button-link:focus-visible {
   min-height: 168px;
   padding: 14px;
   text-align: left;
+  cursor: pointer;
   background-color: var(--panel);
   background-image: var(--panel-image, none);
   border: 1px var(--border-style) var(--line);
@@ -7727,14 +7728,17 @@ dialog a.button-link:focus-visible {
 }
 .theme-card-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-start;
   gap: 8px;
 }
 .theme-card-name {
+  min-width: 0;
   color: var(--text);
   font-size: 15px;
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 .theme-card-check {
   flex: 0 0 auto;
@@ -7758,6 +7762,53 @@ dialog a.button-link:focus-visible {
   color: var(--muted);
   font-size: 10px;
   line-height: 16px;
+}
+.theme-card-origin {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 16px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.theme-card-delete {
+  align-self: flex-end;
+  margin-top: auto;
+  min-height: 26px;
+  padding: 3px 10px;
+  border: 1px var(--border-style) var(--danger-border);
+  border-radius: var(--control-radius);
+  background: var(--danger-bg);
+  color: var(--danger);
+  font-size: 11px;
+  line-height: 1.2;
+}
+.theme-card-delete:hover:not(:disabled) {
+  border-color: var(--danger);
+}
+.themes-reload-banner {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--primary-border);
+  border-radius: var(--radius-surface);
+  background: var(--primary-bg);
+  color: var(--primary-text);
+}
+.themes-reload-banner .primary {
+  flex: 0 0 auto;
 }
 #theme-mode-switch[aria-disabled='true'] button {
   cursor: not-allowed;
