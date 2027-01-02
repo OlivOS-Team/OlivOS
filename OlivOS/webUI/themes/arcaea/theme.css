@@ -1,0 +1,2127 @@
+/* theme: arcaea */
+
+/* 韵律源点 (Arcaea) — 方案 A：游戏主菜单华丽菱形棱镜双色主题。
+   Light: 光之侧 — 珠光碎晶菱格画布 + 45° 对角切角棱镜框 + 晴空青蓝与鸢尾紫。
+   Dark : 对立侧 (Conflict) — 深渊靛紫碎晶画布 + 品红青蓝双棱切角 + 紫罗兰星辉。 */
+
+/* ===== 关键帧（合成层优先 transform / opacity） ===== */
+@keyframes arc-spin-slow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes arc-spin-rev {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes arc-shard-drift {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) rotate(45deg);
+  }
+  14% {
+    opacity: 0.36;
+  }
+  86% {
+    opacity: 0.36;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--arc-dx, 24px), -108vh, 0) rotate(225deg);
+  }
+}
+
+/* ===== 1:1 原创无缝几何碎晶、珠光顶栏、右上三角马赛克与 9-Slice 45° 对角切角框 ===== */
+:root[data-theme-id='arcaea'][data-theme='light'] {
+  --arc-facet-bg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240' viewBox='0 0 240 240'%3E%3Cg fill='none' stroke='%236354b8' stroke-opacity='0.10' stroke-width='0.85'%3E%3Cpath d='M0 60L60 0L120 60L60 120Z M120 60L180 0L240 60L180 120Z M0 180L60 120L120 180L60 240Z M120 180L180 120L240 180L180 240Z'/%3E%3Cpath d='M60 0V240 M180 0V240 M0 60H240 M0 180H240' stroke-opacity='0.05'/%3E%3C/g%3E%3Cg fill='%23ffffff' fill-opacity='0.52'%3E%3Cpolygon points='60,0 120,60 60,60'/%3E%3Cpolygon points='180,120 240,180 180,180'/%3E%3C/g%3E%3Cg fill='%232b82b8' fill-opacity='0.04'%3E%3Cpolygon points='0,60 60,120 0,120'/%3E%3Cpolygon points='120,180 180,240 120,240'/%3E%3C/g%3E%3Cg fill='%236354b8' fill-opacity='0.038'%3E%3Cpolygon points='120,60 180,120 120,120'/%3E%3Cpolygon points='60,180 120,240 60,240'/%3E%3C/g%3E%3C/svg%3E");
+  --arc-topbar-ribbon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='60' viewBox='0 0 180 60'%3E%3Cpolygon points='0,0 56,0 28,60 0,60' fill='%23e3e9fa' fill-opacity='0.58'/%3E%3Cpolygon points='56,0 122,0 150,60 28,60' fill='%23ffffff' fill-opacity='0.64'/%3E%3Cpolygon points='122,0 180,0 180,60 150,60' fill='%23efe7fa' fill-opacity='0.50'/%3E%3Cpath d='M56 0L28 60 M122 0L150 60 M0 30H180' stroke='%236354b8' stroke-opacity='0.16' stroke-width='0.8'/%3E%3C/svg%3E");
+  --arc-corner-mosaic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='148' height='124' viewBox='0 0 148 124'%3E%3Cg stroke='%236354b8' stroke-opacity='0.18' stroke-width='0.75'%3E%3Cpolygon points='148,0 96,0 148,52' fill='%236354b8' fill-opacity='0.10'/%3E%3Cpolygon points='96,0 54,0 100,46' fill='%232b82b8' fill-opacity='0.075'/%3E%3Cpolygon points='148,52 100,46 148,96' fill='%23b03a8f' fill-opacity='0.075'/%3E%3Cpolygon points='100,46 76,80 122,78' fill='%236354b8' fill-opacity='0.055'/%3E%3C/g%3E%3C/svg%3E");
+  --arc-chamfer-frame: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cdefs%3E%3ClinearGradient id='arcf' x1='0' y1='0' x2='120' y2='120' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0%25' stop-color='%232b82b8'/%3E%3Cstop offset='50%25' stop-color='%236354b8'/%3E%3Cstop offset='100%25' stop-color='%23b03a8f'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpolygon points='0,0 17,0 0,17' fill='%23e7ebf8'/%3E%3Cpolygon points='120,120 103,120 120,103' fill='%23e7ebf8'/%3E%3Cpath d='M16.5,1 L119,1 L119,103.5 L103.5,119 L1,119 L1,16.5 Z' fill='none' stroke='url(%23arcf)' stroke-width='2' stroke-linejoin='miter'/%3E%3Cpath d='M18.5,5 L115,5 L115,101.5 L101.5,115 L5,115 L5,18.5 Z' fill='none' stroke='%236354b8' stroke-opacity='0.28' stroke-width='0.9'/%3E%3Cpolygon points='1,16.5 16.5,1 20,1 1,20' fill='%232b82b8' fill-opacity='0.55'/%3E%3Cpolygon points='119,103.5 103.5,119 100,119 119,100' fill='%23b03a8f' fill-opacity='0.55'/%3E%3C/svg%3E");
+  --arc-chamfer-frame-sub: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cdefs%3E%3ClinearGradient id='arcs' x1='0' y1='0' x2='120' y2='120' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0%25' stop-color='%232b82b8'/%3E%3Cstop offset='50%25' stop-color='%236354b8'/%3E%3Cstop offset='100%25' stop-color='%23b03a8f'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpolygon points='0,0 15,0 0,15' fill='%23ffffff'/%3E%3Cpolygon points='120,120 105,120 120,105' fill='%23ffffff'/%3E%3Cpath d='M14.5,1 L119,1 L119,105.5 L105.5,119 L1,119 L1,14.5 Z' fill='none' stroke='url(%23arcs)' stroke-width='1.8' stroke-linejoin='miter'/%3E%3C/svg%3E");
+  --arc-chamfer-frame-dialog: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cdefs%3E%3ClinearGradient id='arcd' x1='0' y1='0' x2='120' y2='120' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0%25' stop-color='%232b82b8'/%3E%3Cstop offset='48%25' stop-color='%236354b8'/%3E%3Cstop offset='100%25' stop-color='%23b03a8f'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M18,1 L119,1 L119,102 L102,119 L1,119 L1,18 Z' fill='none' stroke='url(%23arcd)' stroke-width='2.4' stroke-linejoin='miter'/%3E%3Cpath d='M20,5.5 L114.5,5.5 L114.5,100 L100,114.5 L5.5,114.5 L5.5,20 Z' fill='none' stroke='%236354b8' stroke-opacity='0.34' stroke-width='1'/%3E%3C/svg%3E");
+  --arc-corner-chamfer-tl: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22' viewBox='0 0 22 22'%3E%3Cpolygon points='0,0 18,0 0,18' fill='%232473a6' fill-opacity='0.24'/%3E%3Cline x1='0' y1='17' x2='17' y2='0' stroke='%232473a6' stroke-width='1.8'/%3E%3Cline x1='0' y1='21' x2='21' y2='0' stroke='%236354b8' stroke-opacity='0.52' stroke-width='0.9'/%3E%3C/svg%3E");
+  --arc-corner-chamfer-br: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22' viewBox='0 0 22 22'%3E%3Cpolygon points='22,22 4,22 22,4' fill='%23b03a8f' fill-opacity='0.24'/%3E%3Cline x1='22' y1='5' x2='5' y2='22' stroke='%23b03a8f' stroke-width='1.8'/%3E%3Cline x1='22' y1='1' x2='1' y2='22' stroke='%236354b8' stroke-opacity='0.52' stroke-width='0.9'/%3E%3C/svg%3E");
+  --arc-tri-divider: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='14' viewBox='0 0 180 14'%3E%3Cline x1='0' y1='7' x2='66' y2='7' stroke='%23b9bfd8' stroke-width='1'/%3E%3Cline x1='114' y1='7' x2='180' y2='7' stroke='%23b9bfd8' stroke-width='1'/%3E%3Crect x='74' y='4' width='6' height='6' transform='rotate(45 77 7)' fill='none' stroke='%232b82b8' stroke-width='1.4'/%3E%3Crect x='86.5' y='3.5' width='7' height='7' transform='rotate(45 90 7)' fill='none' stroke='%236354b8' stroke-width='1.5'/%3E%3Crect x='100' y='4' width='6' height='6' transform='rotate(45 103 7)' fill='none' stroke='%23b03a8f' stroke-width='1.4'/%3E%3C/svg%3E");
+}
+
+:root[data-theme-id='arcaea'][data-theme='dark'] {
+  --arc-facet-bg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240' viewBox='0 0 240 240'%3E%3Cg fill='none' stroke='%23d4a8ff' stroke-opacity='0.11' stroke-width='0.85'%3E%3Cpath d='M0 60L60 0L120 60L60 120Z M120 60L180 0L240 60L180 120Z M0 180L60 120L120 180L60 240Z M120 180L180 120L240 180L180 240Z'/%3E%3Cpath d='M60 0V240 M180 0V240 M0 60H240 M0 180H240' stroke-opacity='0.055'/%3E%3C/g%3E%3Cg fill='%23d964be' fill-opacity='0.06'%3E%3Cpolygon points='60,0 120,60 60,60'/%3E%3Cpolygon points='180,120 240,180 180,180'/%3E%3C/g%3E%3Cg fill='%235cc8f2' fill-opacity='0.042'%3E%3Cpolygon points='0,180 60,120 60,180'/%3E%3Cpolygon points='120,60 180,0 180,60'/%3E%3C/g%3E%3Cg fill='%238e58d8' fill-opacity='0.045'%3E%3Cpolygon points='120,60 180,120 120,120'/%3E%3Cpolygon points='60,180 120,240 60,240'/%3E%3C/g%3E%3C/svg%3E");
+  --arc-topbar-ribbon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='60' viewBox='0 0 180 60'%3E%3Cpolygon points='0,0 56,0 28,60 0,60' fill='%232e1e48' fill-opacity='0.64'/%3E%3Cpolygon points='56,0 122,0 150,60 28,60' fill='%231e1533' fill-opacity='0.72'/%3E%3Cpolygon points='122,0 180,0 180,60 150,60' fill='%233b1d4c' fill-opacity='0.62'/%3E%3Cpath d='M56 0L28 60 M122 0L150 60 M0 30H180' stroke='%23d4a8ff' stroke-opacity='0.22' stroke-width='0.8'/%3E%3C/svg%3E");
+  --arc-corner-mosaic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='148' height='124' viewBox='0 0 148 124'%3E%3Cg stroke='%23e8c0ff' stroke-opacity='0.22' stroke-width='0.75'%3E%3Cpolygon points='148,0 96,0 148,52' fill='%23d964be' fill-opacity='0.14'/%3E%3Cpolygon points='96,0 54,0 100,46' fill='%235cc8f2' fill-opacity='0.10'/%3E%3Cpolygon points='148,52 100,46 148,96' fill='%238e58d8' fill-opacity='0.13'/%3E%3Cpolygon points='100,46 76,80 122,78' fill='%23e8c0ff' fill-opacity='0.075'/%3E%3C/g%3E%3C/svg%3E");
+  --arc-chamfer-frame: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cdefs%3E%3ClinearGradient id='arcfd' x1='0' y1='0' x2='120' y2='120' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0%25' stop-color='%235cc8f2'/%3E%3Cstop offset='48%25' stop-color='%238e58d8'/%3E%3Cstop offset='100%25' stop-color='%23d964be'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpolygon points='0,0 17,0 0,17' fill='%23110d1f'/%3E%3Cpolygon points='120,120 103,120 120,103' fill='%23110d1f'/%3E%3Cpath d='M16.5,1 L119,1 L119,103.5 L103.5,119 L1,119 L1,16.5 Z' fill='none' stroke='url(%23arcfd)' stroke-width='2' stroke-linejoin='miter'/%3E%3Cpath d='M18.5,5 L115,5 L115,101.5 L101.5,115 L5,115 L5,18.5 Z' fill='none' stroke='%23e8c0ff' stroke-opacity='0.28' stroke-width='0.9'/%3E%3Cpolygon points='1,16.5 16.5,1 20,1 1,20' fill='%235cc8f2' fill-opacity='0.65'/%3E%3Cpolygon points='119,103.5 103.5,119 100,119 119,100' fill='%23d964be' fill-opacity='0.65'/%3E%3C/svg%3E");
+  --arc-chamfer-frame-sub: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cdefs%3E%3ClinearGradient id='arcsd' x1='0' y1='0' x2='120' y2='120' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0%25' stop-color='%235cc8f2'/%3E%3Cstop offset='50%25' stop-color='%238e58d8'/%3E%3Cstop offset='100%25' stop-color='%23d964be'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpolygon points='0,0 15,0 0,15' fill='%23221a3b'/%3E%3Cpolygon points='120,120 105,120 120,105' fill='%23221a3b'/%3E%3Cpath d='M14.5,1 L119,1 L119,105.5 L105.5,119 L1,119 L1,14.5 Z' fill='none' stroke='url(%23arcsd)' stroke-width='1.8' stroke-linejoin='miter'/%3E%3C/svg%3E");
+  --arc-chamfer-frame-dialog: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cdefs%3E%3ClinearGradient id='arcdd' x1='0' y1='0' x2='120' y2='120' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0%25' stop-color='%235cc8f2'/%3E%3Cstop offset='48%25' stop-color='%238e58d8'/%3E%3Cstop offset='100%25' stop-color='%23d964be'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M18,1 L119,1 L119,102 L102,119 L1,119 L1,18 Z' fill='none' stroke='url(%23arcdd)' stroke-width='2.4' stroke-linejoin='miter'/%3E%3Cpath d='M20,5.5 L114.5,5.5 L114.5,100 L100,114.5 L5.5,114.5 L5.5,20 Z' fill='none' stroke='%23e8c0ff' stroke-opacity='0.34' stroke-width='1'/%3E%3C/svg%3E");
+  --arc-corner-chamfer-tl: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22' viewBox='0 0 22 22'%3E%3Cpolygon points='0,0 18,0 0,18' fill='%235cc8f2' fill-opacity='0.28'/%3E%3Cline x1='0' y1='17' x2='17' y2='0' stroke='%235cc8f2' stroke-width='1.8'/%3E%3Cline x1='0' y1='21' x2='21' y2='0' stroke='%23e8c0ff' stroke-opacity='0.48' stroke-width='0.9'/%3E%3C/svg%3E");
+  --arc-corner-chamfer-br: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22' viewBox='0 0 22 22'%3E%3Cpolygon points='22,22 4,22 22,4' fill='%23d964be' fill-opacity='0.28'/%3E%3Cline x1='22' y1='5' x2='5' y2='22' stroke='%23d964be' stroke-width='1.8'/%3E%3Cline x1='22' y1='1' x2='1' y2='22' stroke='%23e8c0ff' stroke-opacity='0.48' stroke-width='0.9'/%3E%3C/svg%3E");
+  --arc-tri-divider: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='14' viewBox='0 0 180 14'%3E%3Cline x1='0' y1='7' x2='66' y2='7' stroke='%2349386e' stroke-width='1'/%3E%3Cline x1='114' y1='7' x2='180' y2='7' stroke='%2349386e' stroke-width='1'/%3E%3Crect x='74' y='4' width='6' height='6' transform='rotate(45 77 7)' fill='none' stroke='%235cc8f2' stroke-width='1.4'/%3E%3Crect x='86.5' y='3.5' width='7' height='7' transform='rotate(45 90 7)' fill='none' stroke='%23a794ff' stroke-width='1.5'/%3E%3Crect x='100' y='4' width='6' height='6' transform='rotate(45 103 7)' fill='none' stroke='%23d964be' stroke-width='1.4'/%3E%3C/svg%3E");
+}
+
+/* ===== 顶栏几何尺寸变量 ===== */
+:root[data-theme-id='arcaea'] {
+  --arc-topbar-height: 70px;
+  --arc-topbar-shadow:
+    0 5px 18px -2px rgba(64, 58, 120, 0.18),
+    0 1px 0 0 var(--arc-topbar-edge);
+}
+
+:root[data-theme-id='arcaea'][data-theme='dark'] {
+  --arc-topbar-shadow:
+    0 8px 24px -2px rgba(0, 0, 0, 0.62),
+    0 1px 0 0 var(--arc-topbar-edge);
+}
+
+@media (max-height: 760px) {
+  :root[data-theme-id='arcaea'] {
+    --arc-topbar-height: 64px;
+  }
+}
+
+/* ===== 底层光之侧 / 对立侧碎晶画布 ===== */
+:root[data-theme-id='arcaea'] body {
+  isolation: isolate;
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(ellipse 82% 58% at 14% 0%, var(--arc-topbar-tint-a), transparent 62%),
+    radial-gradient(ellipse 74% 58% at 92% 100%, var(--arc-topbar-tint-b), transparent 64%),
+    var(--arc-facet-bg);
+  background-size: 100% 100%, 100% 100%, 240px 240px;
+  background-repeat: no-repeat, no-repeat, repeat;
+  background-attachment: fixed;
+}
+
+:root[data-theme-id='arcaea'] :is(#shell, #login, #loading) {
+  position: relative;
+  z-index: 1;
+}
+
+/* ===== 背景花窗菱格角环与漂浮碎晶层 ===== */
+:root[data-theme-id='arcaea'] .arc-atmosphere {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+
+:root[data-theme-id='arcaea'] .arc-atmo-ring {
+  position: absolute;
+  color: var(--arc-violet);
+  background-color: currentColor;
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  opacity: 0.11;
+  pointer-events: none;
+  will-change: transform;
+}
+
+:root[data-theme-id='arcaea'][data-theme='dark'] .arc-atmo-ring {
+  color: var(--arc-magenta);
+  opacity: 0.135;
+}
+
+:root[data-theme-id='arcaea'][data-theme='light'] .arc-atmo-ring[data-arc-side='conflict'],
+:root[data-theme-id='arcaea'][data-theme='dark'] .arc-atmo-ring[data-arc-side='light'] {
+  display: none;
+}
+
+:root[data-theme-id='arcaea'] .arc-atmo-ring-tr {
+  top: -130px;
+  right: -115px;
+  width: 560px;
+  height: 560px;
+}
+
+:root[data-theme-id='arcaea'] .arc-atmo-ring-bl {
+  bottom: -145px;
+  left: 115px;
+  width: 440px;
+  height: 440px;
+  color: var(--arc-cyan);
+  opacity: 0.095;
+}
+
+:root[data-theme-id='arcaea'] .arc-atmo-shard {
+  position: absolute;
+  left: var(--arc-x, 50%);
+  bottom: -32px;
+  width: var(--arc-s, 14px);
+  height: calc(var(--arc-s, 14px) * 1.25);
+  color: var(--arc-cyan);
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+:root[data-theme-id='arcaea'] .arc-atmo-shard[data-arc-shard='cyan'] {
+  color: var(--arc-cyan);
+}
+
+:root[data-theme-id='arcaea'] .arc-atmo-shard[data-arc-shard='violet'] {
+  color: var(--arc-violet);
+}
+
+:root[data-theme-id='arcaea'] .arc-atmo-shard[data-arc-shard='magenta'] {
+  color: var(--arc-magenta);
+}
+
+:root[data-theme-id='arcaea'] .arc-atmo-shard[data-arc-shard='crimson'] {
+  color: var(--arc-crimson);
+}
+
+:root[data-theme-id='arcaea'] .arc-atmo-shard[data-arc-shard='emerald'] {
+  color: var(--arc-emerald);
+}
+
+:root[data-theme-id='arcaea'] .arc-atmo-shard[data-arc-shard='ice'] {
+  color: var(--brand);
+}
+
+/* ===== 全屏 PURE 菱形光棱爆发画布 ===== */
+:root[data-theme-id='arcaea'] .arc-pure-canvas {
+  position: fixed;
+  inset: 0;
+  z-index: 2600;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+:root[data-theme-id='arcaea'] .arc-pure-canvas[popover] {
+  position: fixed;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+  pointer-events: none;
+}
+
+:root[data-theme-id='arcaea'] .arc-pure-canvas[popover]::backdrop {
+  display: none;
+  background: transparent;
+  pointer-events: none;
+}
+
+/* ===== 侧边栏与等高对齐珠光几何切面顶栏 ===== */
+:root[data-theme-id='arcaea'] aside {
+  background-color: var(--sidebar-bg);
+  background-image: var(--arc-facet-bg);
+  background-size: 200px 200px;
+  border-right: 1px solid var(--arc-border-strong);
+  box-shadow:
+    4px 0 18px rgba(48, 42, 92, 0.14),
+    inset -1px 0 0 var(--arc-prism-edge);
+}
+
+:root[data-theme-id='arcaea'][data-theme='dark'] aside {
+  box-shadow:
+    6px 0 22px rgba(0, 0, 0, 0.56),
+    inset -1px 0 0 rgba(217, 100, 190, 0.28);
+}
+
+:root[data-theme-id='arcaea'] .sidebar-head {
+  position: relative;
+  z-index: 4;
+  box-sizing: border-box;
+  min-height: calc(var(--arc-topbar-height) + var(--safe-area-top, 0px));
+  padding-top: calc(10px + var(--safe-area-top, 0px));
+  padding-bottom: 10px;
+  background-color: var(--arc-topbar-bg);
+  background-image:
+    linear-gradient(120deg, var(--arc-topbar-tint-a), transparent 46%, var(--arc-topbar-tint-b)),
+    var(--arc-topbar-ribbon);
+  background-size: 100% 100%, 180px 60px;
+  border-bottom: 1px solid var(--arc-border-strong);
+  box-shadow: var(--arc-topbar-shadow);
+}
+
+:root[data-theme-id='arcaea'] #shell > main > header {
+  box-sizing: border-box;
+  min-height: calc(var(--arc-topbar-height) + var(--safe-area-top, 0px));
+  padding-top: calc(10px + var(--safe-area-top, 0px));
+  padding-bottom: 10px;
+  background-color: var(--arc-topbar-bg);
+  background-image:
+    linear-gradient(120deg, var(--arc-topbar-tint-a), transparent 46%, var(--arc-topbar-tint-b)),
+    var(--arc-topbar-ribbon);
+  background-size: 100% 100%, 180px 60px;
+  border-bottom: 1px solid var(--arc-border-strong);
+  box-shadow: var(--arc-topbar-shadow);
+}
+
+@media (min-width: 801px) and (orientation: landscape) {
+  :root[data-theme-id='arcaea'] .sidebar-head,
+  :root[data-theme-id='arcaea'] #shell > main > header {
+    height: calc(var(--arc-topbar-height) + var(--safe-area-top, 0px));
+  }
+}
+
+:root[data-theme-id='arcaea'] .sidebar-footer {
+  background-color: var(--arc-topbar-bg);
+  background-image: var(--arc-topbar-ribbon);
+  background-size: 180px 60px;
+  border-top: 1px solid var(--arc-border-strong);
+}
+
+:root[data-theme-id='arcaea'] aside .brand {
+  position: relative;
+  z-index: 2;
+  flex: 1 1 auto;
+  gap: 8px;
+}
+
+:root[data-theme-id='arcaea'] aside .brand-logo {
+  border: 1px solid var(--arc-border-strong);
+  border-radius: 0;
+  background: var(--panel);
+  box-shadow: 0 2px 8px rgba(48, 42, 92, 0.18);
+}
+
+:root[data-theme-id='arcaea'] #shell:not([data-sidebar-collapsed='true']) aside .brand-logo {
+  width: 38px;
+  height: 38px;
+}
+
+:root[data-theme-id='arcaea'] .brand-text strong,
+:root[data-theme-id='arcaea'] #page-title {
+  color: var(--brand);
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+:root[data-theme-id='arcaea'] .brand-text span {
+  color: var(--muted);
+}
+
+/* 45° 双框菱形源点纹章（侧栏与登录页，严格几何居中） */
+:root[data-theme-id='arcaea'] .arc-crest {
+  box-sizing: border-box;
+  display: inline-grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  min-width: 30px;
+  min-height: 30px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  line-height: 0;
+  cursor: pointer;
+  transition: transform calc(180ms * var(--motion-scale)) var(--motion-ease-out);
+}
+
+:root[data-theme-id='arcaea'] .arc-crest:hover {
+  transform: scale(1.1);
+}
+
+:root[data-theme-id='arcaea'] .arc-crest .arc-crest-svg {
+  display: block;
+  width: 30px;
+  height: 30px;
+  margin: 0;
+  pointer-events: none;
+}
+
+:root[data-theme-id='arcaea'] .arc-crest.arc-login-crest {
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  min-height: 38px;
+}
+
+:root[data-theme-id='arcaea'] .arc-crest.arc-login-crest .arc-crest-svg {
+  width: 38px;
+  height: 38px;
+}
+
+@media (min-width: 801px) and (orientation: landscape) {
+  :root[data-theme-id='arcaea'] aside {
+    position: relative;
+    z-index: 2;
+  }
+
+  :root[data-theme-id='arcaea'] #shell[data-sidebar-collapsed='true'] .arc-crest {
+    display: none;
+  }
+}
+
+/* ===== 方案 A 平行四边形 45° 导航按钮（展开态斜切 + 选中棱镜渐变 + 右侧菱形扣） ===== */
+:root[data-theme-id='arcaea'] #navigation button {
+  position: relative;
+  border: 1px solid transparent;
+  border-radius: 0;
+  color: var(--muted);
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  transition:
+    background-color calc(140ms * var(--motion-scale)) ease,
+    border-color calc(140ms * var(--motion-scale)) ease,
+    color calc(140ms * var(--motion-scale)) ease,
+    box-shadow calc(150ms * var(--motion-scale)) ease;
+}
+
+:root[data-theme-id='arcaea'] #shell:not([data-sidebar-collapsed='true']) #navigation button {
+  padding-inline: 18px 24px;
+  clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+}
+
+:root[data-theme-id='arcaea'] #navigation button:hover:not(:disabled, .active) {
+  border-color: color-mix(in oklab, var(--arc-border-strong) 48%, transparent);
+  background-color: var(--nav-hover-bg);
+  color: var(--text);
+}
+
+:root[data-theme-id='arcaea'] #navigation button.active {
+  border-color: var(--nav-active-border);
+  background-color: var(--nav-active-bg);
+  background-image: linear-gradient(90deg, var(--arc-nav-grad-start), var(--arc-nav-grad-end));
+  color: var(--nav-active-text);
+  font-weight: 700;
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--arc-prism-edge) 55%, transparent),
+    0 2px 10px color-mix(in oklab, var(--accent) 22%, transparent);
+}
+
+:root[data-theme-id='arcaea'] #shell:not([data-sidebar-collapsed='true']) #navigation button.active::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  width: 7px;
+  height: 7px;
+  background: var(--accent);
+  border: 1px solid #ffffff;
+  transform: translateY(-50%) rotate(45deg);
+  pointer-events: none;
+}
+
+:root[data-theme-id='arcaea'] #navigation button:focus-visible {
+  outline: none;
+  box-shadow: none;
+  filter:
+    drop-shadow(1px 0 0 var(--arc-cyan))
+    drop-shadow(-1px 0 0 var(--arc-cyan))
+    drop-shadow(0 1px 0 var(--arc-cyan))
+    drop-shadow(0 -1px 0 var(--arc-cyan))
+    drop-shadow(0 0 3px var(--arc-cyan));
+}
+
+:root[data-theme-id='arcaea'] #shell[data-sidebar-collapsed='true'] #navigation button {
+  clip-path: none;
+}
+
+:root[data-theme-id='arcaea'] #shell[data-sidebar-collapsed='true'] #navigation button::after {
+  display: none;
+}
+
+:root[data-theme-id='arcaea'] #navigation .nav-badge {
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  border-radius: 0;
+  background: var(--danger);
+  color: #ffffff;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  padding-inline: 7px;
+  clip-path: polygon(5px 0, calc(100% - 5px) 0, 100% 50%, calc(100% - 5px) 100%, 5px 100%, 0 50%);
+}
+
+:root[data-theme-id='arcaea'][data-theme='dark'] #navigation .nav-badge {
+  border-color: rgba(255, 210, 222, 0.6);
+  background: #b51d3a;
+  color: #ffffff;
+}
+
+:root[data-theme-id='arcaea'] #sidebar .sidebar-footer > .sidebar-action {
+  border: 1px solid var(--arc-border-strong);
+  border-radius: 0;
+  background: var(--panel);
+  color: var(--text);
+  font-family: var(--font-display);
+  font-weight: 600;
+}
+
+:root[data-theme-id='arcaea'] #sidebar .sidebar-footer > .sidebar-action:hover:not(:disabled) {
+  border-color: var(--arc-cyan);
+  background: var(--hover);
+  color: var(--brand);
+}
+
+:root[data-theme-id='arcaea'] :is(
+  .performance-category.active,
+  #plugin-links .plugin-link-entry.active,
+  .terminal-drawer-list button[aria-selected='true']
+) {
+  border-color: var(--nav-active-border);
+  background-color: var(--nav-active-bg);
+  background-image: linear-gradient(90deg, var(--arc-nav-grad-start), var(--arc-nav-grad-end));
+  color: var(--nav-active-text);
+  font-weight: 700;
+}
+
+/* ===== 章节标题与标题字体 ===== */
+:root[data-theme-id='arcaea'] :is(
+  h1,
+  h2,
+  h3,
+  .section-heading h2,
+  .panel-heading h3,
+  .theme-section h2,
+  .theme-card-name
+) {
+  color: var(--brand);
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+:root[data-theme-id='arcaea'] .section-heading {
+  padding-bottom: 10px;
+  border-bottom: 0;
+  background-image: var(--arc-tri-divider);
+  background-repeat: no-repeat;
+  background-position: center bottom;
+  background-size: 100% 12px;
+}
+
+/* ===== #connection 双棱六边形共鸣态胶囊 ===== */
+:root[data-theme-id='arcaea'] #connection {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 30px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 0;
+  background-color: var(--panel);
+  color: var(--muted);
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  line-height: 1;
+  text-align: center;
+  white-space: nowrap;
+  clip-path: polygon(9px 0, calc(100% - 9px) 0, 100% 50%, calc(100% - 9px) 100%, 9px 100%, 0 50%);
+  box-shadow: inset 0 0 0 1px var(--arc-border-strong);
+}
+
+:root[data-theme-id='arcaea'] #connection::before {
+  content: '';
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  background: var(--muted);
+  transform: rotate(45deg);
+}
+
+:root[data-theme-id='arcaea'] #connection[data-arc-state='connected'] {
+  background: linear-gradient(135deg, var(--arc-conn-bg-start), var(--arc-conn-bg-end));
+  color: var(--arc-conn-text);
+  box-shadow: inset 0 0 0 1px var(--arc-conn-rim);
+}
+
+:root[data-theme-id='arcaea'] #connection[data-arc-state='connected']::before {
+  background: #84f5d2;
+  box-shadow: 0 0 6px rgba(132, 245, 210, 0.72);
+}
+
+:root[data-theme-id='arcaea'] #connection[data-arc-state='sync'] {
+  background: color-mix(in srgb, var(--toast-warning) 12%, var(--panel));
+  color: var(--toast-warning);
+  box-shadow: inset 0 0 0 1px var(--arc-warn-border);
+}
+
+:root[data-theme-id='arcaea'] #connection[data-arc-state='sync']::before {
+  background: var(--toast-warning);
+}
+
+:root[data-theme-id='arcaea'] #connection[data-arc-state='offline'] {
+  background: var(--danger-bg);
+  color: var(--danger);
+  box-shadow: inset 0 0 0 1px var(--danger-border);
+}
+
+:root[data-theme-id='arcaea'] #connection[data-arc-state='offline']::before {
+  background: var(--danger);
+}
+
+/* ===== 仪表盘 4 张状态卡：45° 对角切角棱镜框 + 右上三角碎晶 + 独立多切面菱晶 ===== */
+:root[data-theme-id='arcaea'] #status-cards .card {
+  position: relative;
+  border: 1px solid transparent;
+  border-radius: 0;
+  border-image-source: var(--arc-chamfer-frame);
+  border-image-slice: 20;
+  border-image-width: 12px;
+  border-image-outset: 0;
+  border-image-repeat: stretch;
+  background-color: var(--panel);
+  background-image: var(--arc-corner-mosaic);
+  background-repeat: no-repeat;
+  background-position: right top;
+  background-size: 98px 82px;
+  box-shadow: var(--shadow-small);
+  transition:
+    transform calc(180ms * var(--motion-scale)) var(--motion-ease-out),
+    box-shadow calc(180ms * var(--motion-scale)) ease;
+}
+
+:root[data-theme-id='arcaea'] #status-cards .card:hover {
+  transform: translateY(-2px);
+}
+
+:root[data-theme-id='arcaea'] #status-cards .card > span:first-child {
+  display: block;
+  padding-right: 44px;
+  color: var(--muted);
+  font-family: var(--font-display);
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+:root[data-theme-id='arcaea'] :is(.card strong, .metric-card .metric-value) {
+  color: var(--brand);
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-theme-id='arcaea'] .arc-card-diamond {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 3;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  min-height: 34px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  line-height: 0;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: transform calc(180ms * var(--motion-scale)) var(--motion-ease-out);
+}
+
+:root[data-theme-id='arcaea'] .arc-card-diamond:hover {
+  transform: scale(1.12);
+}
+
+:root[data-theme-id='arcaea'] .arc-card-diamond .arc-diamond-svg {
+  display: block;
+  width: 30px;
+  height: 30px;
+  margin: 0;
+  pointer-events: none;
+}
+
+/* ===== 主面板与指标卡（连续 6 边 45° 对角切角框 + 右上三角碎晶） ===== */
+:root[data-theme-id='arcaea'] .panel {
+  position: relative;
+  border: 1px solid transparent;
+  border-radius: 0;
+  border-image-source: var(--arc-chamfer-frame);
+  border-image-slice: 20;
+  border-image-width: 14px;
+  border-image-outset: 0;
+  border-image-repeat: stretch;
+  background-color: var(--panel);
+  background-image: var(--arc-corner-mosaic);
+  background-repeat: no-repeat;
+  background-position: right top;
+  background-size: 148px 124px;
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='arcaea'] .panel.output {
+  background-image: none;
+  border-image-width: 10px;
+}
+
+:root[data-theme-id='arcaea'] .metric-card {
+  border: 1px solid var(--arc-border-strong);
+  border-radius: 0;
+  background-color: var(--arc-panel-sub);
+  background-image: var(--arc-corner-mosaic);
+  background-repeat: no-repeat;
+  background-position: right top;
+  background-size: 84px 70px;
+  transition: filter calc(150ms * var(--motion-scale)) ease;
+}
+
+:root[data-theme-id='arcaea'] .metric-card:hover {
+  filter: brightness(1.02);
+}
+
+:root[data-theme-id='arcaea'] .metric-card .metric-value {
+  color: var(--brand);
+}
+
+/* ===== 方案 A 45° 六边尖角按钮与标志性左下暗色斜切三角（排除分体/图标/关闭/显隐/分段/筛选/链接按钮） ===== */
+:root[data-theme-id='arcaea'] :is(
+  button.primary,
+  .button-link.primary,
+  #dashboard .toolbar button,
+  #dashboard .toolbar .button-link,
+  #dashboard-restart,
+  #login button[type='submit'],
+  #login button.primary,
+  dialog .dialog-actions button
+):not(
+  .account-split-primary,
+  .account-split-toggle,
+  .icon-btn,
+  .dialog-title button,
+  [data-close],
+  .secret-toggle,
+  .segmented-switch button,
+  .performance-window-switch button,
+  .plugin-tabs button,
+  .settings-mode-switch button,
+  .market-card-title-btn,
+  .market-dep-link,
+  .market-filter-row,
+  .market-filter-group-toggle,
+  .settings-chip-remove,
+  .settings-reset-btn,
+  .settings-diag-item
+) {
+  position: relative;
+  border: 0;
+  border-radius: 0;
+  padding-inline: 20px;
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 10px 100%, 0 50%);
+}
+
+:root[data-theme-id='arcaea'] :is(
+  button.primary,
+  .button-link.primary,
+  #dashboard .toolbar button,
+  #dashboard .toolbar .button-link,
+  #dashboard-restart,
+  #login button[type='submit'],
+  #login button.primary,
+  dialog .dialog-actions button
+):not(
+  .account-split-primary,
+  .account-split-toggle,
+  .icon-btn,
+  .dialog-title button,
+  [data-close],
+  .secret-toggle,
+  .segmented-switch button,
+  .performance-window-switch button,
+  .plugin-tabs button,
+  .settings-mode-switch button,
+  .market-card-title-btn,
+  .market-dep-link,
+  .market-filter-row,
+  .market-filter-group-toggle,
+  .settings-chip-remove,
+  .settings-reset-btn,
+  .settings-diag-item
+)::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 14px;
+  height: 14px;
+  background: var(--arc-bevel-shard);
+  opacity: 0.85;
+  clip-path: polygon(0 0, 100% 100%, 0 100%);
+  pointer-events: none;
+}
+
+:root[data-theme-id='arcaea'][data-theme='dark'] :is(
+  button.primary,
+  .button-link.primary,
+  #dashboard .toolbar button,
+  #dashboard .toolbar .button-link,
+  #dashboard-restart,
+  #login button[type='submit'],
+  #login button.primary,
+  dialog .dialog-actions button
+):not(
+  .account-split-primary,
+  .account-split-toggle,
+  .icon-btn,
+  .dialog-title button,
+  [data-close],
+  .secret-toggle,
+  .segmented-switch button,
+  .performance-window-switch button,
+  .plugin-tabs button,
+  .settings-mode-switch button,
+  .market-card-title-btn,
+  .market-dep-link,
+  .market-filter-row,
+  .market-filter-group-toggle,
+  .settings-chip-remove,
+  .settings-reset-btn,
+  .settings-diag-item
+)::after {
+  background: rgba(232, 198, 255, 0.34);
+}
+
+:root[data-theme-id='arcaea'] :is(
+  button.primary,
+  .button-link.primary
+):not(.account-split-primary, .account-split-toggle) {
+  background-color: var(--primary-bg);
+  background-image: linear-gradient(
+    135deg,
+    var(--arc-primary-grad-start) 0%,
+    var(--arc-primary-grad-mid) 54%,
+    var(--arc-primary-grad-end) 100%
+  );
+  color: var(--primary-text);
+  box-shadow: none;
+  filter:
+    drop-shadow(1px 0 0 var(--arc-prism-edge))
+    drop-shadow(-1px 0 0 var(--arc-prism-edge))
+    drop-shadow(0 1px 0 var(--arc-prism-edge))
+    drop-shadow(0 -1px 0 var(--arc-prism-edge));
+}
+
+:root[data-theme-id='arcaea'] :is(
+  button.primary,
+  .button-link.primary
+):not(.account-split-primary, .account-split-toggle)::after {
+  background: rgba(255, 255, 255, 0.34);
+}
+
+:root[data-theme-id='arcaea'] :is(
+  button.primary:hover:not(:disabled),
+  .button-link.primary:hover
+):not(.account-split-primary, .account-split-toggle) {
+  background-color: var(--primary-hover);
+  background-image: linear-gradient(
+    135deg,
+    var(--arc-primary-hover-start) 0%,
+    var(--arc-primary-hover-mid) 54%,
+    var(--arc-primary-hover-end) 100%
+  );
+  color: var(--primary-text);
+}
+
+:root[data-theme-id='arcaea'] :is(
+  button.primary,
+  .button-link.primary,
+  #dashboard .toolbar button,
+  #dashboard .toolbar .button-link,
+  #dashboard-restart,
+  #login button[type='submit'],
+  #login button.primary,
+  dialog .dialog-actions button
+):not(
+  .account-split-primary,
+  .account-split-toggle,
+  .icon-btn,
+  .dialog-title button,
+  [data-close],
+  .secret-toggle,
+  .segmented-switch button,
+  .performance-window-switch button,
+  .plugin-tabs button,
+  .settings-mode-switch button
+):focus-visible {
+  outline: none;
+  box-shadow: none;
+  filter:
+    drop-shadow(1px 0 0 var(--arc-cyan))
+    drop-shadow(-1px 0 0 var(--arc-cyan))
+    drop-shadow(0 1px 0 var(--arc-cyan))
+    drop-shadow(0 -1px 0 var(--arc-cyan))
+    drop-shadow(0 0 3px var(--arc-cyan));
+}
+
+/* 常规非切角按钮与分体按钮保持清晰轮廓与几何一致 */
+:root[data-theme-id='arcaea'] :is(
+  .toolbar button:not(.primary):not(.danger):not(.active):not([aria-pressed='true']):not([aria-selected='true']):not(:where(#dashboard .toolbar button, #dashboard-restart)):not(:where(.segmented-switch button, .performance-window-switch button, .plugin-tabs button, .settings-mode-switch button, .account-split-primary, .account-split-toggle)),
+  .button-link:not(.primary)
+) {
+  border-color: var(--arc-border-strong);
+  border-radius: 0;
+  background-color: var(--panel);
+  color: var(--text);
+  font-weight: 600;
+}
+
+:root[data-theme-id='arcaea'] :is(
+  #dashboard .toolbar button:not(.primary):not(.danger):not(#dashboard-restart),
+  #dashboard .toolbar .button-link:not(.primary),
+  dialog .dialog-actions button:not(.primary):not(.danger)
+):not(.dialog-title button, [data-close], .secret-toggle) {
+  background-color: var(--panel);
+  color: var(--text);
+  box-shadow: none;
+  filter:
+    drop-shadow(1px 0 0 var(--arc-border-strong))
+    drop-shadow(-1px 0 0 var(--arc-border-strong))
+    drop-shadow(0 1px 0 var(--arc-border-strong))
+    drop-shadow(0 -1px 0 var(--arc-border-strong));
+}
+
+:root[data-theme-id='arcaea'] :is(
+  #dashboard .toolbar button:not(.primary):not(.danger):not(#dashboard-restart):hover:not(:disabled),
+  #dashboard .toolbar .button-link:not(.primary):hover,
+  dialog .dialog-actions button:not(.primary):not(.danger):hover:not(:disabled)
+):not(.dialog-title button, [data-close], .secret-toggle) {
+  background-color: var(--hover);
+  box-shadow: none;
+  filter:
+    drop-shadow(1px 0 0 var(--arc-cyan))
+    drop-shadow(-1px 0 0 var(--arc-cyan))
+    drop-shadow(0 1px 0 var(--arc-cyan))
+    drop-shadow(0 -1px 0 var(--arc-cyan));
+}
+
+:root[data-theme-id='arcaea'] #dashboard-restart {
+  background-color: color-mix(in srgb, var(--toast-warning) 10%, var(--panel));
+  color: var(--toast-warning);
+  box-shadow: none;
+  filter:
+    drop-shadow(1px 0 0 var(--arc-warn-border))
+    drop-shadow(-1px 0 0 var(--arc-warn-border))
+    drop-shadow(0 1px 0 var(--arc-warn-border))
+    drop-shadow(0 -1px 0 var(--arc-warn-border));
+}
+
+:root[data-theme-id='arcaea'] #dashboard-restart:hover:not(:disabled),
+:root[data-theme-id='arcaea'] #dashboard-restart:active:not(:disabled) {
+  background-color: color-mix(in srgb, var(--toast-warning) 16%, var(--panel));
+  color: #783b00;
+  box-shadow: none;
+  filter:
+    drop-shadow(1px 0 0 var(--toast-warning))
+    drop-shadow(-1px 0 0 var(--toast-warning))
+    drop-shadow(0 1px 0 var(--toast-warning))
+    drop-shadow(0 -1px 0 var(--toast-warning));
+}
+
+:root[data-theme-id='arcaea'][data-theme='dark'] #dashboard-restart:hover:not(:disabled),
+:root[data-theme-id='arcaea'][data-theme='dark'] #dashboard-restart:active:not(:disabled) {
+  color: var(--toast-warning);
+}
+
+:root[data-theme-id='arcaea'] button.danger:not(.account-split-primary, .account-split-toggle) {
+  background-color: var(--danger-bg);
+  color: var(--danger);
+  border-color: var(--danger-border);
+  border-radius: 0;
+  font-weight: 700;
+}
+
+:root[data-theme-id='arcaea'] :is(#dashboard .toolbar button.danger, dialog .dialog-actions button.danger) {
+  box-shadow: none;
+  filter:
+    drop-shadow(1px 0 0 var(--danger-border))
+    drop-shadow(-1px 0 0 var(--danger-border))
+    drop-shadow(0 1px 0 var(--danger-border))
+    drop-shadow(0 -1px 0 var(--danger-border));
+}
+
+:root[data-theme-id='arcaea'] :is(.account-split-primary, .account-split-toggle) {
+  border-radius: 0;
+}
+
+:root[data-theme-id='arcaea'] input:not([type='checkbox']):not([type='radio']),
+:root[data-theme-id='arcaea'] select,
+:root[data-theme-id='arcaea'] textarea {
+  border-radius: 0;
+}
+
+/* ===== 分段控件与标签页（保留 .has-seg-indicator 滑动指示器契约） ===== */
+:root[data-theme-id='arcaea'] :is(
+  .segmented-switch,
+  .performance-window-switch,
+  .plugin-tabs
+) {
+  border: 1px solid var(--arc-border-strong);
+  border-radius: var(--radius-segmented);
+  background: var(--segmented-bg);
+}
+
+:root[data-theme-id='arcaea'] :is(
+  .segmented-switch.has-seg-indicator,
+  .performance-window-switch.has-seg-indicator,
+  .plugin-tabs.has-seg-indicator
+)::before {
+  border-radius: 0;
+  background: var(--selected-bg);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+:root[data-theme-id='arcaea'] :is(
+  .segmented-switch:not(.has-seg-indicator) button:is(.active, [aria-pressed='true'], [aria-selected='true']),
+  .performance-window-switch:not(.has-seg-indicator) button.active,
+  .plugin-tabs:not(.has-seg-indicator) .plugin-tab:is(.active, [aria-selected='true'])
+) {
+  background: var(--selected-bg);
+  color: var(--selected-text);
+  font-weight: 700;
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+:root[data-theme-id='arcaea'] :is(
+  .segmented-switch.has-seg-indicator button:is(.active, [aria-pressed='true'], [aria-selected='true']),
+  .performance-window-switch.has-seg-indicator button.active,
+  .plugin-tabs.has-seg-indicator .plugin-tab:is(.active, [aria-selected='true'])
+) {
+  color: var(--selected-text);
+  font-weight: 700;
+}
+
+:root[data-theme-id='arcaea'] .plugin-tab-badge {
+  border: 1px solid var(--arc-border-strong);
+  border-radius: 0;
+  background: var(--arc-panel-sub);
+  color: var(--brand);
+  font-family: var(--font-mono);
+}
+
+/* ===== 性能、图表与表格 ===== */
+:root[data-theme-id='arcaea'] .performance-categories,
+:root[data-theme-id='arcaea'] .terminal-picker,
+:root[data-theme-id='arcaea'] .terminal-drawer {
+  border-color: var(--arc-border-strong);
+  background-color: var(--sidebar-bg);
+  background-image: var(--arc-facet-bg);
+  background-size: 200px 200px;
+}
+
+:root[data-theme-id='arcaea'] .statistics-chart {
+  border: 1px solid var(--arc-border-strong);
+  border-radius: 0;
+  background-color: var(--arc-panel-sub);
+}
+
+:root[data-theme-id='arcaea'] .performance-fact {
+  border-color: var(--line);
+  background-color: var(--arc-panel-sub);
+}
+
+:root[data-theme-id='arcaea'] th {
+  border-color: var(--arc-border-strong);
+  background-color: var(--sidebar-bg);
+  color: var(--brand);
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
+:root[data-theme-id='arcaea'] td {
+  border-color: var(--line);
+}
+
+:root[data-theme-id='arcaea'] tbody tr:hover {
+  background: color-mix(in oklab, var(--hover) 72%, transparent);
+}
+
+/* ===== 账号、插件、OPK 与静默化离线态 ===== */
+:root[data-theme-id='arcaea'] :is(
+  .account-card,
+  .plugin-card,
+  .opk-file-card,
+  .account-empty,
+  .plugin-empty
+) {
+  border: 1px solid var(--arc-border-strong);
+  border-radius: var(--radius-surface);
+  background-color: var(--panel);
+  background-image: var(--arc-corner-mosaic);
+  background-repeat: no-repeat;
+  background-position: right top;
+  background-size: 112px 94px;
+  box-shadow: var(--shadow-small);
+  transition:
+    border-color calc(160ms * var(--motion-scale)) ease,
+    background-color calc(160ms * var(--motion-scale)) ease;
+}
+
+:root[data-theme-id='arcaea'] .account-card:where(
+  :not(.is-disabled, .is-selected, .is-dirty, [data-dirty='true'], .is-offline, [data-connection='offline'], [data-account-status='offline'], .account-row-dragging)
+) {
+  border-color: color-mix(in oklab, var(--arc-emerald) 62%, var(--arc-border-strong));
+}
+
+:root[data-theme-id='arcaea'] .account-card:hover:not(.is-disabled) {
+  border-color: var(--arc-cyan);
+}
+
+:root[data-theme-id='arcaea'] .account-card.is-disabled {
+  background-color: var(--arc-offline-bg);
+  background-image: none;
+  border-color: var(--arc-offline-border);
+  border-style: dashed;
+}
+
+:root[data-theme-id='arcaea'] .account-card:is(
+  .is-offline,
+  [data-connection='offline'],
+  [data-account-status='offline']
+) {
+  background-color: var(--arc-offline-bg);
+  background-image: none;
+  border-color: var(--arc-offline-border);
+  border-style: dashed;
+  --account-indicator-width: 3px;
+  --account-indicator-inset-block: 8px;
+  --account-indicator-radius: 0px;
+  --account-indicator-color: var(--danger);
+}
+
+:root[data-theme-id='arcaea'] .account-card:is(
+  .is-offline,
+  [data-connection='offline'],
+  [data-account-status='offline']
+) .account-card-name {
+  color: var(--arc-offline-ink);
+}
+
+:root[data-theme-id='arcaea'] .account-card.is-selected,
+:root[data-theme-id='arcaea'] .opk-file-card.is-selected {
+  border-style: solid;
+  border-color: var(--accent);
+  background-color: var(--selected-bg);
+  background-image: var(--arc-corner-mosaic);
+  box-shadow: 0 0 0 1px var(--accent), var(--shadow-small);
+}
+
+:root[data-theme-id='arcaea'] .account-card:is(
+  .is-dirty,
+  [data-dirty='true']
+):not(.is-offline):not([data-connection='offline']):not([data-account-status='offline']) {
+  border-color: var(--arc-warn-border);
+  --account-indicator-width: 3px;
+  --account-indicator-inset-block: 8px;
+  --account-indicator-radius: 0px;
+  --account-indicator-color: var(--toast-warning);
+}
+
+:root[data-theme-id='arcaea'] .opk-file-card[data-queued='true'] {
+  border-style: dashed;
+}
+
+:root[data-theme-id='arcaea'] :is(
+  .account-card-name,
+  .account-nickname,
+  .plugin-card-name,
+  .opk-file-card-name
+) {
+  color: var(--brand);
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
+:root[data-theme-id='arcaea'] :is(
+  .account-card-id,
+  .region-value.mono,
+  .region-sub.mono,
+  .plugin-version,
+  .plugin-card-namespace,
+  .plugin-prio-num,
+  .plugin-prio-default,
+  .plugin-path-line,
+  .plugin-tab-badge,
+  .plugin-accounts-badge,
+  .plugin-accounts-namespace,
+  .plugin-accounts-row-meta,
+  .plugin-accounts-count,
+  .opk-file-path,
+  .opk-source code,
+  #menu-namespace,
+  #menu-priority,
+  .account-details code
+) {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-theme-id='arcaea'] :is(
+  .card-region,
+  .account-detail-item,
+  .plugin-prio-cell:not(.is-custom),
+  .plugin-path-line,
+  .plugin-accounts-row:not(:hover):not(.is-disabled),
+  .account-plugins-accounts-pane
+) {
+  background-color: var(--arc-panel-sub);
+}
+
+:root[data-theme-id='arcaea'] .plugin-prio-cell.is-custom,
+:root[data-theme-id='arcaea'] .plugin-accounts-badge {
+  border-color: color-mix(in srgb, var(--arc-violet) 58%, var(--arc-border-strong));
+  border-radius: 0;
+  background: color-mix(in srgb, var(--arc-violet) 14%, var(--panel));
+  color: var(--arc-violet);
+}
+
+:root[data-theme-id='arcaea'] .plugin-prio-cell.is-custom > span {
+  color: inherit;
+  opacity: 1;
+}
+
+:root[data-theme-id='arcaea'] .account-plugins-account-item[aria-selected='true'] {
+  border-color: var(--accent);
+  background-color: var(--selected-bg);
+  color: var(--selected-text);
+}
+
+/* ===== 日志与通知：INFO 晴青蓝 vs WARN 暖琥珀强冷暖区分 ===== */
+:root[data-theme-id='arcaea'] .log-card {
+  --log-indicator-bg: var(--log-level-color);
+  border-color: var(--line);
+  border-radius: 0;
+  background-color: var(--arc-panel-sub);
+}
+
+:root[data-theme-id='arcaea'] .log-card[data-level='0'] {
+  border-color: color-mix(in oklab, var(--arc-violet) 48%, var(--line));
+}
+
+:root[data-theme-id='arcaea'] .log-card[data-level='2'] {
+  --log-level-color: var(--arc-info);
+  border-color: color-mix(in oklab, var(--arc-info) 60%, var(--line));
+  background-color: color-mix(in srgb, var(--arc-info) 7%, var(--panel));
+}
+
+:root[data-theme-id='arcaea'] .log-card[data-level='3'] {
+  border-color: var(--arc-warn-border);
+  background-color: color-mix(in srgb, var(--log-level-warn) 7%, var(--panel));
+}
+
+:root[data-theme-id='arcaea'] .log-card[data-level='4'],
+:root[data-theme-id='arcaea'] .log-card[data-level='5'] {
+  border-color: var(--danger-border);
+  background-color: color-mix(in srgb, var(--danger) 7%, var(--panel));
+}
+
+:root[data-theme-id='arcaea'][data-theme='dark'] .log-card[data-level='4'],
+:root[data-theme-id='arcaea'][data-theme='dark'] .log-card[data-level='5'] {
+  background-color: color-mix(in srgb, var(--danger) 9%, var(--panel));
+}
+
+:root[data-theme-id='arcaea'][data-theme='light'] .log-card:not([data-level='5']) .log-card-level {
+  background-color: color-mix(in srgb, var(--log-level-color) 8%, var(--panel));
+}
+
+:root[data-theme-id='arcaea'][data-theme='light'] .log-card[data-level='2'] .log-card-level {
+  color: #0e5c8a;
+}
+
+:root[data-theme-id='arcaea'][data-theme='light'] .log-card[data-level='3'] .log-card-level {
+  color: #8f4900;
+}
+
+:root[data-theme-id='arcaea'][data-theme='light'] .log-card[data-level='4'] .log-card-level {
+  color: #9e1732;
+}
+
+:root[data-theme-id='arcaea'][data-theme='dark'] .log-card[data-level='4'] .log-card-level {
+  color: #ff829c;
+}
+
+:root[data-theme-id='arcaea'][data-theme='dark'] :is(.log-card[data-level='5'] .log-card-level, .level-5) {
+  color: var(--bg);
+}
+
+:root[data-theme-id='arcaea'] .log-card-level {
+  border: 1px solid currentColor;
+  border-radius: 0;
+  font-family: var(--font-mono-ui);
+  font-weight: 700;
+}
+
+:root[data-theme-id='arcaea'] :is(.log-card-time, .log-card-source) {
+  font-family: var(--font-mono);
+}
+
+:root[data-theme-id='arcaea'] :is(.notification-item, .toast) {
+  border-color: var(--arc-border-strong);
+  border-radius: 0;
+  background-color: var(--popover);
+  background-image: var(--arc-corner-mosaic);
+  background-repeat: no-repeat;
+  background-position: right top;
+  background-size: 98px 82px;
+  box-shadow: var(--menu-shadow);
+}
+
+:root[data-theme-id='arcaea'] :is(.notification-item, .toast)[data-kind='info'] {
+  --toast-color: var(--arc-info);
+  border-color: color-mix(in oklab, var(--arc-info) 62%, var(--arc-border-strong));
+}
+
+:root[data-theme-id='arcaea'] :is(.notification-item, .toast)[data-kind='warning'] {
+  border-color: var(--arc-warn-border);
+  background-color: color-mix(in srgb, var(--toast-warning) 10%, var(--popover));
+  background-image: none;
+}
+
+/* ===== 弹窗 1:1 Arcaea 对角棱镜双线装帧（不使用 clip-path/filter，避免破坏弹窗内 fixed 下拉菜单） ===== */
+:root[data-theme-id='arcaea'] dialog:not(.market-filters-dialog) {
+  border: 1px solid var(--arc-border-strong);
+  border-radius: 0;
+  border-image: none;
+  background-color: var(--popover);
+  background-image:
+    var(--arc-tri-divider),
+    var(--arc-corner-mosaic),
+    var(--arc-corner-chamfer-tl),
+    var(--arc-corner-chamfer-br);
+  background-repeat: no-repeat, no-repeat, no-repeat, no-repeat;
+  background-position: center 10px, right top, left top, right bottom;
+  background-size: 168px 12px, 168px 140px, 22px 22px, 22px 22px;
+  color: var(--text);
+  clip-path: none;
+  filter: none;
+  box-shadow:
+    inset 0 0 0 4px var(--popover),
+    inset 0 0 0 5px color-mix(in oklab, var(--arc-border-strong) 34%, transparent),
+    var(--shadow-dialog);
+}
+
+@media (min-width: 901px) {
+  :root[data-theme-id='arcaea'] .market-filters-dialog,
+  :root[data-theme-id='arcaea'] .market-filters-dialog[open] {
+    border: 1px solid var(--arc-border-strong);
+    border-radius: 0;
+    border-image: none;
+    background-color: var(--panel);
+    background-image: none;
+    clip-path: none;
+    filter: none;
+    box-shadow: var(--shadow-small);
+  }
+}
+
+@media (max-width: 900px) {
+  :root[data-theme-id='arcaea'] .market-filters-dialog[open] {
+    border: 1px solid var(--arc-border-strong);
+    border-radius: 0;
+    border-image: none;
+    background-color: var(--popover);
+    background-image:
+      var(--arc-tri-divider),
+      var(--arc-corner-mosaic),
+      var(--arc-corner-chamfer-tl),
+      var(--arc-corner-chamfer-br);
+    background-repeat: no-repeat, no-repeat, no-repeat, no-repeat;
+    background-position: center 10px, right top, left top, right bottom;
+    background-size: 168px 12px, 168px 140px, 22px 22px, 22px 22px;
+    color: var(--text);
+    clip-path: none;
+    filter: none;
+    box-shadow:
+      inset 0 0 0 4px var(--popover),
+      inset 0 0 0 5px color-mix(in oklab, var(--arc-border-strong) 34%, transparent),
+      var(--shadow-dialog);
+  }
+}
+
+:root[data-theme-id='arcaea'] dialog .dialog-title {
+  padding-top: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+:root[data-theme-id='arcaea'] dialog::backdrop {
+  background: var(--overlay);
+  backdrop-filter: blur(4px);
+}
+
+:root[data-theme-id='arcaea'] :is(
+  .select-menu,
+  .account-split-menu,
+  .terminal-options-panel,
+  .plugin-options-popover,
+  .floating-top-btn,
+  .chart-tooltip,
+  .market-more-actions-menu
+) {
+  border: 1px solid var(--arc-border-strong);
+  border-radius: 0;
+  background-color: var(--popover);
+  color: var(--text);
+  box-shadow: var(--menu-shadow);
+}
+
+:root[data-theme-id='arcaea'] .floating-dirty-bar {
+  border: 1px solid var(--arc-border-strong);
+  border-radius: 0;
+  background-color: var(--popover);
+  background-image: var(--arc-corner-mosaic);
+  background-repeat: no-repeat;
+  background-position: right top;
+  background-size: 120px 100px;
+  color: var(--text);
+  box-shadow: var(--menu-shadow);
+}
+
+:root[data-theme-id='arcaea'] .floating-top-btn:hover:not(:disabled) {
+  border-color: var(--arc-cyan);
+  color: var(--brand);
+}
+
+/* ===== 主题卡片与登录页 ===== */
+:root[data-theme-id='arcaea'] .theme-card {
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background-color: var(--panel);
+  background-image: var(--arc-corner-mosaic);
+  background-repeat: no-repeat;
+  background-position: right top;
+  background-size: 112px 94px;
+  box-shadow: var(--shadow-small);
+  transition:
+    border-color calc(160ms * var(--motion-scale)) ease,
+    box-shadow calc(160ms * var(--motion-scale)) ease;
+}
+
+:root[data-theme-id='arcaea'] .theme-card:hover:not(:disabled),
+:root[data-theme-id='arcaea'] .theme-card:focus-visible {
+  border-color: var(--accent);
+}
+
+:root[data-theme-id='arcaea'] .theme-card[aria-checked='true'] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent), var(--shadow-small);
+}
+
+:root[data-theme-id='arcaea'] .theme-card-check {
+  background: var(--primary-bg);
+  color: var(--primary-text);
+  border-radius: 0;
+}
+
+:root[data-theme-id='arcaea'] .login-card {
+  border: 1px solid transparent;
+  border-radius: 0;
+  border-image-source: var(--arc-chamfer-frame-dialog);
+  border-image-slice: 20;
+  border-image-width: 14px;
+  border-image-outset: 0;
+  border-image-repeat: stretch;
+  background-color: var(--panel);
+  background-image: var(--arc-corner-mosaic);
+  background-repeat: no-repeat;
+  background-position: right top;
+  background-size: 148px 124px;
+  clip-path: polygon(13px 0, 100% 0, 100% calc(100% - 13px), calc(100% - 13px) 100%, 0 100%, 0 13px);
+  box-shadow: none;
+  filter: drop-shadow(0 20px 44px rgba(14, 10, 32, 0.42));
+}
+
+:root[data-theme-id='arcaea'] .login-card .brand {
+  padding-bottom: 14px;
+  border-bottom: 0;
+  background-image: var(--arc-tri-divider);
+  background-repeat: no-repeat;
+  background-position: center bottom;
+  background-size: 100% 12px;
+}
+
+/* ===== 插件市场全量适配（混合父级/紧凑子卡统一使用 1px 清晰边框，避免角块色差与内边距重叠） ===== */
+:root[data-theme-id='arcaea'] :is(
+  .market-stat-card,
+  .market-task-card,
+  .market-version-item,
+  .market-detail-header-card,
+  .market-bundle-preview,
+  .market-about-hero,
+  .opk-plan-group,
+  .opk-batch-empty,
+  .market-source-edit-card
+) {
+  border: 1px solid var(--arc-border-strong);
+  border-radius: var(--radius-surface);
+  border-image: none;
+  background-color: var(--panel);
+  background-image: var(--arc-corner-mosaic);
+  background-repeat: no-repeat;
+  background-position: right top;
+  background-size: 96px 80px;
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='arcaea'] :is(.market-filter-group, .opk-batch-summary) {
+  border: 1px solid var(--arc-border-strong);
+  border-radius: var(--radius-surface);
+  border-image: none;
+  background-color: var(--panel);
+  background-image: none;
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='arcaea'] .market-bundle-member-row {
+  border: 1px solid var(--arc-border-strong);
+  border-radius: var(--radius-panel);
+  background-color: var(--panel);
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='arcaea'] .market-quote {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-surface);
+  background-color: var(--arc-panel-sub);
+}
+
+:root[data-theme-id='arcaea'] .opk-group-head {
+  border-color: var(--line);
+}
+
+:root[data-theme-id='arcaea'] .opk-batch-note:not(.is-accent):not(.opk-errors) {
+  border-color: var(--line);
+  border-radius: 0;
+  background-color: var(--arc-panel-sub);
+}
+
+:root[data-theme-id='arcaea'] :is(
+  .market-card-title-btn,
+  .market-detail-title-wrap h2,
+  .market-hero-head h2,
+  .market-section-head h3,
+  .market-about-title h2
+) {
+  color: var(--brand);
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
+:root[data-theme-id='arcaea'] .market-card-title-btn:hover:not(:disabled) {
+  color: var(--accent);
+}
+
+:root[data-theme-id='arcaea'] :is(
+  .market-meta-item.mono,
+  .market-stat-value,
+  .market-chip-count,
+  .market-version-head .mono
+) {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-theme-id='arcaea'] :is(
+  .opk-badge,
+  .market-flag,
+  .market-badge
+) {
+  border-radius: 0;
+  font-family: var(--font-mono-ui);
+  box-shadow: none;
+}
+
+:root[data-theme-id='arcaea'] :is(
+  .market-tag,
+  .market-bundle-preview-chip,
+  .market-bundle-preview-more,
+  .opk-batch-meta-chip
+) {
+  border: 1px solid var(--arc-border-strong);
+  border-radius: 0;
+  background-color: var(--arc-panel-sub);
+  color: var(--muted);
+  font-family: var(--font-mono-ui);
+  box-shadow: none;
+}
+
+:root[data-theme-id='arcaea'] .market-pagination :is(.market-page-input, button, .button-link) {
+  border-radius: 0;
+}
+
+:root[data-theme-id='arcaea'] :is(
+  .market-settings-dialog,
+  .market-settings-section,
+  .market-probe-list
+) {
+  color: var(--text);
+}
+
+/* ===== 设置中心全量适配（全部提示框严格四边完整边框，零左侧提示条） ===== */
+:root[data-theme-id='arcaea'] .settings-mode-switch {
+  border: 1px solid var(--arc-border-strong);
+  border-radius: var(--radius-segmented);
+  background: var(--segmented-bg);
+}
+
+:root[data-theme-id='arcaea'] .settings-mode-switch.has-seg-indicator::before {
+  border-radius: 0;
+  background: var(--selected-bg);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+:root[data-theme-id='arcaea'] .settings-mode-switch:not(.has-seg-indicator) button:is(.active, [aria-selected='true']) {
+  background: var(--selected-bg);
+  color: var(--selected-text);
+  font-weight: 700;
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+:root[data-theme-id='arcaea'] .settings-mode-switch.has-seg-indicator button:is(.active, [aria-selected='true']) {
+  color: var(--selected-text);
+  font-weight: 700;
+}
+
+:root[data-theme-id='arcaea'] :is(
+  .settings-card,
+  .settings-island-card,
+  .settings-raw-panel,
+  .settings-advanced
+) {
+  border: 1px solid transparent;
+  border-radius: var(--radius-surface);
+  border-image-source: var(--arc-chamfer-frame);
+  border-image-slice: 20;
+  border-image-width: 12px;
+  border-image-outset: 0;
+  border-image-repeat: stretch;
+  background-color: var(--panel);
+  background-image: var(--arc-corner-mosaic);
+  background-repeat: no-repeat;
+  background-position: right top;
+  background-size: 132px 110px;
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='arcaea'] :is(
+  .settings-card-title,
+  .settings-islands-section > h2
+) {
+  color: var(--brand);
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
+:root[data-theme-id='arcaea'] :is(
+  .settings-subcard,
+  .settings-cert-details,
+  .settings-diff-panel,
+  .settings-url-row,
+  .settings-restart-cmd
+) {
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background-color: var(--arc-panel-sub);
+}
+
+:root[data-theme-id='arcaea'] .settings-radio-card {
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background-color: var(--arc-panel-sub);
+  color: var(--text);
+}
+
+:root[data-theme-id='arcaea'] .settings-radio-card:hover:not(:has(input:disabled)):not(:has(input:checked)) {
+  border-color: var(--arc-cyan);
+  background-color: var(--hover);
+}
+
+:root[data-theme-id='arcaea'] .settings-radio-card:has(input:checked),
+:root[data-theme-id='arcaea'] .settings-radio-card:has(input:checked):hover:not(:has(input:disabled)) {
+  border-color: var(--accent);
+  background-color: var(--selected-bg);
+  color: var(--selected-text);
+}
+
+:root[data-theme-id='arcaea'] .settings-radio-card:has(input:checked) .hint {
+  color: color-mix(in srgb, var(--selected-text) 82%, transparent);
+}
+
+:root[data-theme-id='arcaea'] .settings-check-item {
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background-color: var(--arc-panel-sub);
+}
+
+:root[data-theme-id='arcaea'] .settings-check-item:has(input:checked),
+:root[data-theme-id='arcaea'] .settings-check-item:has(input:checked):hover:not(:has(input:disabled)) {
+  border-color: var(--accent);
+  background-color: var(--selected-bg);
+  color: var(--selected-text);
+}
+
+:root[data-theme-id='arcaea'] :is(
+  .settings-banner,
+  .settings-proxy-notice,
+  .settings-wizard,
+  .settings-confirm-box
+) {
+  border: 1px solid var(--arc-border-strong);
+  border-radius: 0;
+  background-color: var(--panel);
+  color: var(--text);
+  box-shadow: var(--shadow-small);
+}
+
+:root[data-theme-id='arcaea'] .settings-proxy-notice {
+  border: 1px solid var(--arc-info);
+  background-color: color-mix(in srgb, var(--arc-info) 12%, var(--panel));
+  color: var(--text);
+}
+
+:root[data-theme-id='arcaea'] :is(
+  .settings-banner-warning,
+  .settings-wizard,
+  .settings-confirm-box-warning,
+  .settings-diag-warning
+) {
+  border: 1px solid var(--arc-warn-border);
+  background-color: color-mix(in srgb, var(--toast-warning) 14%, var(--panel));
+  color: var(--text);
+}
+
+:root[data-theme-id='arcaea'] :is(
+  .settings-banner-danger,
+  .settings-confirm-box-danger,
+  .settings-diag-error
+) {
+  border: 1px solid var(--danger-border);
+  background-color: var(--danger-bg);
+  color: var(--danger);
+}
+
+:root[data-theme-id='arcaea'] .settings-status-badge {
+  border: 1px solid var(--arc-border-strong);
+  border-radius: 0;
+  font-family: var(--font-mono-ui);
+}
+
+:root[data-theme-id='arcaea'] .settings-status-pending {
+  border-color: var(--arc-warn-border);
+  background-color: color-mix(in srgb, var(--toast-warning) 10%, var(--panel));
+  color: var(--toast-warning);
+}
+
+:root[data-theme-id='arcaea'] :is(.settings-status-env, .settings-status-proxy) {
+  border-color: color-mix(in srgb, var(--arc-info) 62%, var(--arc-border-strong));
+  background-color: color-mix(in srgb, var(--arc-info) 8%, var(--panel));
+  color: var(--arc-info);
+}
+
+:root[data-theme-id='arcaea'][data-theme='light'] :is(.settings-status-env, .settings-status-proxy) {
+  color: #0e5c8a;
+}
+
+:root[data-theme-id='arcaea'] .settings-status-saved {
+  border-color: color-mix(in srgb, var(--success) 56%, var(--arc-border-strong));
+  background-color: color-mix(in srgb, var(--success) 8%, var(--panel));
+  color: var(--success);
+}
+
+:root[data-theme-id='arcaea'][data-theme='light'] .settings-status-saved {
+  color: #1c6334;
+}
+
+:root[data-theme-id='arcaea'] .settings-chip {
+  border: 1px solid color-mix(in srgb, var(--arc-violet) 58%, var(--arc-border-strong));
+  border-radius: 0;
+  background-color: color-mix(in srgb, var(--arc-violet) 13%, var(--panel));
+  color: var(--arc-violet);
+}
+
+:root[data-theme-id='arcaea'] .settings-island-card {
+  transition: filter calc(150ms * var(--motion-scale)) ease;
+}
+
+:root[data-theme-id='arcaea'] .settings-island-card:hover {
+  filter: brightness(1.03);
+}
+
+:root[data-theme-id='arcaea'] .settings-raw-editor {
+  --control-border: var(--arc-border-strong);
+  border-radius: 0;
+  color: var(--text);
+  font-family: var(--font-mono-cn);
+}
+
+:root[data-theme-id='arcaea'] :is(.settings-diff-item, .settings-diag-item) {
+  border-radius: 0;
+}
+
+:root[data-theme-id='arcaea'] .settings-diag-dangerous {
+  border: 1px solid var(--danger-border);
+  background-color: color-mix(in srgb, var(--danger-bg) 75%, var(--panel));
+  color: var(--text);
+}
+
+:root[data-theme-id='arcaea'] button.settings-diag-error:hover:not(:disabled) {
+  border-color: var(--danger);
+}
+
+:root[data-theme-id='arcaea'] .settings-dirty-bar {
+  border: 1px solid var(--arc-border-strong);
+  border-radius: 0;
+  background-color: var(--popover);
+  background-image: var(--arc-corner-mosaic);
+  background-repeat: no-repeat;
+  background-position: right top;
+  background-size: 120px 100px;
+  color: var(--text);
+  box-shadow: var(--menu-shadow);
+}
+
+:root[data-theme-id='arcaea'] :is(#settings-confirm-dialog, #settings-restart-dialog) {
+  border: 1px solid var(--arc-border-strong);
+  border-radius: 0;
+  border-image: none;
+  background-color: var(--popover);
+  background-image:
+    var(--arc-tri-divider),
+    var(--arc-corner-mosaic),
+    var(--arc-corner-chamfer-tl),
+    var(--arc-corner-chamfer-br);
+  background-repeat: no-repeat, no-repeat, no-repeat, no-repeat;
+  background-position: center 10px, right top, left top, right bottom;
+  background-size: 168px 12px, 168px 140px, 22px 22px, 22px 22px;
+  color: var(--text);
+  clip-path: none;
+  filter: none;
+  box-shadow:
+    inset 0 0 0 4px var(--popover),
+    inset 0 0 0 5px color-mix(in oklab, var(--arc-border-strong) 34%, transparent),
+    var(--shadow-dialog);
+}
+
+:root[data-theme-id='arcaea'] .settings-confirm-check {
+  border-color: var(--arc-border-strong);
+  border-radius: 0;
+  background-color: var(--control-bg);
+}
+
+:root[data-theme-id='arcaea'] .settings-restart-card {
+  color: var(--text);
+}
+
+:root[data-theme-id='arcaea'] .settings-restart-countdown {
+  border: 1px solid var(--arc-cyan);
+  border-radius: 0;
+  background-color: var(--selected-bg);
+  color: var(--selected-text);
+}
+
+/* ===== 动效启用层与降级护栏（严格遵守 prefers-reduced-motion） ===== */
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-theme-id='arcaea'] .arc-atmo-ring-tr {
+    animation: arc-spin-slow calc(130s * var(--motion-scale)) linear infinite;
+  }
+
+  :root[data-theme-id='arcaea'] .arc-atmo-ring-bl {
+    animation: arc-spin-rev calc(160s * var(--motion-scale)) linear infinite;
+  }
+
+  :root[data-theme-id='arcaea'] .arc-atmo-shard {
+    animation: arc-shard-drift calc(var(--arc-dur, 26s) * var(--motion-scale)) linear var(--arc-delay, 0s) infinite;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme-id='arcaea'] .arc-atmo-ring,
+  :root[data-theme-id='arcaea'] .arc-atmo-shard,
+  :root[data-theme-id='arcaea'] .arc-crest,
+  :root[data-theme-id='arcaea'] .arc-card-diamond,
+  :root[data-theme-id='arcaea'] #status-cards .card,
+  :root[data-theme-id='arcaea'] #navigation button,
+  :root[data-theme-id='arcaea'] .theme-card,
+  :root[data-theme-id='arcaea'] .account-card,
+  :root[data-theme-id='arcaea'] .plugin-card,
+  :root[data-theme-id='arcaea'] .opk-file-card,
+  :root[data-theme-id='arcaea'] .metric-card,
+  :root[data-theme-id='arcaea'] .settings-island-card {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  :root[data-theme-id='arcaea'] .arc-atmo-shard {
+    bottom: auto;
+    top: 24%;
+    opacity: 0.14;
+  }
+
+  :root[data-theme-id='arcaea'] .arc-atmo-shard[data-arc-shard='violet'] {
+    top: 64%;
+  }
+
+  :root[data-theme-id='arcaea'] .arc-atmo-shard[data-arc-shard='magenta'] {
+    top: 40%;
+  }
+
+  :root[data-theme-id='arcaea'] .arc-atmo-shard[data-arc-shard='crimson'] {
+    top: 76%;
+  }
+
+  :root[data-theme-id='arcaea'] .arc-atmo-shard[data-arc-shard='emerald'] {
+    top: 18%;
+  }
+
+  :root[data-theme-id='arcaea'] .arc-atmo-shard[data-arc-shard='ice'] {
+    top: 52%;
+  }
+}
+
+/* ===== 响应式护栏（确保 1100px / 801px / 390px / 320px 零横向溢出、零菱晶遮挡） ===== */
+@media (max-width: 1100px) {
+  :root[data-theme-id='arcaea'] .panel {
+    border-image-width: 10px;
+  }
+}
+
+@media (min-width: 801px) and (max-width: 899px) and (orientation: landscape) {
+  :root[data-theme-id='arcaea'] #shell[data-sidebar-collapsed='false'] #status-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 480px) {
+  :root[data-theme-id='arcaea'] .panel {
+    border-image-width: 10px;
+  }
+
+  :root[data-theme-id='arcaea'] #status-cards .card {
+    border-image-width: 10px;
+  }
+
+  :root[data-theme-id='arcaea'] #status-cards .card > span:first-child {
+    padding-right: 34px;
+  }
+
+  :root[data-theme-id='arcaea'] .arc-card-diamond {
+    top: 8px;
+    right: 8px;
+    width: 28px;
+    height: 28px;
+    min-width: 28px;
+    min-height: 28px;
+  }
+
+  :root[data-theme-id='arcaea'] .arc-card-diamond .arc-diamond-svg {
+    width: 24px;
+    height: 24px;
+  }
+}
+
+@media (max-width: 359px) {
+  :root[data-theme-id='arcaea'] #connection {
+    min-height: 26px;
+    padding: 0 11px;
+    gap: 5px;
+    font-size: 11px;
+    white-space: normal;
+  }
+
+  :root[data-theme-id='arcaea'] #connection::before {
+    width: 6px;
+    height: 6px;
+  }
+}
+
+/* ===== 强制高对比度模式（Forced Colors Mode） ===== */
+@media (forced-colors: active) {
+  :root[data-theme-id='arcaea'] .arc-atmosphere,
+  :root[data-theme-id='arcaea'] .arc-pure-canvas,
+  :root[data-theme-id='arcaea'] .arc-pure-canvas[popover] {
+    display: none;
+  }
+
+  :root[data-theme-id='arcaea'] body,
+  :root[data-theme-id='arcaea'] aside,
+  :root[data-theme-id='arcaea'] .sidebar-head,
+  :root[data-theme-id='arcaea'] .sidebar-footer,
+  :root[data-theme-id='arcaea'] #shell > main > header,
+  :root[data-theme-id='arcaea'] .panel,
+  :root[data-theme-id='arcaea'] .panel.output,
+  :root[data-theme-id='arcaea'] #status-cards .card,
+  :root[data-theme-id='arcaea'] .account-card,
+  :root[data-theme-id='arcaea'] .plugin-card,
+  :root[data-theme-id='arcaea'] .settings-card,
+  :root[data-theme-id='arcaea'] .settings-island-card,
+  :root[data-theme-id='arcaea'] .settings-raw-panel,
+  :root[data-theme-id='arcaea'] .settings-advanced,
+  :root[data-theme-id='arcaea'] .metric-card,
+  :root[data-theme-id='arcaea'] dialog,
+  :root[data-theme-id='arcaea'] .market-filters-dialog,
+  :root[data-theme-id='arcaea'] .market-filters-dialog[open],
+  :root[data-theme-id='arcaea'] #settings-confirm-dialog,
+  :root[data-theme-id='arcaea'] #settings-restart-dialog,
+  :root[data-theme-id='arcaea'] .login-card {
+    background-image: none;
+    border-image: none;
+    clip-path: none;
+    box-shadow: none;
+    filter: none;
+  }
+
+  :root[data-theme-id='arcaea'] #shell:not([data-sidebar-collapsed='true']) #navigation button,
+  :root[data-theme-id='arcaea'] #navigation .nav-badge,
+  :root[data-theme-id='arcaea'] #connection,
+  :root[data-theme-id='arcaea'] button.primary,
+  :root[data-theme-id='arcaea'] .button-link.primary,
+  :root[data-theme-id='arcaea'] #dashboard .toolbar button,
+  :root[data-theme-id='arcaea'] #dashboard .toolbar .button-link,
+  :root[data-theme-id='arcaea'] #dashboard-restart,
+  :root[data-theme-id='arcaea'] #login button[type='submit'],
+  :root[data-theme-id='arcaea'] #login button.primary,
+  :root[data-theme-id='arcaea'] dialog .dialog-actions button {
+    clip-path: none;
+    filter: none;
+    border: 1px solid ButtonBorder;
+  }
+
+  :root[data-theme-id='arcaea'] :is(
+    #navigation button,
+    button.primary,
+    .button-link.primary,
+    #dashboard .toolbar button,
+    #dashboard .toolbar .button-link,
+    #dashboard-restart,
+    #login button[type='submit'],
+    #login button.primary,
+    dialog .dialog-actions button
+  ):focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+    filter: none;
+  }
+
+  :root[data-theme-id='arcaea'] :is(
+    .panel,
+    #status-cards .card,
+    .account-card,
+    .plugin-card,
+    .settings-card,
+    .settings-island-card,
+    .settings-raw-panel,
+    .settings-advanced,
+    .metric-card,
+    .log-card,
+    dialog,
+    .market-filters-dialog,
+    .market-filters-dialog[open],
+    #settings-confirm-dialog,
+    #settings-restart-dialog,
+    .login-card,
+    #connection
+  ) {
+    border: 1px solid CanvasText;
+  }
+}
+
+/* ===== 主题卡片缩略图独立预览（绝不引用 data-theme-id 或根态变量） ===== */
+[data-theme-preview='arcaea'] {
+  border-color: #6354b8;
+  background-color: #e7ebf8;
+  background-image:
+    linear-gradient(135deg, rgba(43, 130, 184, 0.14), transparent 48%, rgba(176, 58, 143, 0.14));
+  box-shadow: inset 0 0 0 1px rgba(99, 84, 184, 0.28);
+}
+
+[data-theme-preview='arcaea'][data-preview-scheme='dark'] {
+  border-color: #b858c4;
+  background-color: #110d1f;
+  background-image:
+    linear-gradient(135deg, rgba(92, 200, 242, 0.14), transparent 48%, rgba(217, 100, 190, 0.20));
+  box-shadow: inset 0 0 0 1px rgba(217, 100, 190, 0.34);
+}
+
+[data-theme-preview='arcaea'] .theme-preview-sidebar {
+  border-color: #6354b8;
+  background-color: #dfe4f5;
+}
+
+[data-theme-preview='arcaea'][data-preview-scheme='dark'] .theme-preview-sidebar {
+  border-color: #b858c4;
+  background-color: #1a132e;
+}
+
+[data-theme-preview='arcaea'] .theme-preview-nav-dot {
+  border-radius: 0;
+  transform: rotate(45deg);
+  background: linear-gradient(135deg, #2473a6, #6354b8 55%, #b03a8f);
+}
+
+[data-theme-preview='arcaea'][data-preview-scheme='dark'] .theme-preview-nav-dot {
+  background: linear-gradient(135deg, #5cc8f2, #8e58d8 55%, #d964be);
+}
+
+[data-theme-preview='arcaea'] .theme-preview-nav.is-active {
+  border: 1px solid #6354b8;
+  background: linear-gradient(90deg, rgba(43, 130, 184, 0.20), rgba(99, 84, 184, 0.24));
+  clip-path: polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%);
+}
+
+[data-theme-preview='arcaea'][data-preview-scheme='dark'] .theme-preview-nav.is-active {
+  border: 1px solid #d964be;
+  background: linear-gradient(90deg, rgba(217, 100, 190, 0.30), rgba(92, 200, 242, 0.16));
+}
+
+[data-theme-preview='arcaea'] .theme-preview-head {
+  padding-bottom: 3px;
+  border-bottom: 1px solid #6354b8;
+}
+
+[data-theme-preview='arcaea'][data-preview-scheme='dark'] .theme-preview-head {
+  border-bottom-color: #b858c4;
+}
+
+[data-theme-preview='arcaea'] .theme-preview-badge {
+  border: 1px solid rgba(170, 232, 255, 0.7);
+  background: linear-gradient(135deg, #136e91, #6354b8);
+}
+
+[data-theme-preview='arcaea'][data-preview-scheme='dark'] .theme-preview-badge {
+  border-color: rgba(224, 152, 248, 0.72);
+  background: linear-gradient(135deg, #5c2578, #1f6894);
+}
+
+[data-theme-preview='arcaea'] .theme-preview-card {
+  border-color: #6354b8;
+  background: #ffffff;
+  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+}
+
+[data-theme-preview='arcaea'][data-preview-scheme='dark'] .theme-preview-card {
+  border-color: #b858c4;
+  background: #221a3b;
+}
+
+[data-theme-preview='arcaea'] .theme-preview-button {
+  border: 0;
+  background: linear-gradient(135deg, #2473a6 0%, #6354b8 54%, #b03a8f 100%);
+  clip-path: polygon(5px 0, calc(100% - 5px) 0, 100% 50%, calc(100% - 5px) 100%, 5px 100%, 0 50%);
+}
+
+[data-theme-preview='arcaea'][data-preview-scheme='dark'] .theme-preview-button {
+  background: linear-gradient(135deg, #1f6d99 0%, #7d3ca6 54%, #b53586 100%);
+}

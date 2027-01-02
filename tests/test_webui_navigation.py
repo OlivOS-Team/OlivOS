@@ -533,7 +533,7 @@ def test_market_mobile_layout_across_themes(browser, monkeypatch):
     themes = [
         'classic', 'console', 'dashboard', 'dense-ai', 'dense-ai-plus', 'fluent',
         'metro', 'olivos-avant-garde', 'olivos-neo-brutalism', 'olivos-tech',
-        'prts', 'tactical-terminal', 'golden-strawberry', 'delicious-fruit', 'lanota',
+        'prts', 'tactical-terminal', 'golden-strawberry', 'delicious-fruit', 'lanota', 'arcaea',
     ]
     try:
         set_viewport(browser, 390, 844, mobile_device=True)
@@ -762,7 +762,7 @@ def test_market_filter_active_hover_keeps_selected_colors_across_themes(browser)
     themes = (
         'classic', 'console', 'dashboard', 'dense-ai', 'dense-ai-plus', 'fluent',
         'metro', 'olivos-avant-garde', 'olivos-neo-brutalism', 'olivos-tech',
-        'prts', 'tactical-terminal', 'golden-strawberry', 'delicious-fruit', 'lanota',
+        'prts', 'tactical-terminal', 'golden-strawberry', 'delicious-fruit', 'lanota', 'arcaea',
     )
     try:
         for theme_id in themes:
@@ -1283,7 +1283,7 @@ def test_market_bundles_and_batch_dialog_layout_across_themes(browser, navigatio
     themes = [
         'classic', 'console', 'dashboard', 'dense-ai', 'dense-ai-plus', 'fluent',
         'metro', 'olivos-avant-garde', 'olivos-neo-brutalism', 'olivos-tech',
-        'prts', 'tactical-terminal', 'golden-strawberry', 'delicious-fruit', 'lanota',
+        'prts', 'tactical-terminal', 'golden-strawberry', 'delicious-fruit', 'lanota', 'arcaea',
     ]
 
     def count_nodes(selector):
@@ -2243,7 +2243,7 @@ def test_notification_cards_and_toasts_use_inset_accent_bars(browser):
     for theme_id in (
         'classic', 'fluent', 'console', 'dashboard', 'olivos-tech',
         'olivos-neo-brutalism', 'olivos-avant-garde', 'dense-ai', 'dense-ai-plus',
-        'prts', 'metro', 'tactical-terminal', 'golden-strawberry', 'delicious-fruit', 'lanota',
+        'prts', 'metro', 'tactical-terminal', 'golden-strawberry', 'delicious-fruit', 'lanota', 'arcaea',
     ):
         driver.execute_script(
             "OlivOSThemes.apply(arguments[0]); notify('侧条样式通知 ' + arguments[0])", theme_id)
@@ -2456,16 +2456,16 @@ def test_theme_page_switches_builtin_themes_and_modes(browser):
         'classic', 'olivos-avant-garde', 'fluent', 'olivos-tech',
         'olivos-neo-brutalism', 'dashboard', 'console', 'dense-ai', 'dense-ai-plus',
         'tactical-terminal', 'prts', 'metro', 'golden-strawberry', 'delicious-fruit',
-        'lanota',
+        'lanota', 'arcaea',
     ]
     assert [card['name'] for card in cards] == [
         '经典', '青果先锋', 'Fluent', '青果科技', '青果新粗野派', '仪表', '终端', '浓郁智能', '真·浓郁智能',
-        '战术终端', 'PRTS 终端', 'Metro 磁贴', '金草莓', '美味水果', '调律诗篇',
+        '战术终端', 'PRTS 终端', 'Metro 磁贴', '金草莓', '美味水果', '调律诗篇', '韵律源点',
     ]
     assert cards[0]['checked'] == 'true'
     assert [card['darkOnly'] for card in cards] == [
         'false', 'false', 'false', 'false', 'false', 'true', 'true', 'true', 'false', 'true', 'true',
-        'false', 'false', 'false', 'false',
+        'false', 'false', 'false', 'false', 'false',
     ]
 
     browser.click('#theme-list .theme-card[data-theme-id="console"]')
@@ -2566,7 +2566,7 @@ def test_theme_previews_are_not_repainted_by_active_theme(browser):
     assert baseline['tactical-terminal'][1] != 'none', baseline
     assert baseline['prts'][1] != 'none', baseline
 
-    for theme_id in ('tactical-terminal', 'prts', 'golden-strawberry', 'delicious-fruit', 'lanota'):
+    for theme_id in ('tactical-terminal', 'prts', 'golden-strawberry', 'delicious-fruit', 'lanota', 'arcaea'):
         driver.execute_script("OlivOSThemes.apply(arguments[0])", theme_id)
         browser.wait.until(lambda _, target=theme_id: driver.execute_script(
             "return document.documentElement.dataset.themeId === arguments[0]", target))
@@ -2635,6 +2635,7 @@ def test_theme_descriptions_are_localized(browser):
         '只需呼吸。',
         '哎，我真的是服了，大明星主题啊。',
         '人类在神圣的沉默当中学会历史',
+        '和蔼的纯白色光芒，正在那失落世界的旋律斗争中等待着你。',
     ]
     driver.execute_script("document.querySelector('#sidebar [data-language-toggle]').click()")
     browser.wait.until(lambda _: driver.execute_script(
@@ -2655,6 +2656,7 @@ def test_theme_descriptions_are_localized(browser):
         'Just breathe.',
         'Oh come on, seriously? A superstar theme?!',
         'History is learned through sacred silence.',
+        'A harmony of Light awaits you in a lost world of musical Conflict.',
     ])
     assert browser.text(
         '#theme-list .theme-card[data-theme-id="dense-ai-plus"] .theme-card-name') == 'Dense AI Plus'
@@ -2664,6 +2666,8 @@ def test_theme_descriptions_are_localized(browser):
         '#theme-list .theme-card[data-theme-id="delicious-fruit"] .theme-card-name') == 'Delicious Fruit'
     assert browser.text(
         '#theme-list .theme-card[data-theme-id="lanota"] .theme-card-name') == 'Lanota'
+    assert browser.text(
+        '#theme-list .theme-card[data-theme-id="arcaea"] .theme-card-name') == 'Arcaea'
 
 
 @pytest.mark.browser
@@ -3110,6 +3114,8 @@ def test_theme_previews_follow_current_scheme(browser):
     assert light['delicious-fruit']['background'] == 'rgb(240, 240, 240)', light
     assert light['lanota']['scheme'] == 'light', light
     assert light['lanota']['background'] == 'rgb(228, 210, 176)', light
+    assert light['arcaea']['scheme'] == 'light', light
+    assert light['arcaea']['background'] == 'rgb(231, 235, 248)', light
 
     driver.execute_script("OlivOSThemes.setMode('dark')")
     browser.wait.until(lambda _: driver.execute_script(
@@ -3133,6 +3139,8 @@ def test_theme_previews_follow_current_scheme(browser):
     assert dark['delicious-fruit']['background'] == 'rgb(41, 41, 41)', dark
     assert dark['lanota']['scheme'] == 'dark', dark
     assert dark['lanota']['background'] == 'rgb(21, 19, 28)', dark
+    assert dark['arcaea']['scheme'] == 'dark', dark
+    assert dark['arcaea']['background'] == 'rgb(17, 13, 31)', dark
 
 
 @pytest.mark.browser
@@ -3180,6 +3188,7 @@ def test_theme_previews_show_component_details(browser):
         'golden-strawberry': '8px',
         'delicious-fruit': '3px',
         'lanota': '3px',
+        'arcaea': '0px',
     }
     assert [preview['id'] for preview in previews] == list(radii), previews
     for preview in previews:
@@ -3219,6 +3228,7 @@ def test_theme_tokens_drive_shapes_and_fonts(browser):
         'golden-strawberry': ('7px', '8px', 'Renogare'),
         'delicious-fruit': ('4px', '3px', 'Georgia'),
         'lanota': ('3px', '3px', 'Palatino Linotype'),
+        'arcaea': ('0px', '0px', 'Titillium Web'),
     }
     for theme_id, (segmented, surface, font_marker) in expectations.items():
         browser.click(f'#theme-list .theme-card[data-theme-id="{theme_id}"]')
@@ -4578,7 +4588,7 @@ def test_switch_thumb_uses_same_corner_radius_as_track(browser):
     for theme_id in (
         'classic', 'fluent', 'console', 'dashboard', 'olivos-tech',
         'olivos-neo-brutalism', 'olivos-avant-garde', 'dense-ai', 'dense-ai-plus',
-        'tactical-terminal', 'metro', 'golden-strawberry', 'delicious-fruit', 'lanota',
+        'tactical-terminal', 'metro', 'golden-strawberry', 'delicious-fruit', 'lanota', 'arcaea',
     ):
         driver.execute_script('OlivOSThemes.apply(arguments[0])', theme_id)
         browser.wait.until(lambda _, target=theme_id: driver.execute_script(
@@ -4722,6 +4732,7 @@ def test_theme_component_tokens_are_themed(browser):
         'golden-strawberry': ('#f4f4f5', '#f0f0f3', '#0369a1', '#ffffff'),
         'delicious-fruit': ('#dddddd', '#dcdce2', '#1064c4', '#ffffff'),
         'lanota': ('#d9c39b', '#dfcca8', '#185e91', '#fbf6e9'),
+        'arcaea': ('#dfe4f5', '#d9dff2', '#1472a6', '#ffffff'),
     }
     for theme_id, (sidebar, segmented, chart, switch) in expectations.items():
         browser.click(f'#theme-list .theme-card[data-theme-id="{theme_id}"]')
@@ -4770,6 +4781,7 @@ def test_theme_navigation_indicator_uses_theme_tokens(browser):
         'golden-strawberry': ('0px', '0px'),
         'delicious-fruit': ('0px', '0px'),
         'lanota': ('0px', '0px'),
+        'arcaea': ('0px', '0px'),
     }
     for theme_id, (width, radius) in expectations.items():
         browser.click(f'#theme-list .theme-card[data-theme-id="{theme_id}"]')
@@ -5094,7 +5106,7 @@ def test_sidebar_surfaces_share_active_navigation_corner_radius(browser):
     for theme_id in (
         'classic', 'fluent', 'console', 'dashboard', 'olivos-tech',
         'olivos-neo-brutalism', 'olivos-avant-garde', 'dense-ai', 'dense-ai-plus',
-        'tactical-terminal', 'metro', 'golden-strawberry', 'delicious-fruit', 'lanota',
+        'tactical-terminal', 'metro', 'golden-strawberry', 'delicious-fruit', 'lanota', 'arcaea',
     ):
         driver.execute_script('OlivOSThemes.apply(arguments[0])', theme_id)
         browser.wait.until(lambda _, target=theme_id: driver.execute_script(
@@ -5401,7 +5413,7 @@ def test_segmented_controls_share_sliding_indicator_across_themes(browser):
     for theme_id in ('classic', 'console', 'dashboard', 'dense-ai', 'dense-ai-plus', 'fluent',
                      'metro', 'olivos-avant-garde', 'olivos-neo-brutalism', 'olivos-tech',
                      'prts', 'tactical-terminal', 'golden-strawberry', 'delicious-fruit',
-                     'lanota'):
+                     'lanota', 'arcaea'):
         driver.execute_script("OlivOSThemes.apply(arguments[0])", theme_id)
         browser.wait.until(lambda _, theme_id=theme_id: driver.execute_script(
             "return document.documentElement.dataset.themeId === arguments[0]", theme_id))
@@ -5411,6 +5423,8 @@ def test_segmented_controls_share_sliding_indicator_across_themes(browser):
             return group.classList.contains('has-seg-indicator') && active
               && getComputedStyle(active).backgroundColor === 'rgba(0, 0, 0, 0)';
         """))
+        driver.execute_async_script(
+            "const done = arguments[0]; requestAnimationFrame(() => requestAnimationFrame(done));")
         data = assert_indicator('#theme-mode-switch')
         if theme_id == 'dense-ai-plus':
             assert '-2px' not in data['beforeShadow'], data
@@ -14350,7 +14364,7 @@ def test_theme_components_cover_market_opk_metric_dialog_and_metro_states(browse
         'classic', 'olivos-avant-garde', 'fluent', 'olivos-tech',
         'olivos-neo-brutalism', 'dashboard', 'console', 'dense-ai',
         'dense-ai-plus', 'tactical-terminal', 'prts', 'metro',
-        'golden-strawberry', 'delicious-fruit', 'lanota',
+        'golden-strawberry', 'delicious-fruit', 'lanota', 'arcaea',
     )
     try:
         for theme_id in themes:
@@ -15184,6 +15198,7 @@ def test_delicious_fruit_theme_light_dark_sprites_animations_and_unmount(browser
 @pytest.mark.parametrize('theme, selector', [
     ('lanota', '.ln-harmony-canvas'),
     ('delicious-fruit', '.df-blood-canvas'),
+    ('arcaea', '.arc-pure-canvas'),
 ])
 def test_theme_click_effects_follow_visible_controls(browser, theme, selector):
     driver = browser.driver
@@ -15232,6 +15247,7 @@ def test_theme_click_effects_follow_visible_controls(browser, theme, selector):
 @pytest.mark.parametrize('theme, selector', [
     ('lanota', '.ln-harmony-canvas'),
     ('delicious-fruit', '.df-blood-canvas'),
+    ('arcaea', '.arc-pure-canvas'),
 ])
 def test_theme_rapid_presses_and_simultaneous_touches(browser, theme, selector):
     driver = browser.driver
@@ -15758,6 +15774,437 @@ def test_lanota_theme_light_dark_crystals_harmony_and_unmount(browser):
                 + ' .ln-crest, .ln-login-crest, .ln-card-crystal'
               ).length,
               connState: conn?.dataset.lnState || '',
+              connText: conn?.textContent?.trim() || '',
+            };
+        """)
+        assert leftovers == {'nodes': 0, 'connState': '', 'connText': '已连接'}, leftovers
+    finally:
+        driver.switch_to.default_content()
+        driver.execute_cdp_cmd('Emulation.setEmulatedMedia', {'features': []})
+        set_viewport(browser, 1440, 900)
+        driver.execute_script("""
+            if (document.getElementById('shell')?.dataset.sidebarCollapsed === 'true') {
+              document.getElementById('sidebar-toggle')?.click();
+            }
+            OlivOSI18N.setLanguage('zh-CN');
+            OlivOSThemes.apply('classic');
+        """)
+
+
+@pytest.mark.browser
+def test_arcaea_theme_light_dark_diamonds_pure_and_unmount(browser):
+    driver = browser.driver
+    driver.execute_cdp_cmd('Emulation.setEmulatedMedia', {
+        'features': [{'name': 'prefers-reduced-motion', 'value': 'no-preference'}],
+    })
+    try:
+        driver.execute_script("OlivOSThemes.apply('arcaea'); OlivOSThemes.setMode('light');")
+        browser.wait.until(lambda _: driver.execute_script(
+            "return document.documentElement.dataset.themeId === 'arcaea'"
+            " && document.documentElement.dataset.theme === 'light'"))
+        browser.click('[data-page="dashboard"]')
+        browser.wait.until(lambda _: driver.execute_script(
+            "return state.page === 'dashboard'"
+            " && document.querySelectorAll('#status-cards .arc-card-diamond').length === 4"))
+        browser.wait.until(lambda _: driver.execute_script(
+            "return document.getElementById('connection')?.dataset.arcState === 'connected'"))
+
+        light = driver.execute_script("""
+            const atmo = document.querySelector('.arc-atmosphere');
+            const rings = [...document.querySelectorAll('.arc-atmosphere .arc-atmo-ring')];
+            const plates = rings.map(ring => {
+              const url = getComputedStyle(ring).maskImage.split('"')[1];
+              const source = decodeURIComponent(url.slice(url.indexOf(',') + 1));
+              return new DOMParser().parseFromString(source, 'image/svg+xml').documentElement;
+            });
+            const shards = [...document.querySelectorAll('.arc-atmosphere .arc-atmo-shard')];
+            const cards = [...document.querySelectorAll('#status-cards .card')];
+            const medallions = cards.map((card) => card.querySelector('.arc-card-diamond'));
+            const cardLabels = cards.map((card) => (
+              card.querySelector('span:not(.arc-card-diamond)')?.textContent?.trim() || ''
+            ));
+            const centerDeltas = medallions.map((med) => {
+              const svg = med?.querySelector('svg');
+              if (!med || !svg) return { dx: 99, dy: 99 };
+              const mr = med.getBoundingClientRect();
+              const sr = svg.getBoundingClientRect();
+              return {
+                dx: Math.abs((sr.left + sr.width / 2) - (mr.left + mr.width / 2)),
+                dy: Math.abs((sr.top + sr.height / 2) - (mr.top + mr.height / 2)),
+              };
+            });
+            const gradIds = [...document.querySelectorAll('#status-cards .arc-card-diamond linearGradient')]
+              .map((g) => g.getAttribute('id'));
+            const crest = document.querySelector('#sidebar .brand .arc-crest');
+            const crestSvg = crest?.querySelector('svg');
+            const crestDelta = crest && crestSvg ? (() => {
+              const cr = crest.getBoundingClientRect();
+              const sr = crestSvg.getBoundingClientRect();
+              return {
+                dx: Math.abs((sr.left + sr.width / 2) - (cr.left + cr.width / 2)),
+                dy: Math.abs((sr.top + sr.height / 2) - (cr.top + cr.height / 2)),
+              };
+            })() : { dx: 99, dy: 99 };
+            const loginCrest = document.querySelector('#login .brand .arc-login-crest');
+            const conn = document.getElementById('connection');
+            const cs = getComputedStyle(conn);
+            const root = getComputedStyle(document.documentElement);
+            const statusText = document.getElementById('status-cards').textContent || '';
+            const sidebarHead = document.querySelector('.sidebar-head');
+            const mainHeader = document.querySelector('#shell > main > header');
+            const sidebarHeadRect = sidebarHead.getBoundingClientRect();
+            const mainHeaderRect = mainHeader.getBoundingClientRect();
+            const visibleSides = rings
+              .filter((ring) => getComputedStyle(ring).display !== 'none')
+              .map((ring) => ring.dataset.arcSide);
+            const hiddenSides = rings
+              .filter((ring) => getComputedStyle(ring).display === 'none')
+              .map((ring) => ring.dataset.arcSide);
+            return {
+              bg: getComputedStyle(document.body).backgroundColor,
+              toggleDisabled: document.querySelector('#sidebar [data-theme-toggle]').disabled,
+              atmoPointer: atmo ? getComputedStyle(atmo).pointerEvents : '',
+              atmoOverflow: atmo ? getComputedStyle(atmo).overflow : '',
+              ringCount: rings.length,
+              visibleSides,
+              hiddenSides,
+              plateViewBoxes: [...new Set(plates.map((r) => r.getAttribute('viewBox')))],
+              minPlateElements: Math.min(
+                ...plates.map((r) => r.querySelectorAll('path, circle, line, rect, polygon').length),
+              ),
+              topbarDelta: Math.abs(sidebarHeadRect.bottom - mainHeaderRect.bottom),
+              sidebarHeadShadow: getComputedStyle(sidebarHead).boxShadow,
+              mainHeaderShadow: getComputedStyle(mainHeader).boxShadow,
+              shardCount: shards.length,
+              shardsHaveVars: shards.length >= 6 && shards.every((s) => (
+                Boolean(s.style.getPropertyValue('--arc-x'))
+                && Boolean(s.style.getPropertyValue('--arc-s'))
+                && Boolean(s.style.getPropertyValue('--arc-dur'))
+                && Boolean(s.style.getPropertyValue('--arc-delay'))
+                && Boolean(s.style.getPropertyValue('--arc-dx'))
+              )),
+              diamonds: medallions.map((m) => m?.dataset.arcDiamond || ''),
+              centerDeltas,
+              uniqueGradCount: new Set(gradIds).size,
+              cardLabels,
+              hasMiddleDot: statusText.includes('·') || (conn.textContent || '').includes('·'),
+              hasDifficultyLabel: /past|present|future|beyond|eternal/i.test(statusText),
+              hasSidebarCrest: Boolean(crest),
+              hasLoginCrest: Boolean(loginCrest),
+              crestDelta,
+              connText: conn.textContent.trim(),
+              connState: conn.dataset.arcState || '',
+              connCenter: ['flex', 'inline-flex'].includes(cs.display)
+                && cs.alignItems === 'center' && cs.justifyContent === 'center',
+              infoToken: root.getPropertyValue('--arc-info').trim(),
+              warnToken: root.getPropertyValue('--log-level-warn').trim(),
+              toastWarnToken: root.getPropertyValue('--toast-warning').trim(),
+              overflow: document.documentElement.scrollWidth - window.innerWidth,
+            };
+        """)
+        assert light['bg'] == 'rgb(231, 235, 248)', light
+        assert light['toggleDisabled'] is False, light
+        assert light['atmoPointer'] == 'none' and light['atmoOverflow'] == 'hidden', light
+        assert light['ringCount'] == 4 and light['shardCount'] >= 6 and light['shardsHaveVars'] is True, light
+        assert light['visibleSides'] == ['light', 'light'] and light['hiddenSides'] == ['conflict', 'conflict'], light
+        assert light['plateViewBoxes'] == ['0 0 600 600'] and light['minPlateElements'] >= 25, light
+        assert light['topbarDelta'] <= 0.5, light
+        assert 'rgba(' in light['sidebarHeadShadow'] and 'rgba(' in light['mainHeaderShadow'], light
+        assert light['diamonds'] == ['cyan', 'violet', 'crimson', 'emerald'], light
+        assert all(d['dx'] <= 0.5 and d['dy'] <= 0.5 for d in light['centerDeltas']), light
+        assert light['uniqueGradCount'] == 4, light
+        assert light['cardLabels'] == ['版本', '账号', '启用', '在线'], light
+        assert light['hasMiddleDot'] is False and light['hasDifficultyLabel'] is False, light
+        assert light['hasSidebarCrest'] is True and light['hasLoginCrest'] is True, light
+        assert light['crestDelta']['dx'] <= 0.5 and light['crestDelta']['dy'] <= 0.5, light
+        assert light['connText'] == '共鸣中' and light['connState'] == 'connected', light
+        assert light['connCenter'] is True, light
+        assert light['infoToken'] == '#1472a6', light
+        assert light['warnToken'] == '#8f4900' and light['toastWarnToken'] == '#8f4900', light
+        assert light['overflow'] <= 1, light
+
+        # 验证语言切换时 #connection 同步切换 共鸣中 <-> Resonating，且 801px 窄宽卡片标签不与菱晶重叠
+        driver.execute_script("OlivOSI18N.setLanguage('en-US')")
+        browser.wait.until(lambda _: driver.execute_script(
+            "const c = document.getElementById('connection');"
+            "return c?.textContent?.trim() === 'Resonating' && c?.dataset.arcState === 'connected'"))
+        set_viewport(browser, 801, 600)
+        assert driver.execute_script('''
+            return [...document.querySelectorAll('#status-cards .card')].every(card => {
+              const label = document.createRange();
+              label.selectNodeContents(card.firstElementChild);
+              const badge = card.querySelector('.arc-card-diamond').getBoundingClientRect();
+              return label.getBoundingClientRect().right <= badge.left;
+            });
+        ''')
+        set_viewport(browser, 1440, 900)
+        driver.execute_script("OlivOSI18N.setLanguage('zh-CN')")
+        browser.wait.until(lambda _: driver.execute_script(
+            "const c = document.getElementById('connection');"
+            "return c?.textContent?.trim() === '共鸣中' && c?.dataset.arcState === 'connected'"))
+
+        driver.execute_script("document.getElementById('connection').textContent = '连接断开，正在重连…'")
+        browser.wait.until(lambda _: driver.execute_script(
+            "const c = document.getElementById('connection');"
+            "return c?.dataset.arcState === 'offline' && c?.textContent?.trim() === '连接断开，正在重连…'"))
+        driver.execute_script("document.getElementById('connection').textContent = '已连接'")
+        browser.wait.until(lambda _: driver.execute_script(
+            "const c = document.getElementById('connection');"
+            "return c?.dataset.arcState === 'connected' && c?.textContent?.trim() === '共鸣中'"))
+
+        # 验证 #status-cards 刷新后同步重挂 4 枚多切面菱晶徽章
+        driver.execute_script("""
+            const host = document.getElementById('status-cards');
+            const clones = [...host.children].map((node) => {
+              const copy = node.cloneNode(true);
+              copy.querySelectorAll('.arc-card-diamond').forEach((badge) => badge.remove());
+              return copy;
+            });
+            host.replaceChildren(...clones);
+        """)
+        browser.wait.until(lambda _: driver.execute_script(
+            "return [...document.querySelectorAll('#status-cards .arc-card-diamond')]"
+            ".map((n) => n.dataset.arcDiamond).join(',') === 'cyan,violet,crimson,emerald'"))
+
+        # 切换到深色模式并验证背景色、花窗侧切换与 INFO/WARN 区分
+        driver.execute_script("OlivOSThemes.setMode('dark');")
+        browser.wait.until(lambda _: driver.execute_script(
+            "return document.documentElement.dataset.theme === 'dark'"))
+        dark = driver.execute_script("""
+            const root = getComputedStyle(document.documentElement);
+            const rings = [...document.querySelectorAll('.arc-atmosphere .arc-atmo-ring')];
+            return {
+              bg: getComputedStyle(document.body).backgroundColor,
+              info: root.getPropertyValue('--arc-info').trim(),
+              warn: root.getPropertyValue('--log-level-warn').trim(),
+              toastWarn: root.getPropertyValue('--toast-warning').trim(),
+              visibleSides: rings
+                .filter((ring) => getComputedStyle(ring).display !== 'none')
+                .map((ring) => ring.dataset.arcSide),
+              hiddenSides: rings
+                .filter((ring) => getComputedStyle(ring).display === 'none')
+                .map((ring) => ring.dataset.arcSide),
+            };
+        """)
+        assert dark['bg'] == 'rgb(17, 13, 31)', dark
+        assert dark['info'] and dark['warn'] and dark['info'] != dark['warn'], dark
+        assert dark['info'] != dark['toastWarn'], dark
+        assert dark['visibleSides'] == ['conflict', 'conflict'] and dark['hiddenSides'] == ['light', 'light'], dark
+
+        # 点击任意非按钮区域、导航按钮与菱晶徽章均触发 PURE 光棱爆发画布绘制
+        pure_any_click = driver.execute_script("""
+            const title = document.getElementById('page-title');
+            const rect = title.getBoundingClientRect();
+            const cx = Math.round(rect.left + rect.width / 2);
+            const cy = Math.round(rect.top + rect.height / 2);
+            title.dispatchEvent(new MouseEvent('click', {
+              bubbles: true,
+              cancelable: true,
+              clientX: cx,
+              clientY: cy,
+            }));
+            const canvas = document.querySelector('.arc-pure-canvas');
+            const ctx = canvas?.getContext('2d');
+            const dpr = canvas.width / Math.max(1, window.innerWidth);
+            const sx = Math.max(0, Math.floor((cx - 48) * dpr));
+            const sy = Math.max(0, Math.floor((cy - 48) * dpr));
+            const sw = Math.min(canvas.width - sx, Math.ceil(96 * dpr));
+            const sh = Math.min(canvas.height - sy, Math.ceil(96 * dpr));
+            const data = ctx.getImageData(sx, sy, Math.max(1, sw), Math.max(1, sh)).data;
+            let painted = 0;
+            for (let i = 3; i < data.length; i += 4) {
+              if (data[i] > 16) painted += 1;
+            }
+            return {
+              active: canvas?.dataset.arcPureActive === 'true',
+              painted,
+            };
+        """)
+        assert pure_any_click['active'] is True and pure_any_click['painted'] > 20, pure_any_click
+
+        pure_probe = """
+            const target = document.querySelector(arguments[0]);
+            target.click();
+            const canvas = document.querySelector('.arc-pure-canvas');
+            const ctx = canvas?.getContext('2d');
+            const rect = target.getBoundingClientRect();
+            const dpr = canvas.width / Math.max(1, window.innerWidth);
+            const sx = Math.max(0, Math.floor((rect.left + rect.width / 2 - 48) * dpr));
+            const sy = Math.max(0, Math.floor((rect.top + rect.height / 2 - 48) * dpr));
+            const sw = Math.min(canvas.width - sx, Math.ceil(96 * dpr));
+            const sh = Math.min(canvas.height - sy, Math.ceil(96 * dpr));
+            const data = ctx.getImageData(sx, sy, Math.max(1, sw), Math.max(1, sh)).data;
+            let painted = 0;
+            for (let i = 3; i < data.length; i += 4) {
+              if (data[i] > 16) painted += 1;
+            }
+            return {
+              active: canvas?.dataset.arcPureActive === 'true',
+              painted,
+            };
+        """
+        pure_btn = driver.execute_script(pure_probe, '#navigation button[data-page="dashboard"]')
+        assert pure_btn['active'] is True and pure_btn['painted'] > 20, pure_btn
+
+        pure_diamond = driver.execute_script(pure_probe, '#status-cards .arc-card-diamond')
+        assert pure_diamond['active'] is True and pure_diamond['painted'] > 20, pure_diamond
+
+        # reduced-motion 立即清空并禁用 PURE 动画
+        driver.execute_cdp_cmd('Emulation.setEmulatedMedia', {
+            'features': [{'name': 'prefers-reduced-motion', 'value': 'reduce'}],
+        })
+        browser.wait.until(lambda _: driver.execute_script(
+            "return !document.querySelector('.arc-pure-canvas')?.dataset.arcPureActive"))
+        driver.execute_script("document.querySelector('#status-cards .arc-card-diamond').click()")
+        assert driver.execute_script(
+            "return !document.querySelector('.arc-pure-canvas')?.dataset.arcPureActive") is True
+        driver.execute_cdp_cmd('Emulation.setEmulatedMedia', {
+            'features': [{'name': 'prefers-reduced-motion', 'value': 'no-preference'}],
+        })
+
+        # 验证深色模式 --on-accent、nav-badge 对比度、主题预览菱形点与弹窗/筛选器/forced-colors 回归
+        dark_tokens = driver.execute_script("""
+            const root = getComputedStyle(document.documentElement);
+            const badge = document.querySelector('#navigation .nav-badge');
+            return {
+              onAccent: root.getPropertyValue('--on-accent').trim(),
+              badgeBg: badge ? getComputedStyle(badge).backgroundColor : '',
+            };
+        """)
+        assert dark_tokens['onAccent'] == '#110d1f', dark_tokens
+        assert dark_tokens['badgeBg'] == 'rgb(181, 29, 58)', dark_tokens
+
+        # 主题页预览缩略图 .theme-preview-nav-dot 应旋转 45° 为菱形
+        browser.click('[data-page="themes"]')
+        browser.wait.until(lambda _: driver.execute_script(
+            "return state.page === 'themes'"
+            " && Boolean(document.querySelector(\"[data-theme-preview='arcaea'] .theme-preview-nav-dot\"))"))
+        preview_dot = driver.execute_script("""
+            const dot = document.querySelector("[data-theme-preview='arcaea'] .theme-preview-nav-dot");
+            return dot ? getComputedStyle(dot).transform : '';
+        """)
+        assert preview_dot.startswith('matrix(') and preview_dot != 'none', preview_dot
+
+        # 桌面 1440px 下 #market-filters-dialog 为侧栏静态面板，不应用 modal 分割线/clip-path/filter
+        browser.click('[data-page="plugins"]')
+        browser.wait.until(lambda _: driver.execute_script("return state.page === 'plugins'"))
+        driver.execute_script("applyPluginTabUi('market')")
+        browser.wait.until(lambda _: driver.execute_script(
+            "return Boolean(document.getElementById('market-filters-dialog'))"))
+        market_filters = driver.execute_script("""
+            const dlg = document.getElementById('market-filters-dialog');
+            const st = getComputedStyle(dlg);
+            return {
+              clipPath: st.clipPath,
+              filter: st.filter,
+              bgImage: st.backgroundImage,
+            };
+        """)
+        assert market_filters['clipPath'] == 'none' and market_filters['filter'] == 'none', market_filters
+        assert '180' not in market_filters['bgImage'], market_filters
+
+        # #account-dialog 不设置 clip-path/filter，关闭按钮不被六边形裁切，弹窗内 .select-menu 与 trigger 对齐
+        browser.click('[data-page="accounts"]')
+        browser.wait.until(lambda _: driver.execute_script("return state.page === 'accounts'"))
+        driver.execute_script("document.getElementById('account-add-general').click()")
+        browser.wait.until(lambda _: driver.execute_script(
+            "return Boolean(document.getElementById('account-dialog')?.open)"))
+        acct_dialog = driver.execute_script("""
+            const dlg = document.getElementById('account-dialog');
+            const ds = getComputedStyle(dlg);
+            const closeBtn = dlg.querySelector('.dialog-title button[data-close]');
+            const cs = getComputedStyle(closeBtn);
+            const details = dlg.querySelector('details.options-disclosure');
+            if (details) details.open = true;
+            const manual = dlg.querySelector('#account-manual-fields');
+            if (manual) manual.hidden = false;
+            const sel = [...dlg.querySelectorAll('.select-shell > select')]
+              .find((el) => el.offsetParent !== null);
+            return {
+              clipPath: ds.clipPath,
+              filter: ds.filter,
+              closeClip: cs.clipPath,
+              closePadLeft: cs.paddingLeft,
+              hasSelect: Boolean(sel),
+              selectId: sel ? sel.id : '',
+            };
+        """)
+        assert acct_dialog['clipPath'] == 'none' and acct_dialog['filter'] == 'none', acct_dialog
+        assert acct_dialog['closeClip'] == 'none' and acct_dialog['closePadLeft'] == '0px', acct_dialog
+        assert acct_dialog['hasSelect'] is True and acct_dialog['selectId'], acct_dialog
+        sel_css = f"#{acct_dialog['selectId']}"
+        browser.click(sel_css)
+        browser.wait.until(lambda _: driver.execute_script(
+            "return Boolean(document.querySelector('.select-menu'))"))
+        select_align = driver.execute_script("""
+            const sel = document.getElementById(arguments[0]);
+            const menu = document.querySelector('.select-menu');
+            const sr = sel.getBoundingClientRect();
+            const mr = menu.getBoundingClientRect();
+            return {
+              leftDelta: Math.abs(mr.left - sr.left),
+              belowDelta: Math.abs(mr.top - sr.bottom),
+              aboveDelta: Math.abs(mr.bottom - sr.top),
+              menuRect: { left: mr.left, top: mr.top, right: mr.right, bottom: mr.bottom },
+              selRect: { left: sr.left, top: sr.top, right: sr.right, bottom: sr.bottom },
+            };
+        """, acct_dialog['selectId'])
+        assert select_align['leftDelta'] <= 4, select_align
+        assert min(select_align['belowDelta'], select_align['aboveDelta']) <= 4, select_align
+        driver.execute_script("document.getElementById('account-dialog').close()")
+        browser.wait.until(lambda _: driver.execute_script(
+            "return !document.getElementById('account-dialog')?.open"))
+        browser.click('[data-page="dashboard"]')
+        browser.wait.until(lambda _: driver.execute_script("return state.page === 'dashboard'"))
+
+        # forced-colors 模式下设置弹窗去除 border-image 与 clip-path，且点击不激活 .arc-pure-canvas
+        driver.execute_cdp_cmd('Emulation.setEmulatedMedia', {
+            'features': [
+                {'name': 'prefers-reduced-motion', 'value': 'no-preference'},
+                {'name': 'forced-colors', 'value': 'active'},
+            ],
+        })
+        browser.wait.until(lambda _: driver.execute_script(
+            "return matchMedia('(forced-colors: active)').matches"
+            " && !document.querySelector('.arc-pure-canvas')?.dataset.arcPureActive"))
+        forced = driver.execute_script("""
+            document.querySelector('#status-cards .arc-card-diamond')?.click();
+            const confirmDlg = getComputedStyle(document.getElementById('settings-confirm-dialog'));
+            const restartDlg = getComputedStyle(document.getElementById('settings-restart-dialog'));
+            return {
+              confirmBorderImage: confirmDlg.borderImageSource,
+              confirmClip: confirmDlg.clipPath,
+              restartBorderImage: restartDlg.borderImageSource,
+              restartClip: restartDlg.clipPath,
+              pureActive: Boolean(document.querySelector('.arc-pure-canvas')?.dataset.arcPureActive),
+            };
+        """)
+        assert forced['confirmBorderImage'] == 'none' and forced['confirmClip'] == 'none', forced
+        assert forced['restartBorderImage'] == 'none' and forced['restartClip'] == 'none', forced
+        assert forced['pureActive'] is False, forced
+        driver.execute_cdp_cmd('Emulation.setEmulatedMedia', {
+            'features': [{'name': 'prefers-reduced-motion', 'value': 'no-preference'}],
+        })
+
+        # 390px 移动端零横向溢出
+        set_viewport(browser, 390, 844, mobile_device=True)
+        mobile_overflow = driver.execute_script(
+            "return document.documentElement.scrollWidth - window.innerWidth")
+        assert mobile_overflow <= 1, mobile_overflow
+        set_viewport(browser, 1440, 900)
+
+        # 切回经典主题：干净卸载并恢复 #connection 原文
+        driver.execute_script("OlivOSThemes.apply('classic')")
+        browser.wait.until(lambda _: driver.execute_script(
+            "return document.documentElement.dataset.themeId === 'classic'"))
+        leftovers = driver.execute_script("""
+            const conn = document.getElementById('connection');
+            return {
+              nodes: document.querySelectorAll(
+                '.arc-atmosphere, .arc-atmo-ring, .arc-atmo-shard, .arc-pure-canvas,'
+                + ' .arc-crest, .arc-login-crest, .arc-card-diamond'
+              ).length,
+              connState: conn?.dataset.arcState || '',
               connText: conn?.textContent?.trim() || '',
             };
         """)

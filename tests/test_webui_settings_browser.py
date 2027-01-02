@@ -28,6 +28,7 @@ EXPECTED_IDS = (
     'golden-strawberry',
     'delicious-fruit',
     'lanota',
+    'arcaea',
 )
 
 
