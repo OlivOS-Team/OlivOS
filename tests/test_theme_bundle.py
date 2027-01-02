@@ -29,6 +29,7 @@ EXPECTED_IDS = [
     'golden-strawberry',
     'delicious-fruit',
     'lanota',
+    'arcaea',
 ]
 
 
@@ -180,13 +181,13 @@ def test_theme_market_adaptation_contract_across_all_themes():
                    and declarations.get('font-family') == 'var(--font-display)'
                    for selectors, declarations in rules for selector in selectors), theme_id
         if theme_id in ('classic', 'fluent', 'dashboard', 'metro',
-                        'golden-strawberry', 'delicious-fruit', 'lanota'):
+                        'golden-strawberry', 'delicious-fruit', 'lanota', 'arcaea'):
             assert '.opk-file-card.is-selected' in text, theme_id
         if theme_id in ('fluent', 'dashboard', 'olivos-tech', 'olivos-neo-brutalism', 'console', 'metro',
-                        'golden-strawberry', 'delicious-fruit', 'lanota'):
+                        'golden-strawberry', 'delicious-fruit', 'lanota', 'arcaea'):
             assert '.metric-card' in text, theme_id
         if theme_id in ('fluent', 'olivos-tech', 'olivos-neo-brutalism', 'dashboard', 'console', 'olivos-avant-garde',
-                        'golden-strawberry', 'delicious-fruit', 'lanota'):
+                        'golden-strawberry', 'delicious-fruit', 'lanota', 'arcaea'):
             assert 'dialog' in text, theme_id
     metro_tokens = json.loads((THEMES / 'metro' / 'theme.json').read_text(encoding='utf-8'))['tokens']['shared']
     assert metro_tokens['--nav-active-bg'] != 'transparent'
@@ -561,6 +562,24 @@ def test_golden_strawberry_and_delicious_fruit_static_contracts():
                 'Harmony!!',
             ),
         },
+        'arcaea': {
+            'order': 160,
+            'name': {'zh-CN': '韵律源点', 'en-US': 'Arcaea'},
+            'description': {
+                'zh-CN': '两个少女前往探索一个支离破碎的世界。那里伴随着一个声音：一段尘封的过往即将被揭开……',
+                'en-US': 'Two young girls explore a shattered world—filled with sound: a past to be uncovered',
+            },
+            'preview_light_bg': '#e7ebf8',
+            'preview_dark_bg': '#110d1f',
+            'js_markers': (
+                "'arcaea'",
+                'unmount',
+                'arc-atmosphere',
+                'arc-pure-canvas',
+                'arc-card-diamond',
+                'PURE',
+            ),
+        },
     }
     for theme_id, spec in expected.items():
         manifest = json.loads((THEMES / theme_id / 'theme.json').read_text(encoding='utf-8'))
@@ -634,6 +653,29 @@ def test_golden_strawberry_and_delicious_fruit_static_contracts():
     for forbidden_label in ('WHISPER', 'ACOUSTIC', 'ULTRA', 'MASTER'):
         assert forbidden_label not in json.dumps(ln_manifest, ensure_ascii=False)
         assert forbidden_label not in ln_js
+
+    arc_manifest = json.loads((THEMES / 'arcaea' / 'theme.json').read_text(encoding='utf-8'))
+    arc_css = (THEMES / 'arcaea' / 'theme.css').read_text(encoding='utf-8')
+    arc_js = (THEMES / 'arcaea' / 'theme.js').read_text(encoding='utf-8')
+    assert arc_manifest['tokens']['shared']['--nav-indicator-width'] == '0'
+    assert arc_manifest['tokens']['shared']['--nav-indicator-radius'] == '0'
+    assert arc_manifest['tokens']['shared']['--nav-indicator-glow'] == 'none'
+    assert arc_manifest['tokens']['light']['--brand'] == '#34333e'
+    assert arc_manifest['tokens']['light']['--arc-info'] == '#1472a6'
+    assert arc_manifest['tokens']['light']['--log-level-warn'] == '#8f4900'
+    assert arc_manifest['tokens']['light']['--toast-warning'] == '#8f4900'
+    assert arc_manifest['tokens']['dark']['--brand'] == '#f6e8ff'
+    assert arc_manifest['tokens']['dark']['--arc-info'] == '#5cc8f2'
+    assert arc_manifest['tokens']['dark']['--log-level-warn'] == '#f6bf4f'
+    assert arc_manifest['tokens']['dark']['--toast-warning'] == '#f6bf4f'
+    assert '#page-scroll' not in arc_css
+    assert ':is(#shell, #login, #loading)' in arc_css
+    assert 'border-image-source' in arc_css
+    assert '.arc-pure-canvas[popover]' in arc_css
+    assert '·' not in json.dumps(arc_manifest, ensure_ascii=False)
+    for forbidden_label in ('PAST', 'PRESENT', 'FUTURE', 'BEYOND', 'ETERNAL'):
+        assert forbidden_label not in json.dumps(arc_manifest, ensure_ascii=False)
+        assert forbidden_label not in arc_js
 
 
 _CONDITIONAL_AT_RULES = {'media', 'supports', 'container', 'layer', 'scope'}
