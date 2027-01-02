@@ -4,39 +4,16 @@
    Light: 光之侧 — 珠光碎晶菱格画布 + 45° 对角切角棱镜框 + 晴空青蓝与鸢尾紫。
    Dark : 对立侧 (Conflict) — 深渊靛紫碎晶画布 + 品红青蓝双棱切角 + 紫罗兰星辉。 */
 
-/* ===== 关键帧（合成层优先 transform / opacity） ===== */
-@keyframes arc-spin-slow {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@keyframes arc-spin-rev {
-  from {
-    transform: rotate(360deg);
-  }
-  to {
-    transform: rotate(0deg);
-  }
-}
-
-@keyframes arc-shard-drift {
-  0% {
-    opacity: 0;
-    transform: translate3d(0, 12px, 0) rotate(45deg);
-  }
-  14% {
-    opacity: 0.36;
-  }
-  86% {
-    opacity: 0.36;
-  }
+/* ===== 关键帧（纯上下呼吸浮动，合成层仅 transform / opacity，无旋转轮盘） ===== */
+@keyframes arc-shard-float {
+  0%,
   100% {
-    opacity: 0;
-    transform: translate3d(var(--arc-dx, 24px), -108vh, 0) rotate(225deg);
+    opacity: calc(var(--arc-op, 0.28) * var(--arc-op-scale, 1) * 0.86);
+    transform: translate3d(0, calc(var(--arc-amp, 16px) * -1), 0) rotate(calc(var(--arc-rot, 0deg) - 2.4deg));
+  }
+  50% {
+    opacity: calc(var(--arc-op, 0.28) * var(--arc-op-scale, 1) * 1.16);
+    transform: translate3d(var(--arc-dx, 4px), var(--arc-amp, 16px), 0) rotate(calc(var(--arc-rot, 0deg) + 2.4deg));
   }
 }
 
@@ -103,7 +80,7 @@
   z-index: 1;
 }
 
-/* ===== 背景花窗菱格角环与漂浮碎晶层 ===== */
+/* ===== 背景多层上下浮动韵律残片层（光之侧珠光玻璃 / 对立侧星辉棱镜） ===== */
 :root[data-theme-id='arcaea'] .arc-atmosphere {
   position: fixed;
   inset: 0;
@@ -111,55 +88,24 @@
   overflow: hidden;
   pointer-events: none;
   user-select: none;
+  --arc-op-scale: 1;
 }
 
-:root[data-theme-id='arcaea'] .arc-atmo-ring {
-  position: absolute;
-  color: var(--arc-violet);
-  background-color: currentColor;
-  -webkit-mask-size: 100% 100%;
-  mask-size: 100% 100%;
-  opacity: 0.11;
-  pointer-events: none;
-  will-change: transform;
-}
-
-:root[data-theme-id='arcaea'][data-theme='dark'] .arc-atmo-ring {
-  color: var(--arc-magenta);
-  opacity: 0.135;
-}
-
-:root[data-theme-id='arcaea'][data-theme='light'] .arc-atmo-ring[data-arc-side='conflict'],
-:root[data-theme-id='arcaea'][data-theme='dark'] .arc-atmo-ring[data-arc-side='light'] {
-  display: none;
-}
-
-:root[data-theme-id='arcaea'] .arc-atmo-ring-tr {
-  top: -130px;
-  right: -115px;
-  width: 560px;
-  height: 560px;
-}
-
-:root[data-theme-id='arcaea'] .arc-atmo-ring-bl {
-  bottom: -145px;
-  left: 115px;
-  width: 440px;
-  height: 440px;
-  color: var(--arc-cyan);
-  opacity: 0.095;
+:root[data-theme-id='arcaea'][data-theme='dark'] .arc-atmosphere {
+  --arc-op-scale: 1.18;
 }
 
 :root[data-theme-id='arcaea'] .arc-atmo-shard {
   position: absolute;
   left: var(--arc-x, 50%);
-  bottom: -32px;
-  width: var(--arc-s, 14px);
-  height: calc(var(--arc-s, 14px) * 1.25);
+  top: var(--arc-y, 50%);
+  width: var(--arc-s, 32px);
+  height: auto;
+  overflow: visible;
   color: var(--arc-cyan);
-  opacity: 0;
+  opacity: calc(var(--arc-op, 0.28) * var(--arc-op-scale, 1));
+  transform: translate3d(0, 0, 0) rotate(var(--arc-rot, 0deg));
   pointer-events: none;
-  will-change: transform, opacity;
 }
 
 :root[data-theme-id='arcaea'] .arc-atmo-shard[data-arc-shard='cyan'] {
@@ -183,7 +129,19 @@
 }
 
 :root[data-theme-id='arcaea'] .arc-atmo-shard[data-arc-shard='ice'] {
-  color: var(--brand);
+  color: #369cd1;
+}
+
+:root[data-theme-id='arcaea'][data-theme='dark'] .arc-atmo-shard[data-arc-shard='ice'] {
+  color: #9de8ff;
+}
+
+:root[data-theme-id='arcaea'] .arc-atmo-shard[data-arc-shard='pearl'] {
+  color: #7b6ec7;
+}
+
+:root[data-theme-id='arcaea'][data-theme='dark'] .arc-atmo-shard[data-arc-shard='pearl'] {
+  color: #e4c6ff;
 }
 
 /* ===== 全屏 PURE 菱形光棱爆发画布 ===== */
@@ -1834,21 +1792,13 @@
 
 /* ===== 动效启用层与降级护栏（严格遵守 prefers-reduced-motion） ===== */
 @media (prefers-reduced-motion: no-preference) {
-  :root[data-theme-id='arcaea'] .arc-atmo-ring-tr {
-    animation: arc-spin-slow calc(130s * var(--motion-scale)) linear infinite;
-  }
-
-  :root[data-theme-id='arcaea'] .arc-atmo-ring-bl {
-    animation: arc-spin-rev calc(160s * var(--motion-scale)) linear infinite;
-  }
-
   :root[data-theme-id='arcaea'] .arc-atmo-shard {
-    animation: arc-shard-drift calc(var(--arc-dur, 26s) * var(--motion-scale)) linear var(--arc-delay, 0s) infinite;
+    will-change: transform, opacity;
+    animation: arc-shard-float calc(var(--arc-dur, 7.5s) * var(--motion-scale)) ease-in-out var(--arc-delay, 0s) infinite;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :root[data-theme-id='arcaea'] .arc-atmo-ring,
   :root[data-theme-id='arcaea'] .arc-atmo-shard,
   :root[data-theme-id='arcaea'] .arc-crest,
   :root[data-theme-id='arcaea'] .arc-card-diamond,
@@ -1865,29 +1815,9 @@
   }
 
   :root[data-theme-id='arcaea'] .arc-atmo-shard {
-    bottom: auto;
-    top: 24%;
-    opacity: 0.14;
-  }
-
-  :root[data-theme-id='arcaea'] .arc-atmo-shard[data-arc-shard='violet'] {
-    top: 64%;
-  }
-
-  :root[data-theme-id='arcaea'] .arc-atmo-shard[data-arc-shard='magenta'] {
-    top: 40%;
-  }
-
-  :root[data-theme-id='arcaea'] .arc-atmo-shard[data-arc-shard='crimson'] {
-    top: 76%;
-  }
-
-  :root[data-theme-id='arcaea'] .arc-atmo-shard[data-arc-shard='emerald'] {
-    top: 18%;
-  }
-
-  :root[data-theme-id='arcaea'] .arc-atmo-shard[data-arc-shard='ice'] {
-    top: 52%;
+    will-change: auto;
+    opacity: calc(var(--arc-op, 0.28) * var(--arc-op-scale, 1) * 0.78);
+    transform: translate3d(0, 0, 0) rotate(var(--arc-rot, 0deg));
   }
 }
 
@@ -1905,6 +1835,10 @@
 }
 
 @media (max-width: 480px) {
+  :root[data-theme-id='arcaea'] .arc-atmo-shard[data-arc-depth='near'] {
+    width: calc(var(--arc-s, 60px) * 0.72);
+  }
+
   :root[data-theme-id='arcaea'] .panel {
     border-image-width: 10px;
   }

@@ -2,7 +2,7 @@
 
 // 韵律源点 (Arcaea) 主题行为模块：
 // 全屏 60fps PURE 菱形光棱爆发画布、四枚多切面菱晶状态卡徽章、
-// 侧栏与登录页 45° 双框菱形源点纹章、光之侧与对立侧花窗格栅背景层、#connection 共鸣态同步；
+// 侧栏与登录页 45° 双框菱形源点纹章、光之侧与对立侧多层上下浮动韵律残片背景层、#connection 共鸣态同步；
 // 严格遵循离线 CSP（不注入 <style>、零外链）与完整 unmount() 清理契约。
 (window.OlivOSThemeBehaviors = window.OlivOSThemeBehaviors || {})['arcaea'] = (() => {
   const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -17,14 +17,39 @@
     { key: 'emerald', hi: '#dcffe3', mid: '#58b86a', deep: '#226639', rim: '#eefff2', shade: '#124224', star: false },
   ];
 
-  // 背景低透明度漂浮碎晶排布（颜色由 CSS 按 data-arc-shard 随浅/深模式切换）
+  // 背景多层上下浮动韵律残片（近/中/远三层景深 + 5 种玻璃切面轮廓，随光之侧 / 对立侧自动换色）
   const ATMO_SHARDS = [
-    { shard: 'cyan', x: '11%', s: '16px', dur: '25s', delay: '-4s', dx: '24px' },
-    { shard: 'violet', x: '29%', s: '11px', dur: '31s', delay: '-12s', dx: '-18px' },
-    { shard: 'magenta', x: '48%', s: '19px', dur: '28s', delay: '-7s', dx: '20px' },
-    { shard: 'crimson', x: '67%', s: '12px', dur: '23s', delay: '-16s', dx: '-22px' },
-    { shard: 'emerald', x: '81%', s: '14px', dur: '29s', delay: '-9s', dx: '15px' },
-    { shard: 'ice', x: '91%', s: '10px', dur: '33s', delay: '-19s', dx: '-16px' },
+    // 近景大型棱镜残片（边缘构图，柔和半透明上下缓浮）
+    { shard: 'cyan', shape: 'kite', depth: 'near', x: '20%', y: '72%', s: '66px', rot: '-14deg', amp: '20px', dx: '5px', dur: '8.8s', delay: '-1.4s', op: '0.26' },
+    { shard: 'magenta', shape: 'spear', depth: 'near', x: '87%', y: '22%', s: '62px', rot: '16deg', amp: '22px', dx: '-6px', dur: '9.4s', delay: '-4.2s', op: '0.25' },
+    { shard: 'violet', shape: 'diamond', depth: 'near', x: '77%', y: '70%', s: '72px', rot: '11deg', amp: '19px', dx: '5px', dur: '10.2s', delay: '-6.1s', op: '0.24' },
+    { shard: 'pearl', shape: 'tri', depth: 'near', x: '5%', y: '26%', s: '58px', rot: '-18deg', amp: '18px', dx: '4px', dur: '9.0s', delay: '-2.8s', op: '0.23' },
+    { shard: 'ice', shape: 'oct', depth: 'near', x: '46%', y: '80%', s: '60px', rot: '8deg', amp: '17px', dx: '-4px', dur: '9.8s', delay: '-5.0s', op: '0.24' },
+
+    // 中景经典韵律残片（主力浮晶层，错峰上下呼吸浮动）
+    { shard: 'cyan', shape: 'diamond', depth: 'mid', x: '25%', y: '20%', s: '34px', rot: '-10deg', amp: '15px', dx: '4px', dur: '6.4s', delay: '-0.8s', op: '0.38' },
+    { shard: 'violet', shape: 'spear', depth: 'mid', x: '37%', y: '56%', s: '38px', rot: '18deg', amp: '17px', dx: '-5px', dur: '7.2s', delay: '-3.1s', op: '0.35' },
+    { shard: 'magenta', shape: 'kite', depth: 'mid', x: '61%', y: '18%', s: '42px', rot: '-12deg', amp: '16px', dx: '4px', dur: '6.8s', delay: '-2.2s', op: '0.36' },
+    { shard: 'crimson', shape: 'diamond', depth: 'mid', x: '71%', y: '44%', s: '32px', rot: '14deg', amp: '14px', dx: '-3px', dur: '6.0s', delay: '-4.7s', op: '0.34' },
+    { shard: 'emerald', shape: 'tri', depth: 'mid', x: '84%', y: '56%', s: '36px', rot: '-20deg', amp: '16px', dx: '4px', dur: '7.5s', delay: '-1.9s', op: '0.33' },
+    { shard: 'ice', shape: 'spear', depth: 'mid', x: '92%', y: '78%', s: '40px', rot: '12deg', amp: '18px', dx: '-5px', dur: '7.9s', delay: '-5.4s', op: '0.38' },
+    { shard: 'pearl', shape: 'oct', depth: 'mid', x: '54%', y: '48%', s: '34px', rot: '-8deg', amp: '13px', dx: '3px', dur: '6.6s', delay: '-3.6s', op: '0.32' },
+    { shard: 'cyan', shape: 'tri', depth: 'mid', x: '31%', y: '82%', s: '36px', rot: '22deg', amp: '15px', dx: '-4px', dur: '7.1s', delay: '-0.5s', op: '0.36' },
+    { shard: 'magenta', shape: 'diamond', depth: 'mid', x: '63%', y: '79%', s: '38px', rot: '-15deg', amp: '17px', dx: '5px', dur: '6.9s', delay: '-4.0s', op: '0.35' },
+    { shard: 'violet', shape: 'kite', depth: 'mid', x: '12%', y: '62%', s: '40px', rot: '10deg', amp: '16px', dx: '3px', dur: '7.6s', delay: '-2.6s', op: '0.34' },
+    { shard: 'ice', shape: 'diamond', depth: 'mid', x: '78%', y: '14%', s: '30px', rot: '-6deg', amp: '13px', dx: '-3px', dur: '5.8s', delay: '-1.2s', op: '0.38' },
+    { shard: 'pearl', shape: 'spear', depth: 'mid', x: '43%', y: '28%', s: '32px', rot: '15deg', amp: '14px', dx: '4px', dur: '6.3s', delay: '-4.9s', op: '0.31' },
+
+    // 远景细碎晶尘残片（轻盈漂浮，拉开空间层次）
+    { shard: 'ice', shape: 'diamond', depth: 'far', x: '16%', y: '40%', s: '18px', rot: '12deg', amp: '10px', dx: '2px', dur: '6.8s', delay: '-1.7s', op: '0.32' },
+    { shard: 'cyan', shape: 'tri', depth: 'far', x: '28%', y: '44%', s: '20px', rot: '-18deg', amp: '11px', dx: '-2px', dur: '7.4s', delay: '-3.9s', op: '0.28' },
+    { shard: 'violet', shape: 'oct', depth: 'far', x: '49%', y: '14%', s: '22px', rot: '6deg', amp: '9px', dx: '3px', dur: '8.1s', delay: '-0.9s', op: '0.30' },
+    { shard: 'magenta', shape: 'diamond', depth: 'far', x: '66%', y: '33%', s: '17px', rot: '-11deg', amp: '10px', dx: '-2px', dur: '6.5s', delay: '-5.2s', op: '0.31' },
+    { shard: 'crimson', shape: 'tri', depth: 'far', x: '57%', y: '66%', s: '19px', rot: '24deg', amp: '11px', dx: '2px', dur: '7.8s', delay: '-2.4s', op: '0.28' },
+    { shard: 'emerald', shape: 'diamond', depth: 'far', x: '91%', y: '40%', s: '21px', rot: '-14deg', amp: '12px', dx: '-3px', dur: '7.2s', delay: '-4.5s', op: '0.29' },
+    { shard: 'pearl', shape: 'kite', depth: 'far', x: '8%', y: '84%', s: '22px', rot: '16deg', amp: '10px', dx: '3px', dur: '8.4s', delay: '-3.3s', op: '0.30' },
+    { shard: 'cyan', shape: 'spear', depth: 'far', x: '73%', y: '89%', s: '18px', rot: '-20deg', amp: '9px', dx: '-2px', dur: '6.7s', delay: '-1.1s', op: '0.32' },
+    { shard: 'ice', shape: 'oct', depth: 'far', x: '34%', y: '69%', s: '16px', rot: '9deg', amp: '10px', dx: '2px', dur: '7.9s', delay: '-5.8s', op: '0.29' },
   ];
 
   const COPY = {
@@ -259,104 +284,178 @@
     return badge;
   }
 
-  // ===== 1:1 原创花窗菱格与棱镜角环矢量遮罩生成器（viewBox 0 0 600 600，圆心 300,300） =====
-  function createShutterFiligreeMask(side) {
-    const svg = svgEl('svg', { viewBox: '0 0 600 600', fill: 'none' });
-    const g = svgEl('g', {
-      stroke: 'currentColor',
-      'stroke-linecap': 'square',
-      'stroke-linejoin': 'miter',
+  // ===== 1:1 原创多切面 Arcaea 韵律残片（5 种玻璃棱镜轮廓，纯矢量零外链） =====
+  function createMemoryShardSvg(item) {
+    const viewBoxes = {
+      diamond: '0 0 36 52',
+      spear: '0 0 32 58',
+      kite: '0 0 42 54',
+      tri: '0 0 44 44',
+      oct: '0 0 44 44',
+    };
+    const svg = svgEl('svg', {
+      class: 'arc-atmo-shard',
+      viewBox: viewBoxes[item.shape] || '0 0 36 52',
       fill: 'none',
+      'aria-hidden': 'true',
+      focusable: 'false',
     });
+    svg.dataset.arcShard = item.shard;
+    svg.dataset.arcShape = item.shape;
+    svg.dataset.arcDepth = item.depth;
+    svg.style.setProperty('--arc-x', item.x);
+    svg.style.setProperty('--arc-y', item.y);
+    svg.style.setProperty('--arc-s', item.s);
+    svg.style.setProperty('--arc-rot', item.rot);
+    svg.style.setProperty('--arc-amp', item.amp);
+    svg.style.setProperty('--arc-dx', item.dx);
+    svg.style.setProperty('--arc-dur', item.dur);
+    svg.style.setProperty('--arc-delay', item.delay);
+    svg.style.setProperty('--arc-op', item.op);
 
-    // 外圈双轨几何环与十字基准线
-    g.append(
-      svgEl('circle', { cx: '300', cy: '300', r: '286', 'stroke-width': '2.2' }),
-      svgEl('circle', { cx: '300', cy: '300', r: '266', 'stroke-width': '1.2', opacity: '0.72' }),
-      svgEl('circle', { cx: '300', cy: '300', r: '188', 'stroke-width': '1.6', opacity: '0.82' }),
-      svgEl('line', { x1: '300', y1: '14', x2: '300', y2: '586', 'stroke-width': '0.9', opacity: '0.45' }),
-      svgEl('line', { x1: '14', y1: '300', x2: '586', y2: '300', 'stroke-width': '0.9', opacity: '0.45' }),
-    );
-
-    // 45° 旋转菱格花窗网络
-    const lattice = svgEl('g', { transform: 'rotate(45 300 300)', opacity: '0.52' });
-    for (let d = 120; d <= 480; d += 60) {
-      lattice.append(
-        svgEl('line', { x1: String(d), y1: '120', x2: String(d), y2: '480', 'stroke-width': '0.9' }),
-        svgEl('line', { x1: '120', y1: String(d), x2: '480', y2: String(d), 'stroke-width': '0.9' }),
-      );
-    }
-    g.append(lattice);
-
-    // 双层八芒菱形星印（正方 + 45° 旋转菱形）
-    g.append(
-      svgEl('rect', { x: '162', y: '162', width: '276', height: '276', 'stroke-width': '1.8' }),
-      svgEl('rect', {
-        x: '162',
-        y: '162',
-        width: '276',
-        height: '276',
-        transform: 'rotate(45 300 300)',
-        'stroke-width': '1.8',
-      }),
-      svgEl('polygon', {
-        points: '300,66 534,300 300,534 66,300',
-        'stroke-width': '2.4',
-      }),
-    );
-
-    if (side === 'light') {
-      // 光之侧：三层对称折角花窗三角与细腻同心菱晶环
-      for (const r of [146, 108, 66]) {
-        g.append(svgEl('polygon', {
-          points: `300,${300 - r} ${300 + r},300 300,${300 + r} ${300 - r},300`,
-          'stroke-width': r === 146 ? '1.6' : '1.2',
-        }));
-      }
-      g.append(
-        svgEl('polygon', { points: '300,18 358,76 300,134 242,76', 'stroke-width': '1.3' }),
-        svgEl('polygon', { points: '300,466 358,524 300,582 242,524', 'stroke-width': '1.3' }),
-        svgEl('polygon', { points: '18,300 76,242 134,300 76,358', 'stroke-width': '1.3' }),
-        svgEl('polygon', { points: '466,300 524,242 582,300 524,358', 'stroke-width': '1.3' }),
-      );
-    } else {
-      // 对立侧：锐利交错裂晶斜束与双层错位菱棱密封阵
-      const beams = [
-        [96, 62, 504, 538],
-        [504, 62, 96, 538],
-        [62, 182, 538, 418],
-        [62, 418, 538, 182],
-      ];
-      for (const [x1, y1, x2, y2] of beams) {
-        g.append(svgEl('line', { x1, y1, x2, y2, 'stroke-width': '1.5', opacity: '0.78' }));
-      }
-      for (const deg of [22.5, 67.5]) {
-        g.append(svgEl('rect', {
-          x: '204',
-          y: '204',
-          width: '192',
-          height: '192',
-          transform: `rotate(${deg} 300 300)`,
-          'stroke-width': '1.5',
-          opacity: '0.88',
-        }));
-      }
-      g.append(
+    if (item.shape === 'spear') {
+      svg.append(
         svgEl('polygon', {
-          points: '300,224 376,300 300,376 224,300',
-          'stroke-width': '2.2',
+          points: '18,2 30,22 14,56 3,29',
+          fill: 'currentColor',
+          'fill-opacity': '0.24',
+          stroke: 'currentColor',
+          'stroke-width': '1.25',
+          'stroke-linejoin': 'miter',
+        }),
+        svgEl('polygon', {
+          points: '18,2 16,27 3,29',
+          fill: '#ffffff',
+          opacity: '0.56',
+        }),
+        svgEl('polygon', {
+          points: '16,27 30,22 14,56',
+          fill: 'currentColor',
+          'fill-opacity': '0.22',
+        }),
+        svgEl('polyline', {
+          points: '18,2 16,27 14,56',
+          stroke: '#ffffff',
+          'stroke-opacity': '0.62',
+          'stroke-width': '0.85',
+        }),
+      );
+    } else if (item.shape === 'kite') {
+      svg.append(
+        svgEl('polygon', {
+          points: '22,2 40,18 19,52 3,23',
+          fill: 'currentColor',
+          'fill-opacity': '0.22',
+          stroke: 'currentColor',
+          'stroke-width': '1.25',
+          'stroke-linejoin': 'miter',
+        }),
+        svgEl('polygon', {
+          points: '22,2 21,22 3,23',
+          fill: '#ffffff',
+          opacity: '0.58',
+        }),
+        svgEl('polygon', {
+          points: '21,22 40,18 19,52',
+          fill: 'currentColor',
+          'fill-opacity': '0.26',
+        }),
+        svgEl('polygon', {
+          points: '21,10 31,20 20,38 11,22',
+          fill: 'none',
+          stroke: '#ffffff',
+          'stroke-opacity': '0.52',
+          'stroke-width': '0.85',
+        }),
+      );
+    } else if (item.shape === 'tri') {
+      svg.append(
+        svgEl('polygon', {
+          points: '22,3 41,37 4,32',
+          fill: 'currentColor',
+          'fill-opacity': '0.22',
+          stroke: 'currentColor',
+          'stroke-width': '1.25',
+          'stroke-linejoin': 'miter',
+        }),
+        svgEl('polygon', {
+          points: '22,3 23,24 4,32',
+          fill: '#ffffff',
+          opacity: '0.54',
+        }),
+        svgEl('polygon', {
+          points: '23,24 41,37 4,32',
+          fill: 'currentColor',
+          'fill-opacity': '0.24',
+        }),
+        svgEl('polygon', {
+          points: '22,12 32,31 12,28',
+          fill: 'none',
+          stroke: '#ffffff',
+          'stroke-opacity': '0.5',
+          'stroke-width': '0.85',
+        }),
+      );
+    } else if (item.shape === 'oct') {
+      svg.append(
+        svgEl('polygon', {
+          points: '22,2 42,22 22,42 2,22',
+          fill: 'currentColor',
+          'fill-opacity': '0.2',
+          stroke: 'currentColor',
+          'stroke-width': '1.25',
+          'stroke-linejoin': 'miter',
+        }),
+        svgEl('polygon', {
+          points: '22,2 22,22 2,22',
+          fill: '#ffffff',
+          opacity: '0.5',
+        }),
+        svgEl('polygon', {
+          points: '22,9 35,22 22,35 9,22',
+          fill: 'currentColor',
+          'fill-opacity': '0.18',
+          stroke: '#ffffff',
+          'stroke-opacity': '0.68',
+          'stroke-width': '0.9',
         }),
         svgEl('path', {
-          d: 'M300,248 L314,286 L352,300 L314,314 L300,352 L286,314 L248,300 L286,286 Z',
+          d: 'M22,15 L23.3,20.7 L29,22 L23.3,23.3 L22,29 L20.7,23.3 L15,22 L20.7,20.7 Z',
+          fill: '#ffffff',
+          opacity: '0.78',
+        }),
+      );
+    } else {
+      svg.append(
+        svgEl('polygon', {
+          points: '18,2 34,26 18,50 2,26',
           fill: 'currentColor',
-          opacity: '0.28',
+          'fill-opacity': '0.24',
+          stroke: 'currentColor',
+          'stroke-width': '1.25',
+          'stroke-linejoin': 'miter',
+        }),
+        svgEl('polygon', {
+          points: '18,2 18,26 2,26',
+          fill: '#ffffff',
+          opacity: '0.58',
+        }),
+        svgEl('polygon', {
+          points: '18,26 34,26 18,50',
+          fill: 'currentColor',
+          'fill-opacity': '0.24',
+        }),
+        svgEl('polygon', {
+          points: '18,11 26,26 18,41 10,26',
+          fill: 'none',
+          stroke: '#ffffff',
+          'stroke-opacity': '0.55',
+          'stroke-width': '0.85',
         }),
       );
     }
 
-    svg.append(g);
-    const data = new XMLSerializer().serializeToString(svg);
-    return `url("data:image/svg+xml,${encodeURIComponent(data)}")`;
+    return svg;
   }
 
   function buildAtmosphere() {
@@ -364,47 +463,8 @@
     layer.className = 'arc-atmosphere';
     layer.setAttribute('aria-hidden', 'true');
 
-    for (const side of ['light', 'conflict']) {
-      const mask = createShutterFiligreeMask(side);
-      for (const corner of ['tr', 'bl']) {
-        const ring = document.createElement('span');
-        ring.className = `arc-atmo-ring arc-atmo-ring-${corner}`;
-        ring.dataset.arcSide = side;
-        ring.style.webkitMaskImage = mask;
-        ring.style.maskImage = mask;
-        layer.append(ring);
-      }
-    }
-
     for (const item of ATMO_SHARDS) {
-      const shard = svgEl('svg', {
-        class: 'arc-atmo-shard',
-        viewBox: '0 0 24 30',
-        fill: 'none',
-        'aria-hidden': 'true',
-        focusable: 'false',
-      });
-      shard.dataset.arcShard = item.shard;
-      shard.style.setProperty('--arc-x', item.x);
-      shard.style.setProperty('--arc-s', item.s);
-      shard.style.setProperty('--arc-dur', item.dur);
-      shard.style.setProperty('--arc-delay', item.delay);
-      shard.style.setProperty('--arc-dx', item.dx);
-      shard.append(
-        svgEl('polygon', {
-          points: '12,1 23,15 12,29 1,15',
-          fill: 'currentColor',
-          'fill-opacity': '0.32',
-          stroke: 'currentColor',
-          'stroke-width': '1.2',
-        }),
-        svgEl('polygon', {
-          points: '12,1 12,15 1,15',
-          fill: '#ffffff',
-          opacity: '0.45',
-        }),
-      );
-      layer.append(shard);
+      layer.append(createMemoryShardSvg(item));
     }
 
     return layer;

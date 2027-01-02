@@ -566,8 +566,8 @@ def test_golden_strawberry_and_delicious_fruit_static_contracts():
             'order': 160,
             'name': {'zh-CN': '韵律源点', 'en-US': 'Arcaea'},
             'description': {
-                'zh-CN': '和蔼的纯白色光芒，正在那失落世界的旋律斗争中等待着你。',
-                'en-US': 'A harmony of Light awaits you in a lost world of musical Conflict.',
+                'zh-CN': '两个少女前往探索一个支离破碎的世界。那里伴随着一个声音：一段尘封的过往即将被揭开……',
+                'en-US': 'Two young girls explore a shattered world—filled with sound: a past to be uncovered',
             },
             'preview_light_bg': '#e7ebf8',
             'preview_dark_bg': '#110d1f',

@@ -2635,7 +2635,7 @@ def test_theme_descriptions_are_localized(browser):
         '只需呼吸。',
         '哎，我真的是服了，大明星主题啊。',
         '人类在神圣的沉默当中学会历史',
-        '和蔼的纯白色光芒，正在那失落世界的旋律斗争中等待着你。',
+        '两个少女前往探索一个支离破碎的世界。那里伴随着一个声音：一段尘封的过往即将被揭开……',
     ]
     driver.execute_script("document.querySelector('#sidebar [data-language-toggle]').click()")
     browser.wait.until(lambda _: driver.execute_script(
@@ -2656,7 +2656,7 @@ def test_theme_descriptions_are_localized(browser):
         'Just breathe.',
         'Oh come on, seriously? A superstar theme?!',
         'History is learned through sacred silence.',
-        'A harmony of Light awaits you in a lost world of musical Conflict.',
+        'Two young girls explore a shattered world—filled with sound: a past to be uncovered',
     ])
     assert browser.text(
         '#theme-list .theme-card[data-theme-id="dense-ai-plus"] .theme-card-name') == 'Dense AI Plus'
@@ -15812,11 +15812,6 @@ def test_arcaea_theme_light_dark_diamonds_pure_and_unmount(browser):
         light = driver.execute_script("""
             const atmo = document.querySelector('.arc-atmosphere');
             const rings = [...document.querySelectorAll('.arc-atmosphere .arc-atmo-ring')];
-            const plates = rings.map(ring => {
-              const url = getComputedStyle(ring).maskImage.split('"')[1];
-              const source = decodeURIComponent(url.slice(url.indexOf(',') + 1));
-              return new DOMParser().parseFromString(source, 'image/svg+xml').documentElement;
-            });
             const shards = [...document.querySelectorAll('.arc-atmosphere .arc-atmo-shard')];
             const cards = [...document.querySelectorAll('#status-cards .card')];
             const medallions = cards.map((card) => card.querySelector('.arc-card-diamond'));
@@ -15854,34 +15849,36 @@ def test_arcaea_theme_light_dark_diamonds_pure_and_unmount(browser):
             const mainHeader = document.querySelector('#shell > main > header');
             const sidebarHeadRect = sidebarHead.getBoundingClientRect();
             const mainHeaderRect = mainHeader.getBoundingClientRect();
-            const visibleSides = rings
-              .filter((ring) => getComputedStyle(ring).display !== 'none')
-              .map((ring) => ring.dataset.arcSide);
-            const hiddenSides = rings
-              .filter((ring) => getComputedStyle(ring).display === 'none')
-              .map((ring) => ring.dataset.arcSide);
+            const shardShapes = [...new Set(shards.map((s) => s.dataset.arcShape))];
+            const shardDepths = [...new Set(shards.map((s) => s.dataset.arcDepth))].sort();
+            const shardAnims = [...new Set(shards.map((s) => getComputedStyle(s).animationName))];
+            const iceShard = document.querySelector(".arc-atmo-shard[data-arc-shard='ice']");
             return {
               bg: getComputedStyle(document.body).backgroundColor,
               toggleDisabled: document.querySelector('#sidebar [data-theme-toggle]').disabled,
               atmoPointer: atmo ? getComputedStyle(atmo).pointerEvents : '',
               atmoOverflow: atmo ? getComputedStyle(atmo).overflow : '',
               ringCount: rings.length,
-              visibleSides,
-              hiddenSides,
-              plateViewBoxes: [...new Set(plates.map((r) => r.getAttribute('viewBox')))],
-              minPlateElements: Math.min(
-                ...plates.map((r) => r.querySelectorAll('path, circle, line, rect, polygon').length),
-              ),
               topbarDelta: Math.abs(sidebarHeadRect.bottom - mainHeaderRect.bottom),
               sidebarHeadShadow: getComputedStyle(sidebarHead).boxShadow,
               mainHeaderShadow: getComputedStyle(mainHeader).boxShadow,
               shardCount: shards.length,
-              shardsHaveVars: shards.length >= 6 && shards.every((s) => (
+              shardShapes,
+              shardDepths,
+              shardAnims,
+              minShardPrimitives: Math.min(
+                ...shards.map((s) => s.querySelectorAll('polygon, polyline, path').length),
+              ),
+              iceShardColor: iceShard ? getComputedStyle(iceShard).color : '',
+              shardsHaveVars: shards.length >= 20 && shards.every((s) => (
                 Boolean(s.style.getPropertyValue('--arc-x'))
+                && Boolean(s.style.getPropertyValue('--arc-y'))
                 && Boolean(s.style.getPropertyValue('--arc-s'))
+                && Boolean(s.style.getPropertyValue('--arc-rot'))
+                && Boolean(s.style.getPropertyValue('--arc-amp'))
                 && Boolean(s.style.getPropertyValue('--arc-dur'))
                 && Boolean(s.style.getPropertyValue('--arc-delay'))
-                && Boolean(s.style.getPropertyValue('--arc-dx'))
+                && Boolean(s.style.getPropertyValue('--arc-op'))
               )),
               diamonds: medallions.map((m) => m?.dataset.arcDiamond || ''),
               centerDeltas,
@@ -15905,9 +15902,10 @@ def test_arcaea_theme_light_dark_diamonds_pure_and_unmount(browser):
         assert light['bg'] == 'rgb(231, 235, 248)', light
         assert light['toggleDisabled'] is False, light
         assert light['atmoPointer'] == 'none' and light['atmoOverflow'] == 'hidden', light
-        assert light['ringCount'] == 4 and light['shardCount'] >= 6 and light['shardsHaveVars'] is True, light
-        assert light['visibleSides'] == ['light', 'light'] and light['hiddenSides'] == ['conflict', 'conflict'], light
-        assert light['plateViewBoxes'] == ['0 0 600 600'] and light['minPlateElements'] >= 25, light
+        assert light['ringCount'] == 0, light
+        assert light['shardCount'] >= 20 and light['shardsHaveVars'] is True, light
+        assert len(light['shardShapes']) >= 4 and light['shardDepths'] == ['far', 'mid', 'near'], light
+        assert light['shardAnims'] == ['arc-shard-float'] and light['minShardPrimitives'] >= 4, light
         assert light['topbarDelta'] <= 0.5, light
         assert 'rgba(' in light['sidebarHeadShadow'] and 'rgba(' in light['mainHeaderShadow'], light
         assert light['diamonds'] == ['cyan', 'violet', 'crimson', 'emerald'], light
@@ -15966,30 +15964,27 @@ def test_arcaea_theme_light_dark_diamonds_pure_and_unmount(browser):
             "return [...document.querySelectorAll('#status-cards .arc-card-diamond')]"
             ".map((n) => n.dataset.arcDiamond).join(',') === 'cyan,violet,crimson,emerald'"))
 
-        # 切换到深色模式并验证背景色、花窗侧切换与 INFO/WARN 区分
+        # 切换到深色模式并验证背景色、残片对立侧换色与 INFO/WARN 区分
         driver.execute_script("OlivOSThemes.setMode('dark');")
         browser.wait.until(lambda _: driver.execute_script(
             "return document.documentElement.dataset.theme === 'dark'"))
         dark = driver.execute_script("""
             const root = getComputedStyle(document.documentElement);
-            const rings = [...document.querySelectorAll('.arc-atmosphere .arc-atmo-ring')];
+            const iceShard = document.querySelector(".arc-atmo-shard[data-arc-shard='ice']");
             return {
               bg: getComputedStyle(document.body).backgroundColor,
               info: root.getPropertyValue('--arc-info').trim(),
               warn: root.getPropertyValue('--log-level-warn').trim(),
               toastWarn: root.getPropertyValue('--toast-warning').trim(),
-              visibleSides: rings
-                .filter((ring) => getComputedStyle(ring).display !== 'none')
-                .map((ring) => ring.dataset.arcSide),
-              hiddenSides: rings
-                .filter((ring) => getComputedStyle(ring).display === 'none')
-                .map((ring) => ring.dataset.arcSide),
+              ringCount: document.querySelectorAll('.arc-atmosphere .arc-atmo-ring').length,
+              iceShardColor: iceShard ? getComputedStyle(iceShard).color : '',
             };
         """)
         assert dark['bg'] == 'rgb(17, 13, 31)', dark
         assert dark['info'] and dark['warn'] and dark['info'] != dark['warn'], dark
         assert dark['info'] != dark['toastWarn'], dark
-        assert dark['visibleSides'] == ['conflict', 'conflict'] and dark['hiddenSides'] == ['light', 'light'], dark
+        assert dark['ringCount'] == 0, dark
+        assert dark['iceShardColor'] and dark['iceShardColor'] != light['iceShardColor'], (light, dark)
 
         # 点击任意非按钮区域、导航按钮与菱晶徽章均触发 PURE 光棱爆发画布绘制
         pure_any_click = driver.execute_script("""
@@ -16056,8 +16051,17 @@ def test_arcaea_theme_light_dark_diamonds_pure_and_unmount(browser):
         browser.wait.until(lambda _: driver.execute_script(
             "return !document.querySelector('.arc-pure-canvas')?.dataset.arcPureActive"))
         driver.execute_script("document.querySelector('#status-cards .arc-card-diamond').click()")
-        assert driver.execute_script(
-            "return !document.querySelector('.arc-pure-canvas')?.dataset.arcPureActive") is True
+        reduced_state = driver.execute_script("""
+            const shard = document.querySelector('.arc-atmosphere .arc-atmo-shard');
+            const st = shard ? getComputedStyle(shard) : null;
+            return {
+              pureActive: Boolean(document.querySelector('.arc-pure-canvas')?.dataset.arcPureActive),
+              shardAnim: st ? st.animationName : '',
+              shardOpacity: st ? Number.parseFloat(st.opacity) : 0,
+            };
+        """)
+        assert reduced_state['pureActive'] is False, reduced_state
+        assert reduced_state['shardAnim'] == 'none' and reduced_state['shardOpacity'] > 0, reduced_state
         driver.execute_cdp_cmd('Emulation.setEmulatedMedia', {
             'features': [{'name': 'prefers-reduced-motion', 'value': 'no-preference'}],
         })
@@ -16107,8 +16111,11 @@ def test_arcaea_theme_light_dark_diamonds_pure_and_unmount(browser):
         browser.click('[data-page="accounts"]')
         browser.wait.until(lambda _: driver.execute_script("return state.page === 'accounts'"))
         driver.execute_script("document.getElementById('account-add-general').click()")
-        browser.wait.until(lambda _: driver.execute_script(
-            "return Boolean(document.getElementById('account-dialog')?.open)"))
+        browser.wait.until(lambda _: driver.execute_script("""
+            const dlg = document.getElementById('account-dialog');
+            return Boolean(dlg?.open)
+              && dlg.getAnimations().every((anim) => anim.playState === 'finished');
+        """))
         acct_dialog = driver.execute_script("""
             const dlg = document.getElementById('account-dialog');
             const ds = getComputedStyle(dlg);
