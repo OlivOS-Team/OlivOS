@@ -132,9 +132,10 @@ def test_l10n_check_passes():
 
 
 def test_l10n_check_reports_hardcoded_candidates():
+    # --hardcoded 会多次全仓 AST 扫描，慢速 CI runner（macos-26-intel）上可能超过 30 秒。
     result = subprocess.run(
         [sys.executable, str(ROOT / 'tools' / 'lint' / 'l10n_check.py'), '--hardcoded'],
-        cwd=ROOT, capture_output=True, text=True, encoding='utf-8', timeout=30,
+        cwd=ROOT, capture_output=True, text=True, encoding='utf-8', timeout=120,
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert '硬编码扫描（警告）' in result.stdout
